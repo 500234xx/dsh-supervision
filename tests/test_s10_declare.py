@@ -308,6 +308,9 @@ def test_declare_drawer_browser(org):
         page = dsh.page
         page.wait_for_selector("[data-testid='sup-panel']",
                                timeout=30_000)
+        # S22：部门管理员默认进审批视图；任务行（含未纳入徽标）
+        # 在台账视图——先切过去再断言
+        page.locator("[data-testid='sup-view-ledger']").click()
         # 未纳入徽标（test_principal_excludes_from_sup 的 tid）
         page.wait_for_selector(
             f"[data-testid='sup-notinc-{_state['tid']}']",

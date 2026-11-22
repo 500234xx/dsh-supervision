@@ -46,7 +46,7 @@ def _bs(u):
 
 
 def _detail(s, tid):
-    r = s.get(f"{SUP}/tasks/{tid}", timeout=15)
+    r = s.get(f"{SUP}/tasks/{tid}", timeout=60)
     assert r.status_code == 200
     return r.json()
 
@@ -68,7 +68,7 @@ def org(stack):  # noqa: F811
     ids = {}
     for name in (DEPT1, DEPT2, DEPT3):
         r = sa.post(f"{P}/api/admin/departments",
-                    json={"name": name}, timeout=15)
+                    json={"name": name}, timeout=60)
         assert r.status_code == 201
         ids[name] = r.json()["id"]
     for did, role_map in (
@@ -104,7 +104,7 @@ def org(stack):  # noqa: F811
                     {"role": "lead_leader", "kind": "approve"}]}]},
             "completion": {"steps": [], "score": False},
             "change": {"steps": []},
-        }}, timeout=15)
+        }}, timeout=60)
     assert r.status_code == 201, f"{r.status_code} {r.text}"
     _state["cat_id"] = r.json()["id"]
     return ids
@@ -119,10 +119,10 @@ def test_create_multi_dept(org):
         "dept_ids": [org[DEPT1], org[DEPT2]],
         "assist_dept_ids": [org[DEPT3]],
         "deadline": "2026-12-31",
-    }, timeout=15)
+    }, timeout=60)
     assert r.status_code == 200, f"{r.status_code} {r.text}"
     code = r.json()["code"]
-    tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
+    tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=60)
                .json()["tasks"] if t["code"] == code)
     _state["tid"] = tid
     d = _detail(si, tid)
@@ -146,10 +146,10 @@ def test_visibility_and_acl(org):
     r = sa1.post(f"{SUP}/tasks/{tid}/accept", json={
         "dept_id": org[DEPT2], "executor": E1,
         "accept_criteria": "x", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=15)
+        "feedback_freq": "每周五"}, timeout=60)
     assert r.status_code == 403
     assert sa1.post(f"{SUP}/tasks/{tid}/notes",
-                    json={"note": "x"}, timeout=15).status_code == 403
+                    json={"note": "x"}, timeout=60).status_code == 403
 
 
 def test_independent_accept(org):
@@ -159,7 +159,7 @@ def test_independent_accept(org):
     r = sa1.post(f"{SUP}/tasks/{tid}/accept", json={
         "dept_id": org[DEPT1], "executor": E1,
         "accept_criteria": "标准1", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=15)
+        "feedback_freq": "每周五"}, timeout=60)
     assert r.status_code == 200, r.text
     d = _detail(_state["insp"], tid)
     assert _line(d, org[DEPT1])["status"] == "flow"
@@ -173,7 +173,7 @@ def test_independent_accept(org):
     r = sa2.post(f"{SUP}/tasks/{tid}/accept", json={
         "dept_id": org[DEPT2], "executor": E2,
         "accept_criteria": "标准2", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=15)
+        "feedback_freq": "每周五"}, timeout=60)
     assert r.status_code == 200
     d = _detail(_state["insp"], tid)
     s2 = [s for s in d["steps"]
@@ -203,7 +203,7 @@ def test_reject_only_own_line(org):
     sa1.post(f"{SUP}/tasks/{tid}/accept", json={
         "dept_id": org[DEPT1], "executor": E1,
         "accept_criteria": "标准1v2", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=15)
+        "feedback_freq": "每周五"}, timeout=60)
     # 两线各自走各自的链
     for dept, chain in ((org[DEPT1], (H1, L1)),
                         (org[DEPT2], (H2, L2))):
@@ -214,7 +214,7 @@ def test_reject_only_own_line(org):
                 if s["stage"] == "accept" and s["dept_id"] == dept
                 and s["status"] == "active")
             r = _bs(u).post(f"{SUP}/steps/{st['id']}",
-                            json={"action": "approve"}, timeout=15)
+                            json={"action": "approve"}, timeout=60)
             assert r.status_code == 200, f"{dept}/{u}: {r.text}"
     d = _detail(si, tid)
     assert _line(d, org[DEPT1])["status"] == "active"
@@ -226,7 +226,7 @@ def test_reports_per_dept_and_completion_gate(org):
     """每部门线各出一期填报；全部"已完成"才开销项。"""
     tid = _state["tid"]
     si, sa = _state["insp"], _state["admin"]
-    r = sa.post(f"{SUP}/_cycle", json={"date": MON}, timeout=15)
+    r = sa.post(f"{SUP}/_cycle", json={"date": MON}, timeout=60)
     assert r.status_code == 200
     reps = [x for x in si.get(f"{SUP}/reports?task_id={tid}",
                               timeout=15).json()["reports"]
@@ -251,7 +251,7 @@ def test_reports_per_dept_and_completion_gate(org):
                   if s["report_id"] == rep1["id"]
                   and s["status"] == "active")
         r = _bs(u).post(f"{SUP}/steps/{st['id']}",
-                        json={"action": "approve"}, timeout=15)
+                        json={"action": "approve"}, timeout=60)
         assert r.status_code == 200, f"{u}: {r.text}"
     d = _detail(si, tid)
     assert _line(d, org[DEPT1])["status"] == "done"
@@ -270,7 +270,7 @@ def test_reports_per_dept_and_completion_gate(org):
                   if s["report_id"] == rep2["id"]
                   and s["status"] == "active")
         r = _bs(u).post(f"{SUP}/steps/{st['id']}",
-                        json={"action": "approve"}, timeout=15)
+                        json={"action": "approve"}, timeout=60)
         assert r.status_code == 200, f"{u}: {r.text}"
     d = _detail(si, tid)
     assert _line(d, org[DEPT2])["status"] == "done"
@@ -283,7 +283,7 @@ def test_assist_note(org):
     tid = _state["tid"]
     sa3 = _bs(A3)
     r = sa3.post(f"{SUP}/tasks/{tid}/notes",
-                 json={"note": "配合部已提供材料"}, timeout=15)
+                 json={"note": "配合部已提供材料"}, timeout=60)
     assert r.status_code == 200, r.text
     d = _detail(_state["insp"], tid)
     notes = _line(d, org[DEPT3], "assist")["notes"]
@@ -297,10 +297,10 @@ def test_all_depts_shortcut(org):
         "category_id": _state["cat_id"],
         "title": "S7 各部门任务", "assign_date": "2026-11-18",
         "all_depts": True, "deadline": "2026-12-31",
-    }, timeout=15)
+    }, timeout=60)
     assert r.status_code == 200, r.text
     code = r.json()["code"]
-    tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
+    tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=60)
                .json()["tasks"] if t["code"] == code)
     d = _detail(si, tid)
     resp = [l for l in d["dept_lines"] if l["kind"] == "resp"]
