@@ -2,7 +2,9 @@
 # 场景表结构场景自管（sup_* 由本服务 alembic 负责，独立版本表
 # sup_alembic_version，与底座的平台表互不干扰）：
 # - 全新库：跑全量迁移
-# - 底座历史部署（sup_* 已由旧链建好）：stamp 到 head 后 no-op
+# - 本链管理的库（版本表在）：正常 upgrade——中间版本（如
+#   0017→0018）必须跑数据迁移，不能 stamp 跳过
+# - 底座历史部署（sup_* 由旧链建好、版本表不在）：stamp 收编后 no-op
 set -e
 
 : "${DSH_PLATFORM_DB_DSN:?DSH_PLATFORM_DB_DSN 未配置}"
@@ -23,8 +25,10 @@ dsn = os.environ["DSH_PLATFORM_DB_DSN"]
 pw = urllib.parse.quote(os.environ["DSH_PLATFORM_DB_PASSWORD"], safe="")
 e = create_engine(dsn.replace("platform@", f"platform:{pw}@", 1))
 with e.connect() as c:
-    there = c.execute(text("SELECT to_regclass('sup_categories')")).scalar()
-sys.exit(0 if there else 1)
+    cats = c.execute(text("SELECT to_regclass('sup_categories')")).scalar()
+    ver = c.execute(text("SELECT to_regclass('sup_alembic_version')")).scalar()
+# 表在而版本表不在 = 底座旧链库，stamp 收编；其余（含本链库）正常 upgrade
+sys.exit(0 if (cats and not ver) else 1)
 PY
 then
     alembic stamp head

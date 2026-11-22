@@ -16,6 +16,7 @@
 - `plugin/dsh-web-supervision/` — DSH 插件（浏览器侧面板 + 宿主代理 + headless
   MCP 补位 `mcp.mjs`；构建产物 `lib/` 随库提交，改 `src/` 后跑 `npm run build`）
 - `tests/` — 场景 e2e（S 系列 20 个用例文件；夹具引用底座 checkout）
+- `docs/architecture.md` — 场景四张架构视图（业务/应用/数据/技术）
 - `compose.yml` — 场景编排片段（叠加底座 compose 使用）
 - `docs/materials/` — 需求材料（流程图 + 属性设计 v2）
 - `docs/specs/supervision.md` — 场景权威 spec（行为契约 + 四视角设计）
