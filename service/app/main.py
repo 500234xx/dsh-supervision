@@ -5459,6 +5459,8 @@ async def mcp(request: Request):
 # 实例直接打容器 http://supervision:8000 不带前缀
 for prefix in ("", SERVICE_PATH):
     app.add_api_route(prefix + "/", root_page, methods=["GET"])
+    from app.admin_page import admin_page
+    app.add_api_route(prefix + "/admin", admin_page, methods=["GET"])
     app.add_api_route(prefix + "/api/whoami", whoami, methods=["GET"])
     app.add_api_route(prefix + "/oauth_login", oauth_login, methods=["GET"])
     app.add_api_route(prefix + "/healthz", healthz, methods=["GET"])
