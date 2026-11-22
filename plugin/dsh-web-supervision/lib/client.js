@@ -41821,33 +41821,22 @@ textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
 .dws-rate{font-size:12px;color:var(--fg-muted,#57606a);
     background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 8px}
 `;
-async function fetchOrg(names, users) {
-  for (let i = 0; i < 3; i++) {
-    try {
-      const r = await fetch(
-        "api/dsh-web-supervision/org",
-        { credentials: "same-origin" }
-      );
-      if (r.ok) {
-        const b = await r.json();
-        if (!b) return;
-        names(Object.fromEntries(
-          (b.departments || []).map((d) => [d.id, d.name])
-        ));
-        const s = /* @__PURE__ */ new Set();
-        for (const d of b.departments || []) {
-          for (const u of d.members || []) s.add(u);
-          for (const u of Object.values(d.roles || {})) if (u) s.add(u);
-        }
-        if (b.principal) s.add(b.principal);
-        for (const u of b.inspectors || []) s.add(u);
-        users([...s].sort());
-        return;
-      }
-    } catch {
+function fetchOrg(setDeptNames, setOrgUsers) {
+  fetch("/services/supervision/api/org", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => {
+    if (!b) return;
+    setDeptNames(Object.fromEntries(
+      (b.departments || []).map((d) => [d.id, d.name])
+    ));
+    const s = /* @__PURE__ */ new Set();
+    for (const d of b.departments || []) {
+      for (const u of d.members || []) s.add(u);
+      for (const u of Object.values(d.roles || {})) if (u) s.add(u);
     }
-    await new Promise((res) => setTimeout(res, i ? 4e3 : 300));
-  }
+    if (b.principal) s.add(b.principal);
+    for (const u of b.inspectors || []) s.add(u);
+    setOrgUsers([...s].sort());
+  }).catch(() => {
+  });
 }
 async function api(path, opts) {
   const r = await fetch(`${API}${path}`, {

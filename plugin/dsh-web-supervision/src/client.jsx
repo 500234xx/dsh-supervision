@@ -283,32 +283,25 @@ textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
     background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 8px}
 `;
 
-// 部门名显示是面板必需数据（行/筛选/建单都靠它），实例代理经
-// hub 链路偶发瞬断——失败静默会把整表退化成裸部门 ID（s1 浏览器
-// 断言三轮撞上两次）。三次退避重试，仍拿不到才放弃。
-async function fetchOrg(names, users) {
-    for (let i = 0; i < 3; i++) {
-        try {
-            const r = await fetch('api/dsh-web-supervision/org',
-                { credentials: 'same-origin' })
-            if (r.ok) {
-                const b = await r.json()
-                if (!b) return
-                names(Object.fromEntries(
-                    (b.departments || []).map((d) => [d.id, d.name])))
-                const s = new Set()
-                for (const d of b.departments || []) {
-                    for (const u of d.members || []) s.add(u)
-                    for (const u of Object.values(d.roles || {})) if (u) s.add(u)
-                }
-                if (b.principal) s.add(b.principal)
-                for (const u of b.inspectors || []) s.add(u)
-                users([...s].sort())
-                return
+// 部门名/人员候选走平台会话通道（与类别/任务/待办同一条），
+// 和 CreateDrawer 的组织查询同一个端点。首版即此设计，不叠重试。
+function fetchOrg(setDeptNames, setOrgUsers) {
+    fetch('/services/supervision/api/org', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((b) => {
+            if (!b) return
+            setDeptNames(Object.fromEntries(
+                (b.departments || []).map((d) => [d.id, d.name])))
+            const s = new Set()
+            for (const d of b.departments || []) {
+                for (const u of d.members || []) s.add(u)
+                for (const u of Object.values(d.roles || {})) if (u) s.add(u)
             }
-        } catch { /* 瞬断：退避后重试 */ }
-        await new Promise((res) => setTimeout(res, i ? 4000 : 300))
-    }
+            if (b.principal) s.add(b.principal)
+            for (const u of b.inspectors || []) s.add(u)
+            setOrgUsers([...s].sort())
+        })
+        .catch(() => {})
 }
 
 async function api(path, opts) {
