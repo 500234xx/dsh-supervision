@@ -25,6 +25,8 @@ BASE_DEPLOY = os.path.join(DSH_BASE, "deploy")
 sys.path.insert(0, BASE_TESTS)
 
 ORIGIN = "http://127.0.0.1:8000"
+# compose 相对路径按首个 -f 的目录解析：场景构建上下文用绝对路径注入
+os.environ.setdefault("SCENARIO_DIR", SCENARIO)
 COMPOSE_FILES = [
     os.path.join(BASE_DEPLOY, "docker-compose.yml"),
     os.path.join(BASE_TESTS, "docker-compose.test.yml"),

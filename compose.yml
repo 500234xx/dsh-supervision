@@ -4,7 +4,9 @@
 # 项目名沿用底座的 dsh-web（name 由第一个 -f 决定）。
 services:
   supervision:
-    build: ./service
+    # 相对路径在 compose 合并时按首个 -f 的目录解析，场景用
+    # SCENARIO_DIR 插值钉住自己的构建上下文（测试夹具/部署脚本注入）
+    build: ${SCENARIO_DIR:-.}/service
     image: dsh-web-supervision-svc:local
     environment:
       JUPYTERHUB_API_URL: http://hub:8081/hub/api
