@@ -1,0 +1,41 @@
+# dsh-supervision 场景编排片段：与底座 compose 叠加使用
+#   docker compose -f <底座>/deploy/docker-compose.yml -f compose.yml up -d
+# 只声明场景自己的增量：supervision 服务 + 底座服务的场景配置追加。
+# 项目名沿用底座的 dsh-web（name 由第一个 -f 决定）。
+services:
+  supervision:
+    build: ./service
+    image: dsh-web-supervision-svc:local
+    environment:
+      JUPYTERHUB_API_URL: http://hub:8081/hub/api
+      DSH_PUBLIC_ORIGIN: ${DSH_PUBLIC_ORIGIN}
+      DSH_SUPERVISION_API_TOKEN: ${DSH_SUPERVISION_API_TOKEN}
+      DSH_PLATFORM_SECRET: ${DSH_PLATFORM_SECRET}
+      DSH_PLATFORM_DB_DSN: postgresql+psycopg2://platform@platform-db:5432/platform
+      DSH_PLATFORM_DB_PASSWORD: ${DSH_PLATFORM_DB_PASSWORD}
+      # 拨期/补种测试钩子：仅联调环境设，正式部署置空
+      DSH_SUPERVISION_TEST_HOOKS: ${DSH_SUPERVISION_TEST_HOOKS-}
+      # 填报质检：直接调模型网关（不经用户实例）
+      DSH_LLM_GATEWAY_URL: ${DSH_LLM_GATEWAY_URL}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      DSH_PLATFORM_MODEL: ${DSH_PLATFORM_MODEL:-intranet-chat}
+    networks:
+      - internal
+    depends_on:
+      platform:
+        condition: service_healthy
+      hub:
+        condition: service_started
+    restart: unless-stopped
+
+  hub:
+    environment:
+      # 实例预装名单追加场景插件（底座默认名单 + 督办）
+      DSH_PLUGINS: ${DSH_PLUGINS:-dsh-web-sample dsh-web-supervision dsh-web-market dsh-web-browser-sidebar dsh-web-entry-menu dsh-web-default-model}
+      # headless 会话的场景 MCP 补位（底座通用机制：JSON 插入表）
+      DSH_HEADLESS_INSERTS: '[{"id":"dsh-web-supervision-mcp","name":"/opt/dsh-plugins/dsh-web-supervision/mcp.mjs"}]'
+
+  platform:
+    environment:
+      # 底座通用服务播种：场景在这里登记自己（底座不认识场景名）
+      DSH_SEED_SERVICES: '[{"name":"supervision","url":"http://supervision:8000","token":"${DSH_SUPERVISION_API_TOKEN}"}]'

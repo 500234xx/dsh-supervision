@@ -1,0 +1,35 @@
+#!/bin/sh
+# 场景表结构场景自管（sup_* 由本服务 alembic 负责，独立版本表
+# sup_alembic_version，与底座的平台表互不干扰）：
+# - 全新库：跑全量迁移
+# - 底座历史部署（sup_* 已由旧链建好）：stamp 到 head 后 no-op
+set -e
+
+: "${DSH_PLATFORM_DB_DSN:?DSH_PLATFORM_DB_DSN 未配置}"
+: "${DSH_PLATFORM_DB_PASSWORD:?DSH_PLATFORM_DB_PASSWORD 未配置}"
+
+export DATABASE_URL="$(python3 - <<'PY'
+import os, urllib.parse
+dsn = os.environ["DSH_PLATFORM_DB_DSN"]
+pw = urllib.parse.quote(os.environ["DSH_PLATFORM_DB_PASSWORD"], safe="")
+print(dsn.replace("platform@", f"platform:{pw}@", 1))
+PY
+)"
+
+if python3 - <<'PY'
+import os, sys, urllib.parse
+from sqlalchemy import create_engine, text
+dsn = os.environ["DSH_PLATFORM_DB_DSN"]
+pw = urllib.parse.quote(os.environ["DSH_PLATFORM_DB_PASSWORD"], safe="")
+e = create_engine(dsn.replace("platform@", f"platform:{pw}@", 1))
+with e.connect() as c:
+    there = c.execute(text("SELECT to_regclass('sup_categories')")).scalar()
+sys.exit(0 if there else 1)
+PY
+then
+    alembic stamp head
+else
+    alembic upgrade head
+fi
+
+exec uvicorn app.main:app --host 0.0.0.0 --port 8000
