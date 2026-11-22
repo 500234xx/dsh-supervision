@@ -2619,7 +2619,7 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
                         <div key={td.step_id} className="dws-todo">
                             <Pill tone={TODO_TONES[td.kind] || 'muted'}>
                                 {{ accept_approve: t('todoFill'),
-                                    report_approve: t('todoReport'),
+                                    report_approve: t('todoApprove'),
                                     completion_approve: t('todoApprove'),
                                     change_approve: t('todoApprove') }[td.kind]
                                     || td.kind}
@@ -2658,13 +2658,17 @@ function Panel({ t }) {
     const [attention, setAttention] = useState(null);
     const [mrOpen, setMrOpen] = useState(null);
     const [err, setErr] = useState(null);
-    // S22 四视角：角色自适应默认（专责→台账，部门管理员/负责人→审批，
-    // 其余→办理；驾驶舱人人可切）。s13/s14 等既有断言都在全局元素上，
-    // 专责默认视角 = 台账 = 现有结构，契约不动。
+    // S22 四视角：角色自适应默认（专责→台账，主要负责人→驾驶舱，
+    // 部门管理员/负责人/分管领导→审批，其余→办理；驾驶舱人人可切）。
+    // s13/s14 等既有断言都在全局元素上，专责默认视角 = 台账
+    // = 现有结构，契约不动。
     const defaultView = me
         ? (me.inspector ? 'ledger'
-            : ((me.dept_admin_of || []).length > 0
-                || (me.dept_head_of || []).length > 0) ? 'approve' : 'work')
+            : (me.principal ? 'cockpit'
+                : ((me.dept_admin_of || []).length > 0
+                    || (me.dept_head_of || []).length > 0
+                    || (me.dept_leader_of || []).length > 0)
+                    ? 'approve' : 'work'))
         : null;
     // null = 身份未定（/me 还没回来）或未手选——渲染走身份默认，
     // 手选一次后不再回退

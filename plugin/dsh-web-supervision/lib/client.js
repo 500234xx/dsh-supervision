@@ -44824,7 +44824,7 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
             (weekly || open) && rows.map(({ td, tk }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-todo", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
                 accept_approve: t("todoFill"),
-                report_approve: t("todoReport"),
+                report_approve: t("todoApprove"),
                 completion_approve: t("todoApprove"),
                 change_approve: t("todoApprove")
               }[td.kind] || td.kind }),
@@ -44871,7 +44871,7 @@ function Panel({ t }) {
   const [attention, setAttention] = (0, import_react.useState)(null);
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
-  const defaultView = me ? me.inspector ? "ledger" : (me.dept_admin_of || []).length > 0 || (me.dept_head_of || []).length > 0 ? "approve" : "work" : null;
+  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : (me.dept_admin_of || []).length > 0 || (me.dept_head_of || []).length > 0 || (me.dept_leader_of || []).length > 0 ? "approve" : "work" : null;
   const [view, setView] = (0, import_react.useState)(null);
   const effectiveView = view || defaultView || "work";
   const load = () => {

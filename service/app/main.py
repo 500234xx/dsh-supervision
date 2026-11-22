@@ -682,6 +682,31 @@ def _my_admin_depts(username: str) -> set[int]:
             {"u": username},
         ).all()
     return {r.dept_id for r in rows}
+
+
+def _my_leader_depts(username: str) -> set[int]:
+    """我是哪些部门的分管领导（S22 默认审批收件视角的依据）。"""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT dept_id FROM dept_roles WHERE username = :u"
+                " AND role = 'leader'"
+            ),
+            {"u": username},
+        ).all()
+    return {r.dept_id for r in rows}
+
+
+def _is_principal(username: str) -> bool:
+    """我是不是公司级主要负责人（S22 默认驾驶舱视角的依据）。"""
+    with engine.connect() as conn:
+        return bool(conn.execute(
+            text("SELECT 1 FROM platform_roles"
+                 " WHERE role = 'principal' AND username = :u"),
+            {"u": username},
+        ).first())
+
+
 def _task_lines(conn, task_id: int) -> list:
     """任务的部门线（责任 resp + 配合 assist）。"""
     return conn.execute(
@@ -1234,15 +1259,21 @@ async def sup_update_category(category_id: int, request: Request):
 
 
 def sup_me(request: Request):
-    """页面判断要不要显示"新建/落实"入口（权限仍由后端判）。"""
+    """面板身份快照：四视角默认 + 新建/落实入口的判定依据。
+
+    principal/dept_leader_of 是 S22 补的身份字段——主要负责人默认
+    驾驶舱、分管领导默认审批收件，权限仍由各业务端点自己判。
+    """
     name, err = _require_user(request)
     if err:
         return err
     return {
         "username": name,
         "inspector": _is_inspector(name),
+        "principal": _is_principal(name),
         "dept_admin_of": sorted(_my_admin_depts(name)),
         "dept_head_of": sorted(_my_head_depts(name)),
+        "dept_leader_of": sorted(_my_leader_depts(name)),
     }
 
 
