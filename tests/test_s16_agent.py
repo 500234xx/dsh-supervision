@@ -273,7 +273,7 @@ def test_mock_llm_drives_sup_tool(org):
     sup_tasks，工具结果回声进回复（证明工具链真实可用，
     不仅是 API 可达）。"""
     wait_spawned(_bs(EX), EX)
-    r = _dsh_headless(EX, "MCP:sup_tasks")
+    r = _dsh_headless(EX, "MCP:supervision:sup_tasks")
     assert r.returncode == 0, (
         f"headless 失败:\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}")
     assert "S16任务0" in r.stdout, (
