@@ -267,6 +267,20 @@ textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
 .dws-subcard{border:1px solid var(--border-color,#e4e9ee);border-radius:10px;
     padding:10px 12px;margin-bottom:8px}
 .dws-muted{color:var(--fg-muted,#57606a)}
+.dws-views{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.dws-view{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;
+    border:1px solid var(--border-color,#d0d7de);border-radius:999px;
+    background:var(--bg-color,#fff);cursor:pointer;font:inherit;color:inherit;
+    transition:all .12s}
+.dws-view:hover{border-color:var(--accent,#2563eb)}
+.dws-view.on{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb);
+    background:rgba(37,99,235,.07);font-weight:600}
+.dws-approve-group{border:1px solid var(--border-color,#d0d7de);border-radius:10px;
+    padding:10px 12px;margin:0 0 10px}
+.dws-approve-head{display:flex;align-items:center;gap:10px;cursor:pointer;
+    user-select:none;flex-wrap:wrap}
+.dws-rate{font-size:12px;color:var(--fg-muted,#57606a);
+    background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 8px}
 `;
 
 // 部门名显示是面板必需数据（行/筛选/建单都靠它），实例代理经
@@ -2535,6 +2549,103 @@ function MReportDrawer({ rid, me, t, onClose }) {
     );
 }
 
+// S22 审批收件：待审批待办按类别分组。周频类（周月会部署任务）
+// 逐条审；月/季频类（年度/月度目标）收缩框——框头示该类上报率，
+// 收齐后组内统一批量通过（材料 slide5 的明确交互）。
+const APPROVE_KINDS = ['accept_approve', 'report_approve',
+    'completion_approve', 'change_approve'];
+
+function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
+    const [closed, setClosed] = useState({});
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState(null);
+    const taskById = new Map((tasks || []).map((x) => [x.id, x]));
+    const catById = new Map((cats || []).map((c) => [c.id, c]));
+    const items = (todos || []).filter(
+        (td) => APPROVE_KINDS.includes(td.kind));
+    const byCat = new Map();
+    for (const td of items) {
+        const tk = taskById.get(td.task_id);
+        const cid = tk ? tk.category_id : 0;
+        if (!byCat.has(cid)) byCat.set(cid, []);
+        byCat.get(cid).push({ td, tk });
+    }
+    if (!items.length) return <div className="dws-empty">{t('vNone')}</div>;
+    const batch = async (cid, rows) => {
+        setBusy(true); setErr(null);
+        const failed = [];
+        for (const { td } of rows) {
+            if (td.score_required) { failed.push(`${td.code}: 需打分，逐条审`); continue; }
+            try {
+                await api(`/steps/${td.step_id}`, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'approve' }),
+                });
+            } catch (e) { failed.push(`${td.code}: ${e.message}`); }
+        }
+        if (failed.length) setErr(`${t('batchFailed')} ${failed.join('；')}`);
+        setBusy(false);
+        onActed();
+    };
+    return <div data-testid="sup-approve-groups">
+        {err && <div className="dws-err">{err}</div>}
+        {[...byCat.entries()].map(([cid, rows]) => {
+            const cat = catById.get(cid);
+            const weekly = (cat?.config?.report?.periods || [])
+                .some((p) => p.period === 'weekly');
+            const rate = (stats?.rates || {})[cid];
+            const open = closed[cid] !== false;
+            return (
+                <div key={cid} className={weekly ? '' : 'dws-approve-group'}
+                    data-testid={`sup-approve-group-${cid}`}>
+                    {!weekly && (
+                        <div className="dws-approve-head"
+                            onClick={() => setClosed(
+                                { ...closed, [cid]: !open })}>
+                            <span className="dws-caret">{open ? '▾' : '▸'}</span>
+                            <b>{(cat && cat.name) || t('uncategorized')}</b>
+                            {rate && rate.total > 0 && (
+                                <span className="dws-rate"
+                                    data-testid={`sup-approve-rate-${cid}`}>
+                                    {t('vRateUp')} {rate.reported}/{rate.total}
+                                </span>
+                            )}
+                            <span className="dws-muted">
+                                {rows.length} {t('vApproveUnit')}</span>
+                            <span style={{ flex: 1 }} />
+                            <button className="dws-mini"
+                                data-testid={`sup-approve-batch-${cid}`}
+                                disabled={busy}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    batch(cid, rows);
+                                }}>{t('vBatchG')}</button>
+                        </div>
+                    )}
+                    {(weekly || open) && rows.map(({ td, tk }) => (
+                        <div key={td.step_id} className="dws-todo">
+                            <Pill tone={TODO_TONES[td.kind] || 'muted'}>
+                                {{ accept_approve: t('todoFill'),
+                                    report_approve: t('todoReport'),
+                                    completion_approve: t('todoApprove'),
+                                    change_approve: t('todoApprove') }[td.kind]
+                                    || td.kind}
+                            </Pill>
+                            <span className="dws-todo-text">
+                                {td.code} {td.title}
+                                {td.role ? `（${STEP_ROLE_NAMES[td.role] || td.role}）` : ''}
+                                {td.period_end
+                                    ? <span className="dws-muted"> · {t('due')} {td.period_end}</span> : ''}
+                                {td.late && <span className="dws-late"> · {t('late')}</span>}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            );
+        })}
+    </div>;
+}
+
 function Panel({ t }) {
     const [cats, setCats] = useState(null);
     const [tasks, setTasks] = useState(null);
@@ -2554,6 +2665,15 @@ function Panel({ t }) {
     const [attention, setAttention] = useState(null);
     const [mrOpen, setMrOpen] = useState(null);
     const [err, setErr] = useState(null);
+    // S22 四视角：角色自适应默认（专责→台账，部门管理员/负责人→审批，
+    // 其余→办理；驾驶舱人人可切）。s13/s14 等既有断言都在全局元素上，
+    // 专责默认视角 = 台账 = 现有结构，契约不动。
+    const defaultView = me
+        ? (me.inspector ? 'ledger'
+            : ((me.dept_admin_of || []).length > 0
+                || (me.dept_head_of || []).length > 0) ? 'approve' : 'work')
+        : 'work';
+    const [view, setView] = useState(defaultView);
     const load = () => {
         api('/categories').then((b) => setCats(b.categories)).catch((e) => e.loginUrl && setLogin(e.loginUrl));
         api('/tasks').then((b) => setTasks(b.tasks)).catch(() => {});
@@ -2748,15 +2868,70 @@ function Panel({ t }) {
                     </div>
                 </div>
             )}
-            {cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => (
-                <CategoryBlock key={c.id} cat={c} deptNames={deptNames} orgUsers={orgUsers} me={me} t={t}
-                    tasks={applyFilters(
-                        tasks.filter((x) => x.category_id === c.id),
-                        statF, stats, fDept, fStatus)}
-                    rate={stats?.rates?.[c.id]}
-                    today={today}
-                    onChanged={load} />
-            ))}
+            <div className="dws-views" data-testid="sup-views">
+                {[['work', t('vWork')], ['approve', t('vApprove')],
+                  ['cockpit', t('vCockpit')], ['ledger', t('vLedger')]]
+                    .map(([k, label]) => (
+                        <button key={k} type="button"
+                            data-testid={`sup-view-${k}`}
+                            className={`dws-view ${view === k ? 'on' : ''}`}
+                            onClick={() => setView(k)}>{label}</button>
+                    ))}
+            </div>
+            {view === 'work' && (
+                <div className="dws-card" data-testid="sup-view-body-work">
+                    <div className="dws-card-head static">
+                        <span className="dws-card-title">{t('vMyTasks')}</span>
+                    </div>
+                    <TaskTable
+                        tasks={applyFilters(
+                            tasks.filter((x) => x.executor === me?.username),
+                            statF, stats, fDept, fStatus)}
+                        deptNames={deptNames} me={me} t={t} cat={null}
+                        today={today} onChanged={load} />
+                </div>
+            )}
+            {view === 'approve' && (
+                <div className="dws-card" data-testid="sup-view-body-approve">
+                    <div className="dws-card-head static">
+                        <span className="dws-card-title">{t('vApprove')}</span>
+                    </div>
+                    <div style={{ padding: '4px 14px 14px' }}>
+                        <ApproveGroups todos={todos} tasks={tasks} cats={cats}
+                            stats={stats} deptNames={deptNames} t={t}
+                            onActed={load} />
+                    </div>
+                </div>
+            )}
+            {view === 'cockpit' && (() => {
+                const lead = tasks.filter((x) =>
+                    x.lead_leader === me?.username
+                    || x.issue_leader === me?.username);
+                return (
+                    <div className="dws-card" data-testid="sup-view-body-cockpit">
+                        <div className="dws-card-head static">
+                            <span className="dws-card-title">{t('vLeadTasks')}</span>
+                            <span className="dws-count"
+                                data-testid="sup-lead-count">{lead.length}</span>
+                        </div>
+                        <TaskTable tasks={lead} deptNames={deptNames} me={me}
+                            t={t} cat={null} today={today} onChanged={load} />
+                    </div>
+                );
+            })()}
+            {view === 'ledger' && (
+                <div data-testid="sup-view-body-ledger">
+                    {cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => (
+                        <CategoryBlock key={c.id} cat={c} deptNames={deptNames} orgUsers={orgUsers} me={me} t={t}
+                            tasks={applyFilters(
+                                tasks.filter((x) => x.category_id === c.id),
+                                statF, stats, fDept, fStatus)}
+                            rate={stats?.rates?.[c.id]}
+                            today={today}
+                            onChanged={load} />
+                    ))}
+                </div>
+            )}
             <ChartsSection t={t} tasks={tasks} />
             {drawer && (
                 <CreateDrawer t={t} me={me} deptNames={deptNames}
@@ -3269,6 +3444,10 @@ export function apply(ctx) {
             mrTplCats: '限定类别（不选=全部）',
             mrTplAddTable: '加附表', mrTplRmTable: '删此表',
             noTasks: '暂无任务', clearFilter: '清除数字筛选',
+            vWork: '办理', vApprove: '审批', vCockpit: '驾驶舱',
+            vLedger: '台账', vMyTasks: '我执行的任务',
+            vLeadTasks: '我牵头的任务', vNone: '没有待审批件',
+            vRateUp: '上报率', vBatchG: '收齐统一审', vApproveUnit: '件待审',
             meRoleInsp: '督办专责', meRoleDept: '部门管理员',
             meRoleHead: '部门负责人', meRoleMember: '成员',
         },
@@ -3378,6 +3557,11 @@ export function apply(ctx) {
             declOneDept: 'Declare exactly one responsible department',
             notIncluded: 'Not supervised', includeInSup: 'Include in supervision',
             noTasks: 'No tasks yet', clearFilter: 'Clear stat filter',
+            vWork: 'My work', vApprove: 'Approvals', vCockpit: 'Cockpit',
+            vLedger: 'Ledger', vMyTasks: 'Tasks I execute',
+            vLeadTasks: 'Tasks I lead', vNone: 'Nothing to approve',
+            vRateUp: 'Reported', vBatchG: 'Approve collected',
+            vApproveUnit: 'to review',
             meRoleInsp: 'Inspector', meRoleDept: 'Dept admin',
             meRoleHead: 'Dept head', meRoleMember: 'Member',
         },

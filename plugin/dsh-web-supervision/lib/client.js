@@ -41806,6 +41806,20 @@ textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
 .dws-subcard{border:1px solid var(--border-color,#e4e9ee);border-radius:10px;
     padding:10px 12px;margin-bottom:8px}
 .dws-muted{color:var(--fg-muted,#57606a)}
+.dws-views{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.dws-view{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;
+    border:1px solid var(--border-color,#d0d7de);border-radius:999px;
+    background:var(--bg-color,#fff);cursor:pointer;font:inherit;color:inherit;
+    transition:all .12s}
+.dws-view:hover{border-color:var(--accent,#2563eb)}
+.dws-view.on{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb);
+    background:rgba(37,99,235,.07);font-weight:600}
+.dws-approve-group{border:1px solid var(--border-color,#d0d7de);border-radius:10px;
+    padding:10px 12px;margin:0 0 10px}
+.dws-approve-head{display:flex;align-items:center;gap:10px;cursor:pointer;
+    user-select:none;flex-wrap:wrap}
+.dws-rate{font-size:12px;color:var(--fg-muted,#57606a);
+    background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 8px}
 `;
 async function fetchOrg(names, users) {
   for (let i = 0; i < 3; i++) {
@@ -44714,6 +44728,141 @@ function MReportDrawer({ rid, me, t, onClose }) {
     }
   );
 }
+var APPROVE_KINDS = [
+  "accept_approve",
+  "report_approve",
+  "completion_approve",
+  "change_approve"
+];
+function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
+  const [closed, setClosed] = (0, import_react.useState)({});
+  const [busy, setBusy] = (0, import_react.useState)(false);
+  const [err, setErr] = (0, import_react.useState)(null);
+  const taskById = new Map((tasks || []).map((x) => [x.id, x]));
+  const catById = new Map((cats || []).map((c) => [c.id, c]));
+  const items = (todos || []).filter(
+    (td) => APPROVE_KINDS.includes(td.kind)
+  );
+  const byCat = /* @__PURE__ */ new Map();
+  for (const td of items) {
+    const tk = taskById.get(td.task_id);
+    const cid = tk ? tk.category_id : 0;
+    if (!byCat.has(cid)) byCat.set(cid, []);
+    byCat.get(cid).push({ td, tk });
+  }
+  if (!items.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-empty", children: t("vNone") });
+  const batch = async (cid, rows) => {
+    setBusy(true);
+    setErr(null);
+    const failed = [];
+    for (const { td } of rows) {
+      if (td.score_required) {
+        failed.push(`${td.code}: \u9700\u6253\u5206\uFF0C\u9010\u6761\u5BA1`);
+        continue;
+      }
+      try {
+        await api(`/steps/${td.step_id}`, {
+          method: "POST",
+          body: JSON.stringify({ action: "approve" })
+        });
+      } catch (e2) {
+        failed.push(`${td.code}: ${e2.message}`);
+      }
+    }
+    if (failed.length) setErr(`${t("batchFailed")} ${failed.join("\uFF1B")}`);
+    setBusy(false);
+    onActed();
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-approve-groups", children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
+    [...byCat.entries()].map(([cid, rows]) => {
+      const cat = catById.get(cid);
+      const weekly = (cat?.config?.report?.periods || []).some((p) => p.period === "weekly");
+      const rate = (stats?.rates || {})[cid];
+      const open = closed[cid] !== false;
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        "div",
+        {
+          className: weekly ? "" : "dws-approve-group",
+          "data-testid": `sup-approve-group-${cid}`,
+          children: [
+            !weekly && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+              "div",
+              {
+                className: "dws-approve-head",
+                onClick: () => setClosed(
+                  { ...closed, [cid]: !open }
+                ),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-caret", children: open ? "\u25BE" : "\u25B8" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: cat && cat.name || t("uncategorized") }),
+                  rate && rate.total > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                    "span",
+                    {
+                      className: "dws-rate",
+                      "data-testid": `sup-approve-rate-${cid}`,
+                      children: [
+                        t("vRateUp"),
+                        " ",
+                        rate.reported,
+                        "/",
+                        rate.total
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
+                    rows.length,
+                    " ",
+                    t("vApproveUnit")
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                    "button",
+                    {
+                      className: "dws-mini",
+                      "data-testid": `sup-approve-batch-${cid}`,
+                      disabled: busy,
+                      onClick: (e2) => {
+                        e2.stopPropagation();
+                        batch(cid, rows);
+                      },
+                      children: t("vBatchG")
+                    }
+                  )
+                ]
+              }
+            ),
+            (weekly || open) && rows.map(({ td, tk }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-todo", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
+                accept_approve: t("todoFill"),
+                report_approve: t("todoReport"),
+                completion_approve: t("todoApprove"),
+                change_approve: t("todoApprove")
+              }[td.kind] || td.kind }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
+                td.code,
+                " ",
+                td.title,
+                td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
+                td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
+                  " \xB7 ",
+                  t("due"),
+                  " ",
+                  td.period_end
+                ] }) : "",
+                td.late && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-late", children: [
+                  " \xB7 ",
+                  t("late")
+                ] })
+              ] })
+            ] }, td.step_id))
+          ]
+        },
+        cid
+      );
+    })
+  ] });
+}
 function Panel({ t }) {
   const [cats, setCats] = (0, import_react.useState)(null);
   const [tasks, setTasks] = (0, import_react.useState)(null);
@@ -44733,6 +44882,8 @@ function Panel({ t }) {
   const [attention, setAttention] = (0, import_react.useState)(null);
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
+  const defaultView = me ? me.inspector ? "ledger" : (me.dept_admin_of || []).length > 0 || (me.dept_head_of || []).length > 0 ? "approve" : "work" : "work";
+  const [view, setView] = (0, import_react.useState)(defaultView);
   const load = () => {
     api("/categories").then((b) => setCats(b.categories)).catch((e2) => e2.loginUrl && setLogin(e2.loginUrl));
     api("/tasks").then((b) => setTasks(b.tasks)).catch(() => {
@@ -44993,7 +45144,87 @@ function Panel({ t }) {
         i
       )) })
     ] }),
-    cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: [
+      ["work", t("vWork")],
+      ["approve", t("vApprove")],
+      ["cockpit", t("vCockpit")],
+      ["ledger", t("vLedger")]
+    ].map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      "button",
+      {
+        type: "button",
+        "data-testid": `sup-view-${k}`,
+        className: `dws-view ${view === k ? "on" : ""}`,
+        onClick: () => setView(k),
+        children: label
+      },
+      k
+    )) }),
+    view === "work" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-work", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vMyTasks") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        TaskTable,
+        {
+          tasks: applyFilters(
+            tasks.filter((x) => x.executor === me?.username),
+            statF,
+            stats,
+            fDept,
+            fStatus
+          ),
+          deptNames,
+          me,
+          t,
+          cat: null,
+          today,
+          onChanged: load
+        }
+      )
+    ] }),
+    view === "approve" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-approve", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vApprove") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "4px 14px 14px" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        ApproveGroups,
+        {
+          todos,
+          tasks,
+          cats,
+          stats,
+          deptNames,
+          t,
+          onActed: load
+        }
+      ) })
+    ] }),
+    view === "cockpit" && (() => {
+      const lead = tasks.filter((x) => x.lead_leader === me?.username || x.issue_leader === me?.username);
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-cockpit", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head static", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vLeadTasks") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "span",
+            {
+              className: "dws-count",
+              "data-testid": "sup-lead-count",
+              children: lead.length
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          TaskTable,
+          {
+            tasks: lead,
+            deptNames,
+            me,
+            t,
+            cat: null,
+            today,
+            onChanged: load
+          }
+        )
+      ] });
+    })(),
+    view === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-view-body-ledger", children: cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       CategoryBlock,
       {
         cat: c,
@@ -45013,7 +45244,7 @@ function Panel({ t }) {
         onChanged: load
       },
       c.id
-    )),
+    )) }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChartsSection, { t, tasks }),
     drawer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       CreateDrawer,
@@ -45840,6 +46071,16 @@ function apply(ctx) {
       mrTplRmTable: "\u5220\u6B64\u8868",
       noTasks: "\u6682\u65E0\u4EFB\u52A1",
       clearFilter: "\u6E05\u9664\u6570\u5B57\u7B5B\u9009",
+      vWork: "\u529E\u7406",
+      vApprove: "\u5BA1\u6279",
+      vCockpit: "\u9A7E\u9A76\u8231",
+      vLedger: "\u53F0\u8D26",
+      vMyTasks: "\u6211\u6267\u884C\u7684\u4EFB\u52A1",
+      vLeadTasks: "\u6211\u7275\u5934\u7684\u4EFB\u52A1",
+      vNone: "\u6CA1\u6709\u5F85\u5BA1\u6279\u4EF6",
+      vRateUp: "\u4E0A\u62A5\u7387",
+      vBatchG: "\u6536\u9F50\u7EDF\u4E00\u5BA1",
+      vApproveUnit: "\u4EF6\u5F85\u5BA1",
       meRoleInsp: "\u7763\u529E\u4E13\u8D23",
       meRoleDept: "\u90E8\u95E8\u7BA1\u7406\u5458",
       meRoleHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
@@ -46048,6 +46289,16 @@ function apply(ctx) {
       includeInSup: "Include in supervision",
       noTasks: "No tasks yet",
       clearFilter: "Clear stat filter",
+      vWork: "My work",
+      vApprove: "Approvals",
+      vCockpit: "Cockpit",
+      vLedger: "Ledger",
+      vMyTasks: "Tasks I execute",
+      vLeadTasks: "Tasks I lead",
+      vNone: "Nothing to approve",
+      vRateUp: "Reported",
+      vBatchG: "Approve collected",
+      vApproveUnit: "to review",
       meRoleInsp: "Inspector",
       meRoleDept: "Dept admin",
       meRoleHead: "Dept head",
