@@ -86,12 +86,14 @@ def stack():
         ["docker", "volume", "ls", "-q", "--filter", "name=dsh-web-"],
         capture_output=True, text=True).stdout.split())
     # 场景插件进底座镜像构建上下文（部署文档「放进去再 build」的等价）
+    # 永远全新同步：底座上下文可能有 git rm 后残留的未跟踪空壳目录，
+    # 「已存在就跳过」会把空壳烤进镜像（实测栽过）
     ctx = os.path.join(BASE_DEPLOY, "instance", "plugins",
                        "dsh-web-supervision")
-    if not os.path.exists(ctx):
-        subprocess.run(["cp", "-R",
-                        os.path.join(SCENARIO, "plugin", "dsh-web-supervision"),
-                        ctx], check=True)
+    import shutil
+    shutil.rmtree(ctx, ignore_errors=True)
+    shutil.copytree(os.path.join(SCENARIO, "plugin", "dsh-web-supervision"),
+                    ctx, ignore=shutil.ignore_patterns("node_modules"))
     try:
         env_lines = {}
         # 复刻底座测试 .env（与底座 test_a1_stack 同源；两处同步改）
