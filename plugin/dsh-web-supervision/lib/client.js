@@ -44871,7 +44871,14 @@ function Panel({ t }) {
   const [attention, setAttention] = (0, import_react.useState)(null);
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
-  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : (me.dept_admin_of || []).length > 0 || (me.dept_head_of || []).length > 0 || (me.dept_leader_of || []).length > 0 ? "approve" : "work" : null;
+  const canApprove = !!(me && (me.principal || (me.dept_admin_of || []).length || (me.dept_head_of || []).length || (me.dept_leader_of || []).length));
+  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : "work" : null;
+  const myViews = me ? [
+    ["work", t("vWork")],
+    ...canApprove ? [["approve", t("vApprove")]] : [],
+    ...me.principal || canApprove ? [["cockpit", t("vCockpit")]] : [],
+    ...me.inspector ? [["ledger", t("vLedger")]] : []
+  ] : [["work", t("vWork")]];
   const [view, setView] = (0, import_react.useState)(null);
   const effectiveView = view || defaultView || "work";
   const load = () => {
@@ -45134,12 +45141,7 @@ function Panel({ t }) {
         i
       )) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: [
-      ["work", t("vWork")],
-      ["approve", t("vApprove")],
-      ["cockpit", t("vCockpit")],
-      ["ledger", t("vLedger")]
-    ].map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: myViews.map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       "button",
       {
         type: "button",

@@ -102,12 +102,25 @@ def test_default_view_by_role(org, username, view):
         pw.stop()
 
 
-def test_executor_default_and_manual_switch(org):
-    """执行人默认办理视角；视角人人可手切，手选后不回退。"""
+def test_executor_sees_only_work(org):
+    """纯执行人只有办理一档——视角按身份发放，不全员塞满。"""
     pw = sync_playwright().start()
     try:
         dsh = _open(pw, EX)
         _assert_view(dsh.page, "work")
+        for hidden in ("approve", "cockpit", "ledger"):
+            assert dsh.page.locator(
+                f"[data-testid='sup-view-{hidden}']").count() == 0
+    finally:
+        pw.stop()
+
+
+def test_leader_can_switch_views(org):
+    """分管领导视角可手切（审批↔驾驶舱），手选后不回退。"""
+    pw = sync_playwright().start()
+    try:
+        dsh = _open(pw, LD)
+        _assert_view(dsh.page, "approve")
         dsh.page.locator("[data-testid='sup-view-cockpit']").click()
         _assert_view(dsh.page, "cockpit")
     finally:

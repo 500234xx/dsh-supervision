@@ -2658,18 +2658,32 @@ function Panel({ t }) {
     const [attention, setAttention] = useState(null);
     const [mrOpen, setMrOpen] = useState(null);
     const [err, setErr] = useState(null);
-    // S22 四视角：角色自适应默认（专责→台账，主要负责人→驾驶舱，
-    // 部门管理员/负责人/分管领导→审批，其余→办理；驾驶舱人人可切）。
+    // S22 四视角：角色自适应默认 + 视角按身份发放（2026-11-23 拍板：
+    // 不同角色有自己的工作台，不全员塞满）。审批链上的人（部门
+    // 管理员/负责人/分管领导/主要负责人）才有审批视角；驾驶舱给
+    // 管理层（主要负责人+部门三角色）；台账只给督办专责；办理人人
+    // 都有（谁都可能是执行人）。不在名单里的视角不渲染标签。
     // s13/s14 等既有断言都在全局元素上，专责默认视角 = 台账
     // = 现有结构，契约不动。
+    const canApprove = !!(me && (
+        me.principal
+        || (me.dept_admin_of || []).length
+        || (me.dept_head_of || []).length
+        || (me.dept_leader_of || []).length));
     const defaultView = me
         ? (me.inspector ? 'ledger'
             : (me.principal ? 'cockpit'
-                : ((me.dept_admin_of || []).length > 0
-                    || (me.dept_head_of || []).length > 0
-                    || (me.dept_leader_of || []).length > 0)
-                    ? 'approve' : 'work'))
+                : canApprove ? 'approve' : 'work'))
         : null;
+    const myViews = me
+        ? [
+            ['work', t('vWork')],
+            ...(canApprove ? [['approve', t('vApprove')]] : []),
+            ...(me.principal || canApprove
+                ? [['cockpit', t('vCockpit')]] : []),
+            ...(me.inspector ? [['ledger', t('vLedger')]] : []),
+        ]
+        : [['work', t('vWork')]];
     // null = 身份未定（/me 还没回来）或未手选——渲染走身份默认，
     // 手选一次后不再回退
     const [view, setView] = useState(null);
@@ -2869,14 +2883,12 @@ function Panel({ t }) {
                 </div>
             )}
             <div className="dws-views" data-testid="sup-views">
-                {[['work', t('vWork')], ['approve', t('vApprove')],
-                  ['cockpit', t('vCockpit')], ['ledger', t('vLedger')]]
-                    .map(([k, label]) => (
-                        <button key={k} type="button"
-                            data-testid={`sup-view-${k}`}
-                            className={`dws-view ${effectiveView === k ? 'on' : ''}`}
-                            onClick={() => setView(k)}>{label}</button>
-                    ))}
+                {myViews.map(([k, label]) => (
+                    <button key={k} type="button"
+                        data-testid={`sup-view-${k}`}
+                        className={`dws-view ${effectiveView === k ? 'on' : ''}`}
+                        onClick={() => setView(k)}>{label}</button>
+                ))}
             </div>
             {effectiveView === 'work' && (
                 <div className="dws-card" data-testid="sup-view-body-work">
