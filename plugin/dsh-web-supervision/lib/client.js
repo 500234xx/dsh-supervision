@@ -41832,7 +41832,7 @@ async function fetchOrg(names, users) {
       }
     } catch {
     }
-    await new Promise((res) => setTimeout(res, i ? 1500 : 300));
+    await new Promise((res) => setTimeout(res, i ? 4e3 : 300));
   }
 }
 async function api(path, opts) {

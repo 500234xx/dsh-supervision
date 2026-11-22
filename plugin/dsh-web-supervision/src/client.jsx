@@ -293,7 +293,7 @@ async function fetchOrg(names, users) {
                 return
             }
         } catch { /* 瞬断：退避后重试 */ }
-        await new Promise((res) => setTimeout(res, i ? 1500 : 300))
+        await new Promise((res) => setTimeout(res, i ? 4000 : 300))
     }
 }
 
