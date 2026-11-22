@@ -2665,8 +2665,11 @@ function Panel({ t }) {
         ? (me.inspector ? 'ledger'
             : ((me.dept_admin_of || []).length > 0
                 || (me.dept_head_of || []).length > 0) ? 'approve' : 'work')
-        : 'work';
-    const [view, setView] = useState(defaultView);
+        : null;
+    // null = 身份未定（/me 还没回来）或未手选——渲染走身份默认，
+    // 手选一次后不再回退
+    const [view, setView] = useState(null);
+    const effectiveView = view || defaultView || 'work';
     const load = () => {
         api('/categories').then((b) => setCats(b.categories)).catch((e) => e.loginUrl && setLogin(e.loginUrl));
         api('/tasks').then((b) => setTasks(b.tasks)).catch(() => {});
@@ -2867,11 +2870,11 @@ function Panel({ t }) {
                     .map(([k, label]) => (
                         <button key={k} type="button"
                             data-testid={`sup-view-${k}`}
-                            className={`dws-view ${view === k ? 'on' : ''}`}
+                            className={`dws-view ${effectiveView === k ? 'on' : ''}`}
                             onClick={() => setView(k)}>{label}</button>
                     ))}
             </div>
-            {view === 'work' && (
+            {effectiveView === 'work' && (
                 <div className="dws-card" data-testid="sup-view-body-work">
                     <div className="dws-card-head static">
                         <span className="dws-card-title">{t('vMyTasks')}</span>
@@ -2884,7 +2887,7 @@ function Panel({ t }) {
                         today={today} onChanged={load} />
                 </div>
             )}
-            {view === 'approve' && (
+            {effectiveView === 'approve' && (
                 <div className="dws-card" data-testid="sup-view-body-approve">
                     <div className="dws-card-head static">
                         <span className="dws-card-title">{t('vApprove')}</span>
@@ -2896,7 +2899,7 @@ function Panel({ t }) {
                     </div>
                 </div>
             )}
-            {view === 'cockpit' && (() => {
+            {effectiveView === 'cockpit' && (() => {
                 const lead = tasks.filter((x) =>
                     x.lead_leader === me?.username
                     || x.issue_leader === me?.username);
@@ -2912,7 +2915,7 @@ function Panel({ t }) {
                     </div>
                 );
             })()}
-            {view === 'ledger' && (
+            {effectiveView === 'ledger' && (
                 <div data-testid="sup-view-body-ledger">
                     {cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => (
                         <CategoryBlock key={c.id} cat={c} deptNames={deptNames} orgUsers={orgUsers} me={me} t={t}

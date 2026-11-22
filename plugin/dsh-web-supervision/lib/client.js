@@ -44871,8 +44871,9 @@ function Panel({ t }) {
   const [attention, setAttention] = (0, import_react.useState)(null);
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
-  const defaultView = me ? me.inspector ? "ledger" : (me.dept_admin_of || []).length > 0 || (me.dept_head_of || []).length > 0 ? "approve" : "work" : "work";
-  const [view, setView] = (0, import_react.useState)(defaultView);
+  const defaultView = me ? me.inspector ? "ledger" : (me.dept_admin_of || []).length > 0 || (me.dept_head_of || []).length > 0 ? "approve" : "work" : null;
+  const [view, setView] = (0, import_react.useState)(null);
+  const effectiveView = view || defaultView || "work";
   const load = () => {
     api("/categories").then((b) => setCats(b.categories)).catch((e2) => e2.loginUrl && setLogin(e2.loginUrl));
     api("/tasks").then((b) => setTasks(b.tasks)).catch(() => {
@@ -45143,13 +45144,13 @@ function Panel({ t }) {
       {
         type: "button",
         "data-testid": `sup-view-${k}`,
-        className: `dws-view ${view === k ? "on" : ""}`,
+        className: `dws-view ${effectiveView === k ? "on" : ""}`,
         onClick: () => setView(k),
         children: label
       },
       k
     )) }),
-    view === "work" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-work", children: [
+    effectiveView === "work" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-work", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vMyTasks") }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         TaskTable,
@@ -45170,7 +45171,7 @@ function Panel({ t }) {
         }
       )
     ] }),
-    view === "approve" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-approve", children: [
+    effectiveView === "approve" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-approve", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vApprove") }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "4px 14px 14px" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         ApproveGroups,
@@ -45185,7 +45186,7 @@ function Panel({ t }) {
         }
       ) })
     ] }),
-    view === "cockpit" && (() => {
+    effectiveView === "cockpit" && (() => {
       const lead = tasks.filter((x) => x.lead_leader === me?.username || x.issue_leader === me?.username);
       return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-cockpit", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head static", children: [
@@ -45213,7 +45214,7 @@ function Panel({ t }) {
         )
       ] });
     })(),
-    view === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-view-body-ledger", children: cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-view-body-ledger", children: cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       CategoryBlock,
       {
         cat: c,
