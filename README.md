@@ -30,14 +30,13 @@
 # 2. 接入本场景：
 git clone <本仓库> dsh-supervision && cd dsh-supervision
 # 2a. 插件进底座镜像构建上下文并重建 instance 镜像
-#     （底座按目录原样 COPY；预装与否看 2b 的 DSH_PLUGINS 名单）
+#     （headless MCP 补位引用包内路径；装载走 目录+用户安装声明）
 cp -R plugin/dsh-web-supervision <底座>/deploy/instance/plugins/
 docker compose -f <底座>/deploy/docker-compose.yml build instance-image
 # 2b. 部署 .env 增补：
-#       DSH_PLUGINS=底座名单... dsh-web-supervision
-#         ↑ 预装名单必须写上场景插件：compose 的 env 合并是整表替换、
-#           做不到「追加」，场景片段刻意不设 DSH_PLUGINS（见 compose.yml）
 #       DSH_SUPERVISION_API_TOKEN=<随机长串>
+#     （DSH_PLUGINS 不动——它是底座系统必须件名单，业务插件不预装，
+#      见底座 docs/adr/0001；场景插件走「上架目录 + 用户安装声明」）
 #     重建 hub 使 env 生效：
 docker compose -f <底座>/deploy/docker-compose.yml up -d hub
 # 2c. 起场景服务：
@@ -48,26 +47,28 @@ docker compose -f <底座>/deploy/docker-compose.yml -f compose.yml up -d
 表（`DSH_SERVICE_URLS`）全部由底座按**服务接入注册表**自动生成——本场景在
 `DSH_SEED_SERVICES` 里登记自己即可（见 compose.yml），底座不写死任何场景名。
 
-场景插件的分发走两条正路，缺一不可：
+场景插件的分发一条正路（底座 docs/adr/0001）：
 
-- **预装**：`.env` 的 `DSH_PLUGINS` 写上 `dsh-web-supervision`（2a 已烘入镜像，
-  实例启动即装，spawn 不依赖内网源在位）；
-- **目录与技能/MCP**：运营台「工具箱货源」上架三件套（插件/技能/MCP 各一
-  tgz，在 `plugin/dsh-web-supervision` 及其 `skills/`、MCP 目录 `npm pack`）——
-  上架即全员，实例下次启动由底座 `dsh-web-market` 宿主侧履约装齐；
-  纪要识别技能与 MCP 通道只有这条路。
+- **上架进目录**：运营台「工具箱货源」上架三件套（插件/技能/MCP 各一
+  tgz，在 `plugin/dsh-web-supervision` 及其 `skills/`、MCP 目录 `npm pack`）；
+- **用户安装声明**：发现页点「安装」——插件类即时热装（或提示重启实例），
+  技能/MCP 下次启动装载；卸载即取消声明。2a 烘镜像只为 headless 的
+  MCP 补位文件（`DSH_HEADLESS_INSERTS` 引用包内路径），不参与装载。
 
 ### 演示栈数据（给别人演示四视角时）
 
-fresh 栈只有 ISC 名录原始表（`isc_*`）；平台侧的部门/角色投影与演示业务数据
-需要三步（工具在 `tools/`，ORIGIN 传试用入口地址；管理员 admin/wsad8246）：
+fresh 栈只有 ISC 名录原始表（`isc_*`）；平台侧的部门/角色投影、目录声明与
+演示业务数据需要四步（工具在 `tools/`，ORIGIN 传试用入口地址）：
 
 ```sh
 # 3. 组织与角色：8 部门、13 人分部门、部门三角色、主要负责人/督办专责
 uv run --with requests python tools/demo-org-setup.py <ORIGIN>
-# 4. 三件套上架（先 npm pack 出 tgz 放 tools/toolbox/）
+# 4. 三件套上架（tgz 已随 tools/toolbox/ 提交，重打包才需要 npm pack）
 uv run --with requests python tools/demo-toolbox-publish.py <ORIGIN> tools/toolbox/
-# 5. 种子业务数据：三条任务走完 建单→落实→审批生效，wux 提交一期
+# 5. 替演示账号声明安装三件套（声明驱动装载；演示中也可现场点「安装」
+#    即时生效做自服务展示）
+uv run --with requests python tools/demo-declare.py <ORIGIN>
+# 6. 种子业务数据：三条任务走完 建单→落实→审批生效，wux 提交一期
 #    （周期由调度器启动补跑/每日 00:05 拨出；任务建好后重启一次
 #     supervision 容器，让启动补跑带上新任务）
 uv run --with requests python tools/demo-seed.py <ORIGIN>
