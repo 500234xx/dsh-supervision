@@ -334,6 +334,7 @@ def test_line_executor_sees_task_in_work_view(org):
     s1, s2 = _bs(A1), _bs(A2)
     for sess, exe, dept in ((s1, E1, org[DEPT1]), (s2, E2, org[DEPT2])):
         r = sess.post(f"{SUP}/tasks/{tid}/accept", json={
+            "dept_id": dept,
             "executor": exe, "accept_criteria": "按期完成",
             "deadline": "2026-12-31", "feedback_freq": "每周五",
         }, timeout=60)

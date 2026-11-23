@@ -219,6 +219,28 @@ def test_stats_sentence_numbers(org):
         "承担年度重点工作1项、正常推进1项、滞后0项。")
 
 
+def test_draft_by_agent(org):
+    """部门角色的智能体经 MCP sup_mreport_draft 写 sections；
+    外人被拒；统计句不被草稿覆盖。"""
+    rid = _state["rid"]
+    ok, err = _mcp_text(OTHER, "sup_mreport_draft", {
+        "mreport_id": rid, "sections": {"工作提醒": "x"}})
+    assert ok is None and err["code"] == -32003
+    ok, err = _mcp_text(HD, "sup_mreport_draft", {
+        "mreport_id": rid,
+        "sections": {
+            "上月工作开展情况": "草稿想顶掉统计句的正文",
+            "存在问题及建议": "智能体起草的问题"}})
+    assert err is None and ok["ok"]
+    d = _bs(AD).get(f"{SUP}/mreports/{rid}", timeout=15).json()
+    first = d["sections"]["上月工作开展情况"]
+    assert first.startswith(d["stats"])
+    assert "草稿想顶掉统计句的正文" in first
+    assert d["sections"]["存在问题及建议"] == "智能体起草的问题"
+    # 草稿不提交——状态仍 draft
+    assert d["status"] == "draft"
+
+
 def test_edit_lock_exclusive(org):
     """同一时间只一人编辑：AD 拿锁后 AD2/OTHER 编辑被拒；
     保存时统计句不被覆盖。"""
@@ -251,28 +273,6 @@ def test_edit_lock_exclusive(org):
     assert "手工写的开展情况正文" in first
     assert d["sections"]["本月工作计划"].startswith("下月完成联调")
     assert "联调环境已通" in d["tables"][0]["rows"][0]["工作进展"]
-
-
-def test_draft_by_agent(org):
-    """部门角色的智能体经 MCP sup_mreport_draft 写 sections；
-    外人被拒；统计句不被草稿覆盖。"""
-    rid = _state["rid"]
-    ok, err = _mcp_text(OTHER, "sup_mreport_draft", {
-        "mreport_id": rid, "sections": {"工作提醒": "x"}})
-    assert ok is None and err["code"] == -32003
-    ok, err = _mcp_text(HD, "sup_mreport_draft", {
-        "mreport_id": rid,
-        "sections": {
-            "上月工作开展情况": "草稿想顶掉统计句的正文",
-            "存在问题及建议": "智能体起草的问题"}})
-    assert err is None and ok["ok"]
-    d = _bs(AD).get(f"{SUP}/mreports/{rid}", timeout=15).json()
-    first = d["sections"]["上月工作开展情况"]
-    assert first.startswith(d["stats"])
-    assert "草稿想顶掉统计句的正文" in first
-    assert d["sections"]["存在问题及建议"] == "智能体起草的问题"
-    # 草稿不提交——状态仍 draft
-    assert d["status"] == "draft"
 
 
 def test_head_submit_inspector_reject(org):
