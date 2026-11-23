@@ -9,6 +9,8 @@ A4：正文页纵向（标题/四章），附表页横向。标题方正小标�
 本脚本生成的是纯版式模板（无任何真实数据），可直接进仓库。
 """
 
+import os
+
 from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -82,8 +84,11 @@ def main():
         "{%tr endfor %}")
     _para(doc, "{%p endfor %}", "宋体", 10)
 
-    doc.save("deploy/platform/app/templates/mreport.docx")
-    print("wrote mreport.docx")
+    out = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "templates", "mreport.docx")
+    doc.save(out)
+    print(f"wrote {out}")
 
 
 if __name__ == "__main__":

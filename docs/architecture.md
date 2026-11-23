@@ -101,6 +101,7 @@ flowchart TB
         end
     end
     ORG_T -->|"角色映射的是人名录账号<br/>（经 hub 名单，不直连 ISC）"| BASE_T
+    SUP_T -->|"唯一例外：seen_users 可用性标记<br/>写平台 0001 迁移建的表<br/>（服务可用性隐含依赖底座迁移先落）"| BASE_T
 ```
 
 审计边界：底座 `action_log` 只记平台通道行为；本场景审批链/填报历史是

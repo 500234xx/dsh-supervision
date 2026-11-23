@@ -44868,6 +44868,7 @@ function Panel({ t }) {
   const [fDept, setFDept] = (0, import_react.useState)("");
   const [fStatus, setFStatus] = (0, import_react.useState)("");
   const [picked, setPicked] = (0, import_react.useState)([]);
+  const [openTodo, setOpenTodo] = (0, import_react.useState)(null);
   const [attention, setAttention] = (0, import_react.useState)(null);
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
@@ -45081,65 +45082,88 @@ function Panel({ t }) {
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "0 14px 12px" }, children: todos.map((td, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "div",
-        {
-          className: "dws-todo",
-          "data-testid": `sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`,
-          children: [
-            td.step_id && td.kind !== "read" && !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              "input",
-              {
-                type: "checkbox",
-                "data-testid": `sup-todo-check-${td.step_id}`,
-                checked: picked.includes(td.step_id),
-                onChange: () => setPicked(
-                  picked.includes(td.step_id) ? picked.filter((x) => x !== td.step_id) : [...picked, td.step_id]
-                )
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
-              directive: t("todoDirective"),
-              accept_fill: t("todoFill"),
-              accept_approve: t("todoApprove"),
-              report_fill: t("todoReport"),
-              report_approve: t("todoApprove"),
-              completion_approve: t("todoApprove"),
-              change_approve: t("todoApprove"),
-              read: t("todoRead")
-            }[td.kind] || td.kind }),
-            td.kind === "directive" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              import_dsh_client_ui_primitives.Button,
-              {
-                variant: "outline",
-                "data-testid": `sup-ack-${td.directive_id}`,
-                onClick: () => api(
-                  `/directives/${td.directive_id}/ack`,
-                  { method: "POST" }
-                ).then(load),
-                children: t("ack")
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-              td.code,
-              " ",
-              td.title,
-              td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
-              td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-                " \xB7 ",
-                t("due"),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "0 14px 12px" }, children: todos.map((td, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.default.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "div",
+          {
+            className: "dws-todo",
+            style: { cursor: "pointer" },
+            "data-testid": `sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`,
+            onClick: (e2) => {
+              if (e2.target.tagName === "INPUT" || e2.target.tagName === "BUTTON") return;
+              setOpenTodo(openTodo === td.task_id ? null : td.task_id);
+            },
+            children: [
+              td.step_id && td.kind !== "read" && !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "input",
+                {
+                  type: "checkbox",
+                  "data-testid": `sup-todo-check-${td.step_id}`,
+                  checked: picked.includes(td.step_id),
+                  onChange: () => setPicked(
+                    picked.includes(td.step_id) ? picked.filter((x) => x !== td.step_id) : [...picked, td.step_id]
+                  )
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
+                directive: t("todoDirective"),
+                accept_fill: t("todoFill"),
+                accept_approve: t("todoApprove"),
+                report_fill: t("todoReport"),
+                report_approve: t("todoApprove"),
+                completion_approve: t("todoApprove"),
+                change_approve: t("todoApprove"),
+                read: t("todoRead")
+              }[td.kind] || td.kind }),
+              td.kind === "directive" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                import_dsh_client_ui_primitives.Button,
+                {
+                  variant: "outline",
+                  "data-testid": `sup-ack-${td.directive_id}`,
+                  onClick: () => api(
+                    `/directives/${td.directive_id}/ack`,
+                    { method: "POST" }
+                  ).then(load),
+                  children: t("ack")
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
+                td.code,
                 " ",
-                td.period_end
-              ] }) : "",
-              td.late && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-late", children: [
-                " \xB7 ",
-                t("late")
+                td.title,
+                td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
+                td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
+                  " \xB7 ",
+                  t("due"),
+                  " ",
+                  td.period_end
+                ] }) : "",
+                td.late && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-late", children: [
+                  " \xB7 ",
+                  t("late")
+                ] })
               ] })
-            ] })
-          ]
-        },
-        i
-      )) })
+            ]
+          }
+        ),
+        openTodo === td.task_id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-detail-td", style: {
+          margin: "8px 0 8px 4px"
+        }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          TaskDetail,
+          {
+            task: { id: td.task_id },
+            me,
+            t,
+            cat: cats?.find(
+              (c) => c.id === (tasks.find(
+                (x) => x.id === td.task_id
+              ) || {}).category_id
+            ),
+            today,
+            onChanged: load
+          }
+        ) })
+      ] }, i)) })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: myViews.map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       "button",
@@ -45158,7 +45182,7 @@ function Panel({ t }) {
         TaskTable,
         {
           tasks: applyFilters(
-            tasks.filter((x) => x.executor === me?.username),
+            tasks.filter((x) => x.executor === me?.username || (x.line_executors || []).includes(me?.username)),
             statF,
             stats,
             fDept,

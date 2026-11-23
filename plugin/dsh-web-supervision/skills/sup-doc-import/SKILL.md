@@ -32,6 +32,11 @@ description: 把督办专责上传的纪要/报告/批示件或 Excel 台账识�
   progress_note, progress_pct, delay_note}`，没有就省略
 - `classify`：按类别 `config.levels` 顺序的分类值（"按部门"级
   不用填，平台自动写）
+- `extra`：导入详情 `custom_fields` 给出的自定义字段值
+  `{key: value}`。字段含义按任务内容语义判断：如周月会类别的
+  Ⅰ级分类/Ⅱ级分类/Ⅲ级分类（安全生产、电力保供、数字化…），
+  从纪要上下文和任务性质推断归入哪一类；拿不准的字段留空，
+  专责确认时可在页面补。
 
 ## 原则
 

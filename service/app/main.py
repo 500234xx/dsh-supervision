@@ -6,7 +6,8 @@
   未登录请求由 /oauth_login 跳到平台的 oauth_login 完成认证后回来；
 - 实例直连 http://supervision:8000，拿自己的 JUPYTERHUB_API_TOKEN
   自证，本服务回查 hub 得到令牌属主。
-表结构由平台侧 alembic 统一管理（本服务不跑迁移）。
+表结构由本服务自己的 alembic 管理（独立版本表 sup_alembic_version；
+start.sh 全新库全量跑、本链库正常 upgrade、底座旧链库 stamp 收编）。
 """
 
 import base64
@@ -14,6 +15,7 @@ import calendar as _cal
 import datetime
 import io
 import json
+import sys
 import math
 import os
 import re
@@ -30,6 +32,7 @@ from fastapi.responses import (
 )
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from app.doc_extract import (
     NoTextExtracted,
@@ -189,12 +192,16 @@ def _check_enabled(username: str):
 def _identify(request: Request):
     """返回 (username, source)；未认出时 (None, None)。
 
-    browser 来源会被停用检查（_check_enabled 抛 _AuthDenied）。
+    两个通道同口径：停用账号立即失效——浏览器会话和已签发的
+    实例令牌都不能在停用后继续读写（_check_enabled 抛 _AuthDenied）。
     """
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("token "):
         name = _user_for_token(auth.split(None, 1)[1])
-        return (name, "instance") if name else (None, None)
+        if name:
+            _check_enabled(name)
+            return (name, "instance")
+        return (None, None)
     name = _browser_user(request)
     if name:
         _check_enabled(name)
@@ -238,9 +245,18 @@ def _is_admin(username: str) -> bool:
     return HUB_ADMIN_ROLE in (r.json().get("roles") or [])
 
 
+_DIR_CACHE = {"at": 0.0, "val": None}
+
+
 def _users_directory() -> dict | None:
-    """账号是否还能用。本地账号看授权表；门户账号不在那张表里，
-    只要 hub 里有这个人就按启用。查询失败返回 None。"""
+    """账号是否还能用（60s 缓存：hub 全量名单每个请求打两次
+    HTTP，hub 一抖全线 503）。本地账号看授权表；门户账号不在
+    那张表里，只要 hub 里有这个人就按启用。查询失败返回 None。"""
+    import time as _time
+
+    if _DIR_CACHE["val"] is not None \
+            and _time.monotonic() - _DIR_CACHE["at"] < 60:
+        return _DIR_CACHE["val"]
     native = None
     try:
         r = httpx.get(
@@ -268,6 +284,7 @@ def _users_directory() -> dict | None:
         name = user.get("name")
         if name and name not in native:
             native[name] = True
+    _DIR_CACHE["at"], _DIR_CACHE["val"] = _time.monotonic(), native
     return native
 
 
@@ -1337,12 +1354,16 @@ def sup_tasks(request: Request):
     resp_ids: dict[int, set[int]] = {}
     assist_ids: dict[int, set[int]] = {}
     line_ppl: dict[int, set[str]] = {}
+    resp_execs: dict[int, set[str]] = {}
     for lr in line_rows:
         involved.setdefault(lr.task_id, set()).add(lr.dept_id)
         if lr.kind == "assist":
             assist_ids.setdefault(lr.task_id, set()).add(lr.dept_id)
         else:
             resp_ids.setdefault(lr.task_id, set()).add(lr.dept_id)
+            if lr["executor"]:
+                resp_execs.setdefault(
+                    lr.task_id, set()).add(lr["executor"])
         line_ppl.setdefault(lr.task_id, set()).update(
             _line_people(lr))
     out = []
@@ -1354,6 +1375,8 @@ def sup_tasks(request: Request):
         row = _task_out(r, cat_names)
         row["dept_ids"] = sorted(resp_ids.get(r.id) or [])
         row["assist_ids"] = sorted(assist_ids.get(r.id) or [])
+        # 各责任线的执行人：办理视角给 S7 非主线的线执行人用
+        row["line_executors"] = sorted(resp_execs.get(r.id) or [])
         out.append(row)
     return {"tasks": out}
 
@@ -1384,7 +1407,7 @@ def sup_task_detail(task_id: int, request: Request):
             {"i": task_id},
         ).mappings().all()
         # 未结填报：open/flow 的全部期次（多期并存可各自补填/
-        # 补批）；current_report 仍指最新一期供旧端兼容
+        # 补批）；current_report 指最新一期，面板填报表单取它
         reps = conn.execute(
             text(
                 "SELECT * FROM sup_reports WHERE task_id = :i"
@@ -1741,6 +1764,15 @@ def sup_create_task(request: Request, body: dict):
                       " required"},
             400,
         )
+    status_in = (body.get("status") or "").strip() or "推进中"
+    if status_in not in ("推进中", "已完成", "延期", "滞后"):
+        return JSONResponse(
+            {"error": "status must be 推进中/已完成/延期/滞后"}, 400)
+    for k in ("deadline", "assign_date"):
+        v = (body.get(k) or "").strip()
+        if v and not _safe_date(v):
+            return JSONResponse(
+                {"error": f"{k} must be an ISO date"}, 400)
     if any(i not in depts for i in resp_ids + assist_ids):
         return JSONResponse({"error": "no such department"}, 400)
     dept_id = resp_ids[0]  # 主责任部门（列表展示/旧字段冗余）
@@ -1765,7 +1797,7 @@ def sup_create_task(request: Request, body: dict):
         "accept_criteria": _pick("accept_criteria", ""),
         "deadline": deadline,
         "progress": _pick("progress", ""),
-        "status": _pick("status", "推进中"),
+        "status": status_in,
         "remark": _pick("remark", ""),
         "created_by": name,
     }
@@ -3198,7 +3230,7 @@ def sup_export_tasks(request: Request):
         "下达领导": "issue_leader", "主要负责人": "principal",
         "编号": "code",
     }
-    levels = cfg.get("classify_levels") or cfg.get("levels") or []
+    levels = cfg.get("levels") or []
     level_names = [
         lv["name"] if isinstance(lv, dict) else str(lv)
         for lv in levels
@@ -3478,6 +3510,9 @@ def _mr_cfg_err(cfg):
                 or not isinstance(t.get("columns"), list)
                 or not t["columns"]):
             return "each table needs name + columns list"
+        # 导出模板固定 6 列：配超在模板时就报，不等导出静默丢列
+        if len(t["columns"]) > 6:
+            return "each table max 6 columns (export layout)"
     return None
 
 
@@ -3620,7 +3655,7 @@ async def sup_mreport_issue_create(request: Request):
                 ),
                 {"m": month, "t": tpl, "u": name},
             ).scalar()
-        except Exception:
+        except IntegrityError:
             return JSONResponse(
                 {"error": "issue for month exists"}, 409)
         for d in depts:
@@ -3732,6 +3767,9 @@ async def sup_mreport_lock(report_id: int, request: Request):
             return JSONResponse({"error": "not found"}, 404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "not editable"}, 403)
+        if mr["status"] == "submitted":
+            return JSONResponse(
+                {"error": "已提交月报不可编辑"}, 409)
         if mr["editor"] and mr["editor"] != name:
             return JSONResponse(
                 {"error": f"{mr['editor']} 正在编辑",
@@ -3766,6 +3804,9 @@ async def sup_mreport_save(report_id: int, request: Request):
             return JSONResponse({"error": "not found"}, 404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "not editable"}, 403)
+        if mr["status"] == "submitted":
+            return JSONResponse(
+                {"error": "已提交月报不可编辑"}, 409)
         if mr["editor"] != name:
             return JSONResponse(
                 {"error": "not the current editor"}, 409)
@@ -3798,6 +3839,11 @@ def _sup_mreport_draft_write(name, report_id, sections):
         if not (_is_inspector(name)
                 or mr["dept_id"] in _my_dept_roles(name)):
             return (-32003, "not editable")
+        if mr["status"] == "submitted":
+            return (-32006, "已提交月报不可编辑")
+        # 页面同一条规矩：别人持锁时智能体不能整体覆盖
+        if mr["editor"] and mr["editor"] != name:
+            return (-32005, f"{mr['editor']} 正在编辑")
         month, secs = _mr_issue_ctx(conn, mr)
         stats = _mr_stats_sentence(conn, mr["dept_id"], month)
         cur = json.loads(mr["sections"] or "{}")
@@ -4194,8 +4240,8 @@ def _llm_check(payload_text: str) -> dict | None:
         return None
 
 
-def _run_quality_check(conn, task, rep) -> None:
-    """组织质检输入并写 sup_report_checks；失败什么都不写。"""
+def _quality_payload(conn, task, rep) -> str:
+    """组织质检输入（纯读，随提交事务跑）。"""
     dirs = conn.execute(
         text(
             "SELECT text FROM sup_directives WHERE task_id = :t"
@@ -4211,7 +4257,7 @@ def _run_quality_check(conn, task, rep) -> None:
         ),
         {"t": task["id"], "i": rep["id"]},
     ).mappings().all()
-    payload = "\n".join(
+    return "\n".join(
         [
             f"任务内容：{task['title']}",
             f"完成标准：{task['accept_criteria'] or '-'}",
@@ -4229,21 +4275,28 @@ def _run_quality_check(conn, task, rep) -> None:
             f"延期说明：{rep['delay_note'] or '-'}",
         ]
     )
+
+
+def _quality_check_write(task, rep, payload: str) -> None:
+    """事务外调模型写 sup_report_checks（S18 相似比对同款纪律：
+    模型慢/挂不拖死提交事务——idle_in_transaction 30s 会杀）；
+    失败什么都不写。"""
     verdict = _llm_check(payload)
     if verdict is None:
         return
-    conn.execute(
-        text(
-            "INSERT INTO sup_report_checks"
-            " (report_id, task_id, has_issue, category, opinion,"
-            " created_at) VALUES (:r, :t, :h, :c, :o, now())"
-        ),
-        {
-            "r": rep["id"], "t": task["id"],
-            "h": verdict["has_issue"], "c": verdict["category"],
-            "o": verdict["opinion"],
-        },
-    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO sup_report_checks"
+                " (report_id, task_id, has_issue, category, opinion,"
+                " created_at) VALUES (:r, :t, :h, :c, :o, now())"
+            ),
+            {
+                "r": rep["id"], "t": task["id"],
+                "h": verdict["has_issue"], "c": verdict["category"],
+                "o": verdict["opinion"],
+            },
+        )
 
 
 def sup_attention(request: Request):
@@ -4590,11 +4643,25 @@ def sup_directive_ack(directive_id: int, request: Request):
 
 def _import_row(r) -> dict:
     normalized = json.loads(r["normalized"])
+    # 本类别的自定义字段定义一并给出：智能体按内容语义归类
+    # （如周月会的 Ⅰ/Ⅱ/Ⅲ级分类）填进候选的 extra（材料 1.1）
+    cf = []
+    with engine.connect() as conn:
+        cat = conn.execute(
+            text("SELECT config FROM sup_categories WHERE id = :c"),
+            {"c": r["category_id"]},
+        ).scalar()
+    if cat:
+        cf = [
+            {"key": f["key"], "label": f["label"]}
+            for f in (json.loads(cat).get("custom_fields") or [])
+        ]
     return {
         "id": r["id"], "category_id": r["category_id"],
         "filename": r["filename"], "status": r["status"],
         "kind": "doc" if isinstance(normalized, dict) else "sheet",
         "normalized": normalized,
+        "custom_fields": cf,
         "candidates": json.loads(r["candidates"] or "[]"),
         "created_at": r["created_at"],
     }
@@ -4637,7 +4704,8 @@ async def sup_import_create(request: Request):
     data = await f.read()
     fname = f.filename
     # sheet=Excel 台账规整；upload=Word/PDF 文件转文本（S12）。
-    # 先按扩展名验来源门控，再花成本抽取/规整
+    # 先按扩展名验来源门控，再花成本抽取/规整——抽取在事务外
+    # （大 PDF/大表超 30s 会撞 idle_in_transaction 被整单杀掉）
     if is_doc_name(fname):
         kind, source = "doc", "upload"
     elif fname.lower().endswith((".doc", ".ppt", ".pptx")):
@@ -4646,7 +4714,7 @@ async def sup_import_create(request: Request):
                       "or .xlsx"}, 400)
     else:
         kind, source = "sheet", "sheet"
-    with engine.begin() as conn:
+    with engine.connect() as conn:
         cat = conn.execute(
             text(
                 "SELECT id, enabled, config FROM sup_categories"
@@ -4654,37 +4722,38 @@ async def sup_import_create(request: Request):
             ),
             {"c": cat_id},
         ).mappings().first()
-        if not cat or not cat["enabled"] \
-                or source not in (
-                    json.loads(cat["config"]).get("sources") or []):
+    if not cat or not cat["enabled"] \
+            or source not in (
+                json.loads(cat["config"]).get("sources") or []):
+        return JSONResponse(
+            {"error": f"{source} source not enabled for "
+                      "category"},
+            403,
+        )
+    if kind == "doc":
+        try:
+            text_body = extract_text(fname, data)
+        except NoTextExtracted:
             return JSONResponse(
-                {"error": f"{source} source not enabled for "
-                          "category"},
-                403,
+                {"error": "file has no extractable text "
+                          "(scanned/image-only)"},
+                422,
             )
-        if kind == "doc":
-            try:
-                text_body = extract_text(fname, data)
-            except NoTextExtracted:
-                return JSONResponse(
-                    {"error": "file has no extractable text "
-                              "(scanned/image-only)"},
-                    422,
-                )
-            except Exception:
-                return JSONResponse(
-                    {"error": "not a readable document"}, 400)
-            normalized = {"kind": "doc", "text": text_body}
-        else:
-            try:
-                sheets = normalize_xlsx(data)
-            except Exception:
-                return JSONResponse(
-                    {"error": "not a readable xlsx"}, 400)
-            if not sheets:
-                return JSONResponse(
-                    {"error": "no usable sheet"}, 400)
-            normalized = sheets
+        except Exception:
+            return JSONResponse(
+                {"error": "not a readable document"}, 400)
+        normalized = {"kind": "doc", "text": text_body}
+    else:
+        try:
+            sheets = normalize_xlsx(data)
+        except Exception:
+            return JSONResponse(
+                {"error": "not a readable xlsx"}, 400)
+        if not sheets:
+            return JSONResponse(
+                {"error": "no usable sheet"}, 400)
+        normalized = sheets
+    with engine.begin() as conn:
         iid = conn.execute(
             text(
                 "INSERT INTO sup_imports (category_id, created_by,"
@@ -4831,6 +4900,15 @@ def sup_import_confirm(import_id: int, request: Request):
                 return JSONResponse(
                     {"error": f"candidate #{i + 1}: "
                               "title/deadline/dept_names required"},
+                    400,
+                )
+            cand_status = (cand.get("status") or "").strip() \
+                or "推进中"
+            if cand_status not in (
+                    "推进中", "已完成", "延期", "滞后"):
+                return JSONResponse(
+                    {"error": f"candidate #{i + 1}: status must be"
+                              " 推进中/已完成/延期/滞后"},
                     400,
                 )
             prepared.append(
@@ -5302,11 +5380,13 @@ async def sup_report_submit(report_id: int, request: Request):
         if not approve:
             # 无审批链直接办结："已完成"照常开销项环节
             _finish_report(conn, report_id)
-        _run_quality_check(conn, task, {
+        qc_payload = _quality_payload(conn, task, {
             **dict(r), "report_status": status,
             "progress_note": note, "progress_pct": pct,
             "delay_note": delay,
         })
+    # 质检在提交事务落定后跑：模型慢/挂不影响已提交的填报
+    _quality_check_write(task, r, qc_payload)
     return {"ok": True, "status": new_status, "steps": len(approve)}
 
 # ---------- P3：智能体工具的 MCP 通道 ----------
@@ -5796,6 +5876,9 @@ def _start_scheduler():
             BackgroundScheduler,
         )
     except ImportError:
+        print("[supervision] apscheduler 未装：周期生成静默停用，"
+              "靠 DSH_SUPERVISION_TEST_HOOKS 拨期或手工触发",
+              file=sys.stderr)
         return
     sch = BackgroundScheduler()
     sch.add_job(

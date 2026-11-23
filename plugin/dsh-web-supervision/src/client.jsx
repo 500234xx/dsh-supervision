@@ -2655,6 +2655,7 @@ function Panel({ t }) {
     const [fDept, setFDept] = useState('');
     const [fStatus, setFStatus] = useState('');
     const [picked, setPicked] = useState([]);
+    const [openTodo, setOpenTodo] = useState(null);
     const [attention, setAttention] = useState(null);
     const [mrOpen, setMrOpen] = useState(null);
     const [err, setErr] = useState(null);
@@ -2699,8 +2700,8 @@ function Panel({ t }) {
         setPicked([]);
     };
     useEffect(load, []);
-    // 部门名展示 + 人员型自定义字段候选：走插件宿主代理（实例令牌），
-    // 不要求用户先有平台会话；瞬断三次退避重试（fetchOrg）
+    // 部门名展示 + 人员型自定义字段候选：与面板其他请求同一条
+    // 平台会话通道（/api/org），无重试——首版即此设计
     useEffect(() => {
         fetchOrg(setDeptNames, setOrgUsers);
     }, [tasks]);
@@ -2838,8 +2839,15 @@ function Panel({ t }) {
                     </div>
                     <div style={{ padding: '0 14px 12px' }}>
                         {todos.map((td, i) => (
-                            <div key={i} className="dws-todo"
-                                data-testid={`sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`}>
+                            <React.Fragment key={i}>
+                            <div className="dws-todo"
+                                style={{ cursor: 'pointer' }}
+                                data-testid={`sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`}
+                                onClick={(e) => {
+                                    if (e.target.tagName === 'INPUT'
+                                        || e.target.tagName === 'BUTTON') return;
+                                    setOpenTodo(openTodo === td.task_id ? null : td.task_id);
+                                }}>
                                 {td.step_id && td.kind !== 'read'
                                         && !td.score_required && (
                                     <input type="checkbox"
@@ -2878,6 +2886,18 @@ function Panel({ t }) {
                                     {td.late && <span className="dws-late"> · {t('late')}</span>}
                                 </span>
                             </div>
+                            {openTodo === td.task_id && (
+                                <div className="dws-detail-td" style={{
+                                    margin: '8px 0 8px 4px' }}>
+                                    <TaskDetail task={{ id: td.task_id }}
+                                        me={me} t={t} cat={cats?.find(
+                                            (c) => c.id === (tasks.find(
+                                                (x) => x.id === td.task_id) || {}).category_id)}
+                                        today={today}
+                                        onChanged={load} />
+                                </div>
+                            )}
+                            </React.Fragment>
                         ))}
                     </div>
                 </div>
@@ -2897,7 +2917,10 @@ function Panel({ t }) {
                     </div>
                     <TaskTable
                         tasks={applyFilters(
-                            tasks.filter((x) => x.executor === me?.username),
+                            tasks.filter((x) =>
+                                x.executor === me?.username
+                                || (x.line_executors || [])
+                                    .includes(me?.username)),
                             statF, stats, fDept, fStatus)}
                         deptNames={deptNames} me={me} t={t} cat={null}
                         today={today} onChanged={load} />

@@ -172,8 +172,10 @@ function render() {
     || '<tr><td colspan="4" class="muted">名录成员尚未分部门</td></tr>';
 }
 async function savePrincipal() {
+  if (!$('#principal').value)
+    return note({message: '主要负责人不能为空'});
   try { await api('/admin/org/principal', {method: 'PUT',
-    body: JSON.stringify({username: $('#principal').value})});
+      body: JSON.stringify({username: $('#principal').value})});
     await load(); } catch (e) { note(e); }
 }
 async function addInspector() {
@@ -191,16 +193,17 @@ async function delInspector(u) {
 }
 async function saveRoles(id) {
   try { await api(`/admin/departments/${id}/roles`, {method: 'PUT',
-    body: JSON.stringify({
-      admin: $(`#ad-${id}`).value || '',
-      head: $(`#hd-${id}`).value || '',
-      leader: $(`#ld-${id}`).value || ''})});
+      body: JSON.stringify({
+      // 空选 = 清掉该角色：端点按 null 删记录（'' 会被当成用户名拒绝）
+      admin: $(`#ad-${id}`).value || null,
+      head: $(`#hd-${id}`).value || null,
+      leader: $(`#ld-${id}`).value || null})});
     await load(); } catch (e) { note(e); }
 }
 async function toggleDept(id) {
   const dp = (ORG.departments || []).find(x => x.id === id);
-  try { await api(`/admin/departments/${id}`, {method: 'PUT',
-    body: JSON.stringify({enabled: !dp.enabled})});
+  try { await api(`/admin/departments/${id}`, {method: 'PATCH',
+      body: JSON.stringify({enabled: !dp.enabled})});
     await load(); } catch (e) { note(e); }
 }
 async function newDept() {

@@ -96,6 +96,11 @@ def org(stack):  # noqa: F811
         cfg = dict(base_cfg, sources=sources)
         if key == "cat_up":
             cfg["levels"] = [{"name": "板块"}]
+            cfg["custom_fields"] = [
+                {"key": "cls1", "label": "Ⅰ级分类", "type": "text"},
+                {"key": "cls2", "label": "Ⅱ级分类", "type": "text"},
+                {"key": "cls3", "label": "Ⅲ级分类", "type": "text"},
+            ]
         r = si.post(f"{SUP}/categories", json={
             "name": f"S12{code}{uuid.uuid4().hex[:3]}",
             "code": f"{code}{uuid.uuid4().hex[:3].upper()}",
@@ -157,6 +162,9 @@ def test_agent_proposes_and_confirm(org):
     assert detail is not None
     assert detail["kind"] == "doc"
     assert "议定事项" in detail["normalized"]["text"]
+    # 类别自定义字段随详情下发：智能体按此归类（材料 1.1）
+    assert {f["key"] for f in detail["custom_fields"]} == \
+        {"cls1", "cls2", "cls3"}, detail["custom_fields"]
     # 智能体给出候选：条目 + 交办时间 + 建议部门
     title = f"完成信息化建设方案编制{uuid.uuid4().hex[:4]}"
     r = s.post(f"{base}/import?id={iid}", json={
@@ -165,6 +173,8 @@ def test_agent_proposes_and_confirm(org):
             "assist_names": [DEPT2],
             "assign_date": "2026-11-18", "deadline": "2026-11-30",
             "classify": ["板块A"],
+            "extra": {"cls1": "安全生产", "cls2": "安全管理",
+                      "cls3": "电力保供"},
             "status": "推进中"}]}, timeout=15)
     assert r.status_code == 200, f"{r.status_code} {r.text}"
     si = _state["insp"]
@@ -176,6 +186,8 @@ def test_agent_proposes_and_confirm(org):
     assert t["assign_date"] == "2026-11-18"
     assert t["deadline"] == "2026-11-30"
     assert t["classify"] == ["板块A"]
+    assert t["extra"] == {"cls1": "安全生产", "cls2": "安全管理",
+                           "cls3": "电力保供"}
     # 配合部门落成 assist 线
     d = si.get(f"{SUP}/tasks/{t['id']}", timeout=15).json()
     kinds = {(l["dept_id"], l["kind"]) for l in d["dept_lines"]}

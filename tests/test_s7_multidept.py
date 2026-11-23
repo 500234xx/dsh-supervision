@@ -307,3 +307,63 @@ def test_all_depts_shortcut(org):
     org_map = si.get(f"{P}/api/org", timeout=15).json()
     enabled = {x["id"] for x in org_map["departments"] if x["enabled"]}
     assert {l["dept_id"] for l in resp} == enabled
+
+
+def test_line_executor_sees_task_in_work_view(org):
+    """浏览器级：非主线的线执行人在办理视角看得到任务。
+
+    此前四个视角都只按任务级 executor 过滤，S7 第二条责任线的
+    执行人在 UI 上是死角（API 可见、界面不可见）。"""
+    from playwright.sync_api import sync_playwright
+
+    from sup_browser import DshPage
+
+    si = _state["insp"]
+    r = si.post(f"{SUP}/tasks", json={
+        "category_id": _state["cat_id"],
+        "title": "S7 线执行人浏览器任务",
+        "assign_date": "2026-11-18",
+        "dept_ids": [org[DEPT1], org[DEPT2]],
+        "deadline": "2026-12-31",
+    }, timeout=60)
+    assert r.status_code == 200, r.text
+    code = r.json()["code"]
+    tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=60)
+               .json()["tasks"] if t["code"] == code)
+    # 两条线各自落实：E2 是第二条线的执行人（不是任务级 executor）
+    s1, s2 = _bs(A1), _bs(A2)
+    for sess, exe, dept in ((s1, E1, org[DEPT1]), (s2, E2, org[DEPT2])):
+        r = sess.post(f"{SUP}/tasks/{tid}/accept", json={
+            "executor": exe, "accept_criteria": "按期完成",
+            "deadline": "2026-12-31", "feedback_freq": "每周五",
+        }, timeout=60)
+        assert r.status_code == 200, r.text
+    d = _detail(si, tid)
+    assert _line(d, org[DEPT2])["executor"] == E2
+    # 落实审批链逐级通过到生效：每线 部门负责人→牵头领导
+    for sess, head, lead in ((s1, H1, L1), (s2, H2, L2)):
+        for appr in (head, lead):
+            st = [x for x in _detail(sess, tid)["steps"]
+                  if x["status"] == "active" and x["approver"] == appr]
+            for step in st:
+                r = sess.post(f"{SUP}/steps/{step['id']}",
+                              json={"action": "approve"}, timeout=60)
+                assert r.status_code == 200, r.text
+    assert _detail(si, tid)["stage"] == "active"
+    pw = sync_playwright().start()
+    try:
+        dsh = DshPage(pw)
+        dsh.login(E2, PW)
+        dsh.page.goto(
+            f"{ORIGIN}/services/platform/oauth_login",
+            wait_until="domcontentloaded")
+        dsh.open_dsh(E2)
+        dsh.open_supervision_panel(E2)
+        page = dsh.page
+        # E2 是纯执行人：只有办理一档，且看得到第二条线的任务
+        page.wait_for_selector(
+            "[data-testid='sup-task-%d']" % tid, timeout=60_000)
+        tabs = page.locator("[data-testid='sup-views'] .dws-view")
+        assert [x.strip() for x in tabs.all_text_contents()] == ["办理"]
+    finally:
+        pw.stop()

@@ -21,7 +21,7 @@
   管理员/负责人/分管领导（默认牵头领导）和主要负责人，可改。
 - **落实生效（S2）**：任务下发先进 `accept_fill` 环节——出现在
   责任部门部门管理员的"待办"；他填执行人/完成标准/完成时限/
-  反馈频率提交后，按类别 `config.accept.approvers` 生成步骤
+  反馈频率提交后，按类别 `config.accept.steps`（`{role, kind}` 列表）生成步骤
   （角色名解析到任务上的同名字段，相邻同人合并为一步），逐级
   审批；退回带意见回到落实人、可改后重提交（步骤记 round）。
   全部通过后任务 `stage=active` 生效。审批机制是通用的：
@@ -32,11 +32,13 @@
   转去平台完成认证再回页。
 - **周期填报（S3）**：supervision 内 APScheduler 每天跑一次周期任务
   `_run_report_cycle`——到类别 `config.report.gen_day`（默认周一）
-  给每条生效任务生成本期填报（`(task_id, period_start)` 唯一，
+  给每条生效任务生成本期填报
+  （`(task_id, dept_id, period_kind, period_start)` 唯一——多部门
+  任务各线各一份，
   重跑/重启不重复），过了 `due_day`（默认周五）还没提交的标
   `late`（未按时反馈，督办专责按 `?late=1` 可查）。执行人原地
   填报完成状态/完成情况/形象进度（"延期"必填延期情况），提交
-  后按 `config.report.weekly.approvers` 逐级审批（复用 S2 的
+  后按 `config.report.periods[].steps`（`{role, kind}` 列表）逐级审批（复用 S2 的
   `sup_steps`，stage=`report`）；退回回到执行人可重提交。
   `DSH_SUPERVISION_TEST_HOOKS=1` 时挂 `POST /api/supervision/_cycle`
   （仅平台管理员）供测试拨动时间；compose 默认不开，e2e 环境
