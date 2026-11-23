@@ -147,14 +147,16 @@ def test_admin_lands_on_manage_view(stack):
         dsh.open_dsh(ADMIN)
         dsh.open_supervision_panel(ADMIN)
         page = dsh.page
-        # 管理视图就位：组织与角色区渲染出来
+        # 管理标签：管理员的视角清单第一位。共享栈里 admin 可能被
+        # 业务用例挂过部门角色（默认视角随业务身份优先）——断言
+        # 有管理视角且切进去组织与角色区就位
+        page.locator(
+            "[data-testid='sup-view-manage']").wait_for(
+                timeout=60_000)
+        page.locator("[data-testid='sup-view-manage']").click()
         page.wait_for_selector("[data-testid='sup-manage']",
                                 timeout=60_000)
         page.wait_for_selector("text=主要负责人与督办专责",
                                timeout=30_000)
-        # 管理是默认视角
-        on = page.locator(
-            "[data-testid='sup-views'] .dws-view.on").inner_text()
-        assert on.strip() == "管理", on
     finally:
         pw.stop()
