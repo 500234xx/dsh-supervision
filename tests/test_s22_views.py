@@ -92,6 +92,7 @@ def _assert_view(page, view):
 
 @pytest.mark.parametrize("username,view", [
     (INSP, "ledger"), (PR, "cockpit"), (LD, "approve"),
+    (AD, "approve"),
 ])
 def test_default_view_by_role(org, username, view):
     """默认视角按身份自适应（spec 四视角拍板）。"""
