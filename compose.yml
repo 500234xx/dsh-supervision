@@ -32,8 +32,11 @@ services:
 
   hub:
     environment:
-      # 实例预装名单追加场景插件（底座默认名单 + 督办）
-      DSH_PLUGINS: ${DSH_PLUGINS:-dsh-web-sample dsh-web-nav dsh-web-supervision dsh-web-market dsh-web-browser-sidebar dsh-web-entry-menu dsh-web-default-model}
+      # 这里刻意不设 DSH_PLUGINS：compose 的 env 合并是整表替换、做不到
+      # 「追加」——写了必被部署 .env 覆盖、形同虚设（曾因此静默丢过
+      # 督办插件）。场景插件的分发走两条正路：预装=部署 .env 的
+      # DSH_PLUGINS 写上 dsh-web-supervision（镜像按 README 已烘入）；
+      # 目录展示与技能/MCP=运营台「工具箱货源」上架即全员履约。
       # headless 会话的场景 MCP 补位（底座通用机制：JSON 插入表）
       DSH_HEADLESS_INSERTS: '[{"id":"dsh-web-supervision-mcp","name":"/opt/dsh-plugins/dsh-web-supervision/mcp.mjs"}]'
 
