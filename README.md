@@ -20,6 +20,7 @@
 - `compose.yml` — 场景编排片段（叠加底座 compose 使用）
 - `docs/materials/` — 需求材料（流程图 + 属性设计 v2）
 - `docs/specs/supervision.md` — 场景权威 spec（行为契约 + 四视角设计）
+- `docs/manual.md` — 操作手册（按角色分功能点，供逐条试用）
 
 ## 部署（在底座之上，两步）
 

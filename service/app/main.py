@@ -3679,6 +3679,20 @@ async def sup_mreport_issue_create(request: Request):
     return {"ok": True, "issue_id": issue}
 
 
+def _lock_stale(at) -> bool:
+    """编辑锁 15 分钟无动作视为可接管：编辑者关页/崩溃不会把月报
+    永久锁死（界面只显示谁在编，没有解锁口）。"""
+    if not at:
+        return True
+    try:
+        t = datetime.datetime.fromisoformat(str(at))
+    except ValueError:
+        return True
+    now = datetime.datetime.now(t.tzinfo) if t.tzinfo \
+        else datetime.datetime.now()
+    return (now - t).total_seconds() > 900
+
+
 def _mr_editable(request, mr) -> str | None:
     """返回可编辑者用户名或 None：该部门管理员/负责人、专责。"""
     name, _src = _identify(request)
@@ -3770,7 +3784,8 @@ async def sup_mreport_lock(report_id: int, request: Request):
         if mr["status"] == "submitted":
             return JSONResponse(
                 {"error": "已提交月报不可编辑"}, 409)
-        if mr["editor"] and mr["editor"] != name:
+        if mr["editor"] and mr["editor"] != name \
+                and not _lock_stale(mr["editor_at"]):
             return JSONResponse(
                 {"error": f"{mr['editor']} 正在编辑",
                  "editor": mr["editor"]}, 409)
@@ -3842,7 +3857,9 @@ def _sup_mreport_draft_write(name, report_id, sections):
         if mr["status"] == "submitted":
             return (-32006, "已提交月报不可编辑")
         # 页面同一条规矩：别人持锁时智能体不能整体覆盖
-        if mr["editor"] and mr["editor"] != name:
+        # （锁 15 分钟无动作同样视为可接管）
+        if mr["editor"] and mr["editor"] != name \
+                and not _lock_stale(mr["editor_at"]):
             return (-32005, f"{mr['editor']} 正在编辑")
         month, secs = _mr_issue_ctx(conn, mr)
         stats = _mr_stats_sentence(conn, mr["dept_id"], month)
