@@ -56,4 +56,5 @@
 | 2026-11-23 | 部署链捋直：compose 片段去掉被 .env 整表覆盖即失效的 DSH_PLUGINS「追加」块（预装归部署 .env 名单、目录/技能/MCP 归底座工具箱货源上架）；README 部署序列完整化；tools/ 入库演示栈三件脚本（组织配置/三件套上架/业务种子，ORIGIN 参数化）与 toolbox tgz | compose.yml / README.md / tools/ |
 | 2026-11-23 | 分发模型随底座修订（docs/adr/0001）：场景插件不再预装、装载由「用户安装声明」驱动；demo-declare.py 入库替演示账号声明三件套；烘镜像只服务 headless MCP 补位路径 | compose.yml / README.md / tools/demo-declare.py |
 | 2026-11-24 | **MCP 职责归位**：插件 `host.js` 不再自注册 supervision MCP，智能体工具统一由 `sup-mcp` 声明装载；`mcp.mjs` headless 补位改为按本人声明门控（未声明/清单取不到都不装）且注册名统一为 `sup-mcp`；插件升 0.1.4 重打，demo-toolbox-publish 改按版本号通配取最新包 | plugin/ / tools/demo-toolbox-publish.py / README.md |
+| 2026-11-24 | **sup-mcp 补 transport 升 0.1.2**：`dsh.mcp.transport` 是注册入口（dsh-mcp-manager ServerEntrySchema）必填字段，0.1.1 缺失致 web 侧履约注册静默失败（headless 的 `mcp.mjs` 显式带 transport 故一直没暴露）；包源码入库 `plugin/sup-mcp`，底座上架端点同步加校验（缺失 400） | plugin/sup-mcp / tools/toolbox / 底座 main.py |
 | 2026-11-24 | **访问面分层（底座 ADR 0002）**：platform-admin 未挂业务角色进面板默认落「身份空态」页（S24 的默认管理视图退役，管理走空态一键进入或标签切换）；场景服务自报中文 title（`DSH_SEED_SERVICES` 增 `title:督办`） | src/client.jsx / tests/test_s22_views.py / 底座 ADR 0002 |
