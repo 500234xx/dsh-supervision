@@ -2856,8 +2856,9 @@ def _my_todos(name: str) -> list[dict]:
     with engine.connect() as conn:
         urged = conn.execute(
             text(
-                "SELECT m.id, m.month, m.status, m.dept_id,"
+                "SELECT m.id, i.month, m.status, m.dept_id,"
                 " d.name AS dept_name FROM sup_mreports m"
+                " JOIN sup_mreport_issues i ON i.id = m.issue_id"
                 " JOIN departments d ON d.id = m.dept_id"
                 " JOIN dept_roles r ON r.dept_id = m.dept_id"
                 " AND r.role = 'head' AND r.username = :u"
