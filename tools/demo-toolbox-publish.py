@@ -1,8 +1,7 @@
 """演示栈三件套上架：把督办插件/技能/MCP 三个 tgz 经运营台
 「工具箱货源」端点发进内网源（POST /services/platform/api/admin/toolbox，
-tgz 原体进 body）。上架即全员：market_installs 落行，实例下次启动
-由 dsh-web-market 宿主侧履约装齐（插件 pnpm 直装、技能解包进
-skills/、MCP 注册）。
+tgz 原体进 body）。上架=只进目录（docs/adr/0001）：发现页可见、可被
+安装，不装载任何人——装载靠用户安装声明（见 demo-declare.py）。
 
 用法：uv run --with requests python tools/demo-toolbox-publish.py \
        [ORIGIN] [tgz目录]

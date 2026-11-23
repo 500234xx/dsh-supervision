@@ -114,10 +114,10 @@ flowchart TB
     subgraph Compose["docker compose（叠加底座编排）"]
         SVC["supervision 服务<br/>compose 片段只声明增量"]
     end
-    subgraph Wire["三件通用接入（底座机制，场景不自建）"]
-        W1["DSH_SEED_SERVICES<br/>服务自登记 → 代理/放行/服务表"]
-        W2["DSH_PLUGINS<br/>插件进底座构建上下文"]
-        W3["DSH_HEADLESS_INSERTS<br/>headless 智能体 MCP 补位"]
+    subgraph Wire["通用接入契约（底座机制，场景不自建）"]
+        W1["DSH_SEED_SERVICES<br/>服务自登记 → 反向代理/内网放行/服务地址表"]
+        W2["工具箱目录 + 用户安装声明<br/>插件/技能/MCP 三件套 tgz 上架与按需装载"]
+        W3["DSH_HEADLESS_INSERTS<br/>headless 智能体 MCP 补位（构建上下文提供 mcp.mjs）"]
     end
     subgraph Ops["运行要点"]
         R1["alembic 自管<br/>版本表在=正常 upgrade<br/>（旧链库 stamp 收编）"]
