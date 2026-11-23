@@ -45181,12 +45181,13 @@ function Panel({ t }) {
   const [err, setErr] = (0, import_react.useState)(null);
   const canApprove = !!(me && (me.principal || (me.dept_admin_of || []).length || (me.dept_head_of || []).length || (me.dept_leader_of || []).length));
   const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : me.platform_admin ? "manage" : "work" : null;
+  const seesLedger = !!(me && (me.inspector || (me.dept_admin_of || []).length || (me.dept_head_of || []).length));
   const myViews = me ? [
     ...me.platform_admin ? [["manage", t("vManage")]] : [],
     ["work", t("vWork")],
     ...canApprove ? [["approve", t("vApprove")]] : [],
     ...me.principal || canApprove || me.platform_admin ? [["cockpit", t("vCockpit")]] : [],
-    ...me.inspector ? [["ledger", t("vLedger")]] : []
+    ...seesLedger ? [["ledger", t("vLedger")]] : []
   ] : [["work", t("vWork")]];
   const [view, setView] = (0, import_react.useState)(null);
   const effectiveView = view || defaultView || "work";

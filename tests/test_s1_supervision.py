@@ -268,8 +268,9 @@ def test_panel_browser(org):
         page = dsh.page
         # 部门名列显示部门名（/org 代理），不是数字 ID
         row = page.locator(f"[data-testid='sup-task-{tid}']")
-        assert row.locator(f"text={DEPT}").count() > 0, \
-            f"行里没有部门名: {row.inner_text()}"
+        row.wait_for(timeout=30_000)
+        # 部门名经 /api/org 异步落（全套负载下慢半拍）：等出现
+        row.locator(f"text={DEPT}").wait_for(timeout=30_000)
         # 点行原地展开详情
         row.click()
         page.wait_for_selector(f"text=编号", timeout=15_000)

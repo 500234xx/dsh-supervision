@@ -342,13 +342,15 @@ def test_line_executor_sees_task_in_work_view(org):
     d = _detail(si, tid)
     assert _line(d, org[DEPT2])["executor"] == E2
     # 落实审批链逐级通过到生效：每线 部门负责人→牵头领导
-    for sess, head, lead in ((s1, H1, L1), (s2, H2, L2)):
+    # （谁批谁登录：批负责人/牵头领导的步骤要用他们本人的会话）
+    for head, lead in ((H1, L1), (H2, L2)):
         for appr in (head, lead):
-            st = [x for x in _detail(sess, tid)["steps"]
+            sap = _bs(appr)
+            st = [x for x in _detail(sap, tid)["steps"]
                   if x["status"] == "active" and x["approver"] == appr]
             for step in st:
-                r = sess.post(f"{SUP}/steps/{step['id']}",
-                              json={"action": "approve"}, timeout=60)
+                r = sap.post(f"{SUP}/steps/{step['id']}",
+                             json={"action": "approve"}, timeout=60)
                 assert r.status_code == 200, r.text
     assert _detail(si, tid)["stage"] == "active"
     pw = sync_playwright().start()

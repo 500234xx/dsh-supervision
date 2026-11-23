@@ -2925,6 +2925,12 @@ function Panel({ t }) {
                 : canApprove ? 'approve'
                     : (me.platform_admin ? 'manage' : 'work')))
         : null;
+    // 台账给专责与部门管理员/负责人：后者要看到本部门任务清单
+    // （含自己申报的未纳入件）——管理按钮本就按身份隐藏
+    const seesLedger = !!(me && (
+        me.inspector
+        || (me.dept_admin_of || []).length
+        || (me.dept_head_of || []).length));
     const myViews = me
         ? [
             ...(me.platform_admin ? [['manage', t('vManage')]] : []),
@@ -2932,7 +2938,7 @@ function Panel({ t }) {
             ...(canApprove ? [['approve', t('vApprove')]] : []),
             ...(me.principal || canApprove || me.platform_admin
                 ? [['cockpit', t('vCockpit')]] : []),
-            ...(me.inspector ? [['ledger', t('vLedger')]] : []),
+            ...(seesLedger ? [['ledger', t('vLedger')]] : []),
         ]
         : [['work', t('vWork')]];
     // null = 身份未定（/me 还没回来）或未手选——渲染走身份默认，
