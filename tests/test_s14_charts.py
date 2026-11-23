@@ -232,14 +232,15 @@ def test_panel_charts_section(org):
         box = page.locator("[data-testid='sup-charts']")
         page.wait_for_selector("[data-testid='sup-charts']",
                                timeout=30_000)
-        # 默认折叠：还没有 canvas
-        assert box.locator("canvas").count() == 0
-        box.locator("div").first.click()
+        # 默认展开（S24）：canvas 直接渲染，收起/再展开可回收
         for sel in ("sup-chart-dept", "sup-chart-cat",
                     "sup-chart-trend", "sup-chart-cal"):
             page.wait_for_selector(f"[data-testid='{sel}']",
                                    timeout=30_000)
         assert box.locator("canvas").count() >= 3
+        box.locator("div").first.click()   # 收起
+        assert box.locator("canvas").count() == 0
+        box.locator("div").first.click()   # 再展开
         # 到期日历：点有任务的那一天 → 出任务清单（硬断言，
         # cell 不存在即失败）
         day_n = int(_state["deadline"][8:10])

@@ -942,7 +942,7 @@ function AssessForm({ task, t, onDone, onClose }) {
     );
 }
 
-function ReportForm({ report, t, directive, links, onDone }) {
+function ReportForm({ report, t, directive, links, prior, onDone }) {
     const [form, setForm] = useState(() => {
         const base = {
             report_status: '推进中', progress_note: '',
@@ -980,11 +980,26 @@ function ReportForm({ report, t, directive, links, onDone }) {
             onDone();
         } catch (e) { setErr(e.message); } finally { setBusy(false); }
     };
+    // S24「带入上期」：进展大多是增量，复制上期改一改是常态
+    const fillPrior = () => setForm({
+        ...form,
+        report_status: prior.report_status || '推进中',
+        progress_note: prior.progress_note || form.progress_note,
+        progress_pct: prior.progress_pct != null
+            ? String(prior.progress_pct) : form.progress_pct,
+        delay_note: prior.delay_note || '',
+    });
     return (
         <div className="dws-subcard" data-testid="sup-report-form">
             <div style={{ fontWeight: 600, marginBottom: 6, display: 'flex', gap: 8, alignItems: 'center' }}>
                 {t('reportTitle')} {report.period_start} ~ {report.period_end}
                 {report.late && <Pill tone="danger">{t('late')}</Pill>}
+                <span style={{ flex: 1 }} />
+                {prior && prior.progress_note != null && (
+                    <button className="dws-mini" type="button"
+                        data-testid="sup-prior"
+                        onClick={fillPrior}>{t('fillPrior')}</button>
+                )}
             </div>
             {(links || []).map((l) => l.latest && (
                 <div key={l.task_id} className="dws-info" data-testid={`sup-link-${l.task_id}`}>
@@ -1306,6 +1321,7 @@ function TaskDetail({ task, me, t, cat, onChanged, today }) {
                     </div>
                     <StepChain steps={cur} t={t} testid={`sup-report-steps-${rp.id}`} />
                     {reportable(rp) && <ReportForm report={rp} t={t} links={detail.links} directive={latestDir}
+                        prior={(detail.last_submitted || {})[rp.dept_id]}
                         onDone={() => { load(); onChanged(); }} />}
                 </div>
             ))}
@@ -2005,7 +2021,9 @@ function EChart({ option, height }) {
 }
 
 function ChartsSection({ t, tasks }) {
-    const [open, setOpen] = useState(false);
+    // 默认展开（S24）：领导打开面板要"一眼看板"，先收着再点
+    // 一步属于多余动作；懒加载保留——展开才取 /charts
+    const [open, setOpen] = useState(true);
     const [data, setData] = useState(null);
     const [chartErr, setChartErr] = useState(null);
     const [day, setDay] = useState(null);
@@ -2217,8 +2235,26 @@ function MReportPanel({ me, t, cats, onOpen }) {
                     </Pill>
                     {m.editor && <span className="dws-muted" style={{ fontSize: 12 }}>
                         {m.editor} {t('mrEditing')}
+                        {m.editor === me?.username && (
+                            <button className="dws-mini"
+                                data-testid={`sup-mr-release-${m.id}`}
+                                onClick={() => api(
+                                    `/mreports/${m.id}/release`,
+                                    { method: 'POST' })
+                                    .then(load)
+                                    .catch(() => {})}>{t('mrRelease')}</button>
+                        )}
                     </span>}
                     <span style={{ flex: 1 }} />
+                    {me?.inspector && m.status !== 'submitted' && (
+                        <button className="dws-mini"
+                            data-testid={`sup-mr-urge-${m.id}`}
+                            onClick={() => api(
+                                `/mreports/${m.id}/urge`,
+                                { method: 'POST' })
+                                .then(load)
+                                .catch(() => {})}>{t('mrUrge')}</button>
+                    )}
                     <button className="dws-mini"
                         data-testid={`sup-mr-open-${m.id}`}
                         onClick={() => onOpen(m.id)}>{t('mrOpen')}</button>
@@ -2639,6 +2675,216 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
     </div>;
 }
 
+// S24 管理视图：平台管理员进面板默认落这里——组织与角色分配。
+// 与独立 /admin 页同源同端点（/api/admin/*）；账号权威在平台
+// （ISC 名录），这里只派"谁在督办里是什么角色"。
+function DeptCard({ dp, dir, t, onSaved }) {
+    const roles0 = dp.roles || {};
+    const [roles, setRoles] = useState({
+        admin: roles0.admin || '', head: roles0.head || '',
+        leader: roles0.leader || '',
+    });
+    const [err, setErr] = useState(null);
+    const save = () => api(`/admin/departments/${dp.id}/roles`, {
+        method: 'PUT',
+        body: JSON.stringify({
+            admin: roles.admin || null, head: roles.head || null,
+            leader: roles.leader || null }),
+    }).then(onSaved).catch((e) => setErr(e.message));
+    const toggle = () => api(`/admin/departments/${dp.id}`, {
+        method: 'PATCH', body: JSON.stringify({ enabled: !dp.enabled }),
+    }).then(onSaved).catch((e) => setErr(e.message));
+    const sel = (role) => (
+        <select className="dws-in" value={roles[role]}
+            onChange={(e) => setRoles({ ...roles, [role]: e.target.value })}>
+            <option value="">{t('mUnset')}</option>
+            {dir.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>);
+    return (
+        <div className="dws-subcard" data-testid={`sup-manage-dept-${dp.id}`}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <b>{dp.name}</b>
+                {!dp.enabled && <Pill tone="muted">{t('mDisabled')}</Pill>}
+                <span style={{ flex: 1 }} />
+                <Button variant="outline" onClick={toggle}>
+                    {dp.enabled ? t('mDisable') : t('mEnable')}
+                </Button>
+            </div>
+            <div className="dws-muted" style={{ fontSize: 12 }}>
+                {t('mMembers')}：{(dp.members || []).join('、') || '—'}
+            </div>
+            <Field label={t('mDeptAdmin')}>{sel('admin')}</Field>
+            <Field label={t('mDeptHead')}>{sel('head')}</Field>
+            <Field label={t('mDeptLeader')}>{sel('leader')}</Field>
+            <div style={{ marginTop: 4 }}>
+                <Button variant="primary" onClick={save}>{t('mSaveRoles')}</Button>
+            </div>
+            {err && <div className="dws-err">{err}</div>}
+        </div>
+    );
+}
+
+function ManageView({ t, onChanged }) {
+    const [org, setOrg] = useState(null);
+    const [dir, setDir] = useState(null);
+    const [err, setErr] = useState(null);
+    const [principal, setPrincipal] = useState('');
+    const [inspAdd, setInspAdd] = useState('');
+    const [newDept, setNewDept] = useState('');
+    const [moved, setMoved] = useState({});
+    const load = () => {
+        api('/org').then((b) => {
+            setOrg(b);
+            setPrincipal(b.principal || '');
+        }).catch((e) => setErr(e.message));
+        api('/admin/directory').then((d) => setDir(
+            (d.users || []).filter((u) => u.authorized)
+                .map((u) => u.username).sort()
+        )).catch((e) => setErr(e.message));
+    };
+    useEffect(load, []);
+    if (!org || !dir) {
+        return <div className="dws-card">
+            <div className="dws-muted" style={{ padding: 16 }}>{t('loading')}</div>
+        </div>;
+    }
+    const names = dir;
+    const doAct = (p, opts) => api(p, opts)
+        .then(load).then(onChanged).catch((e) => setErr(e.message));
+    const memberRows = [];
+    for (const dp of org.departments || []) {
+        for (const m of dp.members || []) {
+            memberRows.push(
+                <tr key={`${dp.id}-${m}`} className="dws-row">
+                    <td>{m}</td>
+                    <td>{dp.name}</td>
+                    <td>
+                        <select className="dws-in"
+                            value={moved[m] ?? dp.id}
+                            onChange={(e) => setMoved(
+                                { ...moved, [m]: e.target.value })}>
+                            <option value="">{t('mUnset')}</option>
+                            {(org.departments || [])
+                                .filter((d) => d.enabled)
+                                .map((d) => <option key={d.id}
+                                    value={d.id}>{d.name}</option>)}
+                        </select>
+                    </td>
+                    <td>
+                        <Button variant="outline" onClick={() => doAct(
+                            `/admin/users/${encodeURIComponent(m)}/department`,
+                            { method: 'PUT',
+                              body: JSON.stringify({
+                                  dept_id: Number(moved[m] ?? dp.id) ||
+                                      null }) })}>
+                            {t('mMove')}
+                        </Button>
+                    </td>
+                </tr>);
+        }
+    }
+    return (
+        <div data-testid="sup-manage">
+            {err && <div className="dws-err">{err}</div>}
+            <div className="dws-card">
+                <div className="dws-card-head static">
+                    <span className="dws-card-title">{t('mOrgTop')}</span>
+                </div>
+                <Field label={t('mPrincipal')}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                        <select className="dws-in" value={principal}
+                            onChange={(e) => setPrincipal(e.target.value)}>
+                            <option value="">{t('mUnset')}</option>
+                            {names.map((n) => <option key={n}
+                                value={n}>{n}</option>)}
+                        </select>
+                        <Button variant="primary" onClick={() => doAct(
+                            '/admin/org/principal',
+                            { method: 'PUT', body: JSON.stringify(
+                                { username: principal }) })}>
+                            {t('save')}
+                        </Button>
+                    </div>
+                </Field>
+                <Field label={t('mInspectors')}>
+                    <div style={{ display: 'flex', gap: 6,
+                        flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select className="dws-in" value={inspAdd}
+                            onChange={(e) => setInspAdd(e.target.value)}>
+                            <option value="">{t('mUnset')}</option>
+                            {names.map((n) => <option key={n}
+                                value={n}>{n}</option>)}
+                        </select>
+                        <Button variant="outline" onClick={() => {
+                            if (!inspAdd) return;
+                            doAct('/admin/org/inspectors', {
+                                method: 'PUT',
+                                body: JSON.stringify({ usernames: [
+                                    ...new Set([...(org.inspectors ||
+                                        []), inspAdd])] }),
+                            });
+                            setInspAdd('');
+                        }}>{t('mAdd')}</Button>
+                        {(org.inspectors || []).map((u) => (
+                            <span key={u} className="dws-pill">
+                                {u}
+                                <button className="dws-mini"
+                                    onClick={() => doAct(
+                                        '/admin/org/inspectors', {
+                                            method: 'PUT',
+                                            body: JSON.stringify({
+                                                usernames: (org.inspectors ||
+                                                    []).filter(
+                                                    (x) => x !== u) }),
+                                        })}>{t('mRemove')}</button>
+                            </span>))}
+                    </div>
+                </Field>
+            </div>
+            <div className="dws-card">
+                <div className="dws-card-head static">
+                    <span className="dws-card-title">{t('mDepts')}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns:
+                    'repeat(auto-fill,minmax(300px,1fr))', gap: 12,
+                    padding: '4px 14px 14px' }}>
+                    {(org.departments || []).map((dp) => (
+                        <DeptCard key={dp.id} dp={dp} dir={names}
+                            t={t} onSaved={load} />
+                    ))}
+                </div>
+                <div style={{ padding: '0 14px 14px',
+                    display: 'flex', gap: 6 }}>
+                    <input className="dws-in" style={{ width: 180 }}
+                        placeholder={t('mNewDeptPh')} value={newDept}
+                        onChange={(e) => setNewDept(e.target.value)} />
+                    <Button variant="primary" onClick={() => {
+                        if (!newDept.trim()) return;
+                        doAct('/admin/departments', {
+                            method: 'POST', body: JSON.stringify(
+                                { name: newDept.trim() }) });
+                        setNewDept('');
+                    }}>{t('mNewDept')}</Button>
+                </div>
+            </div>
+            <div className="dws-card">
+                <div className="dws-card-head static">
+                    <span className="dws-card-title">{t('mUserDepts')}</span>
+                </div>
+                <table className="dws-table" style={{ margin: '4px 14px 14px' }}>
+                    <thead><tr>
+                        <th>{t('mMember')}</th>
+                        <th>{t('mDeptNow')}</th>
+                        <th>{t('mDeptTo')}</th>
+                        <th></th>
+                    </tr></thead>
+                    <tbody>{memberRows}</tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 function Panel({ t }) {
     const [cats, setCats] = useState(null);
     const [tasks, setTasks] = useState(null);
@@ -2671,16 +2917,20 @@ function Panel({ t }) {
         || (me.dept_admin_of || []).length
         || (me.dept_head_of || []).length
         || (me.dept_leader_of || []).length));
+    // S24：平台管理员默认落「管理」（组织与角色分配），
+    // 业务身份齐全的人仍按业务默认
     const defaultView = me
         ? (me.inspector ? 'ledger'
             : (me.principal ? 'cockpit'
-                : canApprove ? 'approve' : 'work'))
+                : canApprove ? 'approve'
+                    : (me.platform_admin ? 'manage' : 'work')))
         : null;
     const myViews = me
         ? [
+            ...(me.platform_admin ? [['manage', t('vManage')]] : []),
             ['work', t('vWork')],
             ...(canApprove ? [['approve', t('vApprove')]] : []),
-            ...(me.principal || canApprove
+            ...(me.principal || canApprove || me.platform_admin
                 ? [['cockpit', t('vCockpit')]] : []),
             ...(me.inspector ? [['ledger', t('vLedger')]] : []),
         ]
@@ -2846,6 +3096,7 @@ function Panel({ t }) {
                                 onClick={(e) => {
                                     if (e.target.tagName === 'INPUT'
                                         || e.target.tagName === 'BUTTON') return;
+                                    if (!td.task_id) return;
                                     setOpenTodo(openTodo === td.task_id ? null : td.task_id);
                                 }}>
                                 {td.step_id && td.kind !== 'read'
@@ -2861,6 +3112,7 @@ function Panel({ t }) {
                                 <Pill tone={TODO_TONES[td.kind] || 'muted'}>{
                                     {
                                         directive: t('todoDirective'),
+                                        mr_urge: t('todoMrUrge'),
                                         accept_fill: t('todoFill'),
                                         accept_approve: t('todoApprove'),
                                         report_fill: t('todoReport'),
@@ -2880,7 +3132,9 @@ function Panel({ t }) {
                                     </Button>
                                 )}
                                 <span className="dws-todo-text">
-                                    {td.code} {td.title}
+                                    {td.kind === 'mr_urge'
+                                        ? `${t('mrUrgeTodo')} ${td.month} · ${td.dept_name}`
+                                        : `${td.code} ${td.title}`}
                                     {td.role ? `（${STEP_ROLE_NAMES[td.role] || td.role}）` : ''}
                                     {td.period_end ? <span className="dws-muted"> · {t('due')} {td.period_end}</span> : ''}
                                     {td.late && <span className="dws-late"> · {t('late')}</span>}
@@ -2954,6 +3208,9 @@ function Panel({ t }) {
                     </div>
                 );
             })()}
+            {effectiveView === 'manage' && (
+                <ManageView t={t} onChanged={load} />
+            )}
             {effectiveView === 'ledger' && (
                 <div data-testid="sup-view-body-ledger">
                     {cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => (
@@ -3480,7 +3737,22 @@ export function apply(ctx) {
             mrTplAddTable: '加附表', mrTplRmTable: '删此表',
             noTasks: '暂无任务', clearFilter: '清除数字筛选',
             vWork: '办理', vApprove: '审批', vCockpit: '驾驶舱',
-            vLedger: '台账', vMyTasks: '我执行的任务',
+            vLedger: '台账', vManage: '管理', vMyTasks: '我执行的任务',
+            mOrgTop: '主要负责人与督办专责',
+            mPrincipal: '主要负责人（公司级，一人）',
+            mInspectors: '督办专责（可多人）', mAdd: '加入', mRemove: '移除',
+            mDepts: '部门与三角色', mNewDept: '新建部门',
+            mNewDeptPh: '新部门名称', mSaveRoles: '保存角色',
+            mDeptAdmin: '部门管理员', mDeptHead: '部门负责人',
+            mDeptLeader: '分管领导', mUnset: '（未设）',
+            mDisabled: '已停用', mDisable: '停用', mEnable: '启用',
+            mMembers: '成员', mUserDepts: '用户分部门',
+            mMember: '成员', mDeptNow: '现属部门', mDeptTo: '调整到',
+            mMove: '调整',
+            fillPrior: '带入上期',
+            mrUrge: '催办', mrRelease: '退出编辑',
+            mrUrgeTodo: '月报催办：',
+            todoMrUrge: '月报催办',
             vLeadTasks: '我牵头的任务', vNone: '没有待审批件',
             vRateUp: '上报率', vBatchG: '收齐统一审', vApproveUnit: '件待审',
             meRoleInsp: '督办专责', meRoleDept: '部门管理员',
@@ -3593,7 +3865,22 @@ export function apply(ctx) {
             notIncluded: 'Not supervised', includeInSup: 'Include in supervision',
             noTasks: 'No tasks yet', clearFilter: 'Clear stat filter',
             vWork: 'My work', vApprove: 'Approvals', vCockpit: 'Cockpit',
-            vLedger: 'Ledger', vMyTasks: 'Tasks I execute',
+            vLedger: 'Ledger', vManage: 'Manage', vMyTasks: 'Tasks I execute',
+            mOrgTop: 'Principal and inspectors',
+            mPrincipal: 'Principal (company level, one)',
+            mInspectors: 'Inspectors (multiple)', mAdd: 'Add',
+            mRemove: 'Remove', mDepts: 'Departments and roles',
+            mNewDept: 'New department', mNewDeptPh: 'New department name',
+            mSaveRoles: 'Save roles', mDeptAdmin: 'Dept admin',
+            mDeptHead: 'Dept head', mDeptLeader: 'Lead leader',
+            mUnset: '(unset)', mDisabled: 'Disabled', mDisable: 'Disable',
+            mEnable: 'Enable', mMembers: 'Members',
+            mUserDepts: 'User departments', mMember: 'Member',
+            mDeptNow: 'Current dept', mDeptTo: 'Move to', mMove: 'Move',
+            fillPrior: 'Copy last',
+            mrUrge: 'Urge', mrRelease: 'Release',
+            mrUrgeTodo: 'Monthly report due:',
+            todoMrUrge: 'Report urge',
             vLeadTasks: 'Tasks I lead', vNone: 'Nothing to approve',
             vRateUp: 'Reported', vBatchG: 'Approve collected',
             vApproveUnit: 'to review',

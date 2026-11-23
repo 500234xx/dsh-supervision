@@ -1282,6 +1282,7 @@ def sup_me(request: Request):
         "username": name,
         "inspector": _is_inspector(name),
         "principal": _is_principal(name),
+        "platform_admin": _is_admin(name),
         "dept_admin_of": sorted(_my_admin_depts(name)),
         "dept_head_of": sorted(_my_head_depts(name)),
         "dept_leader_of": sorted(_my_leader_depts(name)),
@@ -1434,6 +1435,7 @@ def sup_task_detail(task_id: int, request: Request):
             held_by = active["approver"] if active else None
         return {
             "id": rep["id"], "task_id": rep["task_id"],
+            "dept_id": rep["dept_id"],
             "period_kind": rep["period_kind"],
             "period_start": rep["period_start"],
             "period_end": rep["period_end"], "status": rep["status"],
@@ -1457,6 +1459,11 @@ def sup_task_detail(task_id: int, request: Request):
         _rep_out(rp) for rp in reps if rp["status"] in ("open", "flow")
     ]
     current = _rep_out(reps[-1]) if reps else None
+    # 各部门线最近一期已提交内容（S24「带入上期」）
+    last_submitted = {}
+    for rp in reps:
+        if rp["submitted_at"]:
+            last_submitted[rp["dept_id"]] = _rep_out(rp)
     # 任务层面"卡在谁手里"：待落实在部门管理员；有待批步骤在
     # 审批人；填报待填在执行人（查阅步不算卡流程）
     held = None
@@ -1648,6 +1655,7 @@ def sup_task_detail(task_id: int, request: Request):
         "steps": [dict(s) for s in steps],
         "current_report": current,
         "open_reports": open_reports,
+        "last_submitted": last_submitted,
         "dept_lines": dept_lines,
         "directives": [dict(d) for d in directives],
         "changes": [dict(c) for c in changes],
@@ -2843,6 +2851,30 @@ def _my_todos(name: str) -> list[dict]:
             }
             for d in dirs
         ]
+    # S24 月报催办：被催的部门月报挂到该部门负责人的待办，
+    # 取锁编辑（进编辑器）即消
+    with engine.connect() as conn:
+        urged = conn.execute(
+            text(
+                "SELECT m.id, m.month, m.status, m.dept_id,"
+                " d.name AS dept_name FROM sup_mreports m"
+                " JOIN departments d ON d.id = m.dept_id"
+                " JOIN dept_roles r ON r.dept_id = m.dept_id"
+                " AND r.role = 'head' AND r.username = :u"
+                " WHERE m.urged_at IS NOT NULL"
+                " AND m.status IN ('draft', 'rejected')"
+                " ORDER BY m.id"
+            ),
+            {"u": name},
+        ).mappings().all()
+    todos += [
+        {
+            "kind": "mr_urge", "task_id": None,
+            "mreport_id": m["id"], "month": m["month"],
+            "dept_id": m["dept_id"], "dept_name": m["dept_name"],
+        }
+        for m in urged
+    ]
     return todos
 
 
@@ -3761,6 +3793,30 @@ def sup_mreport_detail(report_id: int, request: Request):
     return out
 
 
+async def sup_mreport_urge(report_id: int, request: Request):
+    """催办（S24，专责）：未开始/被驳回的部门月报一键催——
+    部门负责人待办出现「月报催办」，负责人取锁编辑即消。"""
+    name, err = _require_inspector(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        mr = conn.execute(
+            text("SELECT * FROM sup_mreports WHERE id = :i"),
+            {"i": report_id},
+        ).mappings().first()
+        if not mr:
+            return JSONResponse({"error": "not found"}, 404)
+        if mr["status"] not in ("draft", "rejected"):
+            return JSONResponse(
+                {"error": f"only draft/rejected can be urged"
+                          f" (now {mr['status']})"}, 409)
+        conn.execute(
+            text("UPDATE sup_mreports SET urged_at = now()"
+                 " WHERE id = :i"), {"i": report_id},
+        )
+    return {"ok": True}
+
+
 async def sup_mreport_lock(report_id: int, request: Request):
     """编辑锁：同一时间只一人；别人拿到 409 + 谁在编。"""
     name, err = _require_browser(request)
@@ -3786,11 +3842,36 @@ async def sup_mreport_lock(report_id: int, request: Request):
         conn.execute(
             text(
                 "UPDATE sup_mreports SET editor = :u,"
-                " editor_at = now() WHERE id = :i"
+                " editor_at = now(), urged_at = NULL"
+                " WHERE id = :i"
             ),
             {"u": name, "i": report_id},
         )
     return {"ok": True, "editor": name}
+
+
+async def sup_mreport_release(report_id: int, request: Request):
+    """退出编辑（S24）：当前编辑者主动放锁——关页不再把月报
+    挂在自己名下 15 分钟。只放自己的锁。"""
+    name, err = _require_browser(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        mr = conn.execute(
+            text("SELECT * FROM sup_mreports WHERE id = :i"),
+            {"i": report_id},
+        ).mappings().first()
+        if not mr:
+            return JSONResponse({"error": "not found"}, 404)
+        if mr["editor"] and mr["editor"] != name:
+            return JSONResponse(
+                {"error": "not the current editor"}, 409)
+        conn.execute(
+            text("UPDATE sup_mreports SET editor = NULL,"
+                 " editor_at = NULL WHERE id = :i"),
+            {"i": report_id},
+        )
+    return {"ok": True}
 
 
 async def sup_mreport_save(report_id: int, request: Request):
@@ -5739,6 +5820,16 @@ for prefix in ("", SERVICE_PATH):
         prefix + "/api/supervision/mreports/{report_id}",
         sup_mreport_detail,
         methods=["GET"],
+    )
+    app.add_api_route(
+        prefix + "/api/supervision/mreports/{report_id}/urge",
+        sup_mreport_urge,
+        methods=["POST"],
+    )
+    app.add_api_route(
+        prefix + "/api/supervision/mreports/{report_id}/release",
+        sup_mreport_release,
+        methods=["POST"],
     )
     app.add_api_route(
         prefix + "/api/supervision/mreports/{report_id}/lock",

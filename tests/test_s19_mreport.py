@@ -241,6 +241,31 @@ def test_draft_by_agent(org):
     assert d["status"] == "draft"
 
 
+def test_urge_flow(org):
+    """S24 月报催办：专责催未开始的月报 → 部门负责人待办出现
+    「月报催办」；负责人取锁编辑（进编辑器）即消；退出编辑放锁
+    （后续锁用例的序列不被占位）。"""
+    si = _state["insp"]
+    rid = _state["rid"]
+    r = si.post(f"{SUP}/mreports/{rid}/urge", timeout=15)
+    assert r.status_code == 200, r.text
+    sh = _bs(HD)
+    todos = sh.get(f"{SUP}/todos", timeout=15).json()["todos"]
+    assert any(t["kind"] == "mr_urge" and t["mreport_id"] == rid
+               for t in todos), todos
+    # 负责人取锁（进编辑器）即消
+    r = sh.post(f"{SUP}/mreports/{rid}/lock", timeout=15)
+    assert r.status_code == 200, r.text
+    todos = sh.get(f"{SUP}/todos", timeout=15).json()["todos"]
+    assert not any(t["kind"] == "mr_urge" and t["mreport_id"] == rid
+                   for t in todos), todos
+    # 退出编辑放锁，编辑位交还空
+    r = sh.post(f"{SUP}/mreports/{rid}/release", timeout=15)
+    assert r.status_code == 200, r.text
+    d = si.get(f"{SUP}/mreports/{rid}", timeout=15).json()
+    assert d["editor"] is None, d
+
+
 def test_edit_lock_exclusive(org):
     """同一时间只一人编辑：AD 拿锁后 AD2/OTHER 编辑被拒；
     保存时统计句不被覆盖。"""

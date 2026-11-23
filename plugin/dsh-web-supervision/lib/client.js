@@ -42611,7 +42611,7 @@ function AssessForm({ task, t, onDone, onClose }) {
     ] })
   ] });
 }
-function ReportForm({ report, t, directive, links, onDone }) {
+function ReportForm({ report, t, directive, links, prior, onDone }) {
   const [form, setForm] = (0, import_react.useState)(() => {
     const base2 = {
       report_status: "\u63A8\u8FDB\u4E2D",
@@ -42657,6 +42657,13 @@ function ReportForm({ report, t, directive, links, onDone }) {
       setBusy(false);
     }
   };
+  const fillPrior = () => setForm({
+    ...form,
+    report_status: prior.report_status || "\u63A8\u8FDB\u4E2D",
+    progress_note: prior.progress_note || form.progress_note,
+    progress_pct: prior.progress_pct != null ? String(prior.progress_pct) : form.progress_pct,
+    delay_note: prior.delay_note || ""
+  });
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-report-form", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontWeight: 600, marginBottom: 6, display: "flex", gap: 8, alignItems: "center" }, children: [
       t("reportTitle"),
@@ -42664,7 +42671,18 @@ function ReportForm({ report, t, directive, links, onDone }) {
       report.period_start,
       " ~ ",
       report.period_end,
-      report.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") })
+      report.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+      prior && prior.progress_note != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        "button",
+        {
+          className: "dws-mini",
+          type: "button",
+          "data-testid": "sup-prior",
+          onClick: fillPrior,
+          children: t("fillPrior")
+        }
+      )
     ] }),
     (links || []).map((l) => l.latest && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-info", "data-testid": `sup-link-${l.task_id}`, children: [
       t("linkedLatest"),
@@ -43149,6 +43167,7 @@ function TaskDetail({ task, me, t, cat, onChanged, today }) {
           t,
           links: detail.links,
           directive: latestDir,
+          prior: (detail.last_submitted || {})[rp.dept_id],
           onDone: () => {
             load();
             onChanged();
@@ -44022,7 +44041,7 @@ function EChart({ option, height }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref, style: { width: "100%", height } });
 }
 function ChartsSection({ t, tasks }) {
-  const [open, setOpen] = (0, import_react.useState)(false);
+  const [open, setOpen] = (0, import_react.useState)(true);
   const [data, setData] = (0, import_react.useState)(null);
   const [chartErr, setChartErr] = (0, import_react.useState)(null);
   const [day, setDay] = (0, import_react.useState)(null);
@@ -44261,9 +44280,35 @@ function MReportPanel({ me, t, cats, onOpen }) {
           m2.editor && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
             m2.editor,
             " ",
-            t("mrEditing")
+            t("mrEditing"),
+            m2.editor === me?.username && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "button",
+              {
+                className: "dws-mini",
+                "data-testid": `sup-mr-release-${m2.id}`,
+                onClick: () => api(
+                  `/mreports/${m2.id}/release`,
+                  { method: "POST" }
+                ).then(load).catch(() => {
+                }),
+                children: t("mrRelease")
+              }
+            )
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+          me?.inspector && m2.status !== "submitted" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              className: "dws-mini",
+              "data-testid": `sup-mr-urge-${m2.id}`,
+              onClick: () => api(
+                `/mreports/${m2.id}/urge`,
+                { method: "POST" }
+              ).then(load).catch(() => {
+              }),
+              children: t("mrUrge")
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "button",
             {
@@ -44852,6 +44897,268 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
     })
   ] });
 }
+function DeptCard({ dp, dir: dir3, t, onSaved }) {
+  const roles0 = dp.roles || {};
+  const [roles, setRoles] = (0, import_react.useState)({
+    admin: roles0.admin || "",
+    head: roles0.head || "",
+    leader: roles0.leader || ""
+  });
+  const [err, setErr] = (0, import_react.useState)(null);
+  const save = () => api(`/admin/departments/${dp.id}/roles`, {
+    method: "PUT",
+    body: JSON.stringify({
+      admin: roles.admin || null,
+      head: roles.head || null,
+      leader: roles.leader || null
+    })
+  }).then(onSaved).catch((e2) => setErr(e2.message));
+  const toggle = () => api(`/admin/departments/${dp.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ enabled: !dp.enabled })
+  }).then(onSaved).catch((e2) => setErr(e2.message));
+  const sel = (role) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "select",
+    {
+      className: "dws-in",
+      value: roles[role],
+      onChange: (e2) => setRoles({ ...roles, [role]: e2.target.value }),
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
+        dir3.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: n, children: n }, n))
+      ]
+    }
+  );
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-manage-dept-${dp.id}`, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: dp.name }),
+      !dp.enabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", children: t("mDisabled") }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: toggle, children: dp.enabled ? t("mDisable") : t("mEnable") })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 12 }, children: [
+      t("mMembers"),
+      "\uFF1A",
+      (dp.members || []).join("\u3001") || "\u2014"
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mDeptAdmin"), children: sel("admin") }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mDeptHead"), children: sel("head") }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mDeptLeader"), children: sel("leader") }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 4 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: save, children: t("mSaveRoles") }) }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err })
+  ] });
+}
+function ManageView({ t, onChanged }) {
+  const [org, setOrg] = (0, import_react.useState)(null);
+  const [dir3, setDir] = (0, import_react.useState)(null);
+  const [err, setErr] = (0, import_react.useState)(null);
+  const [principal, setPrincipal] = (0, import_react.useState)("");
+  const [inspAdd, setInspAdd] = (0, import_react.useState)("");
+  const [newDept, setNewDept] = (0, import_react.useState)("");
+  const [moved, setMoved] = (0, import_react.useState)({});
+  const load = () => {
+    api("/org").then((b) => {
+      setOrg(b);
+      setPrincipal(b.principal || "");
+    }).catch((e2) => setErr(e2.message));
+    api("/admin/directory").then((d) => setDir(
+      (d.users || []).filter((u) => u.authorized).map((u) => u.username).sort()
+    )).catch((e2) => setErr(e2.message));
+  };
+  (0, import_react.useEffect)(load, []);
+  if (!org || !dir3) {
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") }) });
+  }
+  const names = dir3;
+  const doAct = (p, opts) => api(p, opts).then(load).then(onChanged).catch((e2) => setErr(e2.message));
+  const memberRows = [];
+  for (const dp of org.departments || []) {
+    for (const m2 of dp.members || []) {
+      memberRows.push(
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { className: "dws-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: m2 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: dp.name }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "select",
+            {
+              className: "dws-in",
+              value: moved[m2] ?? dp.id,
+              onChange: (e2) => setMoved(
+                { ...moved, [m2]: e2.target.value }
+              ),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
+                (org.departments || []).filter((d) => d.enabled).map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                  "option",
+                  {
+                    value: d.id,
+                    children: d.name
+                  },
+                  d.id
+                ))
+              ]
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => doAct(
+            `/admin/users/${encodeURIComponent(m2)}/department`,
+            {
+              method: "PUT",
+              body: JSON.stringify({
+                dept_id: Number(moved[m2] ?? dp.id) || null
+              })
+            }
+          ), children: t("mMove") }) })
+        ] }, `${dp.id}-${m2}`)
+      );
+    }
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-manage", children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mOrgTop") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mPrincipal"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "select",
+          {
+            className: "dws-in",
+            value: principal,
+            onChange: (e2) => setPrincipal(e2.target.value),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
+              names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "option",
+                {
+                  value: n,
+                  children: n
+                },
+                n
+              ))
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => doAct(
+          "/admin/org/principal",
+          { method: "PUT", body: JSON.stringify(
+            { username: principal }
+          ) }
+        ), children: t("save") })
+      ] }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mInspectors"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
+        display: "flex",
+        gap: 6,
+        flexWrap: "wrap",
+        alignItems: "center"
+      }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "select",
+          {
+            className: "dws-in",
+            value: inspAdd,
+            onChange: (e2) => setInspAdd(e2.target.value),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
+              names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "option",
+                {
+                  value: n,
+                  children: n
+                },
+                n
+              ))
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => {
+          if (!inspAdd) return;
+          doAct("/admin/org/inspectors", {
+            method: "PUT",
+            body: JSON.stringify({ usernames: [
+              .../* @__PURE__ */ new Set([...org.inspectors || [], inspAdd])
+            ] })
+          });
+          setInspAdd("");
+        }, children: t("mAdd") }),
+        (org.inspectors || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-pill", children: [
+          u,
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              className: "dws-mini",
+              onClick: () => doAct(
+                "/admin/org/inspectors",
+                {
+                  method: "PUT",
+                  body: JSON.stringify({
+                    usernames: (org.inspectors || []).filter(
+                      (x) => x !== u
+                    )
+                  })
+                }
+              ),
+              children: t("mRemove")
+            }
+          )
+        ] }, u))
+      ] }) })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mDepts") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: {
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))",
+        gap: 12,
+        padding: "4px 14px 14px"
+      }, children: (org.departments || []).map((dp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        DeptCard,
+        {
+          dp,
+          dir: names,
+          t,
+          onSaved: load
+        },
+        dp.id
+      )) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
+        padding: "0 14px 14px",
+        display: "flex",
+        gap: 6
+      }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "input",
+          {
+            className: "dws-in",
+            style: { width: 180 },
+            placeholder: t("mNewDeptPh"),
+            value: newDept,
+            onChange: (e2) => setNewDept(e2.target.value)
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => {
+          if (!newDept.trim()) return;
+          doAct("/admin/departments", {
+            method: "POST",
+            body: JSON.stringify(
+              { name: newDept.trim() }
+            )
+          });
+          setNewDept("");
+        }, children: t("mNewDept") })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mUserDepts") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", style: { margin: "4px 14px 14px" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("mMember") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("mDeptNow") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("mDeptTo") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {})
+        ] }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: memberRows })
+      ] })
+    ] })
+  ] });
+}
 function Panel({ t }) {
   const [cats, setCats] = (0, import_react.useState)(null);
   const [tasks, setTasks] = (0, import_react.useState)(null);
@@ -44873,11 +45180,12 @@ function Panel({ t }) {
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
   const canApprove = !!(me && (me.principal || (me.dept_admin_of || []).length || (me.dept_head_of || []).length || (me.dept_leader_of || []).length));
-  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : "work" : null;
+  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : me.platform_admin ? "manage" : "work" : null;
   const myViews = me ? [
+    ...me.platform_admin ? [["manage", t("vManage")]] : [],
     ["work", t("vWork")],
     ...canApprove ? [["approve", t("vApprove")]] : [],
-    ...me.principal || canApprove ? [["cockpit", t("vCockpit")]] : [],
+    ...me.principal || canApprove || me.platform_admin ? [["cockpit", t("vCockpit")]] : [],
     ...me.inspector ? [["ledger", t("vLedger")]] : []
   ] : [["work", t("vWork")]];
   const [view, setView] = (0, import_react.useState)(null);
@@ -45091,6 +45399,7 @@ function Panel({ t }) {
             "data-testid": `sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`,
             onClick: (e2) => {
               if (e2.target.tagName === "INPUT" || e2.target.tagName === "BUTTON") return;
+              if (!td.task_id) return;
               setOpenTodo(openTodo === td.task_id ? null : td.task_id);
             },
             children: [
@@ -45107,6 +45416,7 @@ function Panel({ t }) {
               ),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
                 directive: t("todoDirective"),
+                mr_urge: t("todoMrUrge"),
                 accept_fill: t("todoFill"),
                 accept_approve: t("todoApprove"),
                 report_fill: t("todoReport"),
@@ -45128,9 +45438,7 @@ function Panel({ t }) {
                 }
               ),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-                td.code,
-                " ",
-                td.title,
+                td.kind === "mr_urge" ? `${t("mrUrgeTodo")} ${td.month} \xB7 ${td.dept_name}` : `${td.code} ${td.title}`,
                 td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
                 td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
                   " \xB7 ",
@@ -45240,6 +45548,7 @@ function Panel({ t }) {
         )
       ] });
     })(),
+    effectiveView === "manage" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManageView, { t, onChanged: load }),
     effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-view-body-ledger", children: cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       CategoryBlock,
       {
@@ -46091,7 +46400,35 @@ function apply(ctx) {
       vApprove: "\u5BA1\u6279",
       vCockpit: "\u9A7E\u9A76\u8231",
       vLedger: "\u53F0\u8D26",
+      vManage: "\u7BA1\u7406",
       vMyTasks: "\u6211\u6267\u884C\u7684\u4EFB\u52A1",
+      mOrgTop: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u7763\u529E\u4E13\u8D23",
+      mPrincipal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\uFF08\u516C\u53F8\u7EA7\uFF0C\u4E00\u4EBA\uFF09",
+      mInspectors: "\u7763\u529E\u4E13\u8D23\uFF08\u53EF\u591A\u4EBA\uFF09",
+      mAdd: "\u52A0\u5165",
+      mRemove: "\u79FB\u9664",
+      mDepts: "\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272",
+      mNewDept: "\u65B0\u5EFA\u90E8\u95E8",
+      mNewDeptPh: "\u65B0\u90E8\u95E8\u540D\u79F0",
+      mSaveRoles: "\u4FDD\u5B58\u89D2\u8272",
+      mDeptAdmin: "\u90E8\u95E8\u7BA1\u7406\u5458",
+      mDeptHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
+      mDeptLeader: "\u5206\u7BA1\u9886\u5BFC",
+      mUnset: "\uFF08\u672A\u8BBE\uFF09",
+      mDisabled: "\u5DF2\u505C\u7528",
+      mDisable: "\u505C\u7528",
+      mEnable: "\u542F\u7528",
+      mMembers: "\u6210\u5458",
+      mUserDepts: "\u7528\u6237\u5206\u90E8\u95E8",
+      mMember: "\u6210\u5458",
+      mDeptNow: "\u73B0\u5C5E\u90E8\u95E8",
+      mDeptTo: "\u8C03\u6574\u5230",
+      mMove: "\u8C03\u6574",
+      fillPrior: "\u5E26\u5165\u4E0A\u671F",
+      mrUrge: "\u50AC\u529E",
+      mrRelease: "\u9000\u51FA\u7F16\u8F91",
+      mrUrgeTodo: "\u6708\u62A5\u50AC\u529E\uFF1A",
+      todoMrUrge: "\u6708\u62A5\u50AC\u529E",
       vLeadTasks: "\u6211\u7275\u5934\u7684\u4EFB\u52A1",
       vNone: "\u6CA1\u6709\u5F85\u5BA1\u6279\u4EF6",
       vRateUp: "\u4E0A\u62A5\u7387",
@@ -46309,7 +46646,35 @@ function apply(ctx) {
       vApprove: "Approvals",
       vCockpit: "Cockpit",
       vLedger: "Ledger",
+      vManage: "Manage",
       vMyTasks: "Tasks I execute",
+      mOrgTop: "Principal and inspectors",
+      mPrincipal: "Principal (company level, one)",
+      mInspectors: "Inspectors (multiple)",
+      mAdd: "Add",
+      mRemove: "Remove",
+      mDepts: "Departments and roles",
+      mNewDept: "New department",
+      mNewDeptPh: "New department name",
+      mSaveRoles: "Save roles",
+      mDeptAdmin: "Dept admin",
+      mDeptHead: "Dept head",
+      mDeptLeader: "Lead leader",
+      mUnset: "(unset)",
+      mDisabled: "Disabled",
+      mDisable: "Disable",
+      mEnable: "Enable",
+      mMembers: "Members",
+      mUserDepts: "User departments",
+      mMember: "Member",
+      mDeptNow: "Current dept",
+      mDeptTo: "Move to",
+      mMove: "Move",
+      fillPrior: "Copy last",
+      mrUrge: "Urge",
+      mrRelease: "Release",
+      mrUrgeTodo: "Monthly report due:",
+      todoMrUrge: "Report urge",
       vLeadTasks: "Tasks I lead",
       vNone: "Nothing to approve",
       vRateUp: "Reported",

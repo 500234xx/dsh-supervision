@@ -60,6 +60,7 @@ def test_me_identity_fields(org):
     me = _bs(EX).get(f"{SUP}/me", timeout=15).json()
     assert me == {
         "username": EX, "inspector": False, "principal": False,
+        "platform_admin": False,
         "dept_admin_of": [], "dept_head_of": [], "dept_leader_of": [],
     }, me
     for u, field, want in (
@@ -123,5 +124,36 @@ def test_leader_can_switch_views(org):
         _assert_view(dsh.page, "approve")
         dsh.page.locator("[data-testid='sup-view-cockpit']").click()
         _assert_view(dsh.page, "cockpit")
+    finally:
+        pw.stop()
+
+
+def test_admin_lands_on_manage_view(stack):
+    """平台管理员进面板默认「管理」：组织与角色分配就是他的
+    工作台（S24）——业务身份在台账/驾驶舱，管理身份在这里。"""
+    from playwright.sync_api import sync_playwright
+
+    from sup_browser import DshPage
+    from test_a1_stack import ADMIN, ADMIN_PW
+
+    pw = sync_playwright().start()
+    try:
+        dsh = DshPage(pw)
+        dsh.login(ADMIN, ADMIN_PW)
+        dsh.page.goto(
+            f"{ORIGIN}/services/platform/oauth_login",
+            wait_until="domcontentloaded")
+        dsh.open_dsh(ADMIN)
+        dsh.open_supervision_panel(ADMIN)
+        page = dsh.page
+        # 管理视图就位：组织与角色区渲染出来
+        page.wait_for_selector("[data-testid='sup-manage']",
+                                timeout=60_000)
+        page.wait_for_selector("text=主要负责人与督办专责",
+                               timeout=30_000)
+        # 管理是默认视角
+        on = page.locator(
+            "[data-testid='sup-views'] .dws-view.on").inner_text()
+        assert on.strip() == "管理", on
     finally:
         pw.stop()
