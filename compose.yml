@@ -33,7 +33,7 @@ services:
   hub:
     environment:
       # 实例预装名单追加场景插件（底座默认名单 + 督办）
-      DSH_PLUGINS: ${DSH_PLUGINS:-dsh-web-sample dsh-web-supervision dsh-web-market dsh-web-browser-sidebar dsh-web-entry-menu dsh-web-default-model}
+      DSH_PLUGINS: ${DSH_PLUGINS:-dsh-web-sample dsh-web-nav dsh-web-supervision dsh-web-market dsh-web-browser-sidebar dsh-web-entry-menu dsh-web-default-model}
       # headless 会话的场景 MCP 补位（底座通用机制：JSON 插入表）
       DSH_HEADLESS_INSERTS: '[{"id":"dsh-web-supervision-mcp","name":"/opt/dsh-plugins/dsh-web-supervision/mcp.mjs"}]'
 
