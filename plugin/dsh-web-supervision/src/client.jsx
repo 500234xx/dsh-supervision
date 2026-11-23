@@ -304,6 +304,24 @@ function fetchOrg(setDeptNames, setOrgUsers) {
         .catch(() => {})
 }
 
+// 管理通道（S24 管理视图）：组织与角色端点挂在 /api/* 下
+// （与 /admin 独立页同源），不带业务段 /api/supervision
+async function aapi(path, opts) {
+    const r = await fetch(`/services/supervision/api${path}`, {
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        ...opts,
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+        throw Object.assign(
+            new Error(body.error || `HTTP ${r.status}`),
+            { status: r.status },
+        );
+    }
+    return body;
+}
+
 async function api(path, opts) {
     const r = await fetch(`${API}${path}`, {
         credentials: 'same-origin',
@@ -2685,13 +2703,13 @@ function DeptCard({ dp, dir, t, onSaved }) {
         leader: roles0.leader || '',
     });
     const [err, setErr] = useState(null);
-    const save = () => api(`/admin/departments/${dp.id}/roles`, {
+    const save = () => aapi(`/admin/departments/${dp.id}/roles`, {
         method: 'PUT',
         body: JSON.stringify({
             admin: roles.admin || null, head: roles.head || null,
             leader: roles.leader || null }),
     }).then(onSaved).catch((e) => setErr(e.message));
-    const toggle = () => api(`/admin/departments/${dp.id}`, {
+    const toggle = () => aapi(`/admin/departments/${dp.id}`, {
         method: 'PATCH', body: JSON.stringify({ enabled: !dp.enabled }),
     }).then(onSaved).catch((e) => setErr(e.message));
     const sel = (role) => (
@@ -2733,23 +2751,23 @@ function ManageView({ t, onChanged }) {
     const [newDept, setNewDept] = useState('');
     const [moved, setMoved] = useState({});
     const load = () => {
-        api('/org').then((b) => {
+        aapi('/org').then((b) => {
             setOrg(b);
             setPrincipal(b.principal || '');
         }).catch((e) => setErr(e.message));
-        api('/admin/directory').then((d) => setDir(
+        aapi('/admin/directory').then((d) => setDir(
             (d.users || []).filter((u) => u.authorized)
                 .map((u) => u.username).sort()
         )).catch((e) => setErr(e.message));
     };
     useEffect(load, []);
     if (!org || !dir) {
-        return <div className="dws-card">
+        return <div className="dws-card" data-testid="sup-manage">
             <div className="dws-muted" style={{ padding: 16 }}>{t('loading')}</div>
         </div>;
     }
     const names = dir;
-    const doAct = (p, opts) => api(p, opts)
+    const doAct = (p, opts) => aapi(p, opts)
         .then(load).then(onChanged).catch((e) => setErr(e.message));
     const memberRows = [];
     for (const dp of org.departments || []) {
