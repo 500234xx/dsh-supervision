@@ -245,18 +245,13 @@ def _is_admin(username: str) -> bool:
     return HUB_ADMIN_ROLE in (r.json().get("roles") or [])
 
 
-_DIR_CACHE = {"at": 0.0, "val": None}
-
-
 def _users_directory() -> dict | None:
-    """账号是否还能用（60s 缓存：hub 全量名单每个请求打两次
-    HTTP，hub 一抖全线 503）。本地账号看授权表；门户账号不在
-    那张表里，只要 hub 里有这个人就按启用。查询失败返回 None。"""
-    import time as _time
+    """账号是否还能用。本地账号看授权表；门户账号不在那张表里，
+    只要 hub 里有这个人就按启用。查询失败返回 None。
 
-    if _DIR_CACHE["val"] is not None \
-            and _time.monotonic() - _DIR_CACHE["at"] < 60:
-        return _DIR_CACHE["val"]
+    不做缓存：建号后立刻派角色是核心管理流，任何 TTL 都会把
+    刚建的用户当"查无此人"拒掉（全量回归实测）。"""
+
     native = None
     try:
         r = httpx.get(
@@ -284,7 +279,6 @@ def _users_directory() -> dict | None:
         name = user.get("name")
         if name and name not in native:
             native[name] = True
-    _DIR_CACHE["at"], _DIR_CACHE["val"] = _time.monotonic(), native
     return native
 
 
