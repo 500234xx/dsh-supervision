@@ -5,10 +5,10 @@ tgz 原体进 body）。上架=只进目录（docs/adr/0001）：发现页可见
 
 用法：uv run --with requests python tools/demo-toolbox-publish.py \
        [ORIGIN] [tgz目录]
-tgz 缺省取脚本同目录的 toolbox/；三个包名固定：
-dsh-web-supervision / sup-doc-import / sup-mcp。
-打包：cd plugin/dsh-web-supervision && npm pack（技能与 MCP 同法
-pack 各自目录）。同版本重传会被端点明确拒绝（409 人话）——改版本号。
+tgz 缺省取脚本同目录的 toolbox/；按三个包名各取最新版本
+（dsh-web-supervision-* / sup-doc-import-* / sup-mcp-*.tgz）。
+打包：cd plugin/dsh-web-supervision && npm pack（技能在 skills/ 子目录
+同法）。同版本重传会被端点明确拒绝（409 人话）——改版本号。
 """
 import re
 import sys
@@ -19,10 +19,10 @@ import requests
 ORIGIN = (sys.argv[1] if len(sys.argv) > 1
           else "https://djl-lenovo-xiaoxinair-15itl-2021.tailc74bfe.ts.net:8443")
 TGZ_DIR = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent / "toolbox"
-FILES = [
-    "dsh-web-supervision.tgz",
-    "sup-doc-import.tgz",
-    "sup-mcp.tgz",
+PATTERNS = [
+    "dsh-web-supervision-*.tgz",
+    "sup-doc-import-*.tgz",
+    "sup-mcp-*.tgz",
 ]
 
 
@@ -43,14 +43,23 @@ def login(username, password):
     return s
 
 
+def latest(pattern):
+    """同一包名取最新版本（按 mtime）；一个都没有时列出目录内容报人话。"""
+    files = sorted(TGZ_DIR.glob(pattern),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    if files:
+        return files[0]
+    have = ", ".join(p.name for p in sorted(TGZ_DIR.glob("*.tgz"))) or "（空）"
+    raise SystemExit(f"缺 tgz: {TGZ_DIR / pattern}；目录现有: {have}")
+
+
 sa = login("admin", "wsad8246")
-for name in FILES:
-    path = TGZ_DIR / name
-    assert path.is_file(), f"缺 tgz: {path}（先在 plugin 各目录 npm pack）"
+for pattern in PATTERNS:
+    path = latest(pattern)
     r = sa.post(f"{ORIGIN}/services/platform/api/admin/toolbox",
                 data=path.read_bytes(),
                 headers={"Content-Type": "application/octet-stream"},
                 timeout=60)
-    print(name, r.status_code, r.text[:120])
+    print(path.name, r.status_code, r.text[:120])
     assert r.status_code == 200, f"上架失败: {r.text[:200]}"
 print("DONE")

@@ -63,6 +63,11 @@ def org(stack):  # noqa: F811
     for u in users:
         r = create_via_admin_page(sa, u, PW)
         assert r.status_code == 200, f"建号 {u}: {r.status_code}"
+    # ADR 0001 正路：替本模块全部用户声明三件套（面板靠声明装载）
+    from sup_browser import declare_trio
+
+    for u in users:
+        declare_trio(_bs(u))
     _browser_login(sa)
     _state["admin"] = sa
     ids = {}

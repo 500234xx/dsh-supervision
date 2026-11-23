@@ -1,4 +1,6 @@
-// 督办插件宿主侧：把督办接口代理到平台后端。
+// 督办插件宿主侧：把督办接口代理到平台后端。职责只此一件——面板 UI 的
+// 安全代理路由；智能体的督办 MCP 工具统一归工具箱 sup-mcp 声明装载
+// （ADR 0001），本插件不自注册 MCP，web 与 headless 同口径。
 // 共享 API 通道在 handler 前要求登录会话；平台侧用实例的
 // JUPYTERHUB_API_TOKEN 回查 hub 认实例属主——可见范围和建单
 // 权限全部由平台判断，插件只搬字节。
@@ -14,7 +16,7 @@ function serviceUrl() {
         return 'http://supervision:8000'
     }
 }
-export const inject = ['connection', 'mcpManager'];
+export const inject = ['connection'];
 
 const ROUTES = [
     // [本地路径, 方法列表, 平台路径或（以 / 结尾时）查询 id 映射]
@@ -78,15 +80,6 @@ async function proxy(request, platformPath) {
 }
 
 export function apply(ctx) {
-    // 督办智能体工具：supervision 服务的 MCP 通道
-    const mcpBase = serviceUrl();
-    ctx.mcpManager.register('supervision', {
-        transport: 'streamable-http',
-        url: `${mcpBase}/mcp`,
-        headers: {
-            authorization: `token ${process.env.JUPYTERHUB_API_TOKEN || ''}`,
-        },
-    });
     for (const [path, methods, target] of ROUTES) {
         ctx.effect(
             () =>

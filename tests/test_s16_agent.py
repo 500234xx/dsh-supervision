@@ -70,6 +70,12 @@ def org(stack):  # noqa: F811
     sa, _ = login(ADMIN, ADMIN_PW)
     for u in (INSP, AD, HD, LD, EX, OUT):
         assert create_via_admin_page(sa, u, PW).status_code == 200
+    # ADR 0001 正路：替本模块全部用户声明三件套（面板与智能体 MCP
+    # 工具都靠声明装载——host.js 已不自注册）
+    from sup_browser import declare_trio
+
+    for u in (INSP, AD, HD, LD, EX, OUT):
+        declare_trio(_bs(u))
     _browser_login(sa)
     r = sa.post(f"{P}/api/admin/departments",
                 json={"name": DEPT}, timeout=15)
@@ -273,7 +279,8 @@ def test_mock_llm_drives_sup_tool(org):
     sup_tasks，工具结果回声进回复（证明工具链真实可用，
     不仅是 API 可达）。"""
     wait_spawned(_bs(EX), EX)
-    r = _dsh_headless(EX, "MCP:supervision:sup_tasks")
+    # 2026-11-24 MCP 归位：注册名统一 sup-mcp（原 supervision 别名退役）
+    r = _dsh_headless(EX, "MCP:sup-mcp:sup_tasks")
     assert r.returncode == 0, (
         f"headless 失败:\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}")
     assert "S16任务0" in r.stdout, (
@@ -290,6 +297,10 @@ def test_draft_prefill_browser(org):
     # （上游 DSH 问题），本条用全新用户规避。
     assert create_via_admin_page(
         _state["admin"], EXB, PW).status_code == 200
+    # 本条专用执行人也要声明三件套（智能体 MCP 工具靠声明装载）
+    from sup_browser import declare_trio
+
+    declare_trio(_bs(EXB))
     r = si.post(f"{SUP}/tasks", json={
         "category_id": _state["cat"],
         "title": f"S16起草{uuid.uuid4().hex[:4]}",

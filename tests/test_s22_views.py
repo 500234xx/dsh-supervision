@@ -41,6 +41,11 @@ def org(stack):  # noqa: F811
     sa, _ = login(ADMIN, ADMIN_PW)
     for u in USERS:
         assert create_via_admin_page(sa, u, PW).status_code == 200
+    # ADR 0001 正路：替本模块全部用户声明三件套（四视角测试都要开面板）
+    from sup_browser import declare_trio
+
+    for u in USERS:
+        declare_trio(_bs(u))
     _browser_login(sa)
     r = sa.post(f"{P}/api/admin/departments", json={"name": DEPT},
                 timeout=15)
@@ -129,9 +134,11 @@ def test_leader_can_switch_views(org):
         pw.stop()
 
 
-def test_admin_lands_on_manage_view(stack):
-    """平台管理员进面板默认「管理」：组织与角色分配就是他的
-    工作台（S24）——业务身份在台账/驾驶舱，管理身份在这里。"""
+def test_admin_default_view_follows_layering(stack):
+    """访问面分层（2026-11-24 拍板）：platform-admin ≠ 督办业务管理员。
+    admin 未挂业务角色时默认落「身份空态」页（S24 的「默认管理」旧契约
+    退役），空态一键进管理视图；被业务用例挂过角色的仍按业务默认，
+    「管理」标签始终在视角清单里可手动切换。"""
     from playwright.sync_api import sync_playwright
 
     from sup_browser import DshPage
@@ -147,13 +154,19 @@ def test_admin_lands_on_manage_view(stack):
         dsh.open_dsh(ADMIN)
         dsh.open_supervision_panel(ADMIN)
         page = dsh.page
-        # 管理标签：管理员的视角清单第一位。共享栈里 admin 可能被
-        # 业务用例挂过部门角色（默认视角随业务身份优先）——断言
-        # 有管理视角且切进去组织与角色区就位
+        # 管理标签：管理员的视角清单里始终在位（业务身份在身时默认
+        # 视角随业务，管理走手动切换）
         page.locator(
             "[data-testid='sup-view-manage']").wait_for(
                 timeout=60_000)
-        page.locator("[data-testid='sup-view-manage']").click()
+        # 新栈 admin 未挂业务角色：默认就是身份空态页——一键进管理；
+        # 已被业务用例挂过角色（默认随业务）则直接切管理标签
+        try:
+            page.wait_for_selector(
+                "[data-testid='sup-view-body-intro']", timeout=5_000)
+            page.locator("[data-testid='sup-intro-enter']").click()
+        except Exception:
+            page.locator("[data-testid='sup-view-manage']").click()
         page.wait_for_selector("[data-testid='sup-manage']",
                                 timeout=60_000)
         page.wait_for_selector("text=主要负责人与督办专责",

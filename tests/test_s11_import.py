@@ -81,6 +81,12 @@ def org(stack):  # noqa: F811
     sa, _ = login(ADMIN, ADMIN_PW)
     for u in (INSP, AD, HD, LD, PR, OUT):
         assert create_via_admin_page(sa, u, PW).status_code == 200
+    # ADR 0001 正路：替本模块全部用户声明三件套（台账导入的智能体
+    # 读候选表也靠 sup-mcp / 技能装载）
+    from sup_browser import declare_trio
+
+    for u in (INSP, AD, HD, LD, PR, OUT):
+        declare_trio(_bs(u))
     _browser_login(sa)
     r = sa.post(f"{P}/api/admin/departments",
                 json={"name": DEPT}, timeout=15)

@@ -45195,7 +45195,7 @@ function Panel({ t }) {
   const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)(null);
   const canApprove = !!(me && (me.principal || (me.dept_admin_of || []).length || (me.dept_head_of || []).length || (me.dept_leader_of || []).length));
-  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : me.platform_admin ? "manage" : "work" : null;
+  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : me.platform_admin ? "intro" : "work" : null;
   const seesLedger = !!(me && (me.inspector || (me.dept_admin_of || []).length || (me.dept_head_of || []).length));
   const myViews = me ? [
     ...me.platform_admin ? [["manage", t("vManage")]] : [],
@@ -45564,6 +45564,21 @@ function Panel({ t }) {
         )
       ] });
     })(),
+    effectiveView === "intro" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-intro", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("introTitle") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-empty", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { style: { margin: "0 0 12px", lineHeight: 1.7 }, children: t("introBody") }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            className: "dws-mini",
+            "data-testid": "sup-intro-enter",
+            onClick: () => setView("manage"),
+            children: t("introEnter")
+          }
+        )
+      ] })
+    ] }),
     effectiveView === "manage" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManageView, { t, onChanged: load }),
     effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-view-body-ledger", children: cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       CategoryBlock,
@@ -46418,6 +46433,9 @@ function apply(ctx) {
       vLedger: "\u53F0\u8D26",
       vManage: "\u7BA1\u7406",
       vMyTasks: "\u6211\u6267\u884C\u7684\u4EFB\u52A1",
+      introTitle: "\u8FD8\u6CA1\u6709\u7763\u529E\u4E1A\u52A1\u89D2\u8272",
+      introBody: "\u7763\u529E\u9762\u677F\u6309\u4E1A\u52A1\u89D2\u8272\u53D1\u653E\u89C6\u89D2\u3002\u4F60\u5F53\u524D\u6CA1\u6709\u6302\u4EFB\u4F55\u7763\u529E\u89D2\u8272\u2014\u2014\u5E73\u53F0\u7BA1\u7406\u5458\u5728\u300C\u7BA1\u7406\u300D\u89C6\u56FE\u91CC\u5206\u914D\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272\u3001\u6307\u6D3E\u7763\u529E\u4E13\u8D23\uFF1B\u5206\u914D\u540E\u5BF9\u65B9\u5237\u65B0\u9762\u677F\u5373\u6309\u65B0\u8EAB\u4EFD\u751F\u6548\u3002",
+      introEnter: "\u8FDB\u5165\u7BA1\u7406\u89C6\u56FE\uFF08\u5206\u914D\u90E8\u95E8\u4E0E\u89D2\u8272\uFF09",
       mOrgTop: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u7763\u529E\u4E13\u8D23",
       mPrincipal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\uFF08\u516C\u53F8\u7EA7\uFF0C\u4E00\u4EBA\uFF09",
       mInspectors: "\u7763\u529E\u4E13\u8D23\uFF08\u53EF\u591A\u4EBA\uFF09",
@@ -46664,6 +46682,9 @@ function apply(ctx) {
       vLedger: "Ledger",
       vManage: "Manage",
       vMyTasks: "Tasks I execute",
+      introTitle: "No supervision role yet",
+      introBody: "Panel views are granted by supervision business roles. This account has none \u2014 platform admins assign departments and roles in the Manage view; assignees get their views after a panel refresh.",
+      introEnter: "Open Manage view (assign departments & roles)",
       mOrgTop: "Principal and inspectors",
       mPrincipal: "Principal (company level, one)",
       mInspectors: "Inspectors (multiple)",

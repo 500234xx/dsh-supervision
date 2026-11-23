@@ -6,6 +6,21 @@
 import time
 
 from browser import ADMIN, DshPage  # 底座 tests/e2e 的通用 DshPage
+from test_a1_stack import ORIGIN
+
+# 工具箱三件套（ADR 0001：上架由会话夹具完成，装载靠各用户安装声明）
+TRIO = ("dsh-web-supervision", "sup-doc-import", "sup-mcp")
+
+
+def declare_trio(session):
+    """替当前会话用户声明三件套（幂等，重跑 200）。"""
+    for name in TRIO:
+        r = session.post(
+            f"{ORIGIN}/services/platform/api/toolbox/install",
+            json={"name": name}, timeout=30)
+        assert r.status_code == 200, \
+            f"声明 {name} 失败: {r.status_code} {r.text[:200]}"
+
 
 SUP_CLICK = (
     'button:has-text("督办"), [role="button"]:has-text("督办"),'

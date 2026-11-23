@@ -1,9 +1,8 @@
-// dsh-web-supervision/mcp.mjs：headless 通道的督办 MCP 注册。
-// host.js 还带 fetch 代理路由，依赖 connection 服务（web 专属），
-// headless 会话没有它——完整插件在 headless 永远 pending，
-// 督办工具就断了。本文件只做一件事：注册 supervision MCP，
-// 与 host.js 注册的同名同址（web 会话由 host.js 负责本服务，
-// headless 会话由本文件补位）。
+// dsh-web-supervision/mcp.mjs：headless 通道的督办 MCP 补位。
+// host.js 的 fetch 代理依赖 connection 服务（web 专属），headless
+// 会话加载不了完整插件——本文件补这一段。职责与 web 同口径
+// （ADR 0001）：本人声明了 sup-mcp 才注册督办 MCP；未声明、或
+// 声明清单取不到（平台短暂不可达）都不装（fail-closed）。
 export const name = 'dsh-web-supervision-mcp'
 
 // 服务地址来自底座实例环境里的通用服务表（hub 按服务接入注册表
@@ -16,12 +15,36 @@ function serviceUrl() {
         return 'http://supervision:8000'
     }
 }
+
+const PLATFORM = process.env.DSH_PLATFORM_URL || 'http://platform:8000'
+const TOKEN = process.env.JUPYTERHUB_API_TOKEN || ''
+
+async function declaredSupMcp() {
+    if (!TOKEN) return false
+    try {
+        const r = await fetch(`${PLATFORM}/api/instance/market`, {
+            headers: { authorization: `token ${TOKEN}` },
+            signal: AbortSignal.timeout(10_000),
+        })
+        if (!r.ok) return false
+        return ((await r.json()).items || [])
+            .some((row) => row.kind === 'mcp' && row.item === 'sup-mcp')
+    } catch {
+        return false
+    }
+}
+
 export const inject = ['mcpManager']
 
 export async function apply(ctx) {
+    if (!(await declaredSupMcp())) {
+        ctx.logger.info(
+            'dsh-web-supervision-mcp: 未声明 sup-mcp，headless 不注册督办 MCP')
+        return
+    }
     const base = serviceUrl()
     const manager = ctx.mcpManager
-    manager.register('supervision', {
+    manager.register('sup-mcp', {
         transport: 'streamable-http',
         url: `${base}/mcp`,
         headers: {
@@ -35,11 +58,11 @@ export async function apply(ctx) {
     const wait = (async () => {
         try {
             for await (const list of manager.watch(ac.signal)) {
-                const status = list.find((e) => e.name === 'supervision')?.status
+                const status = list.find((e) => e.name === 'sup-mcp')?.status
                 if (status?.state === 'connected') return
                 if (status?.state === 'failed') {
                     ctx.logger.warn(
-                        `dsh-web-supervision-mcp: supervision MCP failed: ` +
+                        `dsh-web-supervision-mcp: sup-mcp failed: ` +
                         JSON.stringify(status))
                     return
                 }
@@ -49,7 +72,7 @@ export async function apply(ctx) {
                 ctx.logger.warn(`dsh-web-supervision-mcp: watch failed: ${error}`)
             } else {
                 ctx.logger.warn(
-                    'dsh-web-supervision-mcp: supervision MCP connect ' +
+                    'dsh-web-supervision-mcp: sup-mcp connect ' +
                     'timed out; sup tools unavailable this run')
             }
         } finally {

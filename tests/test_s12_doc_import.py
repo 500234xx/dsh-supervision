@@ -59,6 +59,12 @@ def org(stack):  # noqa: F811
     sa, _ = login(ADMIN, ADMIN_PW)
     for u in (INSP, AD, HD, LD, PR, OUT):
         assert create_via_admin_page(sa, u, PW).status_code == 200
+    # ADR 0001 正路：替本模块全部用户声明三件套（文档导入技能必须
+    # 解到 $DSH_HOME/skills 才可被智能体调用）
+    from sup_browser import declare_trio
+
+    for u in (INSP, AD, HD, LD, PR, OUT):
+        declare_trio(_bs(u))
     _browser_login(sa)
     r = sa.post(f"{P}/api/admin/departments",
                 json={"name": DEPT}, timeout=15)

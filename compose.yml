@@ -43,5 +43,6 @@ services:
 
   platform:
     environment:
-      # 底座通用服务播种：场景在这里登记自己（底座不认识场景名）
-      DSH_SEED_SERVICES: '[{"name":"supervision","url":"http://supervision:8000","token":"${DSH_SUPERVISION_API_TOKEN}"}]'
+      # 底座通用服务播种：场景在这里登记自己（底座不认识场景名）；
+      # title = 场景自报的中文显示名（运营台健康墙/侧栏直达显示用）
+      DSH_SEED_SERVICES: '[{"name":"supervision","url":"http://supervision:8000","token":"${DSH_SUPERVISION_API_TOKEN}","title":"督办"}]'

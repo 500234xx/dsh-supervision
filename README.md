@@ -50,10 +50,16 @@ docker compose -f <底座>/deploy/docker-compose.yml -f compose.yml up -d
 场景插件的分发一条正路（底座 docs/adr/0001）：
 
 - **上架进目录**：运营台「工具箱货源」上架三件套（插件/技能/MCP 各一
-  tgz，在 `plugin/dsh-web-supervision` 及其 `skills/`、MCP 目录 `npm pack`）；
+  tgz；插件与技能在 `plugin/dsh-web-supervision` 及其 `skills/` 目录
+  `npm pack`，sup-mcp 0.1.1 以现成 tgz 随 `tools/toolbox/` 提交）；
 - **用户安装声明**：发现页点「安装」——插件类即时热装（或提示重启实例），
-  技能/MCP 下次启动装载；卸载即取消声明。2a 烘镜像只为 headless 的
-  MCP 补位文件（`DSH_HEADLESS_INSERTS` 引用包内路径），不参与装载。
+  技能/MCP 下次启动装载；卸载即取消声明。
+- **MCP 职责归位**：智能体的督办 MCP 工具统一由 `sup-mcp` 声明装载；
+  插件本体只管面板 UI 与安全代理路由，不自注册 MCP。headless 补位
+  `mcp.mjs` 同口径——本人声明了 `sup-mcp` 才注册，注册名也是
+  `sup-mcp`，web 与 headless 不重影。
+- 2a 烘镜像只为 headless 的 MCP 补位文件（`DSH_HEADLESS_INSERTS`
+  引用包内路径），不参与 web 装载。
 
 ### 演示栈数据（给别人演示四视角时）
 

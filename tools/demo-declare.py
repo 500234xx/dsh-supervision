@@ -49,4 +49,14 @@ for u in USERS:
         assert r.status_code == 200, \
             f"{u} 声明 {item}: {r.status_code} {r.text[:120]}"
     print(f"[declare] {u} +{len(ITEMS)} 件")
+
+# 平台管理员也声明：演示「访问面分层」要能走通 admin 打开督办面板 →
+# 身份空态页 → 一键进管理视图（无声明则面板入口都不出现）
+sa = login("admin", "wsad8246")
+for item in ITEMS:
+    r = sa.post(f"{ORIGIN}/services/platform/api/toolbox/install",
+                json={"name": item}, timeout=30)
+    assert r.status_code == 200, \
+        f"admin 声明 {item}: {r.status_code} {r.text[:120]}"
+print(f"[declare] admin +{len(ITEMS)} 件")
 print("DONE")

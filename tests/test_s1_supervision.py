@@ -56,6 +56,11 @@ def org(stack):  # noqa: F811
     for u in USERS:
         r = create_via_admin_page(sa, u, PW)
         assert r.status_code == 200, f"建号 {u}: {r.status_code}"
+    # ADR 0001 正路：替本模块全部用户声明三件套（面板/智能体工具靠声明装载）
+    from sup_browser import declare_trio
+
+    for u in USERS:
+        declare_trio(_bsession(u))
     _browser_login(sa)
     r = sa.post(f"{P}/api/admin/departments",
                 json={"name": DEPT}, timeout=15)

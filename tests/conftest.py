@@ -33,15 +33,18 @@ COMPOSE_FILES = [
     os.path.join(SCENARIO, "compose.yml"),
 ]
 SCENARIO_ENV = {
-    # 底座通用播种：底座不认识任何场景名，场景在这里登记自己
+    # 底座通用播种：底座不认识场景名，场景在这里登记自己
+    # （title = 场景自报中文名，运营台健康墙/侧栏直达显示「督办 · 组织管理」）
     "DSH_SEED_SERVICES":
         '[{"name":"supervision","url":"http://supervision:8000",'
-        '"token":"e2e-supervision-token"}]',
-    # 实例预装插件名单带上场景插件
-    "DSH_PLUGINS":
-        "dsh-web-sample dsh-web-supervision dsh-web-market "
-        "dsh-web-browser-sidebar dsh-web-entry-menu dsh-web-default-model",
-    # headless 会话的场景 MCP 补位（只依赖 mcpManager 的模块）
+        '"token":"e2e-supervision-token","title":"督办"}]',
+    # DSH_PLUGINS 不设：测试 overlay 的字面量（sample + 5 系统件）生效。
+    # 场景插件走 ADR 0001 正路——三件套上架进目录（见 stack 夹具）+
+    # 各模块 org 夹具替面板用户声明（sup_browser.declare_trio）。
+    # 旧姿态（.env 塞 DSH_PLUGINS 预装 supervision）在底座 a9008b0 给
+    # 测试 overlay 上了 DSH_PLUGINS 字面量后即失效，就此清零。
+    # headless 会话的场景 MCP 补位（只依赖 mcpManager 的模块，
+    # 按本人声明门控，与 web 同口径）
     "DSH_HEADLESS_INSERTS":
         '[{"id":"dsh-web-supervision-mcp",'
         '"name":"/opt/dsh-plugins/dsh-web-supervision/mcp.mjs"}]',
@@ -127,13 +130,50 @@ def stack():
         with open(env_path, "w") as f:
             for k, v in env_lines.items():
                 f.write(f"{k}={v}\n")
-        compose("build")
+        # --profile dev-mock：底座 mock-llm 挂 dev-mock profile，build
+        # 不带名不构建 profile 服务——必须显式开（同底座 test_a1_stack）
+        compose("--profile", "dev-mock", "build")
         compose("up", "-d", "hub", "model-gateway", "litellm-db", "mock-llm",
                 "platform", "platform-db", "supervision", "verdaccio",
                 "mock-isc")
         wait_http(f"{ORIGIN}/hub/login", timeout=180)
         wait_http(f"{ORIGIN}/services/platform/healthz", timeout=180)
         wait_http(f"{ORIGIN}/services/supervision/healthz", timeout=180)
+        # ADR 0001 正路（替代旧 DSH_PLUGINS 预装姿态）：三件套 tgz 上架
+        # 进目录——verdaccio 初启可能慢半拍，重试几轮（同版本同内容重传
+        # 是 200 幂等跳过，重试无副作用）；随后替 ADMIN 声明三件套
+        # （各模块用户的声明在各自 org 夹具里做）。
+        import glob
+        import time
+
+        from test_a1_stack import login
+
+        sa, _ = login(ADMIN, ADMIN_PW)
+        rr = sa.get(f"{ORIGIN}/services/platform/oauth_login",
+                    timeout=30, allow_redirects=True)
+        assert rr.status_code != 401, f"平台会话没拿到: {rr.status_code}"
+        box = os.path.join(SCENARIO, "tools", "toolbox")
+        for pattern in ("dsh-web-supervision-*.tgz",
+                        "sup-doc-import-*.tgz", "sup-mcp-*.tgz"):
+            files = sorted(glob.glob(os.path.join(box, pattern)),
+                           key=os.path.getmtime, reverse=True)
+            assert files, f"缺 tgz: {box}/{pattern}"
+            with open(files[0], "rb") as f:
+                data = f.read()
+            for _ in range(5):
+                rr = sa.post(
+                    f"{ORIGIN}/services/platform/api/admin/toolbox",
+                    data=data,
+                    headers={"content-type": "application/octet-stream"},
+                    timeout=120)
+                if rr.status_code == 200:
+                    break
+                time.sleep(3)
+            assert rr.status_code == 200, \
+                f"上架失败 {os.path.basename(files[0])}: {rr.text[:200]}"
+        from sup_browser import declare_trio
+
+        declare_trio(sa)
         yield
     finally:
         if saved_env is None:

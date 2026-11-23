@@ -2935,13 +2935,15 @@ function Panel({ t }) {
         || (me.dept_admin_of || []).length
         || (me.dept_head_of || []).length
         || (me.dept_leader_of || []).length));
-    // S24：平台管理员默认落「管理」（组织与角色分配），
-    // 业务身份齐全的人仍按业务默认
+    // 访问面分层（2026-11-24 拍板）：平台管理员 ≠ 督办业务管理员。
+    // platform-admin 未挂任何督办业务角色时不再默认落「管理」（S24 旧
+    // 默认），落「intro」身份空态说明页，一键进入管理视图去分配角色；
+    // 挂了业务角色的仍按业务默认（S24 语义保留）。
     const defaultView = me
         ? (me.inspector ? 'ledger'
             : (me.principal ? 'cockpit'
                 : canApprove ? 'approve'
-                    : (me.platform_admin ? 'manage' : 'work')))
+                    : (me.platform_admin ? 'intro' : 'work')))
         : null;
     // 台账给专责与部门管理员/负责人：后者要看到本部门任务清单
     // （含自己申报的未纳入件）——管理按钮本就按身份隐藏
@@ -3232,6 +3234,19 @@ function Panel({ t }) {
                     </div>
                 );
             })()}
+            {effectiveView === 'intro' && (
+                <div className="dws-card" data-testid="sup-view-body-intro">
+                    <div className="dws-card-head static">
+                        <span className="dws-card-title">{t('introTitle')}</span>
+                    </div>
+                    <div className="dws-empty">
+                        <p style={{ margin: '0 0 12px', lineHeight: 1.7 }}>
+                            {t('introBody')}</p>
+                        <button className="dws-mini" data-testid="sup-intro-enter"
+                            onClick={() => setView('manage')}>{t('introEnter')}</button>
+                    </div>
+                </div>
+            )}
             {effectiveView === 'manage' && (
                 <ManageView t={t} onChanged={load} />
             )}
@@ -3762,6 +3777,9 @@ export function apply(ctx) {
             noTasks: '暂无任务', clearFilter: '清除数字筛选',
             vWork: '办理', vApprove: '审批', vCockpit: '驾驶舱',
             vLedger: '台账', vManage: '管理', vMyTasks: '我执行的任务',
+            introTitle: '还没有督办业务角色',
+            introBody: '督办面板按业务角色发放视角。你当前没有挂任何督办角色——平台管理员在「管理」视图里分配部门与三角色、指派督办专责；分配后对方刷新面板即按新身份生效。',
+            introEnter: '进入管理视图（分配部门与角色）',
             mOrgTop: '主要负责人与督办专责',
             mPrincipal: '主要负责人（公司级，一人）',
             mInspectors: '督办专责（可多人）', mAdd: '加入', mRemove: '移除',
@@ -3890,6 +3908,9 @@ export function apply(ctx) {
             noTasks: 'No tasks yet', clearFilter: 'Clear stat filter',
             vWork: 'My work', vApprove: 'Approvals', vCockpit: 'Cockpit',
             vLedger: 'Ledger', vManage: 'Manage', vMyTasks: 'Tasks I execute',
+            introTitle: 'No supervision role yet',
+            introBody: 'Panel views are granted by supervision business roles. This account has none — platform admins assign departments and roles in the Manage view; assignees get their views after a panel refresh.',
+            introEnter: 'Open Manage view (assign departments & roles)',
             mOrgTop: 'Principal and inspectors',
             mPrincipal: 'Principal (company level, one)',
             mInspectors: 'Inspectors (multiple)', mAdd: 'Add',
