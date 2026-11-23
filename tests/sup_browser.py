@@ -22,7 +22,7 @@ def open_supervision_panel(self, username=ADMIN):
     self.dismiss_first_run_dialogs()
     # 全套负载下新拉实例的插件注册会慢半拍：给足与面板等待
     # 同级的预算（默认 30s 在满栈时不够）
-    self.page.locator(SUP_CLICK).first.click(timeout=90_000)
+    self.page.locator(SUP_CLICK).first.click(timeout=240_000)
     self.page.wait_for_selector(
         "[data-testid='sup-panel'], [data-testid='sup-login']", timeout=60_000)
     if self.page.locator("[data-testid='sup-login']").count():
