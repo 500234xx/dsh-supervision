@@ -41719,7 +41719,13 @@ var STEP_STATUS_NAMES = {
   voided: "\u5DF2\u4F5C\u5E9F"
 };
 var CSS = `
-.dws-root{font-size:14px;line-height:1.65;color:var(--fg-color,#1f2328)}
+.dws-root{font-size:14px;line-height:1.65;color:var(--fg-color,#1f2328);
+    height:100%;overflow-y:auto;box-sizing:border-box;overscroll-behavior:contain}
+.dws-root::-webkit-scrollbar{width:10px}
+.dws-root::-webkit-scrollbar-thumb{background:rgba(87,96,106,.28);border-radius:999px;
+    border:2px solid transparent;background-clip:content-box}
+.dws-root::-webkit-scrollbar-thumb:hover{background:rgba(87,96,106,.45);
+    border:2px solid transparent;background-clip:content-box}
 .dws-root *,.dws-drawer *{box-sizing:border-box}
 .dws-pagehead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 16px;flex-wrap:wrap}
 .dws-title{display:flex;align-items:center;gap:10px}
@@ -41761,7 +41767,7 @@ var CSS = `
     background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 7px;white-space:nowrap}
 .dws-lab{display:block;font-size:12px;color:var(--fg-muted,#57606a);margin:0 0 4px;font-weight:500}
 .dws-fld{margin:0 0 10px}
-.dws-in{width:100%;padding:6px 10px;border:1px solid var(--border-color,#d0d7de);border-radius:8px;
+.dws-in{width:100%;min-height:30px;padding:5px 10px;border:1px solid var(--border-color,#d0d7de);border-radius:8px;
     background:var(--bg-color,#fff);color:var(--fg-color,#1f2328);font-size:13px;font-family:inherit}
 .dws-in:focus{outline:2px solid rgba(37,99,235,.35);outline-offset:-1px;border-color:var(--accent,#2563eb)}
 .dws-in.auto{width:auto}
@@ -41837,7 +41843,10 @@ textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
 .dws-directive{font-size:12px;padding:6px 10px;margin:4px 0;border-radius:8px;
     background:rgba(191,143,0,.10);border:1px solid rgba(191,143,0,.25)}
 .dws-subcard{border:1px solid var(--border-color,#e4e9ee);border-radius:10px;
-    padding:10px 12px;margin-bottom:8px}
+    padding:10px 12px;margin-bottom:8px;background:var(--bg-color,#fff);
+    transition:border-color .15s,box-shadow .15s}
+.dws-subcard:hover{border-color:var(--accent,#2563eb);
+    box-shadow:0 2px 10px rgba(31,35,40,.07)}
 .dws-muted{color:var(--fg-muted,#57606a)}
 .dws-views{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .dws-view{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;
@@ -45066,11 +45075,17 @@ function ManageView({ t, onChanged }) {
     err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mOrgTop") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mPrincipal"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mPrincipal"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
+        display: "flex",
+        gap: 8,
+        alignItems: "center",
+        flexWrap: "wrap"
+      }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "select",
           {
             className: "dws-in",
+            style: { flex: "1 1 220px", minWidth: 0 },
             value: principal,
             onChange: (e2) => setPrincipal(e2.target.value),
             children: [
@@ -45086,12 +45101,16 @@ function ManageView({ t, onChanged }) {
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => doAct(
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: {
+          flexShrink: 0,
+          whiteSpace: "nowrap",
+          display: "inline-flex"
+        }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => doAct(
           "/admin/org/principal",
           { method: "PUT", body: JSON.stringify(
             { username: principal }
           ) }
-        ), children: t("save") })
+        ), children: t("save") }) })
       ] }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mInspectors"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
         display: "flex",
@@ -45171,19 +45190,25 @@ function ManageView({ t, onChanged }) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
         padding: "0 14px 14px",
         display: "flex",
-        gap: 6
+        gap: 8,
+        alignItems: "center",
+        flexWrap: "wrap"
       }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           "input",
           {
             className: "dws-in",
-            style: { width: 180 },
+            style: { width: 180, flex: "0 0 180px" },
             placeholder: t("mNewDeptPh"),
             value: newDept,
             onChange: (e2) => setNewDept(e2.target.value)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => {
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: {
+          flexShrink: 0,
+          whiteSpace: "nowrap",
+          display: "inline-flex"
+        }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => {
           if (!newDept.trim()) return;
           doAct("/admin/departments", {
             method: "POST",
@@ -45192,7 +45217,7 @@ function ManageView({ t, onChanged }) {
             )
           });
           setNewDept("");
-        }, children: t("mNewDept") })
+        }, children: t("mNewDept") }) })
       ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
@@ -45301,7 +45326,7 @@ function Panel({ t }) {
         (me?.inspector || me?.dept_admin_of?.length > 0 && cats.some((c) => c.enabled && (c.config?.sources || []).includes("dept"))) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => setDrawer(true), "data-testid": "sup-create", children: me?.inspector ? t("createTask") : t("declareTask") })
       ] })
     ] }),
-    stats && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-stats", "data-testid": "sup-stats", children: [
+    effectiveView !== "manage" && stats && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-stats", "data-testid": "sup-stats", children: [
       ["active", t("stActive"), stats.counts.active, ""],
       ["due", t("stDue"), `${stats.counts.due_week}/${stats.counts.due_month}`, ""],
       ["overdue", t("stOverdue"), stats.counts.overdue, "bad"],
@@ -45327,7 +45352,7 @@ function Panel({ t }) {
       },
       k
     )) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-toolbar", "data-testid": "sup-filters", children: [
+    effectiveView !== "manage" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-toolbar", "data-testid": "sup-filters", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
         "select",
         {

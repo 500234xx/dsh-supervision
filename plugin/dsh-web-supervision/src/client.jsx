@@ -187,7 +187,13 @@ const STEP_STATUS_NAMES = {
 // ---------- 视觉基建：.dws-* 命名空间样式表（apply 时注入一次）。
 // 颜色只锚 DSH 主题变量 + 少量场景语义色；深浅主题由变量自带。
 const CSS = `
-.dws-root{font-size:14px;line-height:1.65;color:var(--fg-color,#1f2328)}
+.dws-root{font-size:14px;line-height:1.65;color:var(--fg-color,#1f2328);
+    height:100%;overflow-y:auto;box-sizing:border-box;overscroll-behavior:contain}
+.dws-root::-webkit-scrollbar{width:10px}
+.dws-root::-webkit-scrollbar-thumb{background:rgba(87,96,106,.28);border-radius:999px;
+    border:2px solid transparent;background-clip:content-box}
+.dws-root::-webkit-scrollbar-thumb:hover{background:rgba(87,96,106,.45);
+    border:2px solid transparent;background-clip:content-box}
 .dws-root *,.dws-drawer *{box-sizing:border-box}
 .dws-pagehead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 16px;flex-wrap:wrap}
 .dws-title{display:flex;align-items:center;gap:10px}
@@ -229,7 +235,7 @@ const CSS = `
     background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 7px;white-space:nowrap}
 .dws-lab{display:block;font-size:12px;color:var(--fg-muted,#57606a);margin:0 0 4px;font-weight:500}
 .dws-fld{margin:0 0 10px}
-.dws-in{width:100%;padding:6px 10px;border:1px solid var(--border-color,#d0d7de);border-radius:8px;
+.dws-in{width:100%;min-height:30px;padding:5px 10px;border:1px solid var(--border-color,#d0d7de);border-radius:8px;
     background:var(--bg-color,#fff);color:var(--fg-color,#1f2328);font-size:13px;font-family:inherit}
 .dws-in:focus{outline:2px solid rgba(37,99,235,.35);outline-offset:-1px;border-color:var(--accent,#2563eb)}
 .dws-in.auto{width:auto}
@@ -305,7 +311,10 @@ textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
 .dws-directive{font-size:12px;padding:6px 10px;margin:4px 0;border-radius:8px;
     background:rgba(191,143,0,.10);border:1px solid rgba(191,143,0,.25)}
 .dws-subcard{border:1px solid var(--border-color,#e4e9ee);border-radius:10px;
-    padding:10px 12px;margin-bottom:8px}
+    padding:10px 12px;margin-bottom:8px;background:var(--bg-color,#fff);
+    transition:border-color .15s,box-shadow .15s}
+.dws-subcard:hover{border-color:var(--accent,#2563eb);
+    box-shadow:0 2px 10px rgba(31,35,40,.07)}
 .dws-muted{color:var(--fg-muted,#57606a)}
 .dws-views{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .dws-view{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;
@@ -2852,19 +2861,25 @@ function ManageView({ t, onChanged }) {
                     <span className="dws-card-title">{t('mOrgTop')}</span>
                 </div>
                 <Field label={t('mPrincipal')}>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                        <select className="dws-in" value={principal}
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center',
+                        flexWrap: 'wrap' }}>
+                        <select className="dws-in"
+                            style={{ flex: '1 1 220px', minWidth: 0 }}
+                            value={principal}
                             onChange={(e) => setPrincipal(e.target.value)}>
                             <option value="">{t('mUnset')}</option>
                             {names.map((n) => <option key={n}
                                 value={n}>{n}</option>)}
                         </select>
-                        <Button variant="primary" onClick={() => doAct(
-                            '/admin/org/principal',
-                            { method: 'PUT', body: JSON.stringify(
-                                { username: principal }) })}>
-                            {t('save')}
-                        </Button>
+                        <span style={{ flexShrink: 0, whiteSpace: 'nowrap',
+                            display: 'inline-flex' }}>
+                            <Button variant="primary" onClick={() => doAct(
+                                '/admin/org/principal',
+                                { method: 'PUT', body: JSON.stringify(
+                                    { username: principal }) })}>
+                                {t('save')}
+                            </Button>
+                        </span>
                     </div>
                 </Field>
                 <Field label={t('mInspectors')}>
@@ -2915,17 +2930,21 @@ function ManageView({ t, onChanged }) {
                     ))}
                 </div>
                 <div style={{ padding: '0 14px 14px',
-                    display: 'flex', gap: 6 }}>
-                    <input className="dws-in" style={{ width: 180 }}
+                    display: 'flex', gap: 8, alignItems: 'center',
+                    flexWrap: 'wrap' }}>
+                    <input className="dws-in" style={{ width: 180, flex: '0 0 180px' }}
                         placeholder={t('mNewDeptPh')} value={newDept}
                         onChange={(e) => setNewDept(e.target.value)} />
-                    <Button variant="primary" onClick={() => {
-                        if (!newDept.trim()) return;
-                        doAct('/admin/departments', {
-                            method: 'POST', body: JSON.stringify(
-                                { name: newDept.trim() }) });
-                        setNewDept('');
-                    }}>{t('mNewDept')}</Button>
+                    <span style={{ flexShrink: 0, whiteSpace: 'nowrap',
+                        display: 'inline-flex' }}>
+                        <Button variant="primary" onClick={() => {
+                            if (!newDept.trim()) return;
+                            doAct('/admin/departments', {
+                                method: 'POST', body: JSON.stringify(
+                                    { name: newDept.trim() }) });
+                            setNewDept('');
+                        }}>{t('mNewDept')}</Button>
+                    </span>
                 </div>
             </div>
             <div className="dws-card">
@@ -3068,7 +3087,9 @@ function Panel({ t }) {
                     {(me?.inspector || (me?.dept_admin_of?.length > 0 && cats.some((c) => c.enabled && (c.config?.sources || []).includes('dept')))) && <Button variant="primary" onClick={() => setDrawer(true)} data-testid="sup-create">{me?.inspector ? t('createTask') : t('declareTask')}</Button>}
                 </div>
             </div>
-            {stats && (
+            {/* 管理视图是组织/角色配置面：任务统计与筛选在这里全为 0，纯噪音——
+               只看本人实例的任务视角（办理/审批/驾驶舱/台账）才渲染 */}
+            {effectiveView !== 'manage' && stats && (
                 <div className="dws-stats" data-testid="sup-stats">
                     {[
                         ['active', t('stActive'), stats.counts.active, ''],
@@ -3089,6 +3110,7 @@ function Panel({ t }) {
                     ))}
                 </div>
             )}
+            {effectiveView !== 'manage' && (
             <div className="dws-toolbar" data-testid="sup-filters">
                 <select className="dws-in auto" data-testid="sup-f-cat" value={fCat}
                     onChange={(e) => setFCat(e.target.value)}>
@@ -3112,6 +3134,7 @@ function Panel({ t }) {
                         onClick={() => setStatF(null)}>{t('clearFilter')}</button>
                 )}
             </div>
+            )}
             {err && (
                 <div data-testid="sup-batch-err" className="dws-err">{err}</div>
             )}
