@@ -41565,6 +41565,39 @@ var import_jsx_runtime = require("react/jsx-runtime");
 var NS = "dsh-web-supervision";
 var PANEL_ID = "dsh-web-supervision";
 var API = "/services/supervision/api/supervision";
+var PBASE = "/services/platform";
+function warmPlatformSession() {
+  if (!window.__dshPlatformWarm) {
+    window.__dshPlatformWarm = fetch(`${PBASE}/api/whoami`, {
+      credentials: "same-origin"
+    }).then((r) => r.ok ? true : null).catch(() => null).then((ok) => {
+      if (ok) return;
+      return new Promise((resolve) => {
+        const f = document.createElement("iframe");
+        f.style.display = "none";
+        const done = () => {
+          setTimeout(() => {
+            try {
+              f.remove();
+            } catch {
+            }
+            resolve();
+          }, 250);
+        };
+        f.onload = done;
+        f.onerror = done;
+        f.src = `${PBASE}/oauth_login?next=` + encodeURIComponent(`${PBASE}/api/whoami`);
+        document.body.appendChild(f);
+        setTimeout(done, 8e3);
+      });
+    }).finally(() => {
+      setTimeout(() => {
+        window.__dshPlatformWarm = null;
+      }, 15e3);
+    });
+  }
+  return window.__dshPlatformWarm;
+}
 var COLUMNS = [
   { key: "assign_date", label: "\u4EA4\u529E\u65F6\u95F4" },
   { key: "title", label: "\u4EFB\u52A1\u5185\u5BB9" },
@@ -44980,7 +45013,9 @@ function ManageView({ t, onChanged }) {
       (d.users || []).filter((u) => u.authorized).map((u) => u.username).sort()
     )).catch((e2) => setErr(e2.message));
   };
-  (0, import_react.useEffect)(load, []);
+  (0, import_react.useEffect)(() => {
+    warmPlatformSession().then(load);
+  }, []);
   if (!org || !dir3) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card", "data-testid": "sup-manage", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") }) });
   }
@@ -45219,7 +45254,9 @@ function Panel({ t }) {
     api("/attention").then((b) => setAttention(b.items)).catch(() => setAttention([]));
     setPicked([]);
   };
-  (0, import_react.useEffect)(load, []);
+  (0, import_react.useEffect)(() => {
+    warmPlatformSession().then(load);
+  }, []);
   (0, import_react.useEffect)(() => {
     fetchOrg(setDeptNames, setOrgUsers);
   }, [tasks]);

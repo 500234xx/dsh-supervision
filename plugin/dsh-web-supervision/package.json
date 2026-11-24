@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-supervision",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "main": "host.js",
   "exports": {

@@ -57,4 +57,5 @@
 | 2026-11-23 | 分发模型随底座修订（docs/adr/0001）：场景插件不再预装、装载由「用户安装声明」驱动；demo-declare.py 入库替演示账号声明三件套；烘镜像只服务 headless MCP 补位路径 | compose.yml / README.md / tools/demo-declare.py |
 | 2026-11-24 | **MCP 职责归位**：插件 `host.js` 不再自注册 supervision MCP，智能体工具统一由 `sup-mcp` 声明装载；`mcp.mjs` headless 补位改为按本人声明门控（未声明/清单取不到都不装）且注册名统一为 `sup-mcp`；插件升 0.1.4 重打，demo-toolbox-publish 改按版本号通配取最新包 | plugin/ / tools/demo-toolbox-publish.py / README.md |
 | 2026-11-24 | **sup-mcp 补 transport 升 0.1.2**：`dsh.mcp.transport` 是注册入口（dsh-mcp-manager ServerEntrySchema）必填字段，0.1.1 缺失致 web 侧履约注册静默失败（headless 的 `mcp.mjs` 显式带 transport 故一直没暴露）；包源码入库 `plugin/sup-mcp`，底座上架端点同步加校验（缺失 400） | plugin/sup-mcp / tools/toolbox / 底座 main.py |
+| 2026-11-24 | **独立组织管理页退役 + 面板自动暖会话（底座 ADR 0002 修订）**：`/services/supervision/admin` 页面与运营台侧栏直达下线，业务管理唯一入口=管理员工作台「督办」面板的「管理」视图（API `/api/admin/*` 通道不变）；面板打开先走全实例共享的平台会话预热，不再弹「需要先登录平台」手动登录门；插件升 0.1.5 | service/app / src/client.jsx / 底座 ADR 0002 |
 | 2026-11-24 | **访问面分层（底座 ADR 0002）**：platform-admin 未挂业务角色进面板默认落「身份空态」页（S24 的默认管理视图退役，管理走空态一键进入或标签切换）；场景服务自报中文 title（`DSH_SEED_SERVICES` 增 `title:督办`） | src/client.jsx / tests/test_s22_views.py / 底座 ADR 0002 |

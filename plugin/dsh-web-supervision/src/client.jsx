@@ -26,6 +26,46 @@ import { CanvasRenderer } from 'echarts/renderers';
 const NS = 'dsh-web-supervision';
 const PANEL_ID = 'dsh-web-supervision';
 const API = '/services/supervision/api/supervision';
+const PBASE = '/services/platform';
+
+// 全实例共享的单例会话预热（与 dsh-web-nav / dsh-web-market 同一全局，
+// 不并发开 iframe 覆写 state cookie）：面板打开先暖会话再取数，
+// 未建会话的用户不再撞「需要先登录平台」的手动登录门。
+function warmPlatformSession() {
+    if (!window.__dshPlatformWarm) {
+        window.__dshPlatformWarm = fetch(`${PBASE}/api/whoami`, {
+            credentials: 'same-origin',
+        })
+            .then((r) => (r.ok ? true : null))
+            .catch(() => null)
+            .then((ok) => {
+                if (ok) return;
+                return new Promise((resolve) => {
+                    const f = document.createElement('iframe');
+                    f.style.display = 'none';
+                    const done = () => {
+                        setTimeout(() => {
+                            try { f.remove(); } catch {}
+                            resolve();
+                        }, 250);
+                    };
+                    f.onload = done;
+                    f.onerror = done;
+                    f.src =
+                        `${PBASE}/oauth_login?next=` +
+                        encodeURIComponent(`${PBASE}/api/whoami`);
+                    document.body.appendChild(f);
+                    setTimeout(done, 8000);
+                });
+            })
+            .finally(() => {
+                setTimeout(() => {
+                    window.__dshPlatformWarm = null;
+                }, 15000);
+            });
+    }
+    return window.__dshPlatformWarm;
+}
 
 const COLUMNS = [
     { key: 'assign_date', label: '交办时间' },
@@ -2760,7 +2800,10 @@ function ManageView({ t, onChanged }) {
                 .map((u) => u.username).sort()
         )).catch((e) => setErr(e.message));
     };
-    useEffect(load, []);
+    useEffect(() => {
+        // 管理通道同一条平台会话：先暖再拉目录/组织，避免无谓的 401
+        warmPlatformSession().then(load);
+    }, []);
     if (!org || !dir) {
         return <div className="dws-card" data-testid="sup-manage">
             <div className="dws-muted" style={{ padding: 16 }}>{t('loading')}</div>
@@ -2975,7 +3018,11 @@ function Panel({ t }) {
             .catch(() => setAttention([]));
         setPicked([]);
     };
-    useEffect(load, []);
+    // 先暖平台会话再取数：登录后直开面板不再弹「需要先登录平台」；
+    // 暖完仍 401（真正没会话）才落手动登录门
+    useEffect(() => {
+        warmPlatformSession().then(load);
+    }, []);
     // 部门名展示 + 人员型自定义字段候选：与面板其他请求同一条
     // 平台会话通道（/api/org），无重试——首版即此设计
     useEffect(() => {
