@@ -54,23 +54,10 @@ def _mk_task(si, cat_id, dept_id, title, deadline="2026-12-31"):
                 .json()["tasks"] if t["code"] == code)
 
 
-def _activate(tid, dept_id):
-    """落实→两级审批→线 active。"""
-    sa, sh, sl = _bs(AD), _bs(HD), _bs(LD)
-    r = sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": dept_id, "executor": EX,
-        "accept_criteria": "原标准", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=15)
-    assert r.status_code == 200, r.text
+def _activate(tid, _dept_id):
+    """立项直达生效校验。"""
     d = _detail(_state["insp"], tid)
-    for who in (sh, sl):
-        st = next(s for s in d["steps"]
-                  if s["stage"] == "accept" and s["status"] == "active")
-        assert who.post(f"{SUP}/steps/{st['id']}",
-                        json={"action": "approve"},
-                        timeout=15).status_code == 200
-        d = _detail(_state["insp"], tid)
-    assert _state and d["dept_lines"][0]["status"] == "active"
+    assert d["dept_lines"][0]["status"] == "active"
 
 
 @pytest.fixture(scope="module")
@@ -87,6 +74,7 @@ def org(stack):  # noqa: F811
     for role, user in (("admin", AD), ("head", HD), ("leader", LD)):
         assert sa.put(f"{P}/api/admin/departments/{did}/roles",
                       json={role: user}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     si = _bs(INSP)
@@ -224,13 +212,7 @@ def test_change_empty_chain_auto(org):
     si, did = _state["insp"], org["dept"]
     tid = _mk_task(si, _state["cat_empty"], did, "S9 空链任务",
                    deadline="2026-12-20")
-    # 空 accept 链：建单即 active
-    sa = _bs(AD)
-    r = sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": did, "executor": EX, "accept_criteria": "x",
-        "deadline": "2026-12-20", "feedback_freq": "月"},
-        timeout=15)
-    assert r.status_code == 200, r.text
+    assert _detail(si, tid)["stage"] == "active"
     se = _bs(EX)
     r = se.post(f"{SUP}/tasks/{tid}/changes", json={
         "new_deadline": "2027-06-30", "reason": "直批"},

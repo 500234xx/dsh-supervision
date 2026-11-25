@@ -73,31 +73,20 @@ def _detail(s, tid):
     return r.json()
 
 
-def _activate(sinsp, sdadmin, sleader, sissuer, dept_id, title):
-    """建任务 → 落实 → 两级审批 → 生效，返回 task_id。"""
+def _activate(sinsp, sdadmin, _sleader, _sissuer, dept_id, title):
+    """立项直达生效，返回 task_id。"""
     r = sinsp.post(f"{SUP}/tasks", json={
         "category_id": _state["cat_id"],
         "assign_date": "2026-11-12", "title": title,
         "dept_id": dept_id, "issue_leader": ISSUER,
-        "deadline": "2026-12-31",
+        "executor": EXEC, "accept_criteria": "标准",
+        "feedback_freq": "每周五", "deadline": "2026-12-31",
     }, timeout=15)
     assert r.status_code == 200, f"{r.status_code} {r.text}"
     code = r.json()["code"]
     tid = next(
         t["id"] for t in sdadmin.get(f"{SUP}/tasks", timeout=15)
         .json()["tasks"] if t["code"] == code)
-    r = sdadmin.post(f"{SUP}/tasks/{tid}/accept", json={
-        "executor": EXEC, "accept_criteria": "标准",
-        "deadline": "2026-12-31", "feedback_freq": "每周五",
-    }, timeout=15)
-    assert r.status_code == 200, f"{r.status_code} {r.text}"
-    for s, sid in (
-        (sleader, _detail(sdadmin, tid)["steps"][0]["id"]),
-        (sissuer, _detail(sdadmin, tid)["steps"][1]["id"]),
-    ):
-        r = s.post(f"{SUP}/steps/{sid}",
-                   json={"action": "approve"}, timeout=15)
-        assert r.status_code == 200, f"{r.status_code} {r.text}"
     assert _detail(sdadmin, tid)["stage"] == "active"
     return tid
 

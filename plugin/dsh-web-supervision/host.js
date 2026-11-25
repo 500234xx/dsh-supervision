@@ -27,6 +27,7 @@ const ROUTES = [
     // 部门名展示：/api/org 要平台会话才给——走实例令牌代理后
     // 普通用户不用单独 OAuth 也能看到部门名而不是数字 ID
     ['/api/dsh-web-supervision/org', ['GET'], '/api/org'],
+    ['/api/dsh-web-supervision/directory', ['GET'], '/api/directory'],
     ['/api/dsh-web-supervision/tasks', ['GET', 'POST'], '/api/supervision/tasks'],
     // 平台侧详情是 /tasks/<id>；fetch 路由只能精确匹配，走 ?id=
     ['/api/dsh-web-supervision/task', ['GET'], '/api/supervision/tasks/'],
@@ -51,7 +52,7 @@ async function proxy(request, platformPath) {
     const url = new URL(request.url);
     let target = base + platformPath;
     if (platformPath.endsWith('/')) {
-        target += url.searchParams.get('id') || '';
+        target += encodeURIComponent(url.searchParams.get('id') || '');
     } else {
         target += url.search;
     }

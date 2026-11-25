@@ -55,19 +55,7 @@ def detail(s, tid):
     return r.json()
 
 
-def approve_all(sunl, tid):
-    """落实审批链上轮到 sunl 的步骤全部通过（同人合并时是一步）。"""
-    d = detail(sunl, tid)
-    for st in d["steps"]:
-        if st["status"] != "active":
-            continue
-        r = sunl.post(f"{SUP}/steps/{st['id']}",
-                      json={"action": "approve"}, timeout=15)
-        assert r.status_code == 200, f"审批: {r.status_code} {r.text}"
-    return detail(sunl, tid)["stage"]
-
-
-def make_task(si, accept_s, cat, dept, title, executor, extra=None):
+def make_task(si, _accept_s, cat, dept, title, executor, extra=None):
     # 幂等：标题已存在直接复用（脚本重跑不重复造单）
     for t in si.get(f"{SUP}/tasks", timeout=15).json()["tasks"]:
         if t["title"] == title:
@@ -78,6 +66,9 @@ def make_task(si, accept_s, cat, dept, title, executor, extra=None):
         "assign_date": TODAY.isoformat(),
         "title": title,
         "dept_id": dept,
+        "executor": executor,
+        "accept_criteria": "按期完成并通过部门复核",
+        "feedback_freq": "每周五",
         "issue_leader": "sunl",
         "deadline": "2026-12-31",
     }
@@ -87,16 +78,7 @@ def make_task(si, accept_s, cat, dept, title, executor, extra=None):
     code = r.json()["code"]
     tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
                .json()["tasks"] if t["code"] == code)
-    d = detail(si, tid)
-    if d["stage"] != "active":
-        r = accept_s.post(f"{SUP}/tasks/{tid}/accept", json={
-            "executor": executor,
-            "accept_criteria": "按期完成并通过部门复核",
-            "deadline": "2026-12-31", "feedback_freq": "每周五",
-        }, timeout=15)
-        assert r.status_code == 200, f"落实: {r.status_code} {r.text}"
-        stage = approve_all(sunl, tid)
-        assert stage == "active", f"审批后未生效: {stage}"
+    assert detail(si, tid)["stage"] == "active"
     print(f"[task] {code} #{tid} {title} -> active")
     return tid
 

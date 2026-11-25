@@ -129,8 +129,6 @@ def test_mreport_docx_export(org):
     d = sa.get(f"{SUP}/mreports/{rid}", timeout=15).json()
     secs = d["sections"]
     secs["上月工作开展情况"] += "完成 A&B <测试> 项目"
-    r = sa.post(f"{SUP}/mreports/{rid}/lock", timeout=15)
-    assert r.status_code == 200
     r = sa.put(f"{SUP}/mreports/{rid}", json={
         "sections": secs, "tables": d["tables"]}, timeout=15)
     assert r.status_code == 200

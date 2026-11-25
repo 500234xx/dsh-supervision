@@ -62,6 +62,7 @@ def org(stack):  # noqa: F811
     for role, user in (("admin", AD), ("head", HD)):
         assert sa.put(f"{P}/api/admin/departments/{did}/roles",
                       json={role: user}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     _state["dept"] = did
@@ -156,12 +157,7 @@ def test_executor_sees_linked_progress(org):
     tid, oid = _state["tid"], _state["old"]
     # 被绑任务：落实 + 拨期 + 提交一期进展
     did = _state["dept"]
-    for t in (tid, oid):
-        r = _bs(AD).post(f"{SUP}/tasks/{t}/accept", json={
-            "dept_id": did, "executor": EX,
-            "accept_criteria": "x", "deadline": "2026-12-31",
-            "feedback_freq": "每周"}, timeout=15)
-        assert r.status_code == 200, r.text
+
     _state["admin"].post(f"{SUP}/_cycle",
                          json={"date": "2026-11-23"}, timeout=15)
     se = _bs(EX)

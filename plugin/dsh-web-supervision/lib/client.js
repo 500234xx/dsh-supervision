@@ -39,2696 +39,1016 @@ __export(client_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(client_exports);
-var import_react = __toESM(require("react"), 1);
+var import_react10 = __toESM(require("react"), 1);
+var import_react_dom2 = require("react-dom");
 
-// node_modules/@tanstack/react-table/build/lib/index.mjs
-var React = __toESM(require("react"), 1);
-
-// node_modules/@tanstack/table-core/build/lib/index.mjs
-function createColumnHelper() {
-  return {
-    accessor: (accessor, column) => {
-      return typeof accessor === "function" ? {
-        ...column,
-        accessorFn: accessor
-      } : {
-        ...column,
-        accessorKey: accessor
-      };
-    },
-    display: (column) => column,
-    group: (column) => column
-  };
-}
-function functionalUpdate(updater, input) {
-  return typeof updater === "function" ? updater(input) : updater;
-}
-function makeStateUpdater(key, instance) {
-  return (updater) => {
-    instance.setState((old) => {
-      return {
-        ...old,
-        [key]: functionalUpdate(updater, old[key])
-      };
-    });
-  };
-}
-function isFunction(d) {
-  return d instanceof Function;
-}
-function isNumberArray(d) {
-  return Array.isArray(d) && d.every((val) => typeof val === "number");
-}
-function flattenBy(arr, getChildren) {
-  const flat = [];
-  const recurse = (subArr) => {
-    subArr.forEach((item) => {
-      flat.push(item);
-      const children = getChildren(item);
-      if (children != null && children.length) {
-        recurse(children);
-      }
-    });
-  };
-  recurse(arr);
-  return flat;
-}
-function memo(getDeps, fn, opts) {
-  let deps = [];
-  let result;
-  return (depArgs) => {
-    let depTime;
-    if (opts.key && opts.debug) depTime = Date.now();
-    const newDeps = getDeps(depArgs);
-    const depsChanged = newDeps.length !== deps.length || newDeps.some((dep, index) => deps[index] !== dep);
-    if (!depsChanged) {
-      return result;
-    }
-    deps = newDeps;
-    let resultTime;
-    if (opts.key && opts.debug) resultTime = Date.now();
-    result = fn(...newDeps);
-    opts == null || opts.onChange == null || opts.onChange(result);
-    if (opts.key && opts.debug) {
-      if (opts != null && opts.debug()) {
-        const depEndTime = Math.round((Date.now() - depTime) * 100) / 100;
-        const resultEndTime = Math.round((Date.now() - resultTime) * 100) / 100;
-        const resultFpsPercentage = resultEndTime / 16;
-        const pad2 = (str, num) => {
-          str = String(str);
-          while (str.length < num) {
-            str = " " + str;
-          }
-          return str;
-        };
-        console.info(`%c\u23F1 ${pad2(resultEndTime, 5)} /${pad2(depEndTime, 5)} ms`, `
-            font-size: .6rem;
-            font-weight: bold;
-            color: hsl(${Math.max(0, Math.min(120 - 120 * resultFpsPercentage, 120))}deg 100% 31%);`, opts == null ? void 0 : opts.key);
-      }
-    }
-    return result;
-  };
-}
-function getMemoOptions(tableOptions, debugLevel, key, onChange) {
-  return {
-    debug: () => {
-      var _tableOptions$debugAl;
-      return (_tableOptions$debugAl = tableOptions == null ? void 0 : tableOptions.debugAll) != null ? _tableOptions$debugAl : tableOptions[debugLevel];
-    },
-    key,
-    onChange
-  };
-}
-function createCell(table, row, column, columnId) {
-  const getRenderValue = () => {
-    var _cell$getValue;
-    return (_cell$getValue = cell.getValue()) != null ? _cell$getValue : table.options.renderFallbackValue;
-  };
-  const cell = {
-    id: `${row.id}_${column.id}`,
-    row,
-    column,
-    getValue: () => row.getValue(columnId),
-    renderValue: getRenderValue,
-    getContext: memo(() => [table, column, row, cell], (table2, column2, row2, cell2) => ({
-      table: table2,
-      column: column2,
-      row: row2,
-      cell: cell2,
-      getValue: cell2.getValue,
-      renderValue: cell2.renderValue
-    }), getMemoOptions(table.options, "debugCells", "cell.getContext"))
-  };
-  table._features.forEach((feature) => {
-    feature.createCell == null || feature.createCell(cell, column, row, table);
-  }, {});
-  return cell;
-}
-function createColumn(table, columnDef, depth, parent) {
-  var _ref, _resolvedColumnDef$id;
-  const defaultColumn = table._getDefaultColumnDef();
-  const resolvedColumnDef = {
-    ...defaultColumn,
-    ...columnDef
-  };
-  const accessorKey = resolvedColumnDef.accessorKey;
-  let id = (_ref = (_resolvedColumnDef$id = resolvedColumnDef.id) != null ? _resolvedColumnDef$id : accessorKey ? typeof String.prototype.replaceAll === "function" ? accessorKey.replaceAll(".", "_") : accessorKey.replace(/\./g, "_") : void 0) != null ? _ref : typeof resolvedColumnDef.header === "string" ? resolvedColumnDef.header : void 0;
-  let accessorFn;
-  if (resolvedColumnDef.accessorFn) {
-    accessorFn = resolvedColumnDef.accessorFn;
-  } else if (accessorKey) {
-    if (accessorKey.includes(".")) {
-      accessorFn = (originalRow) => {
-        let result = originalRow;
-        for (const key of accessorKey.split(".")) {
-          var _result;
-          result = (_result = result) == null ? void 0 : _result[key];
-          if (result === void 0) {
-            console.warn(`"${key}" in deeply nested key "${accessorKey}" returned undefined.`);
-          }
-        }
-        return result;
-      };
-    } else {
-      accessorFn = (originalRow) => originalRow[resolvedColumnDef.accessorKey];
-    }
-  }
-  if (!id) {
-    if (true) {
-      throw new Error(resolvedColumnDef.accessorFn ? `Columns require an id when using an accessorFn` : `Columns require an id when using a non-string header`);
-    }
-    throw new Error();
-  }
-  let column = {
-    id: `${String(id)}`,
-    accessorFn,
-    parent,
-    depth,
-    columnDef: resolvedColumnDef,
-    columns: [],
-    getFlatColumns: memo(() => [true], () => {
-      var _column$columns;
-      return [column, ...(_column$columns = column.columns) == null ? void 0 : _column$columns.flatMap((d) => d.getFlatColumns())];
-    }, getMemoOptions(table.options, "debugColumns", "column.getFlatColumns")),
-    getLeafColumns: memo(() => [table._getOrderColumnsFn()], (orderColumns2) => {
-      var _column$columns2;
-      if ((_column$columns2 = column.columns) != null && _column$columns2.length) {
-        let leafColumns = column.columns.flatMap((column2) => column2.getLeafColumns());
-        return orderColumns2(leafColumns);
-      }
-      return [column];
-    }, getMemoOptions(table.options, "debugColumns", "column.getLeafColumns"))
-  };
-  for (const feature of table._features) {
-    feature.createColumn == null || feature.createColumn(column, table);
-  }
-  return column;
-}
-var debug = "debugHeaders";
-function createHeader(table, column, options) {
-  var _options$id;
-  const id = (_options$id = options.id) != null ? _options$id : column.id;
-  let header = {
-    id,
-    column,
-    index: options.index,
-    isPlaceholder: !!options.isPlaceholder,
-    placeholderId: options.placeholderId,
-    depth: options.depth,
-    subHeaders: [],
-    colSpan: 0,
-    rowSpan: 0,
-    headerGroup: null,
-    getLeafHeaders: () => {
-      const leafHeaders = [];
-      const recurseHeader = (h) => {
-        if (h.subHeaders && h.subHeaders.length) {
-          h.subHeaders.map(recurseHeader);
-        }
-        leafHeaders.push(h);
-      };
-      recurseHeader(header);
-      return leafHeaders;
-    },
-    getContext: () => ({
-      table,
-      header,
-      column
-    })
-  };
-  table._features.forEach((feature) => {
-    feature.createHeader == null || feature.createHeader(header, table);
-  });
-  return header;
-}
-var Headers = {
-  createTable: (table) => {
-    table.getHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.left, table.getState().columnPinning.right], (allColumns, leafColumns, left, right) => {
-      var _left$map$filter, _right$map$filter;
-      const leftColumns = (_left$map$filter = left == null ? void 0 : left.map((columnId) => leafColumns.find((d) => d.id === columnId)).filter(Boolean)) != null ? _left$map$filter : [];
-      const rightColumns = (_right$map$filter = right == null ? void 0 : right.map((columnId) => leafColumns.find((d) => d.id === columnId)).filter(Boolean)) != null ? _right$map$filter : [];
-      const centerColumns = leafColumns.filter((column) => !(left != null && left.includes(column.id)) && !(right != null && right.includes(column.id)));
-      const headerGroups = buildHeaderGroups(allColumns, [...leftColumns, ...centerColumns, ...rightColumns], table);
-      return headerGroups;
-    }, getMemoOptions(table.options, debug, "getHeaderGroups"));
-    table.getCenterHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.left, table.getState().columnPinning.right], (allColumns, leafColumns, left, right) => {
-      leafColumns = leafColumns.filter((column) => !(left != null && left.includes(column.id)) && !(right != null && right.includes(column.id)));
-      return buildHeaderGroups(allColumns, leafColumns, table, "center");
-    }, getMemoOptions(table.options, debug, "getCenterHeaderGroups"));
-    table.getLeftHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.left], (allColumns, leafColumns, left) => {
-      var _left$map$filter2;
-      const orderedLeafColumns = (_left$map$filter2 = left == null ? void 0 : left.map((columnId) => leafColumns.find((d) => d.id === columnId)).filter(Boolean)) != null ? _left$map$filter2 : [];
-      return buildHeaderGroups(allColumns, orderedLeafColumns, table, "left");
-    }, getMemoOptions(table.options, debug, "getLeftHeaderGroups"));
-    table.getRightHeaderGroups = memo(() => [table.getAllColumns(), table.getVisibleLeafColumns(), table.getState().columnPinning.right], (allColumns, leafColumns, right) => {
-      var _right$map$filter2;
-      const orderedLeafColumns = (_right$map$filter2 = right == null ? void 0 : right.map((columnId) => leafColumns.find((d) => d.id === columnId)).filter(Boolean)) != null ? _right$map$filter2 : [];
-      return buildHeaderGroups(allColumns, orderedLeafColumns, table, "right");
-    }, getMemoOptions(table.options, debug, "getRightHeaderGroups"));
-    table.getFooterGroups = memo(() => [table.getHeaderGroups()], (headerGroups) => {
-      return [...headerGroups].reverse();
-    }, getMemoOptions(table.options, debug, "getFooterGroups"));
-    table.getLeftFooterGroups = memo(() => [table.getLeftHeaderGroups()], (headerGroups) => {
-      return [...headerGroups].reverse();
-    }, getMemoOptions(table.options, debug, "getLeftFooterGroups"));
-    table.getCenterFooterGroups = memo(() => [table.getCenterHeaderGroups()], (headerGroups) => {
-      return [...headerGroups].reverse();
-    }, getMemoOptions(table.options, debug, "getCenterFooterGroups"));
-    table.getRightFooterGroups = memo(() => [table.getRightHeaderGroups()], (headerGroups) => {
-      return [...headerGroups].reverse();
-    }, getMemoOptions(table.options, debug, "getRightFooterGroups"));
-    table.getFlatHeaders = memo(() => [table.getHeaderGroups()], (headerGroups) => {
-      return headerGroups.map((headerGroup) => {
-        return headerGroup.headers;
-      }).flat();
-    }, getMemoOptions(table.options, debug, "getFlatHeaders"));
-    table.getLeftFlatHeaders = memo(() => [table.getLeftHeaderGroups()], (left) => {
-      return left.map((headerGroup) => {
-        return headerGroup.headers;
-      }).flat();
-    }, getMemoOptions(table.options, debug, "getLeftFlatHeaders"));
-    table.getCenterFlatHeaders = memo(() => [table.getCenterHeaderGroups()], (left) => {
-      return left.map((headerGroup) => {
-        return headerGroup.headers;
-      }).flat();
-    }, getMemoOptions(table.options, debug, "getCenterFlatHeaders"));
-    table.getRightFlatHeaders = memo(() => [table.getRightHeaderGroups()], (left) => {
-      return left.map((headerGroup) => {
-        return headerGroup.headers;
-      }).flat();
-    }, getMemoOptions(table.options, debug, "getRightFlatHeaders"));
-    table.getCenterLeafHeaders = memo(() => [table.getCenterFlatHeaders()], (flatHeaders) => {
-      return flatHeaders.filter((header) => {
-        var _header$subHeaders;
-        return !((_header$subHeaders = header.subHeaders) != null && _header$subHeaders.length);
-      });
-    }, getMemoOptions(table.options, debug, "getCenterLeafHeaders"));
-    table.getLeftLeafHeaders = memo(() => [table.getLeftFlatHeaders()], (flatHeaders) => {
-      return flatHeaders.filter((header) => {
-        var _header$subHeaders2;
-        return !((_header$subHeaders2 = header.subHeaders) != null && _header$subHeaders2.length);
-      });
-    }, getMemoOptions(table.options, debug, "getLeftLeafHeaders"));
-    table.getRightLeafHeaders = memo(() => [table.getRightFlatHeaders()], (flatHeaders) => {
-      return flatHeaders.filter((header) => {
-        var _header$subHeaders3;
-        return !((_header$subHeaders3 = header.subHeaders) != null && _header$subHeaders3.length);
-      });
-    }, getMemoOptions(table.options, debug, "getRightLeafHeaders"));
-    table.getLeafHeaders = memo(() => [table.getLeftHeaderGroups(), table.getCenterHeaderGroups(), table.getRightHeaderGroups()], (left, center2, right) => {
-      var _left$0$headers, _left$, _center$0$headers, _center$, _right$0$headers, _right$;
-      return [...(_left$0$headers = (_left$ = left[0]) == null ? void 0 : _left$.headers) != null ? _left$0$headers : [], ...(_center$0$headers = (_center$ = center2[0]) == null ? void 0 : _center$.headers) != null ? _center$0$headers : [], ...(_right$0$headers = (_right$ = right[0]) == null ? void 0 : _right$.headers) != null ? _right$0$headers : []].map((header) => {
-        return header.getLeafHeaders();
-      }).flat();
-    }, getMemoOptions(table.options, debug, "getLeafHeaders"));
-  }
-};
-function buildHeaderGroups(allColumns, columnsToGroup, table, headerFamily) {
-  var _headerGroups$0$heade, _headerGroups$;
-  let maxDepth = 0;
-  const findMaxDepth = function(columns, depth) {
-    if (depth === void 0) {
-      depth = 1;
-    }
-    maxDepth = Math.max(maxDepth, depth);
-    columns.filter((column) => column.getIsVisible()).forEach((column) => {
-      var _column$columns;
-      if ((_column$columns = column.columns) != null && _column$columns.length) {
-        findMaxDepth(column.columns, depth + 1);
-      }
-    }, 0);
-  };
-  findMaxDepth(allColumns);
-  let headerGroups = [];
-  const createHeaderGroup = (headersToGroup, depth) => {
-    const headerGroup = {
-      depth,
-      id: [headerFamily, `${depth}`].filter(Boolean).join("_"),
-      headers: []
-    };
-    const pendingParentHeaders = [];
-    headersToGroup.forEach((headerToGroup) => {
-      const latestPendingParentHeader = [...pendingParentHeaders].reverse()[0];
-      const isLeafHeader = headerToGroup.column.depth === headerGroup.depth;
-      let column;
-      let isPlaceholder = false;
-      if (isLeafHeader && headerToGroup.column.parent) {
-        column = headerToGroup.column.parent;
-      } else {
-        column = headerToGroup.column;
-        isPlaceholder = true;
-      }
-      if (latestPendingParentHeader && (latestPendingParentHeader == null ? void 0 : latestPendingParentHeader.column) === column) {
-        latestPendingParentHeader.subHeaders.push(headerToGroup);
-      } else {
-        const header = createHeader(table, column, {
-          id: [headerFamily, depth, column.id, headerToGroup == null ? void 0 : headerToGroup.id].filter(Boolean).join("_"),
-          isPlaceholder,
-          placeholderId: isPlaceholder ? `${pendingParentHeaders.filter((d) => d.column === column).length}` : void 0,
-          depth,
-          index: pendingParentHeaders.length
-        });
-        header.subHeaders.push(headerToGroup);
-        pendingParentHeaders.push(header);
-      }
-      headerGroup.headers.push(headerToGroup);
-      headerToGroup.headerGroup = headerGroup;
-    });
-    headerGroups.push(headerGroup);
-    if (depth > 0) {
-      createHeaderGroup(pendingParentHeaders, depth - 1);
-    }
-  };
-  const bottomHeaders = columnsToGroup.map((column, index) => createHeader(table, column, {
-    depth: maxDepth,
-    index
-  }));
-  createHeaderGroup(bottomHeaders, maxDepth - 1);
-  headerGroups.reverse();
-  const recurseHeadersForSpans = (headers) => {
-    const filteredHeaders = headers.filter((header) => header.column.getIsVisible());
-    return filteredHeaders.map((header) => {
-      let colSpan = 0;
-      let rowSpan = 0;
-      let childRowSpans = [0];
-      if (header.subHeaders && header.subHeaders.length) {
-        childRowSpans = [];
-        recurseHeadersForSpans(header.subHeaders).forEach((_ref) => {
-          let {
-            colSpan: childColSpan,
-            rowSpan: childRowSpan
-          } = _ref;
-          colSpan += childColSpan;
-          childRowSpans.push(childRowSpan);
-        });
-      } else {
-        colSpan = 1;
-      }
-      const minChildRowSpan = Math.min(...childRowSpans);
-      rowSpan = rowSpan + minChildRowSpan;
-      header.colSpan = colSpan;
-      header.rowSpan = rowSpan;
-      return {
-        colSpan,
-        rowSpan
-      };
-    });
-  };
-  recurseHeadersForSpans((_headerGroups$0$heade = (_headerGroups$ = headerGroups[0]) == null ? void 0 : _headerGroups$.headers) != null ? _headerGroups$0$heade : []);
-  return headerGroups;
-}
-var createRow = (table, id, original, rowIndex, depth, subRows, parentId) => {
-  let row = {
-    id,
-    index: rowIndex,
-    original,
-    depth,
-    parentId,
-    _valuesCache: {},
-    _uniqueValuesCache: {},
-    getValue: (columnId) => {
-      if (row._valuesCache.hasOwnProperty(columnId)) {
-        return row._valuesCache[columnId];
-      }
-      const column = table.getColumn(columnId);
-      if (!(column != null && column.accessorFn)) {
-        return void 0;
-      }
-      row._valuesCache[columnId] = column.accessorFn(row.original, rowIndex);
-      return row._valuesCache[columnId];
-    },
-    getUniqueValues: (columnId) => {
-      if (row._uniqueValuesCache.hasOwnProperty(columnId)) {
-        return row._uniqueValuesCache[columnId];
-      }
-      const column = table.getColumn(columnId);
-      if (!(column != null && column.accessorFn)) {
-        return void 0;
-      }
-      if (!column.columnDef.getUniqueValues) {
-        row._uniqueValuesCache[columnId] = [row.getValue(columnId)];
-        return row._uniqueValuesCache[columnId];
-      }
-      row._uniqueValuesCache[columnId] = column.columnDef.getUniqueValues(row.original, rowIndex);
-      return row._uniqueValuesCache[columnId];
-    },
-    renderValue: (columnId) => {
-      var _row$getValue;
-      return (_row$getValue = row.getValue(columnId)) != null ? _row$getValue : table.options.renderFallbackValue;
-    },
-    subRows: subRows != null ? subRows : [],
-    getLeafRows: () => flattenBy(row.subRows, (d) => d.subRows),
-    getParentRow: () => row.parentId ? table.getRow(row.parentId, true) : void 0,
-    getParentRows: () => {
-      let parentRows = [];
-      let currentRow = row;
-      while (true) {
-        const parentRow = currentRow.getParentRow();
-        if (!parentRow) break;
-        parentRows.push(parentRow);
-        currentRow = parentRow;
-      }
-      return parentRows.reverse();
-    },
-    getAllCells: memo(() => [table.getAllLeafColumns()], (leafColumns) => {
-      return leafColumns.map((column) => {
-        return createCell(table, row, column, column.id);
-      });
-    }, getMemoOptions(table.options, "debugRows", "getAllCells")),
-    _getAllCellsByColumnId: memo(() => [row.getAllCells()], (allCells) => {
-      return allCells.reduce((acc, cell) => {
-        acc[cell.column.id] = cell;
-        return acc;
-      }, {});
-    }, getMemoOptions(table.options, "debugRows", "getAllCellsByColumnId"))
-  };
-  for (let i = 0; i < table._features.length; i++) {
-    const feature = table._features[i];
-    feature == null || feature.createRow == null || feature.createRow(row, table);
-  }
-  return row;
-};
-var ColumnFaceting = {
-  createColumn: (column, table) => {
-    column._getFacetedRowModel = table.options.getFacetedRowModel && table.options.getFacetedRowModel(table, column.id);
-    column.getFacetedRowModel = () => {
-      if (!column._getFacetedRowModel) {
-        return table.getPreFilteredRowModel();
-      }
-      return column._getFacetedRowModel();
-    };
-    column._getFacetedUniqueValues = table.options.getFacetedUniqueValues && table.options.getFacetedUniqueValues(table, column.id);
-    column.getFacetedUniqueValues = () => {
-      if (!column._getFacetedUniqueValues) {
-        return /* @__PURE__ */ new Map();
-      }
-      return column._getFacetedUniqueValues();
-    };
-    column._getFacetedMinMaxValues = table.options.getFacetedMinMaxValues && table.options.getFacetedMinMaxValues(table, column.id);
-    column.getFacetedMinMaxValues = () => {
-      if (!column._getFacetedMinMaxValues) {
-        return void 0;
-      }
-      return column._getFacetedMinMaxValues();
-    };
-  }
-};
-var includesString = (row, columnId, filterValue) => {
-  var _filterValue$toString, _row$getValue;
-  const search = filterValue == null || (_filterValue$toString = filterValue.toString()) == null ? void 0 : _filterValue$toString.toLowerCase();
-  return Boolean((_row$getValue = row.getValue(columnId)) == null || (_row$getValue = _row$getValue.toString()) == null || (_row$getValue = _row$getValue.toLowerCase()) == null ? void 0 : _row$getValue.includes(search));
-};
-includesString.autoRemove = (val) => testFalsey(val);
-var includesStringSensitive = (row, columnId, filterValue) => {
-  var _row$getValue2;
-  return Boolean((_row$getValue2 = row.getValue(columnId)) == null || (_row$getValue2 = _row$getValue2.toString()) == null ? void 0 : _row$getValue2.includes(filterValue));
-};
-includesStringSensitive.autoRemove = (val) => testFalsey(val);
-var equalsString = (row, columnId, filterValue) => {
-  var _row$getValue3;
-  return ((_row$getValue3 = row.getValue(columnId)) == null || (_row$getValue3 = _row$getValue3.toString()) == null ? void 0 : _row$getValue3.toLowerCase()) === (filterValue == null ? void 0 : filterValue.toLowerCase());
-};
-equalsString.autoRemove = (val) => testFalsey(val);
-var arrIncludes = (row, columnId, filterValue) => {
-  var _row$getValue4;
-  return (_row$getValue4 = row.getValue(columnId)) == null ? void 0 : _row$getValue4.includes(filterValue);
-};
-arrIncludes.autoRemove = (val) => testFalsey(val);
-var arrIncludesAll = (row, columnId, filterValue) => {
-  return !filterValue.some((val) => {
-    var _row$getValue5;
-    return !((_row$getValue5 = row.getValue(columnId)) != null && _row$getValue5.includes(val));
-  });
-};
-arrIncludesAll.autoRemove = (val) => testFalsey(val) || !(val != null && val.length);
-var arrIncludesSome = (row, columnId, filterValue) => {
-  return filterValue.some((val) => {
-    var _row$getValue6;
-    return (_row$getValue6 = row.getValue(columnId)) == null ? void 0 : _row$getValue6.includes(val);
-  });
-};
-arrIncludesSome.autoRemove = (val) => testFalsey(val) || !(val != null && val.length);
-var equals = (row, columnId, filterValue) => {
-  return row.getValue(columnId) === filterValue;
-};
-equals.autoRemove = (val) => testFalsey(val);
-var weakEquals = (row, columnId, filterValue) => {
-  return row.getValue(columnId) == filterValue;
-};
-weakEquals.autoRemove = (val) => testFalsey(val);
-var inNumberRange = (row, columnId, filterValue) => {
-  let [min4, max4] = filterValue;
-  const rowValue = row.getValue(columnId);
-  return rowValue >= min4 && rowValue <= max4;
-};
-inNumberRange.resolveFilterValue = (val) => {
-  let [unsafeMin, unsafeMax] = val;
-  let parsedMin = typeof unsafeMin !== "number" ? parseFloat(unsafeMin) : unsafeMin;
-  let parsedMax = typeof unsafeMax !== "number" ? parseFloat(unsafeMax) : unsafeMax;
-  let min4 = unsafeMin === null || Number.isNaN(parsedMin) ? -Infinity : parsedMin;
-  let max4 = unsafeMax === null || Number.isNaN(parsedMax) ? Infinity : parsedMax;
-  if (min4 > max4) {
-    const temp = min4;
-    min4 = max4;
-    max4 = temp;
-  }
-  return [min4, max4];
-};
-inNumberRange.autoRemove = (val) => testFalsey(val) || testFalsey(val[0]) && testFalsey(val[1]);
-var filterFns = {
-  includesString,
-  includesStringSensitive,
-  equalsString,
-  arrIncludes,
-  arrIncludesAll,
-  arrIncludesSome,
-  equals,
-  weakEquals,
-  inNumberRange
-};
-function testFalsey(val) {
-  return val === void 0 || val === null || val === "";
-}
-var ColumnFiltering = {
-  getDefaultColumnDef: () => {
-    return {
-      filterFn: "auto"
-    };
-  },
-  getInitialState: (state) => {
-    return {
-      columnFilters: [],
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onColumnFiltersChange: makeStateUpdater("columnFilters", table),
-      filterFromLeafRows: false,
-      maxLeafRowFilterDepth: 100
-    };
-  },
-  createColumn: (column, table) => {
-    column.getAutoFilterFn = () => {
-      const firstRow = table.getCoreRowModel().flatRows[0];
-      const value = firstRow == null ? void 0 : firstRow.getValue(column.id);
-      if (typeof value === "string") {
-        return filterFns.includesString;
-      }
-      if (typeof value === "number") {
-        return filterFns.inNumberRange;
-      }
-      if (typeof value === "boolean") {
-        return filterFns.equals;
-      }
-      if (value !== null && typeof value === "object") {
-        return filterFns.equals;
-      }
-      if (Array.isArray(value)) {
-        return filterFns.arrIncludes;
-      }
-      return filterFns.weakEquals;
-    };
-    column.getFilterFn = () => {
-      var _table$options$filter, _table$options$filter2;
-      return isFunction(column.columnDef.filterFn) ? column.columnDef.filterFn : column.columnDef.filterFn === "auto" ? column.getAutoFilterFn() : (
-        // @ts-ignore
-        (_table$options$filter = (_table$options$filter2 = table.options.filterFns) == null ? void 0 : _table$options$filter2[column.columnDef.filterFn]) != null ? _table$options$filter : filterFns[column.columnDef.filterFn]
-      );
-    };
-    column.getCanFilter = () => {
-      var _column$columnDef$ena, _table$options$enable, _table$options$enable2;
-      return ((_column$columnDef$ena = column.columnDef.enableColumnFilter) != null ? _column$columnDef$ena : true) && ((_table$options$enable = table.options.enableColumnFilters) != null ? _table$options$enable : true) && ((_table$options$enable2 = table.options.enableFilters) != null ? _table$options$enable2 : true) && !!column.accessorFn;
-    };
-    column.getIsFiltered = () => column.getFilterIndex() > -1;
-    column.getFilterValue = () => {
-      var _table$getState$colum;
-      return (_table$getState$colum = table.getState().columnFilters) == null || (_table$getState$colum = _table$getState$colum.find((d) => d.id === column.id)) == null ? void 0 : _table$getState$colum.value;
-    };
-    column.getFilterIndex = () => {
-      var _table$getState$colum2, _table$getState$colum3;
-      return (_table$getState$colum2 = (_table$getState$colum3 = table.getState().columnFilters) == null ? void 0 : _table$getState$colum3.findIndex((d) => d.id === column.id)) != null ? _table$getState$colum2 : -1;
-    };
-    column.setFilterValue = (value) => {
-      table.setColumnFilters((old) => {
-        const filterFn = column.getFilterFn();
-        const previousFilter = old == null ? void 0 : old.find((d) => d.id === column.id);
-        const newFilter = functionalUpdate(value, previousFilter ? previousFilter.value : void 0);
-        if (shouldAutoRemoveFilter(filterFn, newFilter, column)) {
-          var _old$filter;
-          return (_old$filter = old == null ? void 0 : old.filter((d) => d.id !== column.id)) != null ? _old$filter : [];
-        }
-        const newFilterObj = {
-          id: column.id,
-          value: newFilter
-        };
-        if (previousFilter) {
-          var _old$map;
-          return (_old$map = old == null ? void 0 : old.map((d) => {
-            if (d.id === column.id) {
-              return newFilterObj;
-            }
-            return d;
-          })) != null ? _old$map : [];
-        }
-        if (old != null && old.length) {
-          return [...old, newFilterObj];
-        }
-        return [newFilterObj];
-      });
-    };
-  },
-  createRow: (row, _table) => {
-    row.columnFilters = {};
-    row.columnFiltersMeta = {};
-  },
-  createTable: (table) => {
-    table.setColumnFilters = (updater) => {
-      const leafColumns = table.getAllLeafColumns();
-      const updateFn = (old) => {
-        var _functionalUpdate;
-        return (_functionalUpdate = functionalUpdate(updater, old)) == null ? void 0 : _functionalUpdate.filter((filter2) => {
-          const column = leafColumns.find((d) => d.id === filter2.id);
-          if (column) {
-            const filterFn = column.getFilterFn();
-            if (shouldAutoRemoveFilter(filterFn, filter2.value, column)) {
-              return false;
-            }
-          }
-          return true;
-        });
-      };
-      table.options.onColumnFiltersChange == null || table.options.onColumnFiltersChange(updateFn);
-    };
-    table.resetColumnFilters = (defaultState) => {
-      var _table$initialState$c, _table$initialState;
-      table.setColumnFilters(defaultState ? [] : (_table$initialState$c = (_table$initialState = table.initialState) == null ? void 0 : _table$initialState.columnFilters) != null ? _table$initialState$c : []);
-    };
-    table.getPreFilteredRowModel = () => table.getCoreRowModel();
-    table.getFilteredRowModel = () => {
-      if (!table._getFilteredRowModel && table.options.getFilteredRowModel) {
-        table._getFilteredRowModel = table.options.getFilteredRowModel(table);
-      }
-      if (table.options.manualFiltering || !table._getFilteredRowModel) {
-        return table.getPreFilteredRowModel();
-      }
-      return table._getFilteredRowModel();
-    };
-  }
-};
-function shouldAutoRemoveFilter(filterFn, value, column) {
-  return (filterFn && filterFn.autoRemove ? filterFn.autoRemove(value, column) : false) || typeof value === "undefined" || typeof value === "string" && !value;
-}
-var sum = (columnId, _leafRows, childRows) => {
-  return childRows.reduce((sum2, next) => {
-    const nextValue = next.getValue(columnId);
-    return sum2 + (typeof nextValue === "number" ? nextValue : 0);
-  }, 0);
-};
-var min = (columnId, _leafRows, childRows) => {
-  let min4;
-  childRows.forEach((row) => {
-    const value = row.getValue(columnId);
-    if (value != null && (min4 > value || min4 === void 0 && value >= value)) {
-      min4 = value;
-    }
-  });
-  return min4;
-};
-var max = (columnId, _leafRows, childRows) => {
-  let max4;
-  childRows.forEach((row) => {
-    const value = row.getValue(columnId);
-    if (value != null && (max4 < value || max4 === void 0 && value >= value)) {
-      max4 = value;
-    }
-  });
-  return max4;
-};
-var extent = (columnId, _leafRows, childRows) => {
-  let min4;
-  let max4;
-  childRows.forEach((row) => {
-    const value = row.getValue(columnId);
-    if (value != null) {
-      if (min4 === void 0) {
-        if (value >= value) min4 = max4 = value;
-      } else {
-        if (min4 > value) min4 = value;
-        if (max4 < value) max4 = value;
-      }
-    }
-  });
-  return [min4, max4];
-};
-var mean = (columnId, leafRows) => {
-  let count2 = 0;
-  let sum2 = 0;
-  leafRows.forEach((row) => {
-    let value = row.getValue(columnId);
-    if (value != null && (value = +value) >= value) {
-      ++count2, sum2 += value;
-    }
-  });
-  if (count2) return sum2 / count2;
-  return;
-};
-var median = (columnId, leafRows) => {
-  if (!leafRows.length) {
-    return;
-  }
-  const values = leafRows.map((row) => row.getValue(columnId));
-  if (!isNumberArray(values)) {
-    return;
-  }
-  if (values.length === 1) {
-    return values[0];
-  }
-  const mid = Math.floor(values.length / 2);
-  const nums = values.sort((a, b) => a - b);
-  return values.length % 2 !== 0 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
-};
-var unique = (columnId, leafRows) => {
-  return Array.from(new Set(leafRows.map((d) => d.getValue(columnId))).values());
-};
-var uniqueCount = (columnId, leafRows) => {
-  return new Set(leafRows.map((d) => d.getValue(columnId))).size;
-};
-var count = (_columnId, leafRows) => {
-  return leafRows.length;
-};
-var aggregationFns = {
-  sum,
-  min,
-  max,
-  extent,
-  mean,
-  median,
-  unique,
-  uniqueCount,
-  count
-};
-var ColumnGrouping = {
-  getDefaultColumnDef: () => {
-    return {
-      aggregatedCell: (props) => {
-        var _toString, _props$getValue;
-        return (_toString = (_props$getValue = props.getValue()) == null || _props$getValue.toString == null ? void 0 : _props$getValue.toString()) != null ? _toString : null;
-      },
-      aggregationFn: "auto"
-    };
-  },
-  getInitialState: (state) => {
-    return {
-      grouping: [],
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onGroupingChange: makeStateUpdater("grouping", table),
-      groupedColumnMode: "reorder"
-    };
-  },
-  createColumn: (column, table) => {
-    column.toggleGrouping = () => {
-      table.setGrouping((old) => {
-        if (old != null && old.includes(column.id)) {
-          return old.filter((d) => d !== column.id);
-        }
-        return [...old != null ? old : [], column.id];
-      });
-    };
-    column.getCanGroup = () => {
-      var _column$columnDef$ena, _table$options$enable;
-      return ((_column$columnDef$ena = column.columnDef.enableGrouping) != null ? _column$columnDef$ena : true) && ((_table$options$enable = table.options.enableGrouping) != null ? _table$options$enable : true) && (!!column.accessorFn || !!column.columnDef.getGroupingValue);
-    };
-    column.getIsGrouped = () => {
-      var _table$getState$group;
-      return (_table$getState$group = table.getState().grouping) == null ? void 0 : _table$getState$group.includes(column.id);
-    };
-    column.getGroupedIndex = () => {
-      var _table$getState$group2;
-      return (_table$getState$group2 = table.getState().grouping) == null ? void 0 : _table$getState$group2.indexOf(column.id);
-    };
-    column.getToggleGroupingHandler = () => {
-      const canGroup = column.getCanGroup();
-      return () => {
-        if (!canGroup) return;
-        column.toggleGrouping();
-      };
-    };
-    column.getAutoAggregationFn = () => {
-      const firstRow = table.getCoreRowModel().flatRows[0];
-      const value = firstRow == null ? void 0 : firstRow.getValue(column.id);
-      if (typeof value === "number") {
-        return aggregationFns.sum;
-      }
-      if (Object.prototype.toString.call(value) === "[object Date]") {
-        return aggregationFns.extent;
-      }
-    };
-    column.getAggregationFn = () => {
-      var _table$options$aggreg, _table$options$aggreg2;
-      if (!column) {
-        throw new Error();
-      }
-      return isFunction(column.columnDef.aggregationFn) ? column.columnDef.aggregationFn : column.columnDef.aggregationFn === "auto" ? column.getAutoAggregationFn() : (_table$options$aggreg = (_table$options$aggreg2 = table.options.aggregationFns) == null ? void 0 : _table$options$aggreg2[column.columnDef.aggregationFn]) != null ? _table$options$aggreg : aggregationFns[column.columnDef.aggregationFn];
-    };
-  },
-  createTable: (table) => {
-    table.setGrouping = (updater) => table.options.onGroupingChange == null ? void 0 : table.options.onGroupingChange(updater);
-    table.resetGrouping = (defaultState) => {
-      var _table$initialState$g, _table$initialState;
-      table.setGrouping(defaultState ? [] : (_table$initialState$g = (_table$initialState = table.initialState) == null ? void 0 : _table$initialState.grouping) != null ? _table$initialState$g : []);
-    };
-    table.getPreGroupedRowModel = () => table.getFilteredRowModel();
-    table.getGroupedRowModel = () => {
-      if (!table._getGroupedRowModel && table.options.getGroupedRowModel) {
-        table._getGroupedRowModel = table.options.getGroupedRowModel(table);
-      }
-      if (table.options.manualGrouping || !table._getGroupedRowModel) {
-        return table.getPreGroupedRowModel();
-      }
-      return table._getGroupedRowModel();
-    };
-  },
-  createRow: (row, table) => {
-    row.getIsGrouped = () => !!row.groupingColumnId;
-    row.getGroupingValue = (columnId) => {
-      if (row._groupingValuesCache.hasOwnProperty(columnId)) {
-        return row._groupingValuesCache[columnId];
-      }
-      const column = table.getColumn(columnId);
-      if (!(column != null && column.columnDef.getGroupingValue)) {
-        return row.getValue(columnId);
-      }
-      row._groupingValuesCache[columnId] = column.columnDef.getGroupingValue(row.original);
-      return row._groupingValuesCache[columnId];
-    };
-    row._groupingValuesCache = {};
-  },
-  createCell: (cell, column, row, table) => {
-    cell.getIsGrouped = () => column.getIsGrouped() && column.id === row.groupingColumnId;
-    cell.getIsPlaceholder = () => !cell.getIsGrouped() && column.getIsGrouped();
-    cell.getIsAggregated = () => {
-      var _row$subRows;
-      return !cell.getIsGrouped() && !cell.getIsPlaceholder() && !!((_row$subRows = row.subRows) != null && _row$subRows.length);
-    };
-  }
-};
-function orderColumns(leafColumns, grouping, groupedColumnMode) {
-  if (!(grouping != null && grouping.length) || !groupedColumnMode) {
-    return leafColumns;
-  }
-  const nonGroupingColumns = leafColumns.filter((col) => !grouping.includes(col.id));
-  if (groupedColumnMode === "remove") {
-    return nonGroupingColumns;
-  }
-  const groupingColumns = grouping.map((g) => leafColumns.find((col) => col.id === g)).filter(Boolean);
-  return [...groupingColumns, ...nonGroupingColumns];
-}
-var ColumnOrdering = {
-  getInitialState: (state) => {
-    return {
-      columnOrder: [],
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onColumnOrderChange: makeStateUpdater("columnOrder", table)
-    };
-  },
-  createColumn: (column, table) => {
-    column.getIndex = memo((position) => [_getVisibleLeafColumns(table, position)], (columns) => columns.findIndex((d) => d.id === column.id), getMemoOptions(table.options, "debugColumns", "getIndex"));
-    column.getIsFirstColumn = (position) => {
-      var _columns$;
-      const columns = _getVisibleLeafColumns(table, position);
-      return ((_columns$ = columns[0]) == null ? void 0 : _columns$.id) === column.id;
-    };
-    column.getIsLastColumn = (position) => {
-      var _columns;
-      const columns = _getVisibleLeafColumns(table, position);
-      return ((_columns = columns[columns.length - 1]) == null ? void 0 : _columns.id) === column.id;
-    };
-  },
-  createTable: (table) => {
-    table.setColumnOrder = (updater) => table.options.onColumnOrderChange == null ? void 0 : table.options.onColumnOrderChange(updater);
-    table.resetColumnOrder = (defaultState) => {
-      var _table$initialState$c;
-      table.setColumnOrder(defaultState ? [] : (_table$initialState$c = table.initialState.columnOrder) != null ? _table$initialState$c : []);
-    };
-    table._getOrderColumnsFn = memo(() => [table.getState().columnOrder, table.getState().grouping, table.options.groupedColumnMode], (columnOrder, grouping, groupedColumnMode) => (columns) => {
-      let orderedColumns = [];
-      if (!(columnOrder != null && columnOrder.length)) {
-        orderedColumns = columns;
-      } else {
-        const columnOrderCopy = [...columnOrder];
-        const columnsCopy = [...columns];
-        while (columnsCopy.length && columnOrderCopy.length) {
-          const targetColumnId = columnOrderCopy.shift();
-          const foundIndex = columnsCopy.findIndex((d) => d.id === targetColumnId);
-          if (foundIndex > -1) {
-            orderedColumns.push(columnsCopy.splice(foundIndex, 1)[0]);
-          }
-        }
-        orderedColumns = [...orderedColumns, ...columnsCopy];
-      }
-      return orderColumns(orderedColumns, grouping, groupedColumnMode);
-    }, getMemoOptions(table.options, "debugTable", "_getOrderColumnsFn"));
-  }
-};
-var getDefaultColumnPinningState = () => ({
-  left: [],
-  right: []
-});
-var ColumnPinning = {
-  getInitialState: (state) => {
-    return {
-      columnPinning: getDefaultColumnPinningState(),
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onColumnPinningChange: makeStateUpdater("columnPinning", table)
-    };
-  },
-  createColumn: (column, table) => {
-    column.pin = (position) => {
-      const columnIds = column.getLeafColumns().map((d) => d.id).filter(Boolean);
-      table.setColumnPinning((old) => {
-        var _old$left3, _old$right3;
-        if (position === "right") {
-          var _old$left, _old$right;
-          return {
-            left: ((_old$left = old == null ? void 0 : old.left) != null ? _old$left : []).filter((d) => !(columnIds != null && columnIds.includes(d))),
-            right: [...((_old$right = old == null ? void 0 : old.right) != null ? _old$right : []).filter((d) => !(columnIds != null && columnIds.includes(d))), ...columnIds]
-          };
-        }
-        if (position === "left") {
-          var _old$left2, _old$right2;
-          return {
-            left: [...((_old$left2 = old == null ? void 0 : old.left) != null ? _old$left2 : []).filter((d) => !(columnIds != null && columnIds.includes(d))), ...columnIds],
-            right: ((_old$right2 = old == null ? void 0 : old.right) != null ? _old$right2 : []).filter((d) => !(columnIds != null && columnIds.includes(d)))
-          };
-        }
-        return {
-          left: ((_old$left3 = old == null ? void 0 : old.left) != null ? _old$left3 : []).filter((d) => !(columnIds != null && columnIds.includes(d))),
-          right: ((_old$right3 = old == null ? void 0 : old.right) != null ? _old$right3 : []).filter((d) => !(columnIds != null && columnIds.includes(d)))
-        };
-      });
-    };
-    column.getCanPin = () => {
-      const leafColumns = column.getLeafColumns();
-      return leafColumns.some((d) => {
-        var _d$columnDef$enablePi, _ref, _table$options$enable;
-        return ((_d$columnDef$enablePi = d.columnDef.enablePinning) != null ? _d$columnDef$enablePi : true) && ((_ref = (_table$options$enable = table.options.enableColumnPinning) != null ? _table$options$enable : table.options.enablePinning) != null ? _ref : true);
-      });
-    };
-    column.getIsPinned = () => {
-      const leafColumnIds = column.getLeafColumns().map((d) => d.id);
-      const {
-        left,
-        right
-      } = table.getState().columnPinning;
-      const isLeft = leafColumnIds.some((d) => left == null ? void 0 : left.includes(d));
-      const isRight = leafColumnIds.some((d) => right == null ? void 0 : right.includes(d));
-      return isLeft ? "left" : isRight ? "right" : false;
-    };
-    column.getPinnedIndex = () => {
-      var _table$getState$colum, _table$getState$colum2;
-      const position = column.getIsPinned();
-      return position ? (_table$getState$colum = (_table$getState$colum2 = table.getState().columnPinning) == null || (_table$getState$colum2 = _table$getState$colum2[position]) == null ? void 0 : _table$getState$colum2.indexOf(column.id)) != null ? _table$getState$colum : -1 : 0;
-    };
-  },
-  createRow: (row, table) => {
-    row.getCenterVisibleCells = memo(() => [row._getAllVisibleCells(), table.getState().columnPinning.left, table.getState().columnPinning.right], (allCells, left, right) => {
-      const leftAndRight = [...left != null ? left : [], ...right != null ? right : []];
-      return allCells.filter((d) => !leftAndRight.includes(d.column.id));
-    }, getMemoOptions(table.options, "debugRows", "getCenterVisibleCells"));
-    row.getLeftVisibleCells = memo(() => [row._getAllVisibleCells(), table.getState().columnPinning.left], (allCells, left) => {
-      const cells = (left != null ? left : []).map((columnId) => allCells.find((cell) => cell.column.id === columnId)).filter(Boolean).map((d) => ({
-        ...d,
-        position: "left"
-      }));
-      return cells;
-    }, getMemoOptions(table.options, "debugRows", "getLeftVisibleCells"));
-    row.getRightVisibleCells = memo(() => [row._getAllVisibleCells(), table.getState().columnPinning.right], (allCells, right) => {
-      const cells = (right != null ? right : []).map((columnId) => allCells.find((cell) => cell.column.id === columnId)).filter(Boolean).map((d) => ({
-        ...d,
-        position: "right"
-      }));
-      return cells;
-    }, getMemoOptions(table.options, "debugRows", "getRightVisibleCells"));
-  },
-  createTable: (table) => {
-    table.setColumnPinning = (updater) => table.options.onColumnPinningChange == null ? void 0 : table.options.onColumnPinningChange(updater);
-    table.resetColumnPinning = (defaultState) => {
-      var _table$initialState$c, _table$initialState;
-      return table.setColumnPinning(defaultState ? getDefaultColumnPinningState() : (_table$initialState$c = (_table$initialState = table.initialState) == null ? void 0 : _table$initialState.columnPinning) != null ? _table$initialState$c : getDefaultColumnPinningState());
-    };
-    table.getIsSomeColumnsPinned = (position) => {
-      var _pinningState$positio;
-      const pinningState = table.getState().columnPinning;
-      if (!position) {
-        var _pinningState$left, _pinningState$right;
-        return Boolean(((_pinningState$left = pinningState.left) == null ? void 0 : _pinningState$left.length) || ((_pinningState$right = pinningState.right) == null ? void 0 : _pinningState$right.length));
-      }
-      return Boolean((_pinningState$positio = pinningState[position]) == null ? void 0 : _pinningState$positio.length);
-    };
-    table.getLeftLeafColumns = memo(() => [table.getAllLeafColumns(), table.getState().columnPinning.left], (allColumns, left) => {
-      return (left != null ? left : []).map((columnId) => allColumns.find((column) => column.id === columnId)).filter(Boolean);
-    }, getMemoOptions(table.options, "debugColumns", "getLeftLeafColumns"));
-    table.getRightLeafColumns = memo(() => [table.getAllLeafColumns(), table.getState().columnPinning.right], (allColumns, right) => {
-      return (right != null ? right : []).map((columnId) => allColumns.find((column) => column.id === columnId)).filter(Boolean);
-    }, getMemoOptions(table.options, "debugColumns", "getRightLeafColumns"));
-    table.getCenterLeafColumns = memo(() => [table.getAllLeafColumns(), table.getState().columnPinning.left, table.getState().columnPinning.right], (allColumns, left, right) => {
-      const leftAndRight = [...left != null ? left : [], ...right != null ? right : []];
-      return allColumns.filter((d) => !leftAndRight.includes(d.id));
-    }, getMemoOptions(table.options, "debugColumns", "getCenterLeafColumns"));
-  }
-};
-function safelyAccessDocument(_document) {
-  return _document || (typeof document !== "undefined" ? document : null);
-}
-var defaultColumnSizing = {
-  size: 150,
-  minSize: 20,
-  maxSize: Number.MAX_SAFE_INTEGER
-};
-var getDefaultColumnSizingInfoState = () => ({
-  startOffset: null,
-  startSize: null,
-  deltaOffset: null,
-  deltaPercentage: null,
-  isResizingColumn: false,
-  columnSizingStart: []
-});
-var ColumnSizing = {
-  getDefaultColumnDef: () => {
-    return defaultColumnSizing;
-  },
-  getInitialState: (state) => {
-    return {
-      columnSizing: {},
-      columnSizingInfo: getDefaultColumnSizingInfoState(),
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      columnResizeMode: "onEnd",
-      columnResizeDirection: "ltr",
-      onColumnSizingChange: makeStateUpdater("columnSizing", table),
-      onColumnSizingInfoChange: makeStateUpdater("columnSizingInfo", table)
-    };
-  },
-  createColumn: (column, table) => {
-    column.getSize = () => {
-      var _column$columnDef$min, _ref, _column$columnDef$max;
-      const columnSize = table.getState().columnSizing[column.id];
-      return Math.min(Math.max((_column$columnDef$min = column.columnDef.minSize) != null ? _column$columnDef$min : defaultColumnSizing.minSize, (_ref = columnSize != null ? columnSize : column.columnDef.size) != null ? _ref : defaultColumnSizing.size), (_column$columnDef$max = column.columnDef.maxSize) != null ? _column$columnDef$max : defaultColumnSizing.maxSize);
-    };
-    column.getStart = memo((position) => [position, _getVisibleLeafColumns(table, position), table.getState().columnSizing], (position, columns) => columns.slice(0, column.getIndex(position)).reduce((sum2, column2) => sum2 + column2.getSize(), 0), getMemoOptions(table.options, "debugColumns", "getStart"));
-    column.getAfter = memo((position) => [position, _getVisibleLeafColumns(table, position), table.getState().columnSizing], (position, columns) => columns.slice(column.getIndex(position) + 1).reduce((sum2, column2) => sum2 + column2.getSize(), 0), getMemoOptions(table.options, "debugColumns", "getAfter"));
-    column.resetSize = () => {
-      table.setColumnSizing((_ref2) => {
-        let {
-          [column.id]: _,
-          ...rest
-        } = _ref2;
-        return rest;
-      });
-    };
-    column.getCanResize = () => {
-      var _column$columnDef$ena, _table$options$enable;
-      return ((_column$columnDef$ena = column.columnDef.enableResizing) != null ? _column$columnDef$ena : true) && ((_table$options$enable = table.options.enableColumnResizing) != null ? _table$options$enable : true);
-    };
-    column.getIsResizing = () => {
-      return table.getState().columnSizingInfo.isResizingColumn === column.id;
-    };
-  },
-  createHeader: (header, table) => {
-    header.getSize = () => {
-      let sum2 = 0;
-      const recurse = (header2) => {
-        if (header2.subHeaders.length) {
-          header2.subHeaders.forEach(recurse);
-        } else {
-          var _header$column$getSiz;
-          sum2 += (_header$column$getSiz = header2.column.getSize()) != null ? _header$column$getSiz : 0;
-        }
-      };
-      recurse(header);
-      return sum2;
-    };
-    header.getStart = () => {
-      if (header.index > 0) {
-        const prevSiblingHeader = header.headerGroup.headers[header.index - 1];
-        return prevSiblingHeader.getStart() + prevSiblingHeader.getSize();
-      }
-      return 0;
-    };
-    header.getResizeHandler = (_contextDocument) => {
-      const column = table.getColumn(header.column.id);
-      const canResize = column == null ? void 0 : column.getCanResize();
-      return (e2) => {
-        if (!column || !canResize) {
-          return;
-        }
-        e2.persist == null || e2.persist();
-        if (isTouchStartEvent(e2)) {
-          if (e2.touches && e2.touches.length > 1) {
-            return;
-          }
-        }
-        const startSize = header.getSize();
-        const columnSizingStart = header ? header.getLeafHeaders().map((d) => [d.column.id, d.column.getSize()]) : [[column.id, column.getSize()]];
-        const clientX = isTouchStartEvent(e2) ? Math.round(e2.touches[0].clientX) : e2.clientX;
-        const newColumnSizing = {};
-        const updateOffset = (eventType, clientXPos) => {
-          if (typeof clientXPos !== "number") {
-            return;
-          }
-          table.setColumnSizingInfo((old) => {
-            var _old$startOffset, _old$startSize;
-            const deltaDirection = table.options.columnResizeDirection === "rtl" ? -1 : 1;
-            const deltaOffset = (clientXPos - ((_old$startOffset = old == null ? void 0 : old.startOffset) != null ? _old$startOffset : 0)) * deltaDirection;
-            const deltaPercentage = Math.max(deltaOffset / ((_old$startSize = old == null ? void 0 : old.startSize) != null ? _old$startSize : 0), -0.999999);
-            old.columnSizingStart.forEach((_ref3) => {
-              let [columnId, headerSize] = _ref3;
-              newColumnSizing[columnId] = Math.round(Math.max(headerSize + headerSize * deltaPercentage, 0) * 100) / 100;
-            });
-            return {
-              ...old,
-              deltaOffset,
-              deltaPercentage
-            };
-          });
-          if (table.options.columnResizeMode === "onChange" || eventType === "end") {
-            table.setColumnSizing((old) => ({
-              ...old,
-              ...newColumnSizing
-            }));
-          }
-        };
-        const onMove = (clientXPos) => updateOffset("move", clientXPos);
-        const onEnd = (clientXPos) => {
-          updateOffset("end", clientXPos);
-          table.setColumnSizingInfo((old) => ({
-            ...old,
-            isResizingColumn: false,
-            startOffset: null,
-            startSize: null,
-            deltaOffset: null,
-            deltaPercentage: null,
-            columnSizingStart: []
-          }));
-        };
-        const contextDocument = safelyAccessDocument(_contextDocument);
-        const mouseEvents = {
-          moveHandler: (e3) => onMove(e3.clientX),
-          upHandler: (e3) => {
-            contextDocument == null || contextDocument.removeEventListener("mousemove", mouseEvents.moveHandler);
-            contextDocument == null || contextDocument.removeEventListener("mouseup", mouseEvents.upHandler);
-            onEnd(e3.clientX);
-          }
-        };
-        const touchEvents = {
-          moveHandler: (e3) => {
-            if (e3.cancelable) {
-              e3.preventDefault();
-              e3.stopPropagation();
-            }
-            onMove(e3.touches[0].clientX);
-            return false;
-          },
-          upHandler: (e3) => {
-            var _e$touches$;
-            contextDocument == null || contextDocument.removeEventListener("touchmove", touchEvents.moveHandler);
-            contextDocument == null || contextDocument.removeEventListener("touchend", touchEvents.upHandler);
-            if (e3.cancelable) {
-              e3.preventDefault();
-              e3.stopPropagation();
-            }
-            onEnd((_e$touches$ = e3.touches[0]) == null ? void 0 : _e$touches$.clientX);
-          }
-        };
-        const passiveIfSupported = passiveEventSupported() ? {
-          passive: false
-        } : false;
-        if (isTouchStartEvent(e2)) {
-          contextDocument == null || contextDocument.addEventListener("touchmove", touchEvents.moveHandler, passiveIfSupported);
-          contextDocument == null || contextDocument.addEventListener("touchend", touchEvents.upHandler, passiveIfSupported);
-        } else {
-          contextDocument == null || contextDocument.addEventListener("mousemove", mouseEvents.moveHandler, passiveIfSupported);
-          contextDocument == null || contextDocument.addEventListener("mouseup", mouseEvents.upHandler, passiveIfSupported);
-        }
-        table.setColumnSizingInfo((old) => ({
-          ...old,
-          startOffset: clientX,
-          startSize,
-          deltaOffset: 0,
-          deltaPercentage: 0,
-          columnSizingStart,
-          isResizingColumn: column.id
-        }));
-      };
-    };
-  },
-  createTable: (table) => {
-    table.setColumnSizing = (updater) => table.options.onColumnSizingChange == null ? void 0 : table.options.onColumnSizingChange(updater);
-    table.setColumnSizingInfo = (updater) => table.options.onColumnSizingInfoChange == null ? void 0 : table.options.onColumnSizingInfoChange(updater);
-    table.resetColumnSizing = (defaultState) => {
-      var _table$initialState$c;
-      table.setColumnSizing(defaultState ? {} : (_table$initialState$c = table.initialState.columnSizing) != null ? _table$initialState$c : {});
-    };
-    table.resetHeaderSizeInfo = (defaultState) => {
-      var _table$initialState$c2;
-      table.setColumnSizingInfo(defaultState ? getDefaultColumnSizingInfoState() : (_table$initialState$c2 = table.initialState.columnSizingInfo) != null ? _table$initialState$c2 : getDefaultColumnSizingInfoState());
-    };
-    table.getTotalSize = () => {
-      var _table$getHeaderGroup, _table$getHeaderGroup2;
-      return (_table$getHeaderGroup = (_table$getHeaderGroup2 = table.getHeaderGroups()[0]) == null ? void 0 : _table$getHeaderGroup2.headers.reduce((sum2, header) => {
-        return sum2 + header.getSize();
-      }, 0)) != null ? _table$getHeaderGroup : 0;
-    };
-    table.getLeftTotalSize = () => {
-      var _table$getLeftHeaderG, _table$getLeftHeaderG2;
-      return (_table$getLeftHeaderG = (_table$getLeftHeaderG2 = table.getLeftHeaderGroups()[0]) == null ? void 0 : _table$getLeftHeaderG2.headers.reduce((sum2, header) => {
-        return sum2 + header.getSize();
-      }, 0)) != null ? _table$getLeftHeaderG : 0;
-    };
-    table.getCenterTotalSize = () => {
-      var _table$getCenterHeade, _table$getCenterHeade2;
-      return (_table$getCenterHeade = (_table$getCenterHeade2 = table.getCenterHeaderGroups()[0]) == null ? void 0 : _table$getCenterHeade2.headers.reduce((sum2, header) => {
-        return sum2 + header.getSize();
-      }, 0)) != null ? _table$getCenterHeade : 0;
-    };
-    table.getRightTotalSize = () => {
-      var _table$getRightHeader, _table$getRightHeader2;
-      return (_table$getRightHeader = (_table$getRightHeader2 = table.getRightHeaderGroups()[0]) == null ? void 0 : _table$getRightHeader2.headers.reduce((sum2, header) => {
-        return sum2 + header.getSize();
-      }, 0)) != null ? _table$getRightHeader : 0;
-    };
-  }
-};
-var passiveSupported = null;
-function passiveEventSupported() {
-  if (typeof passiveSupported === "boolean") return passiveSupported;
-  let supported = false;
-  try {
-    const options = {
-      get passive() {
-        supported = true;
-        return false;
-      }
-    };
-    const noop2 = () => {
-    };
-    window.addEventListener("test", noop2, options);
-    window.removeEventListener("test", noop2);
-  } catch (err) {
-    supported = false;
-  }
-  passiveSupported = supported;
-  return passiveSupported;
-}
-function isTouchStartEvent(e2) {
-  return e2.type === "touchstart";
-}
-var ColumnVisibility = {
-  getInitialState: (state) => {
-    return {
-      columnVisibility: {},
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onColumnVisibilityChange: makeStateUpdater("columnVisibility", table)
-    };
-  },
-  createColumn: (column, table) => {
-    column.toggleVisibility = (value) => {
-      if (column.getCanHide()) {
-        table.setColumnVisibility((old) => ({
-          ...old,
-          [column.id]: value != null ? value : !column.getIsVisible()
-        }));
-      }
-    };
-    column.getIsVisible = () => {
-      var _ref, _table$getState$colum;
-      const childColumns = column.columns;
-      return (_ref = childColumns.length ? childColumns.some((c) => c.getIsVisible()) : (_table$getState$colum = table.getState().columnVisibility) == null ? void 0 : _table$getState$colum[column.id]) != null ? _ref : true;
-    };
-    column.getCanHide = () => {
-      var _column$columnDef$ena, _table$options$enable;
-      return ((_column$columnDef$ena = column.columnDef.enableHiding) != null ? _column$columnDef$ena : true) && ((_table$options$enable = table.options.enableHiding) != null ? _table$options$enable : true);
-    };
-    column.getToggleVisibilityHandler = () => {
-      return (e2) => {
-        column.toggleVisibility == null || column.toggleVisibility(e2.target.checked);
-      };
-    };
-  },
-  createRow: (row, table) => {
-    row._getAllVisibleCells = memo(() => [row.getAllCells(), table.getState().columnVisibility], (cells) => {
-      return cells.filter((cell) => cell.column.getIsVisible());
-    }, getMemoOptions(table.options, "debugRows", "_getAllVisibleCells"));
-    row.getVisibleCells = memo(() => [row.getLeftVisibleCells(), row.getCenterVisibleCells(), row.getRightVisibleCells()], (left, center2, right) => [...left, ...center2, ...right], getMemoOptions(table.options, "debugRows", "getVisibleCells"));
-  },
-  createTable: (table) => {
-    const makeVisibleColumnsMethod = (key, getColumns) => {
-      return memo(() => [getColumns(), getColumns().filter((d) => d.getIsVisible()).map((d) => d.id).join("_")], (columns) => {
-        return columns.filter((d) => d.getIsVisible == null ? void 0 : d.getIsVisible());
-      }, getMemoOptions(table.options, "debugColumns", key));
-    };
-    table.getVisibleFlatColumns = makeVisibleColumnsMethod("getVisibleFlatColumns", () => table.getAllFlatColumns());
-    table.getVisibleLeafColumns = makeVisibleColumnsMethod("getVisibleLeafColumns", () => table.getAllLeafColumns());
-    table.getLeftVisibleLeafColumns = makeVisibleColumnsMethod("getLeftVisibleLeafColumns", () => table.getLeftLeafColumns());
-    table.getRightVisibleLeafColumns = makeVisibleColumnsMethod("getRightVisibleLeafColumns", () => table.getRightLeafColumns());
-    table.getCenterVisibleLeafColumns = makeVisibleColumnsMethod("getCenterVisibleLeafColumns", () => table.getCenterLeafColumns());
-    table.setColumnVisibility = (updater) => table.options.onColumnVisibilityChange == null ? void 0 : table.options.onColumnVisibilityChange(updater);
-    table.resetColumnVisibility = (defaultState) => {
-      var _table$initialState$c;
-      table.setColumnVisibility(defaultState ? {} : (_table$initialState$c = table.initialState.columnVisibility) != null ? _table$initialState$c : {});
-    };
-    table.toggleAllColumnsVisible = (value) => {
-      var _value;
-      value = (_value = value) != null ? _value : !table.getIsAllColumnsVisible();
-      table.setColumnVisibility(table.getAllLeafColumns().reduce((obj, column) => ({
-        ...obj,
-        [column.id]: !value ? !(column.getCanHide != null && column.getCanHide()) : value
-      }), {}));
-    };
-    table.getIsAllColumnsVisible = () => !table.getAllLeafColumns().some((column) => !(column.getIsVisible != null && column.getIsVisible()));
-    table.getIsSomeColumnsVisible = () => table.getAllLeafColumns().some((column) => column.getIsVisible == null ? void 0 : column.getIsVisible());
-    table.getToggleAllColumnsVisibilityHandler = () => {
-      return (e2) => {
-        var _target;
-        table.toggleAllColumnsVisible((_target = e2.target) == null ? void 0 : _target.checked);
-      };
-    };
-  }
-};
-function _getVisibleLeafColumns(table, position) {
-  return !position ? table.getVisibleLeafColumns() : position === "center" ? table.getCenterVisibleLeafColumns() : position === "left" ? table.getLeftVisibleLeafColumns() : table.getRightVisibleLeafColumns();
-}
-var GlobalFaceting = {
-  createTable: (table) => {
-    table._getGlobalFacetedRowModel = table.options.getFacetedRowModel && table.options.getFacetedRowModel(table, "__global__");
-    table.getGlobalFacetedRowModel = () => {
-      if (table.options.manualFiltering || !table._getGlobalFacetedRowModel) {
-        return table.getPreFilteredRowModel();
-      }
-      return table._getGlobalFacetedRowModel();
-    };
-    table._getGlobalFacetedUniqueValues = table.options.getFacetedUniqueValues && table.options.getFacetedUniqueValues(table, "__global__");
-    table.getGlobalFacetedUniqueValues = () => {
-      if (!table._getGlobalFacetedUniqueValues) {
-        return /* @__PURE__ */ new Map();
-      }
-      return table._getGlobalFacetedUniqueValues();
-    };
-    table._getGlobalFacetedMinMaxValues = table.options.getFacetedMinMaxValues && table.options.getFacetedMinMaxValues(table, "__global__");
-    table.getGlobalFacetedMinMaxValues = () => {
-      if (!table._getGlobalFacetedMinMaxValues) {
-        return;
-      }
-      return table._getGlobalFacetedMinMaxValues();
-    };
-  }
-};
-var GlobalFiltering = {
-  getInitialState: (state) => {
-    return {
-      globalFilter: void 0,
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onGlobalFilterChange: makeStateUpdater("globalFilter", table),
-      globalFilterFn: "auto",
-      getColumnCanGlobalFilter: (column) => {
-        var _table$getCoreRowMode;
-        const value = (_table$getCoreRowMode = table.getCoreRowModel().flatRows[0]) == null || (_table$getCoreRowMode = _table$getCoreRowMode._getAllCellsByColumnId()[column.id]) == null ? void 0 : _table$getCoreRowMode.getValue();
-        return typeof value === "string" || typeof value === "number";
-      }
-    };
-  },
-  createColumn: (column, table) => {
-    column.getCanGlobalFilter = () => {
-      var _column$columnDef$ena, _table$options$enable, _table$options$enable2, _table$options$getCol;
-      return ((_column$columnDef$ena = column.columnDef.enableGlobalFilter) != null ? _column$columnDef$ena : true) && ((_table$options$enable = table.options.enableGlobalFilter) != null ? _table$options$enable : true) && ((_table$options$enable2 = table.options.enableFilters) != null ? _table$options$enable2 : true) && ((_table$options$getCol = table.options.getColumnCanGlobalFilter == null ? void 0 : table.options.getColumnCanGlobalFilter(column)) != null ? _table$options$getCol : true) && !!column.accessorFn;
-    };
-  },
-  createTable: (table) => {
-    table.getGlobalAutoFilterFn = () => {
-      return filterFns.includesString;
-    };
-    table.getGlobalFilterFn = () => {
-      var _table$options$filter, _table$options$filter2;
-      const {
-        globalFilterFn
-      } = table.options;
-      return isFunction(globalFilterFn) ? globalFilterFn : globalFilterFn === "auto" ? table.getGlobalAutoFilterFn() : (_table$options$filter = (_table$options$filter2 = table.options.filterFns) == null ? void 0 : _table$options$filter2[globalFilterFn]) != null ? _table$options$filter : filterFns[globalFilterFn];
-    };
-    table.setGlobalFilter = (updater) => {
-      table.options.onGlobalFilterChange == null || table.options.onGlobalFilterChange(updater);
-    };
-    table.resetGlobalFilter = (defaultState) => {
-      table.setGlobalFilter(defaultState ? void 0 : table.initialState.globalFilter);
-    };
-  }
-};
-var RowExpanding = {
-  getInitialState: (state) => {
-    return {
-      expanded: {},
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onExpandedChange: makeStateUpdater("expanded", table),
-      paginateExpandedRows: true
-    };
-  },
-  createTable: (table) => {
-    let registered = false;
-    let queued = false;
-    table._autoResetExpanded = () => {
-      var _ref, _table$options$autoRe;
-      if (!registered) {
-        table._queue(() => {
-          registered = true;
-        });
-        return;
-      }
-      if ((_ref = (_table$options$autoRe = table.options.autoResetAll) != null ? _table$options$autoRe : table.options.autoResetExpanded) != null ? _ref : !table.options.manualExpanding) {
-        if (queued) return;
-        queued = true;
-        table._queue(() => {
-          table.resetExpanded();
-          queued = false;
-        });
-      }
-    };
-    table.setExpanded = (updater) => table.options.onExpandedChange == null ? void 0 : table.options.onExpandedChange(updater);
-    table.toggleAllRowsExpanded = (expanded) => {
-      if (expanded != null ? expanded : !table.getIsAllRowsExpanded()) {
-        table.setExpanded(true);
-      } else {
-        table.setExpanded({});
-      }
-    };
-    table.resetExpanded = (defaultState) => {
-      var _table$initialState$e, _table$initialState;
-      table.setExpanded(defaultState ? {} : (_table$initialState$e = (_table$initialState = table.initialState) == null ? void 0 : _table$initialState.expanded) != null ? _table$initialState$e : {});
-    };
-    table.getCanSomeRowsExpand = () => {
-      return table.getPrePaginationRowModel().flatRows.some((row) => row.getCanExpand());
-    };
-    table.getToggleAllRowsExpandedHandler = () => {
-      return (e2) => {
-        e2.persist == null || e2.persist();
-        table.toggleAllRowsExpanded();
-      };
-    };
-    table.getIsSomeRowsExpanded = () => {
-      const expanded = table.getState().expanded;
-      return expanded === true || Object.values(expanded).some(Boolean);
-    };
-    table.getIsAllRowsExpanded = () => {
-      const expanded = table.getState().expanded;
-      if (typeof expanded === "boolean") {
-        return expanded === true;
-      }
-      if (!Object.keys(expanded).length) {
-        return false;
-      }
-      if (table.getRowModel().flatRows.some((row) => !row.getIsExpanded())) {
-        return false;
-      }
-      return true;
-    };
-    table.getExpandedDepth = () => {
-      let maxDepth = 0;
-      const rowIds = table.getState().expanded === true ? Object.keys(table.getRowModel().rowsById) : Object.keys(table.getState().expanded);
-      rowIds.forEach((id) => {
-        const splitId = id.split(".");
-        maxDepth = Math.max(maxDepth, splitId.length);
-      });
-      return maxDepth;
-    };
-    table.getPreExpandedRowModel = () => table.getSortedRowModel();
-    table.getExpandedRowModel = () => {
-      if (!table._getExpandedRowModel && table.options.getExpandedRowModel) {
-        table._getExpandedRowModel = table.options.getExpandedRowModel(table);
-      }
-      if (table.options.manualExpanding || !table._getExpandedRowModel) {
-        return table.getPreExpandedRowModel();
-      }
-      return table._getExpandedRowModel();
-    };
-  },
-  createRow: (row, table) => {
-    row.toggleExpanded = (expanded) => {
-      table.setExpanded((old) => {
-        var _expanded;
-        const exists = old === true ? true : !!(old != null && old[row.id]);
-        let oldExpanded = {};
-        if (old === true) {
-          Object.keys(table.getRowModel().rowsById).forEach((rowId) => {
-            oldExpanded[rowId] = true;
-          });
-        } else {
-          oldExpanded = old;
-        }
-        expanded = (_expanded = expanded) != null ? _expanded : !exists;
-        if (!exists && expanded) {
-          return {
-            ...oldExpanded,
-            [row.id]: true
-          };
-        }
-        if (exists && !expanded) {
-          const {
-            [row.id]: _,
-            ...rest
-          } = oldExpanded;
-          return rest;
-        }
-        return old;
-      });
-    };
-    row.getIsExpanded = () => {
-      var _table$options$getIsR;
-      const expanded = table.getState().expanded;
-      return !!((_table$options$getIsR = table.options.getIsRowExpanded == null ? void 0 : table.options.getIsRowExpanded(row)) != null ? _table$options$getIsR : expanded === true || (expanded == null ? void 0 : expanded[row.id]));
-    };
-    row.getCanExpand = () => {
-      var _table$options$getRow, _table$options$enable, _row$subRows;
-      return (_table$options$getRow = table.options.getRowCanExpand == null ? void 0 : table.options.getRowCanExpand(row)) != null ? _table$options$getRow : ((_table$options$enable = table.options.enableExpanding) != null ? _table$options$enable : true) && !!((_row$subRows = row.subRows) != null && _row$subRows.length);
-    };
-    row.getIsAllParentsExpanded = () => {
-      let isFullyExpanded = true;
-      let currentRow = row;
-      while (isFullyExpanded && currentRow.parentId) {
-        currentRow = table.getRow(currentRow.parentId, true);
-        isFullyExpanded = currentRow.getIsExpanded();
-      }
-      return isFullyExpanded;
-    };
-    row.getToggleExpandedHandler = () => {
-      const canExpand = row.getCanExpand();
-      return () => {
-        if (!canExpand) return;
-        row.toggleExpanded();
-      };
-    };
-  }
-};
-var defaultPageIndex = 0;
-var defaultPageSize = 10;
-var getDefaultPaginationState = () => ({
-  pageIndex: defaultPageIndex,
-  pageSize: defaultPageSize
-});
-var RowPagination = {
-  getInitialState: (state) => {
-    return {
-      ...state,
-      pagination: {
-        ...getDefaultPaginationState(),
-        ...state == null ? void 0 : state.pagination
-      }
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onPaginationChange: makeStateUpdater("pagination", table)
-    };
-  },
-  createTable: (table) => {
-    let registered = false;
-    let queued = false;
-    table._autoResetPageIndex = () => {
-      var _ref, _table$options$autoRe;
-      if (!registered) {
-        table._queue(() => {
-          registered = true;
-        });
-        return;
-      }
-      if ((_ref = (_table$options$autoRe = table.options.autoResetAll) != null ? _table$options$autoRe : table.options.autoResetPageIndex) != null ? _ref : !table.options.manualPagination) {
-        if (queued) return;
-        queued = true;
-        table._queue(() => {
-          table.resetPageIndex();
-          queued = false;
-        });
-      }
-    };
-    table.setPagination = (updater) => {
-      const safeUpdater = (old) => {
-        let newState = functionalUpdate(updater, old);
-        return newState;
-      };
-      return table.options.onPaginationChange == null ? void 0 : table.options.onPaginationChange(safeUpdater);
-    };
-    table.resetPagination = (defaultState) => {
-      var _table$initialState$p;
-      table.setPagination(defaultState ? getDefaultPaginationState() : (_table$initialState$p = table.initialState.pagination) != null ? _table$initialState$p : getDefaultPaginationState());
-    };
-    table.setPageIndex = (updater) => {
-      table.setPagination((old) => {
-        let pageIndex = functionalUpdate(updater, old.pageIndex);
-        const maxPageIndex = typeof table.options.pageCount === "undefined" || table.options.pageCount === -1 ? Number.MAX_SAFE_INTEGER : table.options.pageCount - 1;
-        pageIndex = Math.max(0, Math.min(pageIndex, maxPageIndex));
-        return {
-          ...old,
-          pageIndex
-        };
-      });
-    };
-    table.resetPageIndex = (defaultState) => {
-      var _table$initialState$p2, _table$initialState;
-      table.setPageIndex(defaultState ? defaultPageIndex : (_table$initialState$p2 = (_table$initialState = table.initialState) == null || (_table$initialState = _table$initialState.pagination) == null ? void 0 : _table$initialState.pageIndex) != null ? _table$initialState$p2 : defaultPageIndex);
-    };
-    table.resetPageSize = (defaultState) => {
-      var _table$initialState$p3, _table$initialState2;
-      table.setPageSize(defaultState ? defaultPageSize : (_table$initialState$p3 = (_table$initialState2 = table.initialState) == null || (_table$initialState2 = _table$initialState2.pagination) == null ? void 0 : _table$initialState2.pageSize) != null ? _table$initialState$p3 : defaultPageSize);
-    };
-    table.setPageSize = (updater) => {
-      table.setPagination((old) => {
-        const pageSize = Math.max(1, functionalUpdate(updater, old.pageSize));
-        const topRowIndex = old.pageSize * old.pageIndex;
-        const pageIndex = Math.floor(topRowIndex / pageSize);
-        return {
-          ...old,
-          pageIndex,
-          pageSize
-        };
-      });
-    };
-    table.setPageCount = (updater) => table.setPagination((old) => {
-      var _table$options$pageCo;
-      let newPageCount = functionalUpdate(updater, (_table$options$pageCo = table.options.pageCount) != null ? _table$options$pageCo : -1);
-      if (typeof newPageCount === "number") {
-        newPageCount = Math.max(-1, newPageCount);
-      }
-      return {
-        ...old,
-        pageCount: newPageCount
-      };
-    });
-    table.getPageOptions = memo(() => [table.getPageCount()], (pageCount) => {
-      let pageOptions = [];
-      if (pageCount && pageCount > 0) {
-        pageOptions = [...new Array(pageCount)].fill(null).map((_, i) => i);
-      }
-      return pageOptions;
-    }, getMemoOptions(table.options, "debugTable", "getPageOptions"));
-    table.getCanPreviousPage = () => table.getState().pagination.pageIndex > 0;
-    table.getCanNextPage = () => {
-      const {
-        pageIndex
-      } = table.getState().pagination;
-      const pageCount = table.getPageCount();
-      if (pageCount === -1) {
-        return true;
-      }
-      if (pageCount === 0) {
-        return false;
-      }
-      return pageIndex < pageCount - 1;
-    };
-    table.previousPage = () => {
-      return table.setPageIndex((old) => old - 1);
-    };
-    table.nextPage = () => {
-      return table.setPageIndex((old) => {
-        return old + 1;
-      });
-    };
-    table.firstPage = () => {
-      return table.setPageIndex(0);
-    };
-    table.lastPage = () => {
-      return table.setPageIndex(table.getPageCount() - 1);
-    };
-    table.getPrePaginationRowModel = () => table.getExpandedRowModel();
-    table.getPaginationRowModel = () => {
-      if (!table._getPaginationRowModel && table.options.getPaginationRowModel) {
-        table._getPaginationRowModel = table.options.getPaginationRowModel(table);
-      }
-      if (table.options.manualPagination || !table._getPaginationRowModel) {
-        return table.getPrePaginationRowModel();
-      }
-      return table._getPaginationRowModel();
-    };
-    table.getPageCount = () => {
-      var _table$options$pageCo2;
-      return (_table$options$pageCo2 = table.options.pageCount) != null ? _table$options$pageCo2 : Math.ceil(table.getRowCount() / table.getState().pagination.pageSize);
-    };
-    table.getRowCount = () => {
-      var _table$options$rowCou;
-      return (_table$options$rowCou = table.options.rowCount) != null ? _table$options$rowCou : table.getPrePaginationRowModel().rows.length;
-    };
-  }
-};
-var getDefaultRowPinningState = () => ({
-  top: [],
-  bottom: []
-});
-var RowPinning = {
-  getInitialState: (state) => {
-    return {
-      rowPinning: getDefaultRowPinningState(),
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onRowPinningChange: makeStateUpdater("rowPinning", table)
-    };
-  },
-  createRow: (row, table) => {
-    row.pin = (position, includeLeafRows, includeParentRows) => {
-      const leafRowIds = includeLeafRows ? row.getLeafRows().map((_ref) => {
-        let {
-          id
-        } = _ref;
-        return id;
-      }) : [];
-      const parentRowIds = includeParentRows ? row.getParentRows().map((_ref2) => {
-        let {
-          id
-        } = _ref2;
-        return id;
-      }) : [];
-      const rowIds = /* @__PURE__ */ new Set([...parentRowIds, row.id, ...leafRowIds]);
-      table.setRowPinning((old) => {
-        var _old$top3, _old$bottom3;
-        if (position === "bottom") {
-          var _old$top, _old$bottom;
-          return {
-            top: ((_old$top = old == null ? void 0 : old.top) != null ? _old$top : []).filter((d) => !(rowIds != null && rowIds.has(d))),
-            bottom: [...((_old$bottom = old == null ? void 0 : old.bottom) != null ? _old$bottom : []).filter((d) => !(rowIds != null && rowIds.has(d))), ...Array.from(rowIds)]
-          };
-        }
-        if (position === "top") {
-          var _old$top2, _old$bottom2;
-          return {
-            top: [...((_old$top2 = old == null ? void 0 : old.top) != null ? _old$top2 : []).filter((d) => !(rowIds != null && rowIds.has(d))), ...Array.from(rowIds)],
-            bottom: ((_old$bottom2 = old == null ? void 0 : old.bottom) != null ? _old$bottom2 : []).filter((d) => !(rowIds != null && rowIds.has(d)))
-          };
-        }
-        return {
-          top: ((_old$top3 = old == null ? void 0 : old.top) != null ? _old$top3 : []).filter((d) => !(rowIds != null && rowIds.has(d))),
-          bottom: ((_old$bottom3 = old == null ? void 0 : old.bottom) != null ? _old$bottom3 : []).filter((d) => !(rowIds != null && rowIds.has(d)))
-        };
-      });
-    };
-    row.getCanPin = () => {
-      var _ref3;
-      const {
-        enableRowPinning,
-        enablePinning
-      } = table.options;
-      if (typeof enableRowPinning === "function") {
-        return enableRowPinning(row);
-      }
-      return (_ref3 = enableRowPinning != null ? enableRowPinning : enablePinning) != null ? _ref3 : true;
-    };
-    row.getIsPinned = () => {
-      const rowIds = [row.id];
-      const {
-        top,
-        bottom
-      } = table.getState().rowPinning;
-      const isTop = rowIds.some((d) => top == null ? void 0 : top.includes(d));
-      const isBottom = rowIds.some((d) => bottom == null ? void 0 : bottom.includes(d));
-      return isTop ? "top" : isBottom ? "bottom" : false;
-    };
-    row.getPinnedIndex = () => {
-      var _ref4, _visiblePinnedRowIds$;
-      const position = row.getIsPinned();
-      if (!position) return -1;
-      const visiblePinnedRowIds = (_ref4 = position === "top" ? table.getTopRows() : table.getBottomRows()) == null ? void 0 : _ref4.map((_ref5) => {
-        let {
-          id
-        } = _ref5;
-        return id;
-      });
-      return (_visiblePinnedRowIds$ = visiblePinnedRowIds == null ? void 0 : visiblePinnedRowIds.indexOf(row.id)) != null ? _visiblePinnedRowIds$ : -1;
-    };
-  },
-  createTable: (table) => {
-    table.setRowPinning = (updater) => table.options.onRowPinningChange == null ? void 0 : table.options.onRowPinningChange(updater);
-    table.resetRowPinning = (defaultState) => {
-      var _table$initialState$r, _table$initialState;
-      return table.setRowPinning(defaultState ? getDefaultRowPinningState() : (_table$initialState$r = (_table$initialState = table.initialState) == null ? void 0 : _table$initialState.rowPinning) != null ? _table$initialState$r : getDefaultRowPinningState());
-    };
-    table.getIsSomeRowsPinned = (position) => {
-      var _pinningState$positio;
-      const pinningState = table.getState().rowPinning;
-      if (!position) {
-        var _pinningState$top, _pinningState$bottom;
-        return Boolean(((_pinningState$top = pinningState.top) == null ? void 0 : _pinningState$top.length) || ((_pinningState$bottom = pinningState.bottom) == null ? void 0 : _pinningState$bottom.length));
-      }
-      return Boolean((_pinningState$positio = pinningState[position]) == null ? void 0 : _pinningState$positio.length);
-    };
-    table._getPinnedRows = (visibleRows, pinnedRowIds, position) => {
-      var _table$options$keepPi;
-      const rows = ((_table$options$keepPi = table.options.keepPinnedRows) != null ? _table$options$keepPi : true) ? (
-        //get all rows that are pinned even if they would not be otherwise visible
-        //account for expanded parent rows, but not pagination or filtering
-        (pinnedRowIds != null ? pinnedRowIds : []).map((rowId) => {
-          const row = table.getRow(rowId, true);
-          return row.getIsAllParentsExpanded() ? row : null;
-        })
-      ) : (
-        //else get only visible rows that are pinned
-        (pinnedRowIds != null ? pinnedRowIds : []).map((rowId) => visibleRows.find((row) => row.id === rowId))
-      );
-      return rows.filter(Boolean).map((d) => ({
-        ...d,
-        position
-      }));
-    };
-    table.getTopRows = memo(() => [table.getRowModel().rows, table.getState().rowPinning.top], (allRows, topPinnedRowIds) => table._getPinnedRows(allRows, topPinnedRowIds, "top"), getMemoOptions(table.options, "debugRows", "getTopRows"));
-    table.getBottomRows = memo(() => [table.getRowModel().rows, table.getState().rowPinning.bottom], (allRows, bottomPinnedRowIds) => table._getPinnedRows(allRows, bottomPinnedRowIds, "bottom"), getMemoOptions(table.options, "debugRows", "getBottomRows"));
-    table.getCenterRows = memo(() => [table.getRowModel().rows, table.getState().rowPinning.top, table.getState().rowPinning.bottom], (allRows, top, bottom) => {
-      const topAndBottom = /* @__PURE__ */ new Set([...top != null ? top : [], ...bottom != null ? bottom : []]);
-      return allRows.filter((d) => !topAndBottom.has(d.id));
-    }, getMemoOptions(table.options, "debugRows", "getCenterRows"));
-  }
-};
-var RowSelection = {
-  getInitialState: (state) => {
-    return {
-      rowSelection: {},
-      ...state
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onRowSelectionChange: makeStateUpdater("rowSelection", table),
-      enableRowSelection: true,
-      enableMultiRowSelection: true,
-      enableSubRowSelection: true
-      // enableGroupingRowSelection: false,
-      // isAdditiveSelectEvent: (e: unknown) => !!e.metaKey,
-      // isInclusiveSelectEvent: (e: unknown) => !!e.shiftKey,
-    };
-  },
-  createTable: (table) => {
-    table.setRowSelection = (updater) => table.options.onRowSelectionChange == null ? void 0 : table.options.onRowSelectionChange(updater);
-    table.resetRowSelection = (defaultState) => {
-      var _table$initialState$r;
-      return table.setRowSelection(defaultState ? {} : (_table$initialState$r = table.initialState.rowSelection) != null ? _table$initialState$r : {});
-    };
-    table.toggleAllRowsSelected = (value) => {
-      table.setRowSelection((old) => {
-        value = typeof value !== "undefined" ? value : !table.getIsAllRowsSelected();
-        const rowSelection = {
-          ...old
-        };
-        const preGroupedFlatRows = table.getPreGroupedRowModel().flatRows;
-        if (value) {
-          preGroupedFlatRows.forEach((row) => {
-            if (!row.getCanSelect()) {
-              return;
-            }
-            rowSelection[row.id] = true;
-          });
-        } else {
-          preGroupedFlatRows.forEach((row) => {
-            delete rowSelection[row.id];
-          });
-        }
-        return rowSelection;
-      });
-    };
-    table.toggleAllPageRowsSelected = (value) => table.setRowSelection((old) => {
-      const resolvedValue = typeof value !== "undefined" ? value : !table.getIsAllPageRowsSelected();
-      const rowSelection = {
-        ...old
-      };
-      table.getRowModel().rows.forEach((row) => {
-        mutateRowIsSelected(rowSelection, row.id, resolvedValue, true, table);
-      });
-      return rowSelection;
-    });
-    table.getPreSelectedRowModel = () => table.getCoreRowModel();
-    table.getSelectedRowModel = memo(() => [table.getState().rowSelection, table.getCoreRowModel()], (rowSelection, rowModel) => {
-      if (!Object.keys(rowSelection).length) {
-        return {
-          rows: [],
-          flatRows: [],
-          rowsById: {}
-        };
-      }
-      return selectRowsFn(table, rowModel);
-    }, getMemoOptions(table.options, "debugTable", "getSelectedRowModel"));
-    table.getFilteredSelectedRowModel = memo(() => [table.getState().rowSelection, table.getFilteredRowModel()], (rowSelection, rowModel) => {
-      if (!Object.keys(rowSelection).length) {
-        return {
-          rows: [],
-          flatRows: [],
-          rowsById: {}
-        };
-      }
-      return selectRowsFn(table, rowModel);
-    }, getMemoOptions(table.options, "debugTable", "getFilteredSelectedRowModel"));
-    table.getGroupedSelectedRowModel = memo(() => [table.getState().rowSelection, table.getSortedRowModel()], (rowSelection, rowModel) => {
-      if (!Object.keys(rowSelection).length) {
-        return {
-          rows: [],
-          flatRows: [],
-          rowsById: {}
-        };
-      }
-      return selectRowsFn(table, rowModel);
-    }, getMemoOptions(table.options, "debugTable", "getGroupedSelectedRowModel"));
-    table.getIsAllRowsSelected = () => {
-      const preGroupedFlatRows = table.getFilteredRowModel().flatRows;
-      const {
-        rowSelection
-      } = table.getState();
-      let isAllRowsSelected = Boolean(preGroupedFlatRows.length && Object.keys(rowSelection).length);
-      if (isAllRowsSelected) {
-        if (preGroupedFlatRows.some((row) => row.getCanSelect() && !rowSelection[row.id])) {
-          isAllRowsSelected = false;
-        }
-      }
-      return isAllRowsSelected;
-    };
-    table.getIsAllPageRowsSelected = () => {
-      const paginationFlatRows = table.getPaginationRowModel().flatRows.filter((row) => row.getCanSelect());
-      const {
-        rowSelection
-      } = table.getState();
-      let isAllPageRowsSelected = !!paginationFlatRows.length;
-      if (isAllPageRowsSelected && paginationFlatRows.some((row) => !rowSelection[row.id])) {
-        isAllPageRowsSelected = false;
-      }
-      return isAllPageRowsSelected;
-    };
-    table.getIsSomeRowsSelected = () => {
-      var _table$getState$rowSe;
-      const totalSelected = Object.keys((_table$getState$rowSe = table.getState().rowSelection) != null ? _table$getState$rowSe : {}).length;
-      return totalSelected > 0 && totalSelected < table.getFilteredRowModel().flatRows.length;
-    };
-    table.getIsSomePageRowsSelected = () => {
-      const paginationFlatRows = table.getPaginationRowModel().flatRows;
-      return table.getIsAllPageRowsSelected() ? false : paginationFlatRows.filter((row) => row.getCanSelect()).some((d) => d.getIsSelected() || d.getIsSomeSelected());
-    };
-    table.getToggleAllRowsSelectedHandler = () => {
-      return (e2) => {
-        table.toggleAllRowsSelected(e2.target.checked);
-      };
-    };
-    table.getToggleAllPageRowsSelectedHandler = () => {
-      return (e2) => {
-        table.toggleAllPageRowsSelected(e2.target.checked);
-      };
-    };
-  },
-  createRow: (row, table) => {
-    row.toggleSelected = (value, opts) => {
-      const isSelected = row.getIsSelected();
-      table.setRowSelection((old) => {
-        var _opts$selectChildren;
-        value = typeof value !== "undefined" ? value : !isSelected;
-        if (row.getCanSelect() && isSelected === value) {
-          return old;
-        }
-        const selectedRowIds = {
-          ...old
-        };
-        mutateRowIsSelected(selectedRowIds, row.id, value, (_opts$selectChildren = opts == null ? void 0 : opts.selectChildren) != null ? _opts$selectChildren : true, table);
-        return selectedRowIds;
-      });
-    };
-    row.getIsSelected = () => {
-      const {
-        rowSelection
-      } = table.getState();
-      return isRowSelected(row, rowSelection);
-    };
-    row.getIsSomeSelected = () => {
-      const {
-        rowSelection
-      } = table.getState();
-      return isSubRowSelected(row, rowSelection) === "some";
-    };
-    row.getIsAllSubRowsSelected = () => {
-      const {
-        rowSelection
-      } = table.getState();
-      return isSubRowSelected(row, rowSelection) === "all";
-    };
-    row.getCanSelect = () => {
-      var _table$options$enable;
-      if (typeof table.options.enableRowSelection === "function") {
-        return table.options.enableRowSelection(row);
-      }
-      return (_table$options$enable = table.options.enableRowSelection) != null ? _table$options$enable : true;
-    };
-    row.getCanSelectSubRows = () => {
-      var _table$options$enable2;
-      if (typeof table.options.enableSubRowSelection === "function") {
-        return table.options.enableSubRowSelection(row);
-      }
-      return (_table$options$enable2 = table.options.enableSubRowSelection) != null ? _table$options$enable2 : true;
-    };
-    row.getCanMultiSelect = () => {
-      var _table$options$enable3;
-      if (typeof table.options.enableMultiRowSelection === "function") {
-        return table.options.enableMultiRowSelection(row);
-      }
-      return (_table$options$enable3 = table.options.enableMultiRowSelection) != null ? _table$options$enable3 : true;
-    };
-    row.getToggleSelectedHandler = () => {
-      const canSelect = row.getCanSelect();
-      return (e2) => {
-        var _target;
-        if (!canSelect) return;
-        row.toggleSelected((_target = e2.target) == null ? void 0 : _target.checked);
-      };
-    };
-  }
-};
-var mutateRowIsSelected = (selectedRowIds, id, value, includeChildren, table) => {
-  var _row$subRows;
-  const row = table.getRow(id, true);
-  if (value) {
-    if (!row.getCanMultiSelect()) {
-      Object.keys(selectedRowIds).forEach((key) => delete selectedRowIds[key]);
-    }
-    if (row.getCanSelect()) {
-      selectedRowIds[id] = true;
-    }
-  } else {
-    delete selectedRowIds[id];
-  }
-  if (includeChildren && (_row$subRows = row.subRows) != null && _row$subRows.length && row.getCanSelectSubRows()) {
-    row.subRows.forEach((row2) => mutateRowIsSelected(selectedRowIds, row2.id, value, includeChildren, table));
-  }
-};
-function selectRowsFn(table, rowModel) {
-  const rowSelection = table.getState().rowSelection;
-  const newSelectedFlatRows = [];
-  const newSelectedRowsById = {};
-  const recurseRows = function(rows, depth) {
-    return rows.map((row) => {
-      var _row$subRows2;
-      const isSelected = isRowSelected(row, rowSelection);
-      if (isSelected) {
-        newSelectedFlatRows.push(row);
-        newSelectedRowsById[row.id] = row;
-      }
-      if ((_row$subRows2 = row.subRows) != null && _row$subRows2.length) {
-        row = {
-          ...row,
-          subRows: recurseRows(row.subRows)
-        };
-      }
-      if (isSelected) {
-        return row;
-      }
-    }).filter(Boolean);
-  };
-  return {
-    rows: recurseRows(rowModel.rows),
-    flatRows: newSelectedFlatRows,
-    rowsById: newSelectedRowsById
-  };
-}
-function isRowSelected(row, selection) {
-  var _selection$row$id;
-  return (_selection$row$id = selection[row.id]) != null ? _selection$row$id : false;
-}
-function isSubRowSelected(row, selection, table) {
-  var _row$subRows3;
-  if (!((_row$subRows3 = row.subRows) != null && _row$subRows3.length)) return false;
-  let allChildrenSelected = true;
-  let someSelected = false;
-  row.subRows.forEach((subRow) => {
-    if (someSelected && !allChildrenSelected) {
-      return;
-    }
-    if (subRow.getCanSelect()) {
-      if (isRowSelected(subRow, selection)) {
-        someSelected = true;
-      } else {
-        allChildrenSelected = false;
-      }
-    }
-    if (subRow.subRows && subRow.subRows.length) {
-      const subRowChildrenSelected = isSubRowSelected(subRow, selection);
-      if (subRowChildrenSelected === "all") {
-        someSelected = true;
-      } else if (subRowChildrenSelected === "some") {
-        someSelected = true;
-        allChildrenSelected = false;
-      } else {
-        allChildrenSelected = false;
-      }
-    }
-  });
-  return allChildrenSelected ? "all" : someSelected ? "some" : false;
-}
-var reSplitAlphaNumeric = /([0-9]+)/gm;
-var alphanumeric = (rowA, rowB, columnId) => {
-  return compareAlphanumeric(toString(rowA.getValue(columnId)).toLowerCase(), toString(rowB.getValue(columnId)).toLowerCase());
-};
-var alphanumericCaseSensitive = (rowA, rowB, columnId) => {
-  return compareAlphanumeric(toString(rowA.getValue(columnId)), toString(rowB.getValue(columnId)));
-};
-var text = (rowA, rowB, columnId) => {
-  return compareBasic(toString(rowA.getValue(columnId)).toLowerCase(), toString(rowB.getValue(columnId)).toLowerCase());
-};
-var textCaseSensitive = (rowA, rowB, columnId) => {
-  return compareBasic(toString(rowA.getValue(columnId)), toString(rowB.getValue(columnId)));
-};
-var datetime = (rowA, rowB, columnId) => {
-  const a = rowA.getValue(columnId);
-  const b = rowB.getValue(columnId);
-  return a > b ? 1 : a < b ? -1 : 0;
-};
-var basic = (rowA, rowB, columnId) => {
-  return compareBasic(rowA.getValue(columnId), rowB.getValue(columnId));
-};
-function compareBasic(a, b) {
-  return a === b ? 0 : a > b ? 1 : -1;
-}
-function toString(a) {
-  if (typeof a === "number") {
-    if (isNaN(a) || a === Infinity || a === -Infinity) {
-      return "";
-    }
-    return String(a);
-  }
-  if (typeof a === "string") {
-    return a;
-  }
-  return "";
-}
-function compareAlphanumeric(aStr, bStr) {
-  const a = aStr.split(reSplitAlphaNumeric).filter(Boolean);
-  const b = bStr.split(reSplitAlphaNumeric).filter(Boolean);
-  while (a.length && b.length) {
-    const aa = a.shift();
-    const bb = b.shift();
-    const an = parseInt(aa, 10);
-    const bn = parseInt(bb, 10);
-    const combo = [an, bn].sort();
-    if (isNaN(combo[0])) {
-      if (aa > bb) {
-        return 1;
-      }
-      if (bb > aa) {
-        return -1;
-      }
-      continue;
-    }
-    if (isNaN(combo[1])) {
-      return isNaN(an) ? -1 : 1;
-    }
-    if (an > bn) {
-      return 1;
-    }
-    if (bn > an) {
-      return -1;
-    }
-  }
-  return a.length - b.length;
-}
-var sortingFns = {
-  alphanumeric,
-  alphanumericCaseSensitive,
-  text,
-  textCaseSensitive,
-  datetime,
-  basic
-};
-var RowSorting = {
-  getInitialState: (state) => {
-    return {
-      sorting: [],
-      ...state
-    };
-  },
-  getDefaultColumnDef: () => {
-    return {
-      sortingFn: "auto",
-      sortUndefined: 1
-    };
-  },
-  getDefaultOptions: (table) => {
-    return {
-      onSortingChange: makeStateUpdater("sorting", table),
-      isMultiSortEvent: (e2) => {
-        return e2.shiftKey;
-      }
-    };
-  },
-  createColumn: (column, table) => {
-    column.getAutoSortingFn = () => {
-      const firstRows = table.getFilteredRowModel().flatRows.slice(10);
-      let isString2 = false;
-      for (const row of firstRows) {
-        const value = row == null ? void 0 : row.getValue(column.id);
-        if (Object.prototype.toString.call(value) === "[object Date]") {
-          return sortingFns.datetime;
-        }
-        if (typeof value === "string") {
-          isString2 = true;
-          if (value.split(reSplitAlphaNumeric).length > 1) {
-            return sortingFns.alphanumeric;
-          }
-        }
-      }
-      if (isString2) {
-        return sortingFns.text;
-      }
-      return sortingFns.basic;
-    };
-    column.getAutoSortDir = () => {
-      const firstRow = table.getFilteredRowModel().flatRows[0];
-      const value = firstRow == null ? void 0 : firstRow.getValue(column.id);
-      if (typeof value === "string") {
-        return "asc";
-      }
-      return "desc";
-    };
-    column.getSortingFn = () => {
-      var _table$options$sortin, _table$options$sortin2;
-      if (!column) {
-        throw new Error();
-      }
-      return isFunction(column.columnDef.sortingFn) ? column.columnDef.sortingFn : column.columnDef.sortingFn === "auto" ? column.getAutoSortingFn() : (_table$options$sortin = (_table$options$sortin2 = table.options.sortingFns) == null ? void 0 : _table$options$sortin2[column.columnDef.sortingFn]) != null ? _table$options$sortin : sortingFns[column.columnDef.sortingFn];
-    };
-    column.toggleSorting = (desc, multi) => {
-      const nextSortingOrder = column.getNextSortingOrder();
-      const hasManualValue = typeof desc !== "undefined" && desc !== null;
-      table.setSorting((old) => {
-        const existingSorting = old == null ? void 0 : old.find((d) => d.id === column.id);
-        const existingIndex = old == null ? void 0 : old.findIndex((d) => d.id === column.id);
-        let newSorting = [];
-        let sortAction;
-        let nextDesc = hasManualValue ? desc : nextSortingOrder === "desc";
-        if (old != null && old.length && column.getCanMultiSort() && multi) {
-          if (existingSorting) {
-            sortAction = "toggle";
-          } else {
-            sortAction = "add";
-          }
-        } else {
-          if (old != null && old.length && existingIndex !== old.length - 1) {
-            sortAction = "replace";
-          } else if (existingSorting) {
-            sortAction = "toggle";
-          } else {
-            sortAction = "replace";
-          }
-        }
-        if (sortAction === "toggle") {
-          if (!hasManualValue) {
-            if (!nextSortingOrder) {
-              sortAction = "remove";
-            }
-          }
-        }
-        if (sortAction === "add") {
-          var _table$options$maxMul;
-          newSorting = [...old, {
-            id: column.id,
-            desc: nextDesc
-          }];
-          newSorting.splice(0, newSorting.length - ((_table$options$maxMul = table.options.maxMultiSortColCount) != null ? _table$options$maxMul : Number.MAX_SAFE_INTEGER));
-        } else if (sortAction === "toggle") {
-          newSorting = old.map((d) => {
-            if (d.id === column.id) {
-              return {
-                ...d,
-                desc: nextDesc
-              };
-            }
-            return d;
-          });
-        } else if (sortAction === "remove") {
-          newSorting = old.filter((d) => d.id !== column.id);
-        } else {
-          newSorting = [{
-            id: column.id,
-            desc: nextDesc
-          }];
-        }
-        return newSorting;
-      });
-    };
-    column.getFirstSortDir = () => {
-      var _ref, _column$columnDef$sor;
-      const sortDescFirst = (_ref = (_column$columnDef$sor = column.columnDef.sortDescFirst) != null ? _column$columnDef$sor : table.options.sortDescFirst) != null ? _ref : column.getAutoSortDir() === "desc";
-      return sortDescFirst ? "desc" : "asc";
-    };
-    column.getNextSortingOrder = (multi) => {
-      var _table$options$enable, _table$options$enable2;
-      const firstSortDirection = column.getFirstSortDir();
-      const isSorted = column.getIsSorted();
-      if (!isSorted) {
-        return firstSortDirection;
-      }
-      if (isSorted !== firstSortDirection && ((_table$options$enable = table.options.enableSortingRemoval) != null ? _table$options$enable : true) && // If enableSortRemove, enable in general
-      (multi ? (_table$options$enable2 = table.options.enableMultiRemove) != null ? _table$options$enable2 : true : true)) {
-        return false;
-      }
-      return isSorted === "desc" ? "asc" : "desc";
-    };
-    column.getCanSort = () => {
-      var _column$columnDef$ena, _table$options$enable3;
-      return ((_column$columnDef$ena = column.columnDef.enableSorting) != null ? _column$columnDef$ena : true) && ((_table$options$enable3 = table.options.enableSorting) != null ? _table$options$enable3 : true) && !!column.accessorFn;
-    };
-    column.getCanMultiSort = () => {
-      var _ref2, _column$columnDef$ena2;
-      return (_ref2 = (_column$columnDef$ena2 = column.columnDef.enableMultiSort) != null ? _column$columnDef$ena2 : table.options.enableMultiSort) != null ? _ref2 : !!column.accessorFn;
-    };
-    column.getIsSorted = () => {
-      var _table$getState$sorti;
-      const columnSort = (_table$getState$sorti = table.getState().sorting) == null ? void 0 : _table$getState$sorti.find((d) => d.id === column.id);
-      return !columnSort ? false : columnSort.desc ? "desc" : "asc";
-    };
-    column.getSortIndex = () => {
-      var _table$getState$sorti2, _table$getState$sorti3;
-      return (_table$getState$sorti2 = (_table$getState$sorti3 = table.getState().sorting) == null ? void 0 : _table$getState$sorti3.findIndex((d) => d.id === column.id)) != null ? _table$getState$sorti2 : -1;
-    };
-    column.clearSorting = () => {
-      table.setSorting((old) => old != null && old.length ? old.filter((d) => d.id !== column.id) : []);
-    };
-    column.getToggleSortingHandler = () => {
-      const canSort = column.getCanSort();
-      return (e2) => {
-        if (!canSort) return;
-        e2.persist == null || e2.persist();
-        column.toggleSorting == null || column.toggleSorting(void 0, column.getCanMultiSort() ? table.options.isMultiSortEvent == null ? void 0 : table.options.isMultiSortEvent(e2) : false);
-      };
-    };
-  },
-  createTable: (table) => {
-    table.setSorting = (updater) => table.options.onSortingChange == null ? void 0 : table.options.onSortingChange(updater);
-    table.resetSorting = (defaultState) => {
-      var _table$initialState$s, _table$initialState;
-      table.setSorting(defaultState ? [] : (_table$initialState$s = (_table$initialState = table.initialState) == null ? void 0 : _table$initialState.sorting) != null ? _table$initialState$s : []);
-    };
-    table.getPreSortedRowModel = () => table.getGroupedRowModel();
-    table.getSortedRowModel = () => {
-      if (!table._getSortedRowModel && table.options.getSortedRowModel) {
-        table._getSortedRowModel = table.options.getSortedRowModel(table);
-      }
-      if (table.options.manualSorting || !table._getSortedRowModel) {
-        return table.getPreSortedRowModel();
-      }
-      return table._getSortedRowModel();
-    };
-  }
-};
-var builtInFeatures = [
-  Headers,
-  ColumnVisibility,
-  ColumnOrdering,
-  ColumnPinning,
-  ColumnFaceting,
-  ColumnFiltering,
-  GlobalFaceting,
-  //depends on ColumnFaceting
-  GlobalFiltering,
-  //depends on ColumnFiltering
-  RowSorting,
-  ColumnGrouping,
-  //depends on RowSorting
-  RowExpanding,
-  RowPagination,
-  RowPinning,
-  RowSelection,
-  ColumnSizing
+// src/constants.js
+var NS = "dsh-web-supervision";
+var PANEL_ID = "dsh-web-supervision";
+var API = "/services/supervision/api/supervision";
+var PBASE = "/services/platform";
+var COLUMNS = [
+  { key: "assign_date", label: "\u4EA4\u529E\u65F6\u95F4" },
+  { key: "title", label: "\u4EFB\u52A1\u5185\u5BB9" },
+  { key: "accept_criteria", label: "\u5B8C\u6210\u6807\u51C6" },
+  { key: "lead_leader", label: "\u7275\u5934\u9886\u5BFC" },
+  { key: "dept_name", label: "\u8D23\u4EFB\u90E8\u95E8" },
+  { key: "assist_depts", label: "\u914D\u5408\u90E8\u95E8" },
+  { key: "deadline", label: "\u5B8C\u6210\u65F6\u9650" },
+  { key: "progress", label: "\u5B8C\u6210\u60C5\u51B5" },
+  { key: "status", label: "\u5B8C\u6210\u72B6\u6001" },
+  { key: "remark", label: "\u5907\u6CE8" }
 ];
-function createTable(options) {
-  var _options$_features, _options$initialState;
-  if (options.debugAll || options.debugTable) {
-    console.info("Creating Table Instance...");
+var BUILTIN_FIELDS = COLUMNS.map((c) => c.label);
+var FLOW_REQUIRED = ["\u4EFB\u52A1\u5185\u5BB9", "\u8D23\u4EFB\u90E8\u95E8", "\u5B8C\u6210\u65F6\u9650", "\u5B8C\u6210\u72B6\u6001"];
+var SOURCE_NAMES = {
+  upload: "\u4E0A\u4F20\u6587\u4EF6\u8BC6\u522B",
+  sheet: "\u8868\u683C\u5BFC\u5165",
+  manual: "\u624B\u5DE5\u65B0\u5EFA",
+  dept: "\u90E8\u95E8\u81EA\u884C\u7533\u62A5"
+};
+var PERIOD_NAMES = { weekly: "\u5468", monthly: "\u6708", quarterly: "\u5B63" };
+var STAGE_SECTIONS = [
+  ["completion", "\u5B8C\u6210\u9500\u9879"],
+  ["change", "\u53D8\u66F4\u5EF6\u671F"],
+  ["assess", "\u8003\u6838"]
+];
+var STAGE_NAMES = {
+  active: "\u5DF2\u751F\u6548",
+  archived: "\u5DF2\u5F52\u6863"
+};
+var STAGE_TONES = {
+  active: "info",
+  archived: "muted"
+};
+var STATUS_TONES = {
+  "\u63A8\u8FDB\u4E2D": "info",
+  "\u5DF2\u5B8C\u6210": "ok",
+  "\u5EF6\u671F": "warn",
+  "\u6EDE\u540E": "danger"
+};
+var LINE_TONES = {
+  active: "info",
+  done: "ok"
+};
+var REP_STATE_TONES = { open: "warn", flow: "info", done: "ok" };
+var ASSESS_TONES = { flow: "info", archived: "muted", rejected: "danger" };
+var CHANGE_TONES = { flow: "info", approved: "ok", rejected: "danger" };
+var TODO_TONES = {
+  directive: "warn",
+  mr_urge: "warn",
+  report_fill: "info",
+  report_approve: "info",
+  completion_approve: "info",
+  change_approve: "info",
+  assess_approve: "warn",
+  read: "muted"
+};
+var _dirUsersMap = {};
+function updateDirUsersMap(users) {
+  for (const u of users || []) {
+    if (u && u.username) _dirUsersMap[u.username] = u;
   }
-  const _features = [...builtInFeatures, ...(_options$_features = options._features) != null ? _options$_features : []];
-  let table = {
-    _features
-  };
-  const defaultOptions = table._features.reduce((obj, feature) => {
-    return Object.assign(obj, feature.getDefaultOptions == null ? void 0 : feature.getDefaultOptions(table));
-  }, {});
-  const mergeOptions = (options2) => {
-    if (table.options.mergeOptions) {
-      return table.options.mergeOptions(defaultOptions, options2);
-    }
-    return {
-      ...defaultOptions,
-      ...options2
-    };
-  };
-  const coreInitialState = {};
-  let initialState = {
-    ...coreInitialState,
-    ...(_options$initialState = options.initialState) != null ? _options$initialState : {}
-  };
-  table._features.forEach((feature) => {
-    var _feature$getInitialSt;
-    initialState = (_feature$getInitialSt = feature.getInitialState == null ? void 0 : feature.getInitialState(initialState)) != null ? _feature$getInitialSt : initialState;
-  });
-  const queued = [];
-  let queuedTimeout = false;
-  const coreInstance = {
-    _features,
-    options: {
-      ...defaultOptions,
-      ...options
-    },
-    initialState,
-    _queue: (cb) => {
-      queued.push(cb);
-      if (!queuedTimeout) {
-        queuedTimeout = true;
-        Promise.resolve().then(() => {
-          while (queued.length) {
-            queued.shift()();
-          }
-          queuedTimeout = false;
-        }).catch((error2) => setTimeout(() => {
-          throw error2;
-        }));
-      }
-    },
-    reset: () => {
-      table.setState(table.initialState);
-    },
-    setOptions: (updater) => {
-      const newOptions = functionalUpdate(updater, table.options);
-      table.options = mergeOptions(newOptions);
-    },
-    getState: () => {
-      return table.options.state;
-    },
-    setState: (updater) => {
-      table.options.onStateChange == null || table.options.onStateChange(updater);
-    },
-    _getRowId: (row, index, parent) => {
-      var _table$options$getRow;
-      return (_table$options$getRow = table.options.getRowId == null ? void 0 : table.options.getRowId(row, index, parent)) != null ? _table$options$getRow : `${parent ? [parent.id, index].join(".") : index}`;
-    },
-    getCoreRowModel: () => {
-      if (!table._getCoreRowModel) {
-        table._getCoreRowModel = table.options.getCoreRowModel(table);
-      }
-      return table._getCoreRowModel();
-    },
-    // The final calls start at the bottom of the model,
-    // expanded rows, which then work their way up
-    getRowModel: () => {
-      return table.getPaginationRowModel();
-    },
-    //in next version, we should just pass in the row model as the optional 2nd arg
-    getRow: (id, searchAll) => {
-      let row = (searchAll ? table.getPrePaginationRowModel() : table.getRowModel()).rowsById[id];
-      if (!row) {
-        row = table.getCoreRowModel().rowsById[id];
-        if (!row) {
-          if (true) {
-            throw new Error(`getRow could not find row with ID: ${id}`);
-          }
-          throw new Error();
-        }
-      }
-      return row;
-    },
-    _getDefaultColumnDef: memo(() => [table.options.defaultColumn], (defaultColumn) => {
-      var _defaultColumn;
-      defaultColumn = (_defaultColumn = defaultColumn) != null ? _defaultColumn : {};
-      return {
-        header: (props) => {
-          const resolvedColumnDef = props.header.column.columnDef;
-          if (resolvedColumnDef.accessorKey) {
-            return resolvedColumnDef.accessorKey;
-          }
-          if (resolvedColumnDef.accessorFn) {
-            return resolvedColumnDef.id;
-          }
-          return null;
-        },
-        // footer: props => props.header.column.id,
-        cell: (props) => {
-          var _props$renderValue$to, _props$renderValue;
-          return (_props$renderValue$to = (_props$renderValue = props.renderValue()) == null || _props$renderValue.toString == null ? void 0 : _props$renderValue.toString()) != null ? _props$renderValue$to : null;
-        },
-        ...table._features.reduce((obj, feature) => {
-          return Object.assign(obj, feature.getDefaultColumnDef == null ? void 0 : feature.getDefaultColumnDef());
-        }, {}),
-        ...defaultColumn
-      };
-    }, getMemoOptions(options, "debugColumns", "_getDefaultColumnDef")),
-    _getColumnDefs: () => table.options.columns,
-    getAllColumns: memo(() => [table._getColumnDefs()], (columnDefs) => {
-      const recurseColumns = function(columnDefs2, parent, depth) {
-        if (depth === void 0) {
-          depth = 0;
-        }
-        return columnDefs2.map((columnDef) => {
-          const column = createColumn(table, columnDef, depth, parent);
-          const groupingColumnDef = columnDef;
-          column.columns = groupingColumnDef.columns ? recurseColumns(groupingColumnDef.columns, column, depth + 1) : [];
-          return column;
-        });
-      };
-      return recurseColumns(columnDefs);
-    }, getMemoOptions(options, "debugColumns", "getAllColumns")),
-    getAllFlatColumns: memo(() => [table.getAllColumns()], (allColumns) => {
-      return allColumns.flatMap((column) => {
-        return column.getFlatColumns();
+}
+function uName(u) {
+  if (!u) return "\u2014";
+  const info = _dirUsersMap[u];
+  return info && info.real_name ? `${info.real_name}` : u;
+}
+function fmtTime(s) {
+  if (!s) return "";
+  return String(s).replace("T", " ").replace(/\.\d+.*$/, "").replace(/[+-]\d{2}:?\d{2}$/, "").trim().slice(0, 16);
+}
+var ASSESS_STATE_NAMES = {
+  flow: "\u8003\u6838\u5BA1\u6279\u4E2D",
+  archived: "\u5DF2\u5F52\u6863",
+  rejected: "\u5DF2\u9000\u56DE"
+};
+var CHANGE_STATE_NAMES = {
+  flow: "\u5BA1\u6279\u4E2D",
+  approved: "\u5DF2\u751F\u6548",
+  rejected: "\u5DF2\u9000\u56DE"
+};
+var REPORT_STATUS_OPTIONS = ["\u63A8\u8FDB\u4E2D", "\u5DF2\u5B8C\u6210", "\u5EF6\u671F", "\u6EDE\u540E"];
+var REPORT_STATE_NAMES = {
+  open: "\u5F85\u586B\u62A5",
+  flow: "\u586B\u62A5\u5BA1\u6279\u4E2D",
+  done: "\u5DF2\u901A\u8FC7"
+};
+var SCORE_OPTIONS = ["\u4F18\u79C0", "\u826F\u597D", "\u5408\u683C", "\u672A\u5B8C\u6210"];
+var LINE_STATUS_NAMES = {
+  active: "\u586B\u62A5\u4E2D",
+  done: "\u5DF2\u5B8C\u6210"
+};
+var CUSTOM_TYPE_NAMES = {
+  text: "\u6587\u672C",
+  number: "\u6570\u5B57",
+  date: "\u65E5\u671F",
+  select: "\u5355\u9009",
+  user: "\u4EBA\u5458",
+  dept: "\u90E8\u95E8"
+};
+var CUSTOM_TYPES = Object.keys(CUSTOM_TYPE_NAMES);
+var STEP_ROLE_NAMES = {
+  dept_head: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
+  lead_leader: "\u7275\u5934\u9886\u5BFC",
+  issue_leader: "\u4E0B\u8FBE\u9886\u5BFC",
+  principal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA"
+};
+var STEP_STATUS_NAMES = {
+  pending: "\u7B49\u5F85",
+  active: "\u5F85\u5BA1\u6279",
+  approved: "\u5DF2\u901A\u8FC7",
+  rejected: "\u5DF2\u9000\u56DE",
+  read: "\u5DF2\u9605",
+  voided: "\u5DF2\u4F5C\u5E9F"
+};
+var CSS = `
+/* \u4FA7\u8FB9\u680F\u53F3\u4FA7\u514B\u5236\u5FAE\u89D2\u6807\uFF08\u7EDD\u4E0D\u906E\u6321\u5DE6\u4FA7\u56FE\u6807\u4E0E\u6807\u9898\u6587\u5B57\uFF09 */
+.dws-nav-badge{margin-left:auto;margin-right:4px;display:inline-flex;align-items:center;justify-content:center;
+    height:17px;min-width:17px;padding:0 5.5px;border-radius:999px;
+    background:rgba(201,53,43,.11);color:#C43228;font-size:11px;font-weight:600;line-height:1;
+    font-variant-numeric:tabular-nums;flex-shrink:0;letter-spacing:0}
+.dws-nav-dot{position:absolute;top:-1px;right:-2px;width:6px;height:6px;border-radius:50%;
+    background:#C43228;box-shadow:0 0 0 1.5px var(--dsw-alias-bg-primary,#fff)}
+
+/* \u4E3B\u753B\u5E03\uFF1A\u4E0E DSH \u539F\u751F\u4E3B\u89C6\u53E3\u7EAF\u767D\u5E95\u8272\u65E0\u7F1D\u878D\u4E3A\u4E00\u4F53\uFF0C\u7559\u8DB3\u547C\u5438\u611F */
+.dws-root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:13px;line-height:1.58;color:var(--dsw-alias-label-primary,#182220);
+    height:100%;overflow-y:auto;box-sizing:border-box;overscroll-behavior:contain;
+    background:var(--dsw-alias-bg-primary,#FFFFFF);
+    --dws-brand:#006B5B;--dws-brand-dark:#005447;--dws-brand-accent:#008270;
+    --dws-brand-soft:#EEF6F4;--dws-brand-bd:#BDDAD4}
+.dws-shell{max-width:1280px;margin:0 auto}
+.dws-root::-webkit-scrollbar{width:6px;height:6px}
+.dws-root::-webkit-scrollbar-thumb{background:rgba(24,34,32,.15);border-radius:999px}
+.dws-root::-webkit-scrollbar-thumb:hover{background:rgba(24,34,32,.28)}
+.dws-root *,.dws-drawer *{box-sizing:border-box}
+
+/* \u9876\u90E8\u6807\u9898\u533A\u4E0E\u4E00\u7EA7\u4E0B\u5212\u7EBF\u9875\u7B7E\u5408\u5E76\u4E3A\u6E05\u723D\u5355\u5C42\u89C6\u89C9\uFF0C\u6D88\u9664\u53CC\u6A2A\u7EBF\u5272\u88C2 */
+.dws-pagehead{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 8px;flex-wrap:wrap}
+.dws-title{display:flex;align-items:center;gap:10px}
+.dws-title h2{margin:0;font-size:19px;font-weight:600;line-height:1.3;color:#111B19;letter-spacing:-.01em}
+.dws-sub{font-size:12px;color:#687673;display:inline-flex;gap:6px;align-items:center}
+.dws-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* \u7EDF\u4E00\u6309\u94AE\u4E0E\u8868\u5355\u5706\u89D2\u9AD8\u5EA6\uFF0C\u6D88\u9664\u6DF7\u7528\u8FDD\u548C\u611F\u4E0E\u6587\u5B57\u6362\u884C */
+.dws-btn{height:32px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    border-radius:7px;font-size:12.5px;font-weight:500;font-family:inherit;white-space:nowrap;flex-shrink:0;
+    border:1px solid #D5DFDC;background:#FFFFFF;color:#243330;cursor:pointer;
+    transition:background .12s,border-color .12s,color .12s}
+.dws-btn:hover:not(:disabled){border-color:var(--dws-brand);color:var(--dws-brand);background:var(--dws-brand-soft)}
+.dws-btn:disabled{opacity:.48;cursor:not-allowed}
+.dws-btn.pri{background:var(--dws-brand);border-color:var(--dws-brand);color:#FFFFFF}
+.dws-btn.pri:hover:not(:disabled){background:var(--dws-brand-dark);border-color:var(--dws-brand-dark);color:#FFFFFF}
+.dws-qa-form .dws-in{flex:1;min-width:0}
+.dws-views{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid #E6ECEA}
+.dws-view{display:inline-flex;align-items:center;gap:6px;padding:9px 12px;
+    border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+    background:transparent;cursor:pointer;font-family:inherit;font-size:13.5px;color:#5E6D6A;font-weight:500;
+    transition:color .14s,border-color .14s}
+.dws-view:hover{color:#111B19}
+.dws-view.on{color:var(--dws-brand);border-bottom-color:var(--dws-brand);font-weight:600}
+
+/* \u7EDF\u8BA1\u6307\u6807\u6761 */
+.dws-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:0;margin:0 0 16px;
+    border:1px solid #E5EBE9;border-radius:10px;background:#fff;overflow:hidden;
+    box-shadow:0 1px 2px rgba(17,27,25,.025)}
+.dws-stat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;
+    padding:13px 18px;border:0;border-right:1px solid #EEF2F1;
+    background:transparent;cursor:pointer;text-align:left;transition:background .12s;
+    font:inherit;color:inherit}
+.dws-stat:last-child{border-right:0}
+.dws-stat:hover{background:#F8FBF9}
+.dws-stat.on{background:var(--dws-brand-soft);box-shadow:inset 0 -2px 0 var(--dws-brand)}
+.dws-stat-num{font-size:22px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;color:#111B19}
+.dws-stat-num.bad{color:#C43228}
+.dws-stat-num.warn{color:#B56A00}
+.dws-stat-label{font-size:12px;color:#687673;font-weight:500}
+
+/* \u5361\u7247\u4E0E\u8868\u683C\uFF1A\u53BB\u7070\u5934\u3001\u7EC6\u8FB9\u6846\u3001\u9AD8\u900F\u6C14\u5EA6 */
+.dws-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.dws-card{border:1px solid #E5EBE9;border-radius:10px;
+    background:#fff;margin:0 0 16px;overflow:hidden;
+    box-shadow:0 1px 2px rgba(17,27,25,.025)}
+.dws-card-head{display:flex;align-items:center;gap:8px;padding:12px 18px;
+    cursor:pointer;user-select:none;flex-wrap:wrap;border-bottom:1px solid #EEF2F1;
+    background:#FFFFFF}
+.dws-card-head.static{cursor:default}
+.dws-card-title{font-weight:600;font-size:14px;color:#14201E}
+.dws-card-body{padding:0 18px 16px}
+.dws-count{font-size:11.5px;color:#5A6966;font-weight:500;font-variant-numeric:tabular-nums;
+    background:#F1F5F4;padding:1.5px 8px;border-radius:999px}
+.dws-caret{color:#788783;font-size:11px;transition:transform .15s;display:inline-block;width:12px}
+
+/* \u72B6\u6001\u80F6\u56CA */
+.dws-pill{display:inline-flex;align-items:center;gap:4px;padding:1.5px 8px;border-radius:6px;
+    font-size:11.5px;font-weight:500;line-height:18px;white-space:nowrap;border:1px solid transparent}
+.dws-pill.muted{background:#F3F5F5;color:#586663;border-color:#E6EAE9}
+.dws-pill.info{background:#EEF6F4;color:#006B5B;border-color:#CFE4DF}
+.dws-pill.ok{background:#EDF8F1;color:#16794C;border-color:#C7E8D3}
+.dws-pill.warn{background:#FEF7EA;color:#AC6600;border-color:#F4DFB6}
+.dws-pill.danger{background:#FDF1F0;color:#C43228;border-color:#F4CECB}
+.dws-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
+    background:#F2F5F4;color:#31403D;border-radius:5px;padding:1.5px 6px;white-space:nowrap}
+
+/* \u8868\u5355\u4E0E\u8F7B\u6309\u94AE */
+.dws-lab{display:block;font-size:12px;color:#52615E;margin:0 0 5px;font-weight:500}
+.dws-fld{margin:0 0 12px}
+.dws-in{width:100%;height:32px;padding:4px 10px;border:1px solid #D5DFDC;border-radius:7px;
+    background:#fff;color:#182220;font-size:12.5px;font-family:inherit;transition:border-color .12s,box-shadow .12s}
+.dws-in:hover{border-color:#B8C8C4}
+.dws-in:focus{outline:none;border-color:var(--dws-brand);box-shadow:0 0 0 2.5px rgba(0,107,91,.11)}
+.dws-in.auto{width:auto}
+.dws-in.sm{height:29px;padding:2px 8px;font-size:12px;border-radius:6px}
+textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;line-height:1.58}
+.dws-err{color:#C43228;font-size:12.5px;margin:8px 0;padding:8px 12px;background:#FDF1F0;
+    border:1px solid #F4CECB;border-radius:7px}
+.dws-mini{height:28px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+    font-size:12px;font-weight:500;border:1px solid #D7E1DE;border-radius:6px;
+    background:#fff;cursor:pointer;color:#263532;font-family:inherit;white-space:nowrap;
+    transition:border-color .12s,background .12s,color .12s}
+.dws-mini:hover:not(:disabled){border-color:var(--dws-brand);color:var(--dws-brand);background:var(--dws-brand-soft)}
+.dws-mini:disabled{opacity:.5;cursor:not-allowed}
+.dws-mini.pri{background:var(--dws-brand);color:#fff;border-color:var(--dws-brand)}
+.dws-mini.pri:hover:not(:disabled){background:var(--dws-brand-dark);color:#fff}
+.dws-chip-rm{border:0;background:transparent;color:inherit;opacity:.65;cursor:pointer;padding:0 2px;
+    font-size:13px;line-height:1;border-radius:3px}
+.dws-chip-rm:hover{opacity:1;background:rgba(0,0,0,.06)}
+
+/* \u8868\u683C */
+.dws-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.dws-table th{text-align:left;padding:10px 14px;font-size:12px;font-weight:600;
+    color:#586764;border-bottom:1px solid #E8EEEC;background:#FAFCFB;white-space:nowrap}
+.dws-table td{padding:10px 14px;border-bottom:1px solid #F0F4F3;vertical-align:middle;color:#1D2A27}
+.dws-table tbody tr:last-child td{border-bottom:0}
+.dws-row{cursor:pointer;transition:background .1s}
+.dws-row:hover{background:#F7FAF9}
+.dws-group td{background:#F6F9F8;font-weight:600;font-size:12.5px;border-bottom:1px solid #E6ECEA}
+.dws-detail-td{background:#FAFCFB;padding:16px 18px;border-bottom:1px solid #E6ECEA}
+.dws-late{color:#C43228;font-weight:500}
+.dws-empty{padding:28px 20px;text-align:center;color:#74827F;font-size:13px}
+.dws-attn{border:1px solid #F4CECB;border-left:3px solid #C43228;background:#FDF8F7;
+    border-radius:8px;padding:11px 15px;margin:0 0 16px}
+.dws-attn-title{font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;color:#C43228}
+.dws-attn-item{font-size:12.5px;margin-top:6px;line-height:1.55;color:#2E3A38}
+.dws-todo{display:flex;align-items:center;gap:10px;padding:9px 13px;
+    border:1px solid #E8EEEC;border-radius:8px;margin-top:8px;
+    font-size:13px;flex-wrap:wrap;background:#fff;transition:border-color .12s,background .12s}
+.dws-todo:hover{border-color:var(--dws-brand-bd);background:#F9FCFB}
+.dws-todo-text{flex:1;min-width:200px;line-height:1.5}
+.dws-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid #D5DFDC;
+    border-radius:6px;padding:3px 10px;font-size:12.5px;cursor:pointer;user-select:none;
+    background:#fff;margin:0 6px 6px 0;transition:border-color .12s,background .12s}
+.dws-chip:hover{border-color:var(--dws-brand)}
+.dws-chip.on{border-color:var(--dws-brand);background:var(--dws-brand-soft);color:var(--dws-brand);font-weight:500}
+.dws-chip input{margin:0;accent-color:var(--dws-brand)}
+.dws-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));
+    gap:6px 16px;margin:10px 0;font-size:12.5px}
+.dws-kv-k{color:#687673}
+.dws-sec{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    font-size:13.5px;font-weight:600;margin:16px 0 10px;color:#14201E;flex-wrap:wrap}
+
+/* \u7BA1\u7406\u89C6\u56FE\u7D27\u51D1\u6805\u683C */
+.dws-role-grid{display:grid;grid-template-columns:136px 1fr;gap:12px 16px;align-items:center;padding:14px 18px}
+.dws-role-lbl{font-size:12.5px;font-weight:600;color:#243330}
+.dws-role-sub{display:block;font-size:11px;font-weight:400;color:#788783;margin-top:1px}
+
+/* \u62BD\u5C49 */
+.dws-drawer{position:fixed;top:0;right:0;bottom:0;width:480px;max-width:92vw;
+    background:#fff;border-left:1px solid #DCE4E1;
+    box-shadow:-8px 0 28px rgba(17,27,25,.09);z-index:1000;
+    display:flex;flex-direction:column}
+.dws-drawer.wide{width:800px}
+.dws-drawer.mid{width:580px}
+.dws-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:15px 20px;border-bottom:1px solid #E8EEEC;background:#FFFFFF}
+.dws-drawer-head h3{margin:0;font-size:15px;font-weight:600;color:#111B19}
+.dws-drawer-body{flex:1;overflow-y:auto;padding:18px 20px}
+.dws-drawer-foot{padding:12px 20px;border-top:1px solid #E8EEEC;background:#FAFCFB;
+    display:flex;gap:8px;align-items:center}
+
+/* \u65F6\u95F4\u7EBF\u4E0E\u56FE\u8868 */
+.dws-tl{margin:8px 0 0;display:flex;flex-direction:column}
+.dws-tl-item{position:relative;padding:0 0 11px 22px;margin-left:8px;
+    border-left:2px solid #E2EAE8;font-size:12.5px}
+.dws-tl-item:last-child{padding-bottom:2px}
+.dws-tl-item:before{content:'';position:absolute;left:-6px;top:4px;width:9px;height:9px;
+    border-radius:50%;background:#CBD5D2;border:2px solid #fff}
+.dws-tl-item.done:before{background:#16794C}
+.dws-tl-item.act:before{background:var(--dws-brand)}
+.dws-tl-item.rej:before{background:#C43228}
+.dws-tl-cm{color:#687673;margin-top:2px}
+.dws-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px}
+.dws-chart-card{min-width:0;border:1px solid #E5EBE9;border-radius:10px;padding:15px 18px;background:#fff;
+    box-shadow:0 1px 2px rgba(17,27,25,.025)}
+.dws-chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.dws-chart-title{font-weight:600;font-size:13.5px;color:#14201E;display:flex;align-items:center;gap:7px}
+.dws-chart-dot{width:3px;height:13px;border-radius:2px;background:var(--dws-brand);display:inline-block}
+.dws-cat-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.dws-cat-chip{display:inline-flex;align-items:center;gap:4px;padding:2.5px 9px;border-radius:6px;
+    font-size:11.5px;cursor:pointer;border:1px solid #DCE4E1;background:#fff;
+    color:#2C3B38;transition:border-color .12s,background .12s;user-select:none}
+.dws-cat-chip:hover{border-color:var(--dws-brand)}
+.dws-cat-chip.off{opacity:.45;text-decoration:line-through;background:#F4F6F6}
+
+/* \u9886\u5BFC\u9A7E\u9A76\u8231 5 \u683C\u6307\u6807\u6761\u4E0E\u5206\u7C7B\u5361 */
+.dws-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0;
+    margin:0 0 16px;border:1px solid #E5EBE9;border-radius:10px;background:#fff;overflow:hidden;
+    box-shadow:0 1px 2px rgba(17,27,25,.025)}
+.dws-kpi-cell{position:relative;padding:15px 18px;border:0;border-right:1px solid #EEF2F1;
+    background:#fff;cursor:pointer;text-align:left;font:inherit;display:flex;flex-direction:column;gap:4px;
+    transition:background .12s}
+.dws-kpi-cell:last-child{border-right:0}
+.dws-kpi-cell:hover{background:#F8FBF9}
+.dws-kpi-cell.on{background:#EEF6F4;box-shadow:inset 0 -2px 0 var(--dws-brand)}
+.dws-kpi-cell.lead{border-left:3px solid var(--dws-brand)}
+.dws-kpi-lbl{font-size:12px;color:#687673;font-weight:500}
+.dws-kpi-val{font-size:25px;font-weight:600;line-height:1.18;font-variant-numeric:tabular-nums;color:#111B19}
+.dws-kpi-val.brand{color:var(--dws-brand)}
+.dws-kpi-val.bad{color:#C43228}
+.dws-kpi-val.warn{color:#B56A00}
+.dws-kpi-sub{font-size:11.5px;color:#7E8C89;font-variant-numeric:tabular-nums}
+.dws-cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin:0 0 16px}
+.dws-cat-card{border:1px solid #E5EBE9;border-radius:10px;padding:14px 16px;
+    background:#fff;display:flex;flex-direction:column;gap:9px;transition:border-color .14s,box-shadow .14s;
+    box-shadow:0 1px 2px rgba(17,27,25,.02)}
+.dws-cat-card:hover{border-color:var(--dws-brand-bd);box-shadow:0 3px 10px rgba(0,107,91,.05)}
+.dws-cat-card.on{border-color:var(--dws-brand);box-shadow:inset 0 2px 0 var(--dws-brand)}
+.dws-cat-card-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer}
+.dws-cat-card-nm{font-weight:600;font-size:13.5px;color:#14201E}
+.dws-cat-items{display:flex;flex-direction:column;gap:5px}
+.dws-cat-item{display:flex;align-items:center;gap:7px;padding:6px 9px;border-radius:6px;
+    background:#F8FAFA;font-size:12.5px;cursor:pointer;border:1px solid transparent;transition:background .1s,border-color .1s}
+.dws-cat-item:hover{border-color:#CBE2DD;background:#EEF6F4}
+.dws-cat-item-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1E2C29}
+.dws-tabs-sm{display:inline-flex;gap:2px;background:#F1F5F4;padding:2px;border-radius:6px}
+.dws-tabs-sm button{border:0;background:transparent;padding:3px 10px;border-radius:5px;font-size:12px;cursor:pointer;color:#5E6D6A;font-weight:500}
+.dws-tabs-sm button.on{background:#fff;color:var(--dws-brand);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+
+/* \u53F3\u4E0B\u89D2\u60AC\u6D6E\u7763\u529E\u667A\u80FD\u95EE\u7B54\uFF08\u6D6E\u7A97\uFF09 */
+.dws-qa-fab{position:fixed;right:28px;bottom:24px;z-index:940;height:40px;padding:0 16px;
+    border-radius:999px;border:1px solid rgba(0,84,71,.2);background:var(--dws-brand);color:#FFFFFF;
+    font-size:13px;font-weight:600;font-family:inherit;display:inline-flex;align-items:center;gap:7px;
+    cursor:pointer;box-shadow:0 6px 20px rgba(0,107,91,.24);transition:transform .14s,background .14s,box-shadow .14s}
+.dws-qa-fab:hover{background:var(--dws-brand-dark);transform:translateY(-1px);box-shadow:0 8px 24px rgba(0,107,91,.3)}
+.dws-qa-fab.open{background:#182422;border-color:#182422;box-shadow:0 4px 14px rgba(17,27,25,.2)}
+.dws-qa-pop{position:fixed;right:28px;bottom:74px;width:420px;max-width:calc(100vw - 36px);
+    max-height:min(560px,calc(100vh - 110px));background:#FFFFFF;border:1px solid #D8E3DF;
+    border-radius:14px;box-shadow:0 16px 44px rgba(17,27,25,.16);z-index:950;
+    display:flex;flex-direction:column;overflow:hidden}
+.dws-qa-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px 16px;
+    border-bottom:1px solid #EBF0EE;background:#FAFCFB}
+.dws-qa-body{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.dws-qa-foot{padding:11px 16px;border-top:1px solid #EBF0EE;background:#FFFFFF}
+.dws-qa-presets{display:flex;gap:6px;flex-wrap:wrap}
+.dws-qa-preset{padding:5px 11px;font-size:12px;border:1px solid #DCE5E2;border-radius:8px;
+    background:#F8FAFA;color:#2B3B38;cursor:pointer;text-align:left;line-height:1.4;
+    transition:border-color .12s,background .12s,color .12s}
+.dws-qa-preset:hover:not(:disabled){border-color:var(--dws-brand);color:var(--dws-brand);background:var(--dws-brand-soft)}
+.dws-qa-form{display:flex;gap:8px;align-items:center}
+.dws-qa-ans{padding:12px 14px;background:#F8FBF9;border:1px solid #DCEAE6;
+    border-left:3px solid var(--dws-brand);border-radius:8px;font-size:12.5px;line-height:1.68;color:#182220}
+.dws-qa-ans ul{margin:6px 0;padding-left:18px}
+.dws-qa-ans li{margin:3px 0}
+.dws-qa-tasks{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;padding-top:9px;border-top:1px dashed #D8E5E1}
+.dws-qa-task{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;
+    border:1px solid #D3E0DC;background:#fff;font-size:12px;color:#182220;cursor:pointer;max-width:100%}
+.dws-qa-task:hover{border-color:var(--dws-brand);background:#EEF6F4;color:var(--dws-brand)}
+.dws-qa-task-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* \u6E05\u723D\u4E94\u5217\u4E3B\u8868\u4E0E\u5206\u7C7B\u80F6\u56CA\u6761 */
+.dws-cat-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dws-cat-tab{height:30px;padding:0 12px;border-radius:999px;border:1px solid #E0E7E5;
+    background:#F8FAFA;color:#4E5E5B;font-size:12.5px;font-weight:500;font-family:inherit;
+    display:inline-flex;align-items:center;gap:5px;cursor:pointer;transition:all .12s}
+.dws-cat-tab:hover{border-color:var(--dws-brand-bd);color:#14201E;background:#fff}
+.dws-cat-tab.on{background:var(--dws-brand);border-color:var(--dws-brand);color:#fff;font-weight:600}
+.dws-cat-tab-n{font-size:11px;opacity:.82;font-variant-numeric:tabular-nums}
+.dws-task-main{font-weight:500;color:#14201E;line-height:1.45;font-size:13px}
+.dws-task-sub{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;color:#6E7D7A;flex-wrap:wrap}
+.dws-task-prog{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5D6C69}
+.dws-backdrop{position:fixed;inset:0;background:rgba(17,27,25,.18);z-index:990}
+.dws-notice-bar{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:0 0 14px;
+    border:1px solid #DCEAE5;border-radius:9px;background:#F7FBF9;font-size:12.5px;flex-wrap:wrap}
+
+/* \u7EC4\u7EC7\u6811\u4E0E\u5176\u4ED6\u8F85\u52A9\u7EC4\u4EF6 */
+.dws-tree{border:1px solid #E5EBE9;border-radius:8px;max-height:260px;overflow-y:auto;padding:6px;background:#FAFCFB}
+.dws-tree-row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12.5px;transition:background .1s;border:1px solid transparent}
+.dws-tree-row:hover{background:#EEF6F4}
+.dws-tree-row.on{background:#E6F3EF;border-color:var(--dws-brand);font-weight:600;color:#004E42}
+.dws-step-badge{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:5px;
+    background:var(--dws-brand-soft);color:var(--dws-brand);font-size:11px;font-weight:600;flex-shrink:0}
+.dws-pbar{height:5px;border-radius:999px;background:#E8EEEC;overflow:hidden;min-width:68px;flex:1}
+.dws-pbar-fill{height:100%;border-radius:999px;background:var(--dws-brand);transition:width .25s}
+.dws-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;font-size:12px;margin-top:4px}
+.dws-cal-h{text-align:center;color:#687673;font-size:11px;padding:3px 0;font-weight:600}
+.dws-cal-d{text-align:center;padding:6px 0;border-radius:6px;border:1px solid transparent}
+.dws-cal-d.today{border-color:var(--dws-brand);font-weight:600;color:var(--dws-brand)}
+.dws-cal-d.has{cursor:pointer;background:#FDF1F0;border-color:#F4CECB}
+.dws-cal-d.has:hover{background:#FAE3E1}
+.dws-cal-d.on{background:var(--dws-brand);color:#fff;border-color:var(--dws-brand)}
+.dws-cal-n{font-size:10px;color:#C43228;font-weight:600;margin-left:2px}
+.dws-cal-d.on .dws-cal-n{color:#fff}
+.dws-info{font-size:12.5px;padding:8px 12px;margin:8px 0;border-radius:7px;
+    background:#EEF6F4;border:1px solid #CFE4DF;color:#0E4E44}
+.dws-directive{font-size:12.5px;padding:8px 12px;margin:8px 0;border-radius:7px;
+    background:#FEF7EA;border:1px solid #F4DFB6;color:#7C4D00}
+.dws-subcard{border:1px solid #E6ECEA;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#fff}
+.dws-muted{color:#687673}
+.dws-approve-group{border:1px solid #E5EBE9;border-radius:10px;padding:12px 16px;margin:0 0 12px;background:#fff}
+.dws-approve-head{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;flex-wrap:wrap}
+.dws-rate{font-size:11.5px;color:var(--dws-brand);font-weight:600;font-variant-numeric:tabular-nums;
+    background:#EEF6F4;border:1px solid #CFE4DF;border-radius:999px;padding:1px 8px}
+.dws-steps-bar{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 12px;
+    background:#F8FAFA;border:1px solid #E6ECEA;border-radius:7px;font-size:12.5px;flex-wrap:wrap}
+.dws-steps-bar .cur{color:var(--dws-brand);font-weight:600}
+`;
+var LOCALE_MESSAGES = {
+  zh: {
+    panel: "\u7763\u529E",
+    loading: "\u52A0\u8F7D\u4E2D\u2026",
+    createTask: "\u65B0\u5EFA\u4EFB\u52A1",
+    stActive: "\u5728\u529E",
+    stDue: "\u5230\u671F(\u5468/\u6708)",
+    stOverdue: "\u8D85\u671F",
+    stDueReport: "\u672C\u5468\u5E94\u529E",
+    stTodo: "\u5F85\u529E",
+    stRead: "\u5F85\u9605",
+    allCats: "\u5168\u90E8\u7C7B\u522B",
+    allStatus: "\u5168\u90E8\u72B6\u6001",
+    batchApprove: "\u6279\u91CF\u901A\u8FC7",
+    reportRate: "\u672C\u671F\u4E0A\u62A5",
+    batchFailed: "\u4EE5\u4E0B\u672A\u901A\u8FC7\uFF1A",
+    draftByAgent: "\u8BA9\u667A\u80FD\u4F53\u8D77\u8349",
+    attention: "\u9700\u8981\u5173\u6CE8",
+    checks: "\u8D28\u68C0\u7ED3\u679C",
+    checkOk: "\u65E0\u95EE\u9898",
+    mreports: "\u6708\u62A5",
+    mrIssue: "\u53D1\u8D77\u672C\u671F",
+    mrOpen: "\u6253\u5F00",
+    mrSave: "\u4FDD\u5B58",
+    mrSubmit: "\u786E\u8BA4\u63D0\u4EA4",
+    mrReject: "\u9000\u56DE",
+    mrPlan: "\u8BA1\u5212\u8F6C\u5019\u9009",
+    exportWord: "\u5BFC\u51FA Word",
+    exportLedger: "\u5BFC\u51FA\u53F0\u8D26",
+    similar: "\u76F8\u4F3C\u4EFB\u52A1",
+    simConfirm: "\u786E\u8BA4",
+    simDismiss: "\u6392\u9664",
+    linked: "\u5DF2\u7ED1\u5B9A",
+    linkedLatest: "\u5DF2\u7ED1\u5B9A\u4EFB\u52A1\u7684\u6700\u65B0\u8FDB\u5C55",
+    cite: "\u5F15\u7528",
+    unlink: "\u89E3\u9664",
+    linkById: "\u4EFB\u52A1\u7F16\u53F7\u6216ID",
+    linkAdd: "\u624B\u5DE5\u7ED1\u5B9A",
+    assessments: "\u8003\u6838\u8BB0\u5F55",
+    assessNote: "\u8003\u6838\u8BF4\u660E\u2026",
+    assessGo: "\u53D1\u8D77\u8003\u6838",
+    directives: "\u5386\u6B21\u8981\u6C42",
+    addDirective: "\u8FFD\u52A0\u8981\u6C42",
+    directivePh: "\u7ED9\u6267\u884C\u4EBA\u7684\u6700\u65B0\u8981\u6C42\u2026",
+    todoDirective: "\u65B0\u8981\u6C42\u77E5\u6653",
+    ack: "\u77E5\u6653",
+    directiveBy: "\u6700\u65B0\u8981\u6C42",
+    charts: "\u56FE\u8868",
+    chartDept: "\u5404\u90E8\u95E8\u627F\u529E\u4E0E\u529E\u7ED3\u7387",
+    chartCat: "\u5404\u7C7B\u522B\u5360\u6BD4",
+    chartTrend: "\u6309\u65F6\u529E\u7ED3\u8D8B\u52BF",
+    chartCal: "\u5230\u671F\u65E5\u5386",
+    chartTotal: "\u627F\u529E\u6570",
+    chartRate: "\u529E\u7ED3\u7387",
+    chartDue: "\u5E94\u529E\u7ED3",
+    chartDoneOnTime: "\u6309\u65F6\u529E\u7ED3",
+    calWeekDays: "\u4E00,\u4E8C,\u4E09,\u56DB,\u4E94,\u516D,\u65E5",
+    importLedger: "\u53F0\u8D26\u5BFC\u5165",
+    importDoc: "\u6587\u4EF6\u8BC6\u522B",
+    pickXlsx: "\u9009\u62E9 Excel \u53F0\u8D26",
+    pickDoc: "\u9009\u62E9 Word/PDF \u6587\u4EF6",
+    normPreview: "\u89C4\u6574\u9884\u89C8",
+    normText: "\u6587\u672C\u9884\u89C8",
+    sheetCount: "\u5F20\u8868",
+    waitAgent: "\u5DF2\u89C4\u6574\u5B8C\u6210\u3002\u8BA9\u4F60\u7684\u667A\u80FD\u4F53\u8BFB\u8868\u4EA4\u56DE\u5019\u9009\uFF0C\u6216\u76F4\u63A5\u7B49\u5F85\u3002",
+    refresh: "\u5237\u65B0",
+    candidates: "\u5019\u9009\u4EFB\u52A1\u8868",
+    colTitle: "\u4EFB\u52A1\u5185\u5BB9",
+    colDept: "\u8D23\u4EFB\u90E8\u95E8",
+    colAssist: "\u914D\u5408\u90E8\u95E8",
+    colAssign: "\u4EA4\u529E\u65F6\u95F4",
+    colClassify: "\u5206\u7C7B",
+    colDeadline: "\u5B8C\u6210\u65F6\u9650",
+    colStatus: "\u5B8C\u6210\u72B6\u6001",
+    colPct: "\u8FDB\u5EA6%",
+    colNote: "\u8FDB\u5C55\u8BF4\u660E",
+    addRow: "\u6DFB\u52A0\u884C",
+    confirmImport: "\u786E\u8BA4\u5BFC\u5165",
+    discardImport: "\u653E\u5F03",
+    importDone: "\u5DF2\u5BFC\u5165 ",
+    category: "\u4EFB\u52A1\u7C7B\u522B",
+    assignDate: "\u4EA4\u529E\u65F6\u95F4",
+    title: "\u4EFB\u52A1\u5185\u5BB9",
+    dept: "\u8D23\u4EFB\u90E8\u95E8",
+    pickDept: "\u9009\u62E9\u90E8\u95E8",
+    deptAdmin: "\u90E8\u95E8\u7BA1\u7406\u5458",
+    deptHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
+    leadLeader: "\u7275\u5934\u9886\u5BFC",
+    issueLeader: "\u4E0B\u8FBE\u9886\u5BFC",
+    principal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA",
+    executor: "\u6267\u884C\u4EBA",
+    deadline: "\u5B8C\u6210\u65F6\u9650",
+    remark: "\u5907\u6CE8",
+    progress: "\u5B8C\u6210\u60C5\u51B5",
+    submit: "\u63D0\u4EA4",
+    cancel: "\u53D6\u6D88",
+    needLogin: "\u9700\u8981\u5148\u767B\u5F55\u5E73\u53F0",
+    loginPlatform: "\u767B\u5F55\u5E73\u53F0",
+    myTodos: "\u5F85\u529E",
+    todoFill: "\u5F85\u843D\u5B9E",
+    todoApprove: "\u5F85\u5BA1\u6279",
+    code: "\u7F16\u53F7",
+    seq: "\u6D41\u6C34\u53F7",
+    stage: "\u73AF\u8282",
+    created: "\u521B\u5EFA",
+    acceptCriteria: "\u5B8C\u6210\u6807\u51C6",
+    feedbackFreq: "\u53CD\u9988\u9891\u7387",
+    feedbackFreqPh: "\u5982\uFF1A\u6BCF\u5468\u4E94",
+    acceptSubmit: "\u843D\u5B9E\u5E76\u63D0\u4EA4",
+    approvalChain: "\u5BA1\u6279\u94FE",
+    myStep: "\u8F6E\u5230\u6211\u5BA1\u6279",
+    comment: "\u5BA1\u6279\u610F\u89C1",
+    approve: "\u901A\u8FC7",
+    reject: "\u9000\u56DE",
+    todoReport: "\u5F85\u586B\u62A5",
+    due: "\u622A\u6B62",
+    late: "\u672A\u6309\u65F6\u53CD\u9988",
+    currentReport: "\u672C\u671F\u586B\u62A5",
+    heldBy: "\u5728\u529E",
+    reportContent: "\u586B\u62A5\u5185\u5BB9",
+    reportTitle: "\u672C\u671F\u586B\u62A5",
+    reportStatus: "\u5B8C\u6210\u72B6\u6001",
+    progressNote: "\u5B8C\u6210\u60C5\u51B5",
+    progressPct: "\u5F62\u8C61\u8FDB\u5EA6%",
+    delayNote: "\u5EF6\u671F\u60C5\u51B5",
+    reportSubmit: "\u63D0\u4EA4\u586B\u62A5",
+    todoRead: "\u5F85\u9605",
+    markRead: "\u6807\u4E3A\u5DF2\u9605",
+    completionStage: "\u5B8C\u6210\u9500\u9879",
+    score: "\u8BC4\u5206",
+    pickScore: "\u9009\u62E9\u8BC4\u5206",
+    catAdmin: "\u7C7B\u522B\u914D\u7F6E",
+    newCat: "\u65B0\u5EFA\u7C7B\u522B",
+    edit: "\u914D\u7F6E",
+    disabled: "\u5DF2\u505C\u7528",
+    close: "\u5173\u95ED",
+    save: "\u4FDD\u5B58",
+    catName: "\u7C7B\u522B\u540D\u79F0",
+    catCode: "\u7F16\u53F7\u524D\u7F00",
+    catEnabled: "\u542F\u7528",
+    showFields: "\u663E\u793A\u5B57\u6BB5",
+    requiredFields: "\u5FC5\u586B\u5B57\u6BB5",
+    sources: "\u5141\u8BB8\u6765\u6E90",
+    stageCfg: "\u73AF\u8282\u5BA1\u6279\u6B65\u9AA4",
+    reportPeriods: "\u586B\u62A5\u5468\u671F",
+    scoreOn: "\u5B8C\u6210\u65F6\u8BC4\u5206",
+    genDay: "\u751F\u6210\u65E5",
+    dueDay: "\u622A\u6B62\u65E5",
+    addPeriod: "\u52A0\u5468\u671F",
+    addStep: "\u52A0\u6B65\u9AA4",
+    kindApprove: "\u5BA1\u6279",
+    kindRead: "\u67E5\u9605",
+    levelsCfg: "\u5206\u7C7B\u5C42\u7EA7",
+    levelNamePh: "\u5C42\u7EA7\u540D\u79F0",
+    levelCustom: "\u81EA\u586B\u5206\u7C7B\u503C",
+    levelDept: "\u6309\u8D23\u4EFB\u90E8\u95E8",
+    addLevel: "\u52A0\u5C42\u7EA7",
+    customFields: "\u81EA\u5B9A\u4E49\u5B57\u6BB5",
+    cfLabelPh: "\u663E\u793A\u540D\u79F0",
+    cfRequired: "\u5FC5\u586B",
+    cfOptionsPh: "\u9009\u9879\uFF0C\u9017\u53F7\u5206\u9694",
+    addCustomField: "\u52A0\u5B57\u6BB5",
+    ctText: "\u6587\u672C",
+    ctNumber: "\u6570\u5B57",
+    ctDate: "\u65E5\u671F",
+    ctSelect: "\u5355\u9009",
+    ctUser: "\u4EBA\u5458",
+    ctDept: "\u90E8\u95E8",
+    uncategorized: "\u672A\u5206\u7C7B",
+    filterLabel: "\u7B5B\u9009",
+    allDepts: "\u5404\u90E8\u95E8",
+    assistDepts: "\u914D\u5408\u90E8\u95E8",
+    declareTask: "\u90E8\u95E8\u7533\u62A5",
+    notIncluded: "\u672A\u7EB3\u5165\u7763\u529E",
+    declOneDept: "\u7533\u62A5\u987B\u4E14\u53EA\u80FD\u9009\u4E00\u4E2A\u8D23\u4EFB\u90E8\u95E8",
+    includeInSup: "\u7EB3\u5165\u7763\u529E",
+    assistDept: "\u914D\u5408",
+    assistNote: "\u8865\u5145\u8FDB\u5C55",
+    assistNotePh: "\u8865\u5145\u672C\u90E8\u95E8\u8FDB\u5C55\uFF08\u4E0D\u8D70\u5BA1\u6279\uFF09",
+    submitChange: "\u63D0\u4EA4\u53D8\u66F4\u7533\u8BF7",
+    newCriteria: "\u65B0\u5B8C\u6210\u6807\u51C6",
+    newDeadline: "\u65B0\u5B8C\u6210\u65F6\u9650",
+    changeReason: "\u7533\u8BF7\u7406\u7531",
+    changeHistory: "\u53D8\u66F4\u8BB0\u5F55",
+    rejectReason: "\u9000\u56DE\u610F\u89C1",
+    mrTplDefault: "\u9ED8\u8BA4\u6A21\u677F",
+    mrTplAdmin: "\u6A21\u677F\u7EF4\u62A4",
+    mrTplNew: "\u65B0\u5EFA\u6A21\u677F",
+    mrTplDisabled: "\u5DF2\u505C\u7528",
+    mrTplDisable: "\u505C\u7528",
+    mrTplEnable: "\u542F\u7528",
+    mrTplDel: "\u5220\u9664",
+    mrTplName: "\u6A21\u677F\u540D",
+    mrTplSecs: "\u7AE0\u8282\uFF08\u6BCF\u884C\u4E00\u4E2A\uFF09",
+    mrTplTable: "\u9644\u8868\u540D",
+    mrTplCols: "\u5217\u540D\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+    mrTplCats: "\u9650\u5B9A\u7C7B\u522B\uFF08\u4E0D\u9009=\u5168\u90E8\uFF09",
+    mrTplAddTable: "\u52A0\u9644\u8868",
+    mrTplRmTable: "\u5220\u6B64\u8868",
+    noTasks: "\u6682\u65E0\u4EFB\u52A1",
+    clearFilter: "\u6E05\u9664\u6570\u5B57\u7B5B\u9009",
+    vWork: "\u529E\u7406",
+    vApprove: "\u5BA1\u6279",
+    vCockpit: "\u9A7E\u9A76\u8231",
+    vLedger: "\u53F0\u8D26",
+    vManage: "\u7BA1\u7406",
+    vMyTasks: "\u6211\u6267\u884C\u7684\u4EFB\u52A1",
+    introTitle: "\u8FD8\u6CA1\u6709\u7763\u529E\u4E1A\u52A1\u89D2\u8272",
+    introBody: "\u7763\u529E\u9762\u677F\u6309\u4E1A\u52A1\u89D2\u8272\u53D1\u653E\u89C6\u89D2\u3002\u4F60\u5F53\u524D\u6CA1\u6709\u6302\u4EFB\u4F55\u7763\u529E\u89D2\u8272\u2014\u2014\u5E73\u53F0\u7BA1\u7406\u5458\u5728\u300C\u7BA1\u7406\u300D\u89C6\u56FE\u91CC\u5206\u914D\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272\u3001\u6307\u6D3E\u7763\u529E\u4E13\u8D23\uFF1B\u5206\u914D\u540E\u5BF9\u65B9\u5237\u65B0\u9762\u677F\u5373\u6309\u65B0\u8EAB\u4EFD\u751F\u6548\u3002",
+    introEnter: "\u8FDB\u5165\u7BA1\u7406\u89C6\u56FE\uFF08\u5206\u914D\u90E8\u95E8\u4E0E\u89D2\u8272\uFF09",
+    mOrgTop: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u7763\u529E\u4E13\u8D23",
+    mPrincipal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\uFF08\u516C\u53F8\u7EA7\uFF0C\u4E00\u4EBA\uFF09",
+    mInspectors: "\u7763\u529E\u4E13\u8D23\uFF08\u53EF\u591A\u4EBA\uFF09",
+    mAdd: "\u52A0\u5165",
+    mRemove: "\u79FB\u9664",
+    mDepts: "\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272",
+    mNewDept: "\u65B0\u5EFA\u90E8\u95E8",
+    mNewDeptPh: "\u65B0\u90E8\u95E8\u540D\u79F0",
+    mSaveRoles: "\u4FDD\u5B58\u89D2\u8272",
+    mDeptAdmin: "\u90E8\u95E8\u7BA1\u7406\u5458",
+    mDeptHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
+    mDeptLeader: "\u5206\u7BA1\u9886\u5BFC",
+    mUnset: "\uFF08\u672A\u8BBE\uFF09",
+    mDisabled: "\u5DF2\u505C\u7528",
+    mDisable: "\u505C\u7528",
+    mEnable: "\u542F\u7528",
+    mMembers: "\u6210\u5458",
+    mUserDepts: "\u7528\u6237\u5206\u90E8\u95E8",
+    mMember: "\u6210\u5458",
+    mDeptNow: "\u73B0\u5C5E\u90E8\u95E8",
+    mDeptTo: "\u8C03\u6574\u5230",
+    mMove: "\u8C03\u6574",
+    fillPrior: "\u5E26\u5165\u4E0A\u671F",
+    mrUrge: "\u50AC\u529E",
+    mrUrgeTodo: "\u6708\u62A5\u50AC\u529E\uFF1A",
+    todoMrUrge: "\u6708\u62A5\u50AC\u529E",
+    vLeadTasks: "\u6211\u7275\u5934\u7684\u4EFB\u52A1",
+    vNone: "\u6CA1\u6709\u5F85\u5BA1\u6279\u4EF6",
+    vRateUp: "\u4E0A\u62A5\u7387",
+    vBatchG: "\u6536\u9F50\u7EDF\u4E00\u5BA1",
+    vApproveUnit: "\u4EF6\u5F85\u5BA1",
+    meRoleInsp: "\u7763\u529E\u4E13\u8D23",
+    meRoleDept: "\u90E8\u95E8\u7BA1\u7406\u5458",
+    meRoleHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
+    meRoleMember: "\u6210\u5458"
+  },
+  en: {
+    panel: "Supervision",
+    loading: "Loading\u2026",
+    createTask: "New task",
+    stActive: "Active",
+    stDue: "Due(w/m)",
+    stOverdue: "Overdue",
+    stDueReport: "Due this week",
+    stTodo: "To-do",
+    stRead: "To-read",
+    allCats: "All categories",
+    allStatus: "All states",
+    batchApprove: "Approve all",
+    reportRate: "Reported",
+    batchFailed: "Failed:",
+    draftByAgent: "Draft by agent",
+    directives: "Directives",
+    addDirective: "Add directive",
+    directivePh: "Latest directive for the executor\u2026",
+    todoDirective: "New directive",
+    ack: "Ack",
+    directiveBy: "Directive",
+    charts: "Charts",
+    chartDept: "By dept & done rate",
+    chartCat: "By category",
+    chartTrend: "On-time trend",
+    chartCal: "Due calendar",
+    chartTotal: "Total",
+    chartRate: "Done rate",
+    chartDue: "Due",
+    chartDoneOnTime: "Done on time",
+    calWeekDays: "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+    importLedger: "Ledger import",
+    importDoc: "File import",
+    pickXlsx: "Pick xlsx ledger",
+    pickDoc: "Pick Word/PDF",
+    normPreview: "Normalized preview",
+    normText: "Text preview",
+    sheetCount: "sheets",
+    waitAgent: "Normalized. Let your agent read it and post candidates.",
+    refresh: "Refresh",
+    candidates: "Candidate tasks",
+    colTitle: "Title",
+    colDept: "Departments",
+    colAssist: "Assist",
+    colAssign: "Assigned",
+    colClassify: "Classify",
+    colDeadline: "Deadline",
+    colStatus: "Status",
+    colPct: "Pct%",
+    colNote: "Progress note",
+    addRow: "Add row",
+    confirmImport: "Confirm import",
+    discardImport: "Discard",
+    importDone: "Imported ",
+    category: "Category",
+    assignDate: "Assigned",
+    title: "Task",
+    dept: "Department",
+    pickDept: "Pick\u2026",
+    deptAdmin: "Dept admin",
+    deptHead: "Dept head",
+    leadLeader: "Lead",
+    issueLeader: "Issued by",
+    principal: "Principal",
+    executor: "Assignee",
+    deadline: "Deadline",
+    remark: "Note",
+    progress: "Progress",
+    submit: "Submit",
+    cancel: "Cancel",
+    needLogin: "Platform sign-in required",
+    loginPlatform: "Sign in to platform",
+    myTodos: "My todos",
+    todoFill: "To fill",
+    todoApprove: "To approve",
+    code: "Code",
+    seq: "Seq",
+    stage: "Stage",
+    created: "Created",
+    acceptCriteria: "Acceptance criteria",
+    feedbackFreq: "Feedback freq.",
+    feedbackFreqPh: "e.g. every Friday",
+    acceptSubmit: "Submit acceptance",
+    approvalChain: "Approval chain",
+    myStep: "My turn to approve",
+    comment: "Comment",
+    approve: "Approve",
+    reject: "Return",
+    todoReport: "To report",
+    due: "Due",
+    late: "Late",
+    currentReport: "Current report",
+    heldBy: "With",
+    reportContent: "Reported",
+    reportTitle: "Report",
+    reportStatus: "Status",
+    progressNote: "Progress",
+    progressPct: "Progress %",
+    delayNote: "Delay reason",
+    reportSubmit: "Submit report",
+    todoRead: "To read",
+    markRead: "Mark read",
+    completionStage: "Completion",
+    score: "Score",
+    pickScore: "Pick score",
+    catAdmin: "Categories",
+    newCat: "New category",
+    edit: "Config",
+    disabled: "Disabled",
+    close: "Close",
+    save: "Save",
+    catName: "Name",
+    catCode: "Code prefix",
+    catEnabled: "Enabled",
+    showFields: "Shown fields",
+    requiredFields: "Required",
+    sources: "Sources",
+    stageCfg: "Stage steps",
+    reportPeriods: "Report periods",
+    scoreOn: "Score on completion",
+    genDay: "Gen day",
+    dueDay: "Due day",
+    addPeriod: "Add period",
+    addStep: "Add step",
+    kindApprove: "Approve",
+    kindRead: "Read",
+    levelsCfg: "Classify levels",
+    levelNamePh: "Level name",
+    levelCustom: "Custom value",
+    levelDept: "By department",
+    addLevel: "Add level",
+    customFields: "Custom fields",
+    cfLabelPh: "Label",
+    cfRequired: "Required",
+    cfOptionsPh: "Options, comma-separated",
+    addCustomField: "Add field",
+    ctText: "Text",
+    ctNumber: "Number",
+    ctDate: "Date",
+    ctSelect: "Select",
+    ctUser: "Person",
+    ctDept: "Dept",
+    uncategorized: "Uncategorized",
+    filterLabel: "Filter",
+    allDepts: "All departments",
+    assistDepts: "Assisting",
+    assistDept: "assisting",
+    assistNote: "Add note",
+    assistNotePh: "Supplement progress (no approval)",
+    submitChange: "Request change",
+    newCriteria: "New criteria",
+    newDeadline: "New deadline",
+    changeReason: "Reason",
+    changeHistory: "Change history",
+    rejectReason: "Rejection",
+    mrTplDefault: "Default template",
+    mrTplAdmin: "Templates",
+    mrTplNew: "New template",
+    mrTplDisabled: "disabled",
+    mrTplDisable: "Disable",
+    mrTplEnable: "Enable",
+    mrTplDel: "Delete",
+    mrTplName: "Template name",
+    mrTplSecs: "Sections (one per line)",
+    mrTplTable: "Table name",
+    mrTplCols: "Columns (comma-separated)",
+    mrTplCats: "Limit categories (none = all)",
+    mrTplAddTable: "Add table",
+    mrTplRmTable: "Remove table",
+    mreports: "Monthly reports",
+    mrIssue: "Issue period",
+    mrOpen: "Open",
+    mrEdit: "Start editing",
+    mrEditing: "editing",
+    mrSave: "Save",
+    mrSubmit: "Submit",
+    mrReject: "Return",
+    mrBusy: "is editing",
+    mrPlan: "Plan to candidates",
+    exportWord: "Export Word",
+    exportLedger: "Export ledger",
+    similar: "Similar tasks",
+    simConfirm: "Confirm",
+    simDismiss: "Dismiss",
+    linked: "Linked",
+    linkedLatest: "Latest progress of linked task",
+    cite: "Cite",
+    unlink: "Unlink",
+    linkById: "Task code or ID",
+    linkAdd: "Link manually",
+    assessments: "Assessments",
+    assessNote: "Assessment note\u2026",
+    assessGo: "Launch assessment",
+    attention: "Needs attention",
+    checks: "QC results",
+    checkOk: "No issues",
+    declareTask: "Dept declaration",
+    declOneDept: "Declare exactly one responsible department",
+    notIncluded: "Not supervised",
+    includeInSup: "Include in supervision",
+    noTasks: "No tasks yet",
+    clearFilter: "Clear stat filter",
+    vWork: "My work",
+    vApprove: "Approvals",
+    vCockpit: "Cockpit",
+    vLedger: "Ledger",
+    vManage: "Manage",
+    vMyTasks: "Tasks I execute",
+    introTitle: "No supervision role yet",
+    introBody: "Panel views are granted by supervision business roles. This account has none \u2014 platform admins assign departments and roles in the Manage view; assignees get their views after a panel refresh.",
+    introEnter: "Open Manage view (assign departments & roles)",
+    mOrgTop: "Principal and inspectors",
+    mPrincipal: "Principal (company level, one)",
+    mInspectors: "Inspectors (multiple)",
+    mAdd: "Add",
+    mRemove: "Remove",
+    mDepts: "Departments and roles",
+    mNewDept: "New department",
+    mNewDeptPh: "New department name",
+    mSaveRoles: "Save roles",
+    mDeptAdmin: "Dept admin",
+    mDeptHead: "Dept head",
+    mDeptLeader: "Lead leader",
+    mUnset: "(unset)",
+    mDisabled: "Disabled",
+    mDisable: "Disable",
+    mEnable: "Enable",
+    mMembers: "Members",
+    mUserDepts: "User departments",
+    mMember: "Member",
+    mDeptNow: "Current dept",
+    mDeptTo: "Move to",
+    mMove: "Move",
+    fillPrior: "Copy last",
+    mrUrge: "Urge",
+    mrUrgeTodo: "Monthly report due:",
+    todoMrUrge: "Report urge",
+    vLeadTasks: "Tasks I lead",
+    vNone: "Nothing to approve",
+    vRateUp: "Reported",
+    vBatchG: "Approve collected",
+    vApproveUnit: "to review",
+    meRoleInsp: "Inspector",
+    meRoleDept: "Dept admin",
+    meRoleHead: "Dept head",
+    meRoleMember: "Member"
+  }
+};
+
+// src/api.js
+function warmPlatformSession() {
+  const m2 = location.pathname.match(/^\/user\/([^/]+)(?:\/|$)/);
+  const expected = m2 ? decodeURIComponent(m2[1]) : "";
+  if (!window.__dshPlatformWarm) {
+    window.__dshPlatformWarm = fetch(`${PBASE}/api/whoami`, {
+      credentials: "same-origin"
+    }).then((r) => r.ok ? r.json() : null).catch(() => null).then((me) => {
+      if (me && (!expected || me.username === expected)) return me;
+      return new Promise((resolve) => {
+        const f = document.createElement("iframe");
+        f.style.display = "none";
+        const done = () => {
+          setTimeout(() => {
+            try {
+              f.remove();
+            } catch {
+            }
+            resolve(null);
+          }, 250);
+        };
+        f.onload = done;
+        f.onerror = done;
+        f.src = `${PBASE}/oauth_login?next=` + encodeURIComponent(`${PBASE}/api/whoami`);
+        document.body.appendChild(f);
+        setTimeout(done, 8e3);
       });
-    }, getMemoOptions(options, "debugColumns", "getAllFlatColumns")),
-    _getAllFlatColumnsById: memo(() => [table.getAllFlatColumns()], (flatColumns) => {
-      return flatColumns.reduce((acc, column) => {
-        acc[column.id] = column;
-        return acc;
-      }, {});
-    }, getMemoOptions(options, "debugColumns", "getAllFlatColumnsById")),
-    getAllLeafColumns: memo(() => [table.getAllColumns(), table._getOrderColumnsFn()], (allColumns, orderColumns2) => {
-      let leafColumns = allColumns.flatMap((column) => column.getLeafColumns());
-      return orderColumns2(leafColumns);
-    }, getMemoOptions(options, "debugColumns", "getAllLeafColumns")),
-    getColumn: (columnId) => {
-      const column = table._getAllFlatColumnsById()[columnId];
-      if (!column) {
-        console.error(`[Table] Column with id '${columnId}' does not exist.`);
-      }
-      return column;
-    }
-  };
-  Object.assign(table, coreInstance);
-  for (let index = 0; index < table._features.length; index++) {
-    const feature = table._features[index];
-    feature == null || feature.createTable == null || feature.createTable(table);
+    }).finally(() => {
+      setTimeout(() => {
+        window.__dshPlatformWarm = null;
+      }, 15e3);
+    });
   }
-  return table;
+  return window.__dshPlatformWarm;
 }
-function getCoreRowModel() {
-  return (table) => memo(() => [table.options.data], (data) => {
-    const rowModel = {
-      rows: [],
-      flatRows: [],
-      rowsById: {}
-    };
-    const accessRows = function(originalRows, depth, parentRow) {
-      if (depth === void 0) {
-        depth = 0;
-      }
-      const rows = [];
-      for (let i = 0; i < originalRows.length; i++) {
-        const row = createRow(table, table._getRowId(originalRows[i], i, parentRow), originalRows[i], i, depth, void 0, parentRow == null ? void 0 : parentRow.id);
-        rowModel.flatRows.push(row);
-        rowModel.rowsById[row.id] = row;
-        rows.push(row);
-        if (table.options.getSubRows) {
-          var _row$originalSubRows;
-          row.originalSubRows = table.options.getSubRows(originalRows[i], i);
-          if ((_row$originalSubRows = row.originalSubRows) != null && _row$originalSubRows.length) {
-            row.subRows = accessRows(row.originalSubRows, depth + 1, row);
-          }
-        }
-      }
-      return rows;
-    };
-    rowModel.rows = accessRows(data);
-    return rowModel;
-  }, getMemoOptions(table.options, "debugTable", "getRowModel", () => table._autoResetPageIndex()));
-}
-
-// node_modules/@tanstack/react-table/build/lib/index.mjs
-function flexRender(Comp, props) {
-  return !Comp ? null : isReactComponent(Comp) ? /* @__PURE__ */ React.createElement(Comp, props) : Comp;
-}
-function isReactComponent(component) {
-  return isClassComponent(component) || typeof component === "function" || isExoticComponent(component);
-}
-function isClassComponent(component) {
-  return typeof component === "function" && (() => {
-    const proto2 = Object.getPrototypeOf(component);
-    return proto2.prototype && proto2.prototype.isReactComponent;
-  })();
-}
-function isExoticComponent(component) {
-  return typeof component === "object" && typeof component.$$typeof === "symbol" && ["react.memo", "react.forward_ref"].includes(component.$$typeof.description);
-}
-function useReactTable(options) {
-  const resolvedOptions = {
-    state: {},
-    // Dummy state
-    onStateChange: () => {
-    },
-    // noop
-    renderFallbackValue: null,
-    ...options
-  };
-  const [tableRef] = React.useState(() => ({
-    current: createTable(resolvedOptions)
-  }));
-  const [state, setState] = React.useState(() => tableRef.current.initialState);
-  tableRef.current.setOptions((prev) => ({
-    ...prev,
-    ...options,
-    state: {
-      ...state,
-      ...options.state
-    },
-    // Similarly, we'll maintain both our internal state and any user-provided
-    // state.
-    onStateChange: (updater) => {
-      setState(updater);
-      options.onStateChange == null || options.onStateChange(updater);
+function fetchOrg(setDeptNames, setOrgUsers) {
+  fetch("/services/supervision/api/org", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => {
+    if (!b) return;
+    setDeptNames(Object.fromEntries(
+      (b.departments || []).map((d) => [d.id, d.name])
+    ));
+    const s = /* @__PURE__ */ new Set();
+    for (const d of b.departments || []) {
+      for (const u of d.members || []) s.add(u);
+      for (const u of Object.values(d.roles || {})) if (u) s.add(u);
     }
-  }));
-  return tableRef.current;
+    if (b.principal) s.add(b.principal);
+    for (const u of b.inspectors || []) s.add(u);
+    setOrgUsers([...s].sort());
+  }).catch(() => {
+  });
+}
+async function aapi(path, opts) {
+  const r = await fetch(`/services/supervision/api${path}`, {
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    ...opts
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw Object.assign(
+      new Error(body.error || `HTTP ${r.status}`),
+      { status: r.status }
+    );
+  }
+  return body;
+}
+async function api(path, opts) {
+  const r = await fetch(`${API}${path}`, {
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    ...opts
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw Object.assign(
+      new Error(body.error || `HTTP ${r.status}`),
+      {
+        status: r.status,
+        loginUrl: r.status === 401 ? body.login_url || "/services/supervision/oauth_login" : body.login_url
+      }
+    );
+  }
+  return body;
 }
 
-// src/client.jsx
-var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+// src/components/primitives.jsx
+var import_react = __toESM(require("react"), 1);
+var import_react_dom = require("react-dom");
 
 // node_modules/tslib/tslib.es6.js
 var extendStatics = function(d, b) {
@@ -2847,7 +1167,7 @@ var platformApi = {
   measureText: /* @__PURE__ */ (function() {
     var _ctx;
     var _cachedFont;
-    return function(text2, font) {
+    return function(text, font) {
       if (!_ctx) {
         var canvas = platformApi.createCanvas();
         _ctx = canvas && canvas.getContext("2d");
@@ -2856,18 +1176,18 @@ var platformApi = {
         if (_cachedFont !== font) {
           _cachedFont = _ctx.font = font || DEFAULT_FONT;
         }
-        return _ctx.measureText(text2);
+        return _ctx.measureText(text);
       } else {
-        text2 = text2 || "";
+        text = text || "";
         font = font || DEFAULT_FONT;
         var res = /((?:\d+)?\.?\d*)px/.exec(font);
         var fontSize = res && +res[1] || DEFAULT_FONT_SIZE;
         var width = 0;
         if (font.indexOf("mono") >= 0) {
-          width = fontSize * text2.length;
+          width = fontSize * text.length;
         } else {
-          for (var i = 0; i < text2.length; i++) {
-            var preCalcWidth = DEFAULT_TEXT_WIDTH_MAP[text2[i]];
+          for (var i = 0; i < text.length; i++) {
+            var preCalcWidth = DEFAULT_TEXT_WIDTH_MAP[text[i]];
             width += preCalcWidth == null ? fontSize : preCalcWidth * fontSize;
           }
         }
@@ -3098,14 +1418,14 @@ function map(arr, cb, context) {
     return result;
   }
 }
-function reduce(arr, cb, memo2, context) {
+function reduce(arr, cb, memo, context) {
   if (!(arr && cb)) {
     return;
   }
   for (var i = 0, len2 = arr.length; i < len2; i++) {
-    memo2 = cb.call(context, memo2, arr[i], i, arr);
+    memo = cb.call(context, memo, arr[i], i, arr);
   }
-  return memo2;
+  return memo;
 }
 function filter(arr, cb, context) {
   if (!arr) {
@@ -3150,7 +1470,7 @@ function bindPolyfill(func, context) {
     return func.apply(context, args.concat(nativeSlice.call(arguments)));
   };
 }
-var bind = protoFunction && isFunction2(protoFunction.bind) ? protoFunction.call.bind(protoFunction.bind) : bindPolyfill;
+var bind = protoFunction && isFunction(protoFunction.bind) ? protoFunction.call.bind(protoFunction.bind) : bindPolyfill;
 function curry(func) {
   var args = [];
   for (var _i = 1; _i < arguments.length; _i++) {
@@ -3166,7 +1486,7 @@ function isArray(value) {
   }
   return objToString.call(value) === "[object Array]";
 }
-function isFunction2(value) {
+function isFunction(value) {
   return typeof value === "function";
 }
 function isString(value) {
@@ -3440,12 +1760,12 @@ function applyTransform(out2, v, m2) {
   out2[1] = m2[1] * x + m2[3] * y + m2[5];
   return out2;
 }
-function min2(out2, v1, v2) {
+function min(out2, v1, v2) {
   out2[0] = Math.min(v1[0], v2[0]);
   out2[1] = Math.min(v1[1], v2[1]);
   return out2;
 }
-function max2(out2, v1, v2) {
+function max(out2, v1, v2) {
   out2[0] = Math.max(v1[0], v2[0]);
   out2[1] = Math.max(v1[1], v2[1]);
   return out2;
@@ -3689,16 +2009,16 @@ function determinant(rows, rank, rowStart, rowMask, colMask, detCache) {
   while (rowMask & 1 << subRowStart) {
     subRowStart++;
   }
-  var sum2 = 0;
+  var sum = 0;
   for (var j = 0, colLocalIdx = 0; j < fullRank; j++) {
     var colTag = 1 << j;
     if (!(colTag & colMask)) {
-      sum2 += (colLocalIdx % 2 ? -1 : 1) * rows[rowStart][j] * determinant(rows, rank - 1, subRowStart, subRowMask, colMask | colTag, detCache);
+      sum += (colLocalIdx % 2 ? -1 : 1) * rows[rowStart][j] * determinant(rows, rank - 1, subRowStart, subRowMask, colMask | colTag, detCache);
       colLocalIdx++;
     }
   }
-  detCache[cacheKey] = sum2;
-  return sum2;
+  detCache[cacheKey] = sum;
+  return sum;
 }
 function buildTransformer(src, dest) {
   var mA = [
@@ -5964,7 +4284,7 @@ var Clip = (function() {
   };
   Clip2.prototype.setEasing = function(easing) {
     this.easing = easing;
-    this.easingFunc = isFunction2(easing) ? easing : easing_default[easing] || createCubicEasingFunc(easing);
+    this.easingFunc = isFunction(easing) ? easing : easing_default[easing] || createCubicEasingFunc(easing);
   };
   return Clip2;
 })();
@@ -6472,7 +4792,7 @@ function isRadialGradient(val) {
   return val.type === "radial";
 }
 var encodeBase64 = (function() {
-  if (env_default.hasGlobalWindow && isFunction2(window.btoa)) {
+  if (env_default.hasGlobalWindow && isFunction(window.btoa)) {
     return function(str) {
       return window.btoa(unescape(encodeURIComponent(str)));
     };
@@ -6700,7 +5020,7 @@ var Track = (function() {
     };
     if (easing) {
       kf.easing = easing;
-      kf.easingFunc = isFunction2(easing) ? easing : easing_default[easing] || createCubicEasingFunc(easing);
+      kf.easingFunc = isFunction(easing) ? easing : easing_default[easing] || createCubicEasingFunc(easing);
     }
     keyframes.push(kf);
     return kf;
@@ -7865,29 +6185,29 @@ var Transformable_default = Transformable;
 
 // node_modules/zrender/lib/contain/text.js
 var textWidthCache = {};
-function getWidth(text2, font) {
+function getWidth(text, font) {
   font = font || DEFAULT_FONT;
   var cacheOfFont = textWidthCache[font];
   if (!cacheOfFont) {
     cacheOfFont = textWidthCache[font] = new LRU_default(500);
   }
-  var width = cacheOfFont.get(text2);
+  var width = cacheOfFont.get(text);
   if (width == null) {
-    width = platformApi.measureText(text2, font).width;
-    cacheOfFont.put(text2, width);
+    width = platformApi.measureText(text, font).width;
+    cacheOfFont.put(text, width);
   }
   return width;
 }
-function innerGetBoundingRect(text2, font, textAlign, textBaseline) {
-  var width = getWidth(text2, font);
+function innerGetBoundingRect(text, font, textAlign, textBaseline) {
+  var width = getWidth(text, font);
   var height = getLineHeight(font);
   var x = adjustTextX(0, width, textAlign);
   var y = adjustTextY(0, height, textBaseline);
   var rect = new BoundingRect_default(x, y, width, height);
   return rect;
 }
-function getBoundingRect(text2, font, textAlign, textBaseline) {
-  var textLines = ((text2 || "") + "").split("\n");
+function getBoundingRect(text, font, textAlign, textBaseline) {
+  var textLines = ((text || "") + "").split("\n");
   var len2 = textLines.length;
   if (len2 === 1) {
     return innerGetBoundingRect(textLines[0], font, textAlign, textBaseline);
@@ -9580,15 +7900,15 @@ function getPixelPrecision(dataExtent, pixelExtent) {
   return !isFinite(precision) ? 20 : precision;
 }
 function getPercentSeats(valueList, precision) {
-  var sum2 = reduce(valueList, function(acc, val) {
+  var sum = reduce(valueList, function(acc, val) {
     return acc + (isNaN(val) ? 0 : val);
   }, 0);
-  if (sum2 === 0) {
+  if (sum === 0) {
     return [];
   }
   var digits = Math.pow(10, precision);
   var votesPerQuota = map(valueList, function(val) {
-    return (isNaN(val) ? 0 : val) / sum2 * digits * 100;
+    return (isNaN(val) ? 0 : val) / sum * digits * 100;
   });
   var targetSeats = digits * 100;
   var seats = map(votesPerQuota, function(votes) {
@@ -9601,11 +7921,11 @@ function getPercentSeats(valueList, precision) {
     return votes - seats[idx];
   });
   while (currentSum < targetSeats) {
-    var max4 = Number.NEGATIVE_INFINITY;
+    var max3 = Number.NEGATIVE_INFINITY;
     var maxId = null;
     for (var i = 0, len2 = remainder.length; i < len2; ++i) {
-      if (remainder[i] > max4) {
-        max4 = remainder[i];
+      if (remainder[i] > max3) {
+        max3 = remainder[i];
         maxId = i;
       }
     }
@@ -9619,8 +7939,8 @@ function getPercentSeats(valueList, precision) {
 }
 function addSafe(val0, val1) {
   var maxPrecision = Math.max(getPrecision(val0), getPrecision(val1));
-  var sum2 = val0 + val1;
-  return maxPrecision > ROUND_SUPPORTED_PRECISION_MAX ? sum2 : round(sum2, maxPrecision);
+  var sum = val0 + val1;
+  return maxPrecision > ROUND_SUPPORTED_PRECISION_MAX ? sum : round(sum, maxPrecision);
 }
 function remRadian(radian) {
   var pi2 = Math.PI * 2;
@@ -9766,7 +8086,7 @@ function makePrintable() {
   var msg = "";
   if (true) {
     var makePrintableStringIfPossible_1 = function(val) {
-      return val === void 0 ? "undefined" : val === Infinity ? "Infinity" : val === -Infinity ? "-Infinity" : eqNaN(val) ? "NaN" : val instanceof Date ? "Date(" + val.toISOString() + ")" : isFunction2(val) ? "function () { ... }" : isRegExp(val) ? val + "" : null;
+      return val === void 0 ? "undefined" : val === Infinity ? "Infinity" : val === -Infinity ? "-Infinity" : eqNaN(val) ? "NaN" : val instanceof Date ? "Date(" + val.toISOString() + ")" : isFunction(val) ? "function () { ... }" : isRegExp(val) ? val + "" : null;
     };
     msg = map(hintInfo, function(arg) {
       if (isString(arg)) {
@@ -10238,7 +8558,7 @@ function enableClassExtend(rootClz, mandatoryMethods) {
   };
 }
 function isESClass(fn) {
-  return isFunction2(fn) && /^class\s/.test(Function.prototype.toString.call(fn));
+  return isFunction(fn) && /^class\s/.test(Function.prototype.toString.call(fn));
 }
 function mountExtend(SubClz, SupperClz) {
   SubClz.extend = SupperClz.extend;
@@ -10435,13 +8755,13 @@ function isImageReady(image) {
 
 // node_modules/zrender/lib/graphic/helper/parseText.js
 var STYLE_REG = /\{([a-zA-Z0-9_]+)\|([^}]*)\}/g;
-function truncateText2(out2, text2, containerWidth, font, ellipsis, options) {
+function truncateText2(out2, text, containerWidth, font, ellipsis, options) {
   if (!containerWidth) {
     out2.text = "";
     out2.isTruncated = false;
     return;
   }
-  var textLines = (text2 + "").split("\n");
+  var textLines = (text + "").split("\n");
   options = prepareTruncateOptions(containerWidth, font, ellipsis, options);
   var isTruncated = false;
   var truncateOut = {};
@@ -10509,17 +8829,17 @@ function truncateSingleLine(out2, textLine, options) {
   out2.textLine = textLine;
   out2.isTruncated = true;
 }
-function estimateLength(text2, contentWidth, ascCharWidth, cnCharWidth) {
+function estimateLength(text, contentWidth, ascCharWidth, cnCharWidth) {
   var width = 0;
   var i = 0;
-  for (var len2 = text2.length; i < len2 && width < contentWidth; i++) {
-    var charCode = text2.charCodeAt(i);
+  for (var len2 = text.length; i < len2 && width < contentWidth; i++) {
+    var charCode = text.charCodeAt(i);
     width += 0 <= charCode && charCode <= 127 ? ascCharWidth : cnCharWidth;
   }
   return i;
 }
-function parsePlainText(text2, style) {
-  text2 != null && (text2 += "");
+function parsePlainText(text, style) {
+  text != null && (text += "");
   var overflow = style.overflow;
   var padding = style.padding;
   var font = style.font;
@@ -10532,9 +8852,9 @@ function parsePlainText(text2, style) {
   var width = style.width;
   var lines;
   if (width != null && (overflow === "break" || overflow === "breakAll")) {
-    lines = text2 ? wrapText(text2, style.font, width, overflow === "breakAll", 0).lines : [];
+    lines = text ? wrapText(text, style.font, width, overflow === "breakAll", 0).lines : [];
   } else {
-    lines = text2 ? text2.split("\n") : [];
+    lines = text ? text.split("\n") : [];
   }
   var contentHeight = lines.length * lineHeight;
   var height = retrieve2(style.height, contentHeight);
@@ -10543,7 +8863,7 @@ function parsePlainText(text2, style) {
     isTruncated = isTruncated || lines.length > lineCount;
     lines = lines.slice(0, lineCount);
   }
-  if (text2 && truncate && width != null) {
+  if (text && truncate && width != null) {
     var options = prepareTruncateOptions(width, font, style.ellipsis, {
       minChar: style.truncateMinChar,
       placeholder: style.placeholder
@@ -10612,10 +8932,10 @@ var RichTextContentBlock = /* @__PURE__ */ (function() {
   }
   return RichTextContentBlock2;
 })();
-function parseRichText(text2, style) {
+function parseRichText(text, style) {
   var contentBlock = new RichTextContentBlock();
-  text2 != null && (text2 += "");
-  if (!text2) {
+  text != null && (text += "");
+  if (!text) {
     return contentBlock;
   }
   var topWidth = style.width;
@@ -10624,16 +8944,16 @@ function parseRichText(text2, style) {
   var wrapInfo = (overflow === "break" || overflow === "breakAll") && topWidth != null ? { width: topWidth, accumWidth: 0, breakAll: overflow === "breakAll" } : null;
   var lastIndex = STYLE_REG.lastIndex = 0;
   var result;
-  while ((result = STYLE_REG.exec(text2)) != null) {
+  while ((result = STYLE_REG.exec(text)) != null) {
     var matchedIndex = result.index;
     if (matchedIndex > lastIndex) {
-      pushTokens(contentBlock, text2.substring(lastIndex, matchedIndex), style, wrapInfo);
+      pushTokens(contentBlock, text.substring(lastIndex, matchedIndex), style, wrapInfo);
     }
     pushTokens(contentBlock, result[2], style, wrapInfo, result[1]);
     lastIndex = STYLE_REG.lastIndex;
   }
-  if (lastIndex < text2.length) {
-    pushTokens(contentBlock, text2.substring(lastIndex, text2.length), style, wrapInfo);
+  if (lastIndex < text.length) {
+    pushTokens(contentBlock, text.substring(lastIndex, text.length), style, wrapInfo);
   }
   var pendingList = [];
   var calculatedHeight = 0;
@@ -10761,20 +9081,20 @@ function pushTokens(block, str, style, wrapInfo, styleName) {
     strLines = str.split("\n");
   }
   for (var i = 0; i < strLines.length; i++) {
-    var text2 = strLines[i];
+    var text = strLines[i];
     var token = new RichTextToken();
     token.styleName = styleName;
-    token.text = text2;
-    token.isLineHolder = !text2 && !isEmptyStr;
+    token.text = text;
+    token.isLineHolder = !text && !isEmptyStr;
     if (typeof tokenStyle.width === "number") {
       token.width = tokenStyle.width;
     } else {
-      token.width = linesWidths ? linesWidths[i] : getWidth(text2, font);
+      token.width = linesWidths ? linesWidths[i] : getWidth(text, font);
     }
     if (!i && !newLine) {
       var tokens = (lines[lines.length - 1] || (lines[0] = new RichTextLine())).tokens;
       var tokensLen = tokens.length;
-      tokensLen === 1 && tokens[0].isLineHolder ? tokens[0] = token : (text2 || !tokensLen || isEmptyStr) && tokens.push(token);
+      tokensLen === 1 && tokens[0].isLineHolder ? tokens[0] = token : (text || !tokensLen || isEmptyStr) && tokens.push(token);
     } else {
       lines.push(new RichTextLine([token]));
     }
@@ -10797,15 +9117,15 @@ function isWordBreakChar(ch) {
   }
   return true;
 }
-function wrapText(text2, font, lineWidth, isBreakAll, lastAccumWidth) {
+function wrapText(text, font, lineWidth, isBreakAll, lastAccumWidth) {
   var lines = [];
   var linesWidths = [];
   var line = "";
   var currentWord = "";
   var currentWordWidth = 0;
   var accumWidth = 0;
-  for (var i = 0; i < text2.length; i++) {
-    var ch = text2.charAt(i);
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
     if (ch === "\n") {
       if (currentWord) {
         line += currentWord;
@@ -10874,7 +9194,7 @@ function wrapText(text2, font, lineWidth, isBreakAll, lastAccumWidth) {
     }
   }
   if (!lines.length && !line) {
-    line = text2;
+    line = text;
     currentWord = "";
     currentWordWidth = 0;
   }
@@ -11211,71 +9531,71 @@ var PI2 = Math.PI * 2;
 var start = create();
 var end = create();
 var extremity = create();
-function fromLine(x0, y0, x1, y1, min4, max4) {
-  min4[0] = mathMin2(x0, x1);
-  min4[1] = mathMin2(y0, y1);
-  max4[0] = mathMax2(x0, x1);
-  max4[1] = mathMax2(y0, y1);
+function fromLine(x0, y0, x1, y1, min3, max3) {
+  min3[0] = mathMin2(x0, x1);
+  min3[1] = mathMin2(y0, y1);
+  max3[0] = mathMax2(x0, x1);
+  max3[1] = mathMax2(y0, y1);
 }
 var xDim = [];
 var yDim = [];
-function fromCubic(x0, y0, x1, y1, x2, y2, x3, y3, min4, max4) {
+function fromCubic(x0, y0, x1, y1, x2, y2, x3, y3, min3, max3) {
   var cubicExtrema2 = cubicExtrema;
   var cubicAt2 = cubicAt;
   var n = cubicExtrema2(x0, x1, x2, x3, xDim);
-  min4[0] = Infinity;
-  min4[1] = Infinity;
-  max4[0] = -Infinity;
-  max4[1] = -Infinity;
+  min3[0] = Infinity;
+  min3[1] = Infinity;
+  max3[0] = -Infinity;
+  max3[1] = -Infinity;
   for (var i = 0; i < n; i++) {
     var x = cubicAt2(x0, x1, x2, x3, xDim[i]);
-    min4[0] = mathMin2(x, min4[0]);
-    max4[0] = mathMax2(x, max4[0]);
+    min3[0] = mathMin2(x, min3[0]);
+    max3[0] = mathMax2(x, max3[0]);
   }
   n = cubicExtrema2(y0, y1, y2, y3, yDim);
   for (var i = 0; i < n; i++) {
     var y = cubicAt2(y0, y1, y2, y3, yDim[i]);
-    min4[1] = mathMin2(y, min4[1]);
-    max4[1] = mathMax2(y, max4[1]);
+    min3[1] = mathMin2(y, min3[1]);
+    max3[1] = mathMax2(y, max3[1]);
   }
-  min4[0] = mathMin2(x0, min4[0]);
-  max4[0] = mathMax2(x0, max4[0]);
-  min4[0] = mathMin2(x3, min4[0]);
-  max4[0] = mathMax2(x3, max4[0]);
-  min4[1] = mathMin2(y0, min4[1]);
-  max4[1] = mathMax2(y0, max4[1]);
-  min4[1] = mathMin2(y3, min4[1]);
-  max4[1] = mathMax2(y3, max4[1]);
+  min3[0] = mathMin2(x0, min3[0]);
+  max3[0] = mathMax2(x0, max3[0]);
+  min3[0] = mathMin2(x3, min3[0]);
+  max3[0] = mathMax2(x3, max3[0]);
+  min3[1] = mathMin2(y0, min3[1]);
+  max3[1] = mathMax2(y0, max3[1]);
+  min3[1] = mathMin2(y3, min3[1]);
+  max3[1] = mathMax2(y3, max3[1]);
 }
-function fromQuadratic(x0, y0, x1, y1, x2, y2, min4, max4) {
+function fromQuadratic(x0, y0, x1, y1, x2, y2, min3, max3) {
   var quadraticExtremum2 = quadraticExtremum;
   var quadraticAt2 = quadraticAt;
   var tx = mathMax2(mathMin2(quadraticExtremum2(x0, x1, x2), 1), 0);
   var ty = mathMax2(mathMin2(quadraticExtremum2(y0, y1, y2), 1), 0);
   var x = quadraticAt2(x0, x1, x2, tx);
   var y = quadraticAt2(y0, y1, y2, ty);
-  min4[0] = mathMin2(x0, x2, x);
-  min4[1] = mathMin2(y0, y2, y);
-  max4[0] = mathMax2(x0, x2, x);
-  max4[1] = mathMax2(y0, y2, y);
+  min3[0] = mathMin2(x0, x2, x);
+  min3[1] = mathMin2(y0, y2, y);
+  max3[0] = mathMax2(x0, x2, x);
+  max3[1] = mathMax2(y0, y2, y);
 }
-function fromArc(x, y, rx, ry, startAngle, endAngle, anticlockwise, min4, max4) {
-  var vec2Min = min2;
-  var vec2Max = max2;
+function fromArc(x, y, rx, ry, startAngle, endAngle, anticlockwise, min3, max3) {
+  var vec2Min = min;
+  var vec2Max = max;
   var diff = Math.abs(startAngle - endAngle);
   if (diff % PI2 < 1e-4 && diff > 1e-4) {
-    min4[0] = x - rx;
-    min4[1] = y - ry;
-    max4[0] = x + rx;
-    max4[1] = y + ry;
+    min3[0] = x - rx;
+    min3[1] = y - ry;
+    max3[0] = x + rx;
+    max3[1] = y + ry;
     return;
   }
   start[0] = mathCos(startAngle) * rx + x;
   start[1] = mathSin(startAngle) * ry + y;
   end[0] = mathCos(endAngle) * rx + x;
   end[1] = mathSin(endAngle) * ry + y;
-  vec2Min(min4, start, end);
-  vec2Max(max4, start, end);
+  vec2Min(min3, start, end);
+  vec2Max(max3, start, end);
   startAngle = startAngle % PI2;
   if (startAngle < 0) {
     startAngle = startAngle + PI2;
@@ -11298,8 +9618,8 @@ function fromArc(x, y, rx, ry, startAngle, endAngle, anticlockwise, min4, max4) 
     if (angle > startAngle) {
       extremity[0] = mathCos(angle) * rx + x;
       extremity[1] = mathSin(angle) * ry + y;
-      vec2Min(min4, extremity, min4);
-      vec2Max(max4, extremity, max4);
+      vec2Min(min3, extremity, min3);
+      vec2Max(max3, extremity, max3);
     }
   }
 }
@@ -11316,8 +9636,8 @@ var CMD = {
 };
 var tmpOutX = [];
 var tmpOutY = [];
-var min3 = [];
-var max3 = [];
+var min2 = [];
+var max2 = [];
 var min22 = [];
 var max22 = [];
 var mathMin3 = Math.min;
@@ -11581,8 +9901,8 @@ var PathProxy = (function() {
     }
   };
   PathProxy2.prototype.getBoundingRect = function() {
-    min3[0] = min3[1] = min22[0] = min22[1] = Number.MAX_VALUE;
-    max3[0] = max3[1] = max22[0] = max22[1] = -Number.MAX_VALUE;
+    min2[0] = min2[1] = min22[0] = min22[1] = Number.MAX_VALUE;
+    max2[0] = max2[1] = max22[0] = max22[1] = -Number.MAX_VALUE;
     var data = this.data;
     var xi = 0;
     var yi = 0;
@@ -11651,13 +9971,13 @@ var PathProxy = (function() {
           yi = y0;
           break;
       }
-      min2(min3, min3, min22);
-      max2(max3, max3, max22);
+      min(min2, min2, min22);
+      max(max2, max2, max22);
     }
     if (i === 0) {
-      min3[0] = min3[1] = max3[0] = max3[1] = 0;
+      min2[0] = min2[1] = max2[0] = max2[1] = 0;
     }
-    return new BoundingRect_default(min3[0], min3[1], max3[0] - min3[0], max3[1] - min3[1]);
+    return new BoundingRect_default(min2[0], min2[1], max2[0] - min2[0], max2[1] - min2[1]);
   };
   PathProxy2.prototype._calculateLength = function() {
     var data = this.data;
@@ -12796,9 +11116,9 @@ var TSpan = (function(_super) {
   TSpan2.prototype.getBoundingRect = function() {
     var style = this.style;
     if (!this._rect) {
-      var text2 = style.text;
-      text2 != null ? text2 += "" : text2 = "";
-      var rect = getBoundingRect(text2, style.font, style.textAlign, style.textBaseline);
+      var text = style.text;
+      text != null ? text += "" : text = "";
+      var rect = getBoundingRect(text, style.font, style.textAlign, style.textBaseline);
       rect.x += style.x || 0;
       rect.y += style.y || 0;
       if (this.hasStroke()) {
@@ -13239,8 +11559,8 @@ var ZRText = (function(_super) {
     var style = this.style;
     var textFont = style.font || DEFAULT_FONT;
     var textPadding = style.padding;
-    var text2 = getStyleText(style);
-    var contentBlock = parsePlainText(text2, style);
+    var text = getStyleText(style);
+    var contentBlock = parsePlainText(text, style);
     var needDrawBg = needDrawBackground(style);
     var bgColorDrawn = !!style.backgroundColor;
     var outerHeight = contentBlock.outerHeight;
@@ -13313,8 +11633,8 @@ var ZRText = (function(_super) {
   };
   ZRText2.prototype._updateRichTexts = function() {
     var style = this.style;
-    var text2 = getStyleText(style);
-    var contentBlock = parseRichText(text2, style);
+    var text = getStyleText(style);
+    var contentBlock = parseRichText(text, style);
     var contentWidth = contentBlock.width;
     var outerWidth = contentBlock.outerWidth;
     var outerHeight = contentBlock.outerHeight;
@@ -13551,9 +11871,9 @@ function getTextXForPadding(x, textAlign, textPadding) {
   return textAlign === "right" ? x - textPadding[1] : textAlign === "center" ? x + textPadding[3] / 2 - textPadding[1] / 2 : x + textPadding[3];
 }
 function getStyleText(style) {
-  var text2 = style.text;
-  text2 != null && (text2 += "");
-  return text2;
+  var text = style.text;
+  text != null && (text += "");
+  return text;
 }
 function needDrawBackground(style) {
   return !!(style.backgroundColor || style.lineHeight || style.borderWidth && style.borderColor);
@@ -13902,9 +12222,9 @@ function blurSeriesFromHighlightPayload(seriesModel, payload, api2) {
   dataIndex = (isArray(dataIndex) ? dataIndex[0] : dataIndex) || 0;
   var el = data.getItemGraphicEl(dataIndex);
   if (!el) {
-    var count2 = data.count();
+    var count = data.count();
     var current = 0;
-    while (!el && current < count2) {
+    while (!el && current < count) {
       el = data.getItemGraphicEl(current++);
     }
   }
@@ -14919,17 +13239,17 @@ function smoothBezier(points2, smooth, isLoop, constraint) {
   var v2 = [];
   var prevPoint;
   var nextPoint;
-  var min4;
-  var max4;
+  var min3;
+  var max3;
   if (constraint) {
-    min4 = [Infinity, Infinity];
-    max4 = [-Infinity, -Infinity];
+    min3 = [Infinity, Infinity];
+    max3 = [-Infinity, -Infinity];
     for (var i = 0, len2 = points2.length; i < len2; i++) {
-      min2(min4, min4, points2[i]);
-      max2(max4, max4, points2[i]);
+      min(min3, min3, points2[i]);
+      max(max3, max3, points2[i]);
     }
-    min2(min4, min4, constraint[0]);
-    max2(max4, max4, constraint[1]);
+    min(min3, min3, constraint[0]);
+    max(max3, max3, constraint[1]);
   }
   for (var i = 0, len2 = points2.length; i < len2; i++) {
     var point = points2[i];
@@ -14949,20 +13269,20 @@ function smoothBezier(points2, smooth, isLoop, constraint) {
     scale(v, v, smooth);
     var d0 = distance(point, prevPoint);
     var d1 = distance(point, nextPoint);
-    var sum2 = d0 + d1;
-    if (sum2 !== 0) {
-      d0 /= sum2;
-      d1 /= sum2;
+    var sum = d0 + d1;
+    if (sum !== 0) {
+      d0 /= sum;
+      d1 /= sum;
     }
     scale(v1, v, -d0);
     scale(v2, v, d1);
     var cp0 = add([], point, v1);
     var cp1 = add([], point, v2);
     if (constraint) {
-      max2(cp0, cp0, min4);
-      min2(cp0, cp0, max4);
-      max2(cp1, cp1, min4);
-      min2(cp1, cp1, max4);
+      max(cp0, cp0, min3);
+      min(cp0, cp0, max3);
+      max(cp1, cp1, min3);
+      min(cp1, cp1, max3);
     }
     cps.push(cp0);
     cps.push(cp1);
@@ -15355,8 +13675,8 @@ var RadialGradient = (function(_super) {
 var RadialGradient_default = RadialGradient;
 
 // node_modules/zrender/lib/core/OrientedBoundingRect.js
+var extent = [0, 0];
 var extent2 = [0, 0];
-var extent22 = [0, 0];
 var minTv2 = new Point_default();
 var maxTv2 = new Point_default();
 var OrientedBoundingRect = (function() {
@@ -15424,15 +13744,15 @@ var OrientedBoundingRect = (function() {
     var overlapped = true;
     for (var i = 0; i < 2; i++) {
       var axis = this._axes[i];
-      this._getProjMinMaxOnAxis(i, self2._corners, extent2);
-      this._getProjMinMaxOnAxis(i, other._corners, extent22);
-      if (extent2[1] < extent22[0] || extent2[0] > extent22[1]) {
+      this._getProjMinMaxOnAxis(i, self2._corners, extent);
+      this._getProjMinMaxOnAxis(i, other._corners, extent2);
+      if (extent[1] < extent2[0] || extent[0] > extent2[1]) {
         overlapped = false;
         if (noMtv) {
           return overlapped;
         }
-        var dist0 = Math.abs(extent22[0] - extent2[1]);
-        var dist1 = Math.abs(extent2[0] - extent22[1]);
+        var dist0 = Math.abs(extent2[0] - extent[1]);
+        var dist1 = Math.abs(extent[0] - extent2[1]);
         if (Math.min(dist0, dist1) > maxTv3.len()) {
           if (dist0 < dist1) {
             Point_default.scale(maxTv3, axis, -dist0 * inverse);
@@ -15441,8 +13761,8 @@ var OrientedBoundingRect = (function() {
           }
         }
       } else if (minTv3) {
-        var dist0 = Math.abs(extent22[0] - extent2[1]);
-        var dist1 = Math.abs(extent2[0] - extent22[1]);
+        var dist0 = Math.abs(extent2[0] - extent[1]);
+        var dist1 = Math.abs(extent[0] - extent2[1]);
         if (Math.min(dist0, dist1) < minTv3.len()) {
           if (dist0 < dist1) {
             Point_default.scale(minTv3, axis, dist0 * inverse);
@@ -15458,15 +13778,15 @@ var OrientedBoundingRect = (function() {
     var axis = this._axes[dim];
     var origin = this._origin;
     var proj = corners[0].dot(axis) + origin[dim];
-    var min4 = proj;
-    var max4 = proj;
+    var min3 = proj;
+    var max3 = proj;
     for (var i = 1; i < corners.length; i++) {
       var proj_1 = corners[i].dot(axis) + origin[dim];
-      min4 = Math.min(proj_1, min4);
-      max4 = Math.max(proj_1, max4);
+      min3 = Math.min(proj_1, min3);
+      max3 = Math.max(proj_1, max3);
     }
-    out2[0] = min4;
-    out2[1] = max4;
+    out2[0] = min3;
+    out2[1] = max3;
   };
   return OrientedBoundingRect2;
 })();
@@ -15610,10 +13930,10 @@ function getAnimationConfig(animationType, animatableModel, dataIndex, extraOpts
       animationPayload.easing != null && (easing = animationPayload.easing);
       animationPayload.delay != null && (delay = animationPayload.delay);
     }
-    if (isFunction2(delay)) {
+    if (isFunction(delay)) {
       delay = delay(dataIndex, extraDelayParams);
     }
-    if (isFunction2(duration)) {
+    if (isFunction(duration)) {
       duration = duration(dataIndex);
     }
     var config = {
@@ -15629,7 +13949,7 @@ function getAnimationConfig(animationType, animatableModel, dataIndex, extraOpts
 function animateOrSetProps(animationType, el, props, animatableModel, dataIndex, cb, during) {
   var isFrom = false;
   var removeOpt;
-  if (isFunction2(dataIndex)) {
+  if (isFunction(dataIndex)) {
     during = cb;
     cb = dataIndex;
     dataIndex = null;
@@ -16025,10 +14345,10 @@ var EMPTY_OBJ = {};
 function setLabelText(label, labelTexts) {
   for (var i = 0; i < SPECIAL_STATES.length; i++) {
     var stateName = SPECIAL_STATES[i];
-    var text2 = labelTexts[stateName];
+    var text = labelTexts[stateName];
     var state = label.ensureState(stateName);
     state.style = state.style || {};
-    state.style.text = text2;
+    state.style.text = text;
   }
   var oldStates = label.currentStates.slice();
   label.clearStates(true);
@@ -16049,7 +14369,7 @@ function getLabelText(opt, stateModels, interpolatedValue) {
     } : null);
   }
   if (baseText == null) {
-    baseText = isFunction2(opt.defaultText) ? opt.defaultText(labelDataIndex, opt, interpolatedValue) : opt.defaultText;
+    baseText = isFunction(opt.defaultText) ? opt.defaultText(labelDataIndex, opt, interpolatedValue) : opt.defaultText;
   }
   var statesText = {
     normal: baseText
@@ -16379,9 +14699,9 @@ var TextStyleMixin = (
         fontFamily: this.getShallow("fontFamily")
       }, this.ecModel);
     };
-    TextStyleMixin2.prototype.getTextRect = function(text2) {
+    TextStyleMixin2.prototype.getTextRect = function(text) {
       var style = {
-        text: text2,
+        text,
         verticalAlign: this.getShallow("verticalAlign") || this.getShallow("baseline")
       };
       for (var i = 0; i < textStyleParams.length; i++) {
@@ -17017,7 +15337,7 @@ function leveledFormat(tick, idx, formatter, lang, isUTC) {
   var template = null;
   if (isString(formatter)) {
     template = formatter;
-  } else if (isFunction2(formatter)) {
+  } else if (isFunction(formatter)) {
     template = formatter(tick.value, idx, {
       level: tick.level
     });
@@ -17701,20 +16021,20 @@ function makeSeriesEncodeForAxisCoordSys(coordDimensions, seriesModel, source) {
   });
   each(coordDimensions, function(coordDimInfo, coordDimIdx) {
     var coordDimName = coordDimInfo.name;
-    var count2 = getDataDimCountOnCoordDim(coordDimInfo);
+    var count = getDataDimCountOnCoordDim(coordDimInfo);
     if (baseCategoryDimIndex == null) {
       var start2 = datasetRecord.valueWayDim;
-      pushDim(encode[coordDimName], start2, count2);
-      pushDim(encodeSeriesName, start2, count2);
-      datasetRecord.valueWayDim += count2;
+      pushDim(encode[coordDimName], start2, count);
+      pushDim(encodeSeriesName, start2, count);
+      datasetRecord.valueWayDim += count;
     } else if (baseCategoryDimIndex === coordDimIdx) {
-      pushDim(encode[coordDimName], 0, count2);
-      pushDim(encodeItemName, 0, count2);
+      pushDim(encode[coordDimName], 0, count);
+      pushDim(encodeItemName, 0, count);
     } else {
       var start2 = datasetRecord.categoryWayDim;
-      pushDim(encode[coordDimName], start2, count2);
-      pushDim(encodeSeriesName, start2, count2);
-      datasetRecord.categoryWayDim += count2;
+      pushDim(encode[coordDimName], start2, count);
+      pushDim(encodeSeriesName, start2, count);
+      datasetRecord.categoryWayDim += count;
     }
   });
   function pushDim(dimIdxArr, idxFrom, idxCount) {
@@ -18329,7 +16649,7 @@ var GlobalModel = (
     };
     GlobalModel2.prototype.eachComponent = function(mainType, cb, context) {
       var componentsMap = this._componentsMap;
-      if (isFunction2(mainType)) {
+      if (isFunction(mainType)) {
         var ctxForAll_1 = cb;
         var cbForAll_1 = mainType;
         componentsMap.each(function(cmpts2, componentType) {
@@ -19287,8 +17607,8 @@ function calculateStack(stackInfoList) {
     var isStackedByIndex = targetStackInfo.isStackedByIndex;
     var stackStrategy = targetStackInfo.seriesModel.get("stackStrategy") || "samesign";
     targetData.modify(dims, function(v0, v1, dataIndex) {
-      var sum2 = targetData.get(targetStackInfo.stackedDimension, dataIndex);
-      if (isNaN(sum2)) {
+      var sum = targetData.get(targetStackInfo.stackedDimension, dataIndex);
+      if (isNaN(sum)) {
         return resultNaN;
       }
       var byValue;
@@ -19306,14 +17626,14 @@ function calculateStack(stackInfoList) {
         }
         if (stackedDataRawIndex >= 0) {
           var val = stackInfo.data.getByRawIndex(stackInfo.stackResultDimension, stackedDataRawIndex);
-          if (stackStrategy === "all" || stackStrategy === "positive" && val > 0 || stackStrategy === "negative" && val < 0 || stackStrategy === "samesign" && sum2 >= 0 && val > 0 || stackStrategy === "samesign" && sum2 <= 0 && val < 0) {
-            sum2 = addSafe(sum2, val);
+          if (stackStrategy === "all" || stackStrategy === "positive" && val > 0 || stackStrategy === "negative" && val < 0 || stackStrategy === "samesign" && sum >= 0 && val > 0 || stackStrategy === "samesign" && sum <= 0 && val < 0) {
+            sum = addSafe(sum, val);
             stackedOver = val;
             break;
           }
         }
       }
-      resultVal[0] = sum2;
+      resultVal[0] = sum;
       resultVal[1] = stackedOver;
       return resultVal;
     });
@@ -19607,18 +17927,18 @@ var DefaultDataProvider = (
         var dimSize = this._dimSize;
         for (var dim = 0; dim < dimSize; dim++) {
           var dimExtent = extent3[dim];
-          var min4 = dimExtent[0] == null ? Infinity : dimExtent[0];
-          var max4 = dimExtent[1] == null ? -Infinity : dimExtent[1];
-          var count2 = end2 - start2;
+          var min3 = dimExtent[0] == null ? Infinity : dimExtent[0];
+          var max3 = dimExtent[1] == null ? -Infinity : dimExtent[1];
+          var count = end2 - start2;
           var arr = storage[dim];
-          for (var i = 0; i < count2; i++) {
+          for (var i = 0; i < count; i++) {
             var val = data[i * dimSize + dim];
             arr[start2 + i] = val;
-            val < min4 && (min4 = val);
-            val > max4 && (max4 = val);
+            val < min3 && (min3 = val);
+            val > max3 && (max3 = val);
           }
-          dimExtent[0] = min4;
-          dimExtent[1] = max4;
+          dimExtent[0] = min3;
+          dimExtent[1] = max3;
         }
       };
       var countForTypedArray = function() {
@@ -19828,7 +18148,7 @@ var DataFormatMixin = (
         var itemModel = data.getItemModel(dataIndex);
         formatter = itemModel.get(status === "normal" ? ["label", "formatter"] : [status, "label", "formatter"]);
       }
-      if (isFunction2(formatter)) {
+      if (isFunction(formatter)) {
         params.status = status;
         params.dimensionIndex = labelDimIndex;
         return formatter(params);
@@ -20521,7 +18841,7 @@ var DataStore = (
     }
     DataStore2.prototype.initData = function(provider, inputDimensions, dimValueGetter) {
       if (true) {
-        assert(isFunction2(provider.getItem) && isFunction2(provider.count), "Invalid data provider.");
+        assert(isFunction(provider.getItem) && isFunction(provider.count), "Invalid data provider.");
       }
       this._provider = provider;
       this._chunks = [];
@@ -20720,16 +19040,16 @@ var DataStore = (
     };
     DataStore2.prototype.getSum = function(dim) {
       var dimData = this._chunks[dim];
-      var sum2 = 0;
+      var sum = 0;
       if (dimData) {
         for (var i = 0, len2 = this.count(); i < len2; i++) {
           var value = this.get(dim, i);
           if (!isNaN(value)) {
-            sum2 += value;
+            sum += value;
           }
         }
       }
-      return sum2;
+      return sum;
     };
     DataStore2.prototype.getMedian = function(dim) {
       var dimDataArray = [];
@@ -20829,15 +19149,15 @@ var DataStore = (
         return this;
       }
       var newStore = this.clone();
-      var count2 = newStore.count();
+      var count = newStore.count();
       var Ctor = getIndicesCtor(newStore._rawCount);
-      var newIndices = new Ctor(count2);
+      var newIndices = new Ctor(count);
       var value = [];
       var dimSize = dims.length;
       var offset = 0;
       var dim0 = dims[0];
       var chunks = newStore._chunks;
-      for (var i = 0; i < count2; i++) {
+      for (var i = 0; i < count; i++) {
         var keep = void 0;
         var rawIdx = newStore.getRawIndex(i);
         if (dimSize === 0) {
@@ -20857,7 +19177,7 @@ var DataStore = (
           newIndices[offset++] = rawIdx;
         }
       }
-      if (offset < count2) {
+      if (offset < count) {
         newStore._indices = newIndices;
       }
       newStore._count = offset;
@@ -20881,8 +19201,8 @@ var DataStore = (
       var newIndices = new Ctor(originalCount);
       var offset = 0;
       var dim0 = dims[0];
-      var min4 = range[dim0][0];
-      var max4 = range[dim0][1];
+      var min3 = range[dim0][0];
+      var max3 = range[dim0][1];
       var storeArr = newStore._chunks;
       var quickFinished = false;
       if (!newStore._indices) {
@@ -20891,7 +19211,7 @@ var DataStore = (
           var dimStorage = storeArr[dims[0]];
           for (var i = 0; i < len2; i++) {
             var val = dimStorage[i];
-            if (val >= min4 && val <= max4 || isNaN(val)) {
+            if (val >= min3 && val <= max3 || isNaN(val)) {
               newIndices[offset++] = idx;
             }
             idx++;
@@ -20905,7 +19225,7 @@ var DataStore = (
           for (var i = 0; i < len2; i++) {
             var val = dimStorage[i];
             var val2 = dimStorage2[i];
-            if ((val >= min4 && val <= max4 || isNaN(val)) && (val2 >= min23 && val2 <= max23 || isNaN(val2))) {
+            if ((val >= min3 && val <= max3 || isNaN(val)) && (val2 >= min23 && val2 <= max23 || isNaN(val2))) {
               newIndices[offset++] = idx;
             }
             idx++;
@@ -20918,7 +19238,7 @@ var DataStore = (
           for (var i = 0; i < originalCount; i++) {
             var rawIndex = newStore.getRawIndex(i);
             var val = storeArr[dims[0]][rawIndex];
-            if (val >= min4 && val <= max4 || isNaN(val)) {
+            if (val >= min3 && val <= max3 || isNaN(val)) {
               newIndices[offset++] = rawIndex;
             }
           }
@@ -21184,15 +19504,15 @@ var DataStore = (
         return dimExtent.slice();
       }
       dimExtent = initialExtent;
-      var min4 = dimExtent[0];
-      var max4 = dimExtent[1];
+      var min3 = dimExtent[0];
+      var max3 = dimExtent[1];
       for (var i = 0; i < currEnd; i++) {
         var rawIdx = this.getRawIndex(i);
         var value = dimData[rawIdx];
-        value < min4 && (min4 = value);
-        value > max4 && (max4 = value);
+        value < min3 && (min3 = value);
+        value > max3 && (max3 = value);
       }
-      dimExtent = [min4, max4];
+      dimExtent = [min3, max3];
       this._extent[dim] = dimExtent;
       return dimExtent;
     };
@@ -21743,7 +20063,7 @@ var TooltipMarkupStyleCreator = (
         return marker.content;
       }
     };
-    TooltipMarkupStyleCreator2.prototype.wrapRichTextStyle = function(text2, styles) {
+    TooltipMarkupStyleCreator2.prototype.wrapRichTextStyle = function(text, styles) {
       var finalStl = {};
       if (isArray(styles)) {
         each(styles, function(stl) {
@@ -21754,7 +20074,7 @@ var TooltipMarkupStyleCreator = (
       }
       var styleName = this._generateStyleName();
       this.richTextStyles[styleName] = finalStl;
-      return "{" + styleName + "|" + text2 + "}";
+      return "{" + styleName + "|" + text + "}";
     };
     return TooltipMarkupStyleCreator2;
   })()
@@ -22514,7 +20834,7 @@ var seriesStyleTask = {
     }
     var colorKey = getDefaultColorKey(seriesModel, stylePath);
     var color = globalStyle[colorKey];
-    var colorCallback = isFunction2(color) ? color : null;
+    var colorCallback = isFunction(color) ? color : null;
     var hasAutoColor = globalStyle.fill === "auto" || globalStyle.stroke === "auto";
     if (!globalStyle[colorKey] || colorCallback || hasAutoColor) {
       var colorPalette2 = seriesModel.getColorFromPalette(
@@ -22527,8 +20847,8 @@ var seriesStyleTask = {
         globalStyle[colorKey] = colorPalette2;
         data.setVisual("colorFromPalette", true);
       }
-      globalStyle.fill = globalStyle.fill === "auto" || isFunction2(globalStyle.fill) ? colorPalette2 : globalStyle.fill;
-      globalStyle.stroke = globalStyle.stroke === "auto" || isFunction2(globalStyle.stroke) ? colorPalette2 : globalStyle.stroke;
+      globalStyle.fill = globalStyle.fill === "auto" || isFunction(globalStyle.fill) ? colorPalette2 : globalStyle.fill;
+      globalStyle.stroke = globalStyle.stroke === "auto" || isFunction(globalStyle.stroke) ? colorPalette2 : globalStyle.stroke;
     }
     data.setVisual("style", globalStyle);
     data.setVisual("drawType", colorKey);
@@ -22991,7 +21311,7 @@ var Scheduler = (
       task.__pipeline = pipeline;
     };
     Scheduler2.wrapStageHandler = function(stageHandler, visualType) {
-      if (isFunction2(stageHandler)) {
+      if (isFunction(stageHandler)) {
         stageHandler = {
           overallReset: stageHandler,
           seriesType: detectSeriseType(stageHandler)
@@ -23363,7 +21683,7 @@ var seriesSymbolTask = {
     for (var i = 0; i < SYMBOL_PROPS_WITH_CB.length; i++) {
       var symbolPropName = SYMBOL_PROPS_WITH_CB[i];
       var val = seriesModel.get(symbolPropName);
-      if (isFunction2(val)) {
+      if (isFunction(val)) {
         hasCallback = true;
         symbolOptionsCb[symbolPropName] = val;
       } else {
@@ -23862,14 +22182,14 @@ function createLinearGradient(ctx, obj, rect) {
 function createRadialGradient(ctx, obj, rect) {
   var width = rect.width;
   var height = rect.height;
-  var min4 = Math.min(width, height);
+  var min3 = Math.min(width, height);
   var x = obj.x == null ? 0.5 : obj.x;
   var y = obj.y == null ? 0.5 : obj.y;
   var r = obj.r == null ? 0.5 : obj.r;
   if (!obj.global) {
     x = x * width + rect.x;
     y = y * height + rect.y;
-    r = r * min4;
+    r = r * min3;
   }
   x = isSafeNum(x) ? x : 0.5;
   y = isSafeNum(y) ? y : 0.5;
@@ -24129,9 +22449,9 @@ function brushImage(ctx, el, style) {
 }
 function brushText(ctx, el, style) {
   var _a2;
-  var text2 = style.text;
-  text2 != null && (text2 += "");
-  if (text2) {
+  var text = style.text;
+  text != null && (text += "");
+  if (text) {
     ctx.font = style.font || DEFAULT_FONT;
     ctx.textAlign = style.textAlign;
     ctx.textBaseline = style.textBaseline;
@@ -24146,17 +22466,17 @@ function brushText(ctx, el, style) {
     }
     if (style.strokeFirst) {
       if (styleHasStroke(style)) {
-        ctx.strokeText(text2, style.x, style.y);
+        ctx.strokeText(text, style.x, style.y);
       }
       if (styleHasFill(style)) {
-        ctx.fillText(text2, style.x, style.y);
+        ctx.fillText(text, style.x, style.y);
       }
     } else {
       if (styleHasFill(style)) {
-        ctx.fillText(text2, style.x, style.y);
+        ctx.fillText(text, style.x, style.y);
       }
       if (styleHasStroke(style)) {
-        ctx.strokeText(text2, style.x, style.y);
+        ctx.strokeText(text, style.x, style.y);
       }
     }
     if (lineDash) {
@@ -26430,7 +24750,7 @@ function registerUpdateLifecycle(name, cb) {
   lifecycle_default.on(name, cb);
 }
 function registerAction(actionInfo, eventName, action) {
-  if (isFunction2(eventName)) {
+  if (isFunction(eventName)) {
     action = eventName;
     eventName = "";
   }
@@ -26462,7 +24782,7 @@ function registerVisual(priority, visualTask) {
 }
 var registeredTasks = [];
 function normalizeRegister(targetList, priority, fn, defaultPriority, visualType) {
-  if (isFunction2(priority) || isObject(priority)) {
+  if (isFunction(priority) || isObject(priority)) {
     fn = priority;
     priority = defaultPriority;
   }
@@ -27306,7 +25626,7 @@ var SeriesData = (
     };
     SeriesData2.prototype.each = function(dims, cb, ctx) {
       "use strict";
-      if (isFunction2(dims)) {
+      if (isFunction(dims)) {
         ctx = cb;
         cb = dims;
         dims = [];
@@ -27317,7 +25637,7 @@ var SeriesData = (
     };
     SeriesData2.prototype.filterSelf = function(dims, cb, ctx) {
       "use strict";
-      if (isFunction2(dims)) {
+      if (isFunction(dims)) {
         ctx = cb;
         cb = dims;
         dims = [];
@@ -27343,7 +25663,7 @@ var SeriesData = (
     };
     SeriesData2.prototype.mapArray = function(dims, cb, ctx) {
       "use strict";
-      if (isFunction2(dims)) {
+      if (isFunction(dims)) {
         ctx = cb;
         cb = dims;
         dims = [];
@@ -27502,7 +25822,7 @@ var SeriesData = (
     };
     SeriesData2.prototype.wrapMethod = function(methodName, injectFunction) {
       var originalMethod = this[methodName];
-      if (!isFunction2(originalMethod)) {
+      if (!isFunction(originalMethod)) {
         return;
       }
       this.__wrappedMethods = this.__wrappedMethods || [];
@@ -27767,12 +26087,12 @@ function removeDuplication(result) {
   for (var i = 0; i < result.length; i++) {
     var dim = result[i];
     var dimOriginalName = dim.name;
-    var count2 = duplicationMap.get(dimOriginalName) || 0;
-    if (count2 > 0) {
-      dim.name = dimOriginalName + (count2 - 1);
+    var count = duplicationMap.get(dimOriginalName) || 0;
+    if (count > 0) {
+      dim.name = dimOriginalName + (count - 1);
     }
-    count2++;
-    duplicationMap.set(dimOriginalName, count2);
+    count++;
+    duplicationMap.set(dimOriginalName, count);
   }
 }
 function getDimCount(source, sysDims, dimsDef, optDimCount) {
@@ -28069,7 +26389,7 @@ function createSeriesData(sourceRaw, seriesModel, opt) {
   var coordSysInfo = getCoordSysInfoBySeries(seriesModel);
   var coordSysDimDefs = getCoordSysDimDefs(seriesModel, coordSysInfo);
   var useEncodeDefaulter = opt.useEncodeDefaulter;
-  var encodeDefaulter = isFunction2(useEncodeDefaulter) ? useEncodeDefaulter : useEncodeDefaulter ? curry(makeSeriesEncodeForAxisCoordSys, coordSysDimDefs, seriesModel) : null;
+  var encodeDefaulter = isFunction(useEncodeDefaulter) ? useEncodeDefaulter : useEncodeDefaulter ? curry(makeSeriesEncodeForAxisCoordSys, coordSysDimDefs, seriesModel) : null;
   var createDimensionOptions = {
     coordDimensions: coordSysDimDefs,
     generateCoord: opt.generateCoord,
@@ -28513,16 +26833,16 @@ var IntervalScale = (
       for (var i = 1; i < ticks.length; i++) {
         var nextTick = ticks[i];
         var prevTick = ticks[i - 1];
-        var count2 = 0;
+        var count = 0;
         var minorTicksGroup = [];
         var interval = nextTick.value - prevTick.value;
         var minorInterval = interval / splitNumber;
-        while (count2 < splitNumber - 1) {
-          var minorTick = roundNumber(prevTick.value + (count2 + 1) * minorInterval);
+        while (count < splitNumber - 1) {
+          var minorTick = roundNumber(prevTick.value + (count + 1) * minorInterval);
           if (minorTick > extent3[0] && minorTick < extent3[1]) {
             minorTicksGroup.push(minorTick);
           }
-          count2++;
+          count++;
         }
         minorTicks.push(minorTicksGroup);
       }
@@ -28586,8 +26906,8 @@ var IntervalScale = (
         extent3[1] = roundNumber(Math.ceil(extent3[1] / interval) * interval);
       }
     };
-    IntervalScale2.prototype.setNiceExtent = function(min4, max4) {
-      this._niceExtent = [min4, max4];
+    IntervalScale2.prototype.setNiceExtent = function(min3, max3) {
+      this._niceExtent = [min3, max3];
     };
     IntervalScale2.type = "interval";
     return IntervalScale2;
@@ -28652,14 +26972,14 @@ function getValueAxesMinGaps(barSeries) {
         valuesInAxis.sort(function(a, b) {
           return a - b;
         });
-        var min4 = null;
+        var min3 = null;
         for (var j = 1; j < valuesInAxis.length; ++j) {
           var delta = valuesInAxis[j] - valuesInAxis[j - 1];
           if (delta > 0) {
-            min4 = min4 === null ? delta : Math.min(min4, delta);
+            min3 = min3 === null ? delta : Math.min(min3, delta);
           }
         }
-        axisMinGaps[key] = min4;
+        axisMinGaps[key] = min3;
       }
     }
   }
@@ -28872,10 +27192,10 @@ function createProgressiveLayout(seriesType2) {
       var columnOffset = data.getLayout("offset");
       return {
         progress: function(params, data2) {
-          var count2 = params.count;
-          var largePoints = isLarge && createFloat32Array(count2 * 3);
-          var largeBackgroundPoints = isLarge && drawBackground && createFloat32Array(count2 * 3);
-          var largeDataIndices = isLarge && createFloat32Array(count2);
+          var count = params.count;
+          var largePoints = isLarge && createFloat32Array(count * 3);
+          var largeBackgroundPoints = isLarge && drawBackground && createFloat32Array(count * 3);
+          var largeDataIndices = isLarge && createFloat32Array(count);
           var coordLayout = cartesian.master.getRect();
           var bgSize = isValueAxisH ? coordLayout.width : coordLayout.height;
           var dataIndex;
@@ -29472,7 +27792,7 @@ var ScaleRawExtentInfo = (
         axisMinValue = model.get("startValue", true);
       }
       var modelMinRaw = this._modelMinRaw = axisMinValue;
-      if (isFunction2(modelMinRaw)) {
+      if (isFunction(modelMinRaw)) {
         this._modelMinNum = parseAxisModelMinMax(scale4, modelMinRaw({
           min: dataExtent[0],
           max: dataExtent[1]
@@ -29481,7 +27801,7 @@ var ScaleRawExtentInfo = (
         this._modelMinNum = parseAxisModelMinMax(scale4, modelMinRaw);
       }
       var modelMaxRaw = this._modelMaxRaw = model.get("max", true);
-      if (isFunction2(modelMaxRaw)) {
+      if (isFunction(modelMaxRaw)) {
         this._modelMaxNum = parseAxisModelMinMax(scale4, modelMaxRaw({
           min: dataExtent[0],
           max: dataExtent[1]
@@ -29511,40 +27831,40 @@ var ScaleRawExtentInfo = (
       var axisDataLen = this._axisDataLen;
       var boundaryGapInner = this._boundaryGapInner;
       var span = !isOrdinal ? dataMax - dataMin || Math.abs(dataMin) : null;
-      var min4 = this._modelMinRaw === "dataMin" ? dataMin : this._modelMinNum;
-      var max4 = this._modelMaxRaw === "dataMax" ? dataMax : this._modelMaxNum;
-      var minFixed = min4 != null;
-      var maxFixed = max4 != null;
-      if (min4 == null) {
-        min4 = isOrdinal ? axisDataLen ? 0 : NaN : dataMin - boundaryGapInner[0] * span;
+      var min3 = this._modelMinRaw === "dataMin" ? dataMin : this._modelMinNum;
+      var max3 = this._modelMaxRaw === "dataMax" ? dataMax : this._modelMaxNum;
+      var minFixed = min3 != null;
+      var maxFixed = max3 != null;
+      if (min3 == null) {
+        min3 = isOrdinal ? axisDataLen ? 0 : NaN : dataMin - boundaryGapInner[0] * span;
       }
-      if (max4 == null) {
-        max4 = isOrdinal ? axisDataLen ? axisDataLen - 1 : NaN : dataMax + boundaryGapInner[1] * span;
+      if (max3 == null) {
+        max3 = isOrdinal ? axisDataLen ? axisDataLen - 1 : NaN : dataMax + boundaryGapInner[1] * span;
       }
-      (min4 == null || !isFinite(min4)) && (min4 = NaN);
-      (max4 == null || !isFinite(max4)) && (max4 = NaN);
-      var isBlank = eqNaN(min4) || eqNaN(max4) || isOrdinal && !axisDataLen;
+      (min3 == null || !isFinite(min3)) && (min3 = NaN);
+      (max3 == null || !isFinite(max3)) && (max3 = NaN);
+      var isBlank = eqNaN(min3) || eqNaN(max3) || isOrdinal && !axisDataLen;
       if (this._needCrossZero) {
-        if (min4 > 0 && max4 > 0 && !minFixed) {
-          min4 = 0;
+        if (min3 > 0 && max3 > 0 && !minFixed) {
+          min3 = 0;
         }
-        if (min4 < 0 && max4 < 0 && !maxFixed) {
-          max4 = 0;
+        if (min3 < 0 && max3 < 0 && !maxFixed) {
+          max3 = 0;
         }
       }
       var determinedMin = this._determinedMin;
       var determinedMax = this._determinedMax;
       if (determinedMin != null) {
-        min4 = determinedMin;
+        min3 = determinedMin;
         minFixed = true;
       }
       if (determinedMax != null) {
-        max4 = determinedMax;
+        max3 = determinedMax;
         maxFixed = true;
       }
       return {
-        min: min4,
-        max: max4,
+        min: min3,
+        max: max3,
         minFixed,
         maxFixed,
         isBlank
@@ -29595,8 +27915,8 @@ function getScaleExtent(scale4, model) {
   var scaleType = scale4.type;
   var rawExtentResult = ensureScaleRawExtentInfo(scale4, model, scale4.getExtent()).calculate();
   scale4.setBlank(rawExtentResult.isBlank);
-  var min4 = rawExtentResult.min;
-  var max4 = rawExtentResult.max;
+  var min3 = rawExtentResult.min;
+  var max3 = rawExtentResult.max;
   var ecModel = model.ecModel;
   if (ecModel && scaleType === "time") {
     var barSeriesModels = prepareLayoutBarSeries("bar", ecModel);
@@ -29606,27 +27926,27 @@ function getScaleExtent(scale4, model) {
     });
     if (isBaseAxisAndHasBarSeries_1) {
       var barWidthAndOffset = makeColumnLayout(barSeriesModels);
-      var adjustedScale = adjustScaleForOverflow(min4, max4, model, barWidthAndOffset);
-      min4 = adjustedScale.min;
-      max4 = adjustedScale.max;
+      var adjustedScale = adjustScaleForOverflow(min3, max3, model, barWidthAndOffset);
+      min3 = adjustedScale.min;
+      max3 = adjustedScale.max;
     }
   }
   return {
-    extent: [min4, max4],
+    extent: [min3, max3],
     // "fix" means "fixed", the value should not be
     // changed in the subsequent steps.
     fixMin: rawExtentResult.minFixed,
     fixMax: rawExtentResult.maxFixed
   };
 }
-function adjustScaleForOverflow(min4, max4, model, barWidthAndOffset) {
+function adjustScaleForOverflow(min3, max3, model, barWidthAndOffset) {
   var axisExtent = model.axis.getExtent();
   var axisLength = Math.abs(axisExtent[1] - axisExtent[0]);
   var barsOnCurrentAxis = retrieveColumnLayout(barWidthAndOffset, model.axis);
   if (barsOnCurrentAxis === void 0) {
     return {
-      min: min4,
-      max: max4
+      min: min3,
+      max: max3
     };
   }
   var minOverflow = Infinity;
@@ -29640,14 +27960,14 @@ function adjustScaleForOverflow(min4, max4, model, barWidthAndOffset) {
   minOverflow = Math.abs(minOverflow);
   maxOverflow = Math.abs(maxOverflow);
   var totalOverFlow = minOverflow + maxOverflow;
-  var oldRange = max4 - min4;
+  var oldRange = max3 - min3;
   var oldRangePercentOfNew = 1 - (minOverflow + maxOverflow) / axisLength;
   var overflowBuffer = oldRange / oldRangePercentOfNew - oldRange;
-  max4 += overflowBuffer * (maxOverflow / totalOverFlow);
-  min4 -= overflowBuffer * (minOverflow / totalOverFlow);
+  max3 += overflowBuffer * (maxOverflow / totalOverFlow);
+  min3 -= overflowBuffer * (minOverflow / totalOverFlow);
   return {
-    min: min4,
-    max: max4
+    min: min3,
+    max: max3
   };
 }
 function niceScaleExtent(scale4, inModel) {
@@ -29695,9 +28015,9 @@ function createScaleByModel(model, axisType) {
 }
 function ifAxisCrossZero(axis) {
   var dataExtent = axis.scale.getExtent();
-  var min4 = dataExtent[0];
-  var max4 = dataExtent[1];
-  return !(min4 > 0 && max4 > 0 || min4 < 0 && max4 < 0);
+  var min3 = dataExtent[0];
+  var max3 = dataExtent[1];
+  return !(min3 > 0 && max3 > 0 || min3 < 0 && max3 < 0);
 }
 function makeLabelFormatter(axis) {
   var labelFormatter = axis.getLabelModel().get("formatter");
@@ -29712,11 +28032,11 @@ function makeLabelFormatter(axis) {
     return /* @__PURE__ */ (function(tpl) {
       return function(tick) {
         var label = axis.scale.getLabel(tick);
-        var text2 = tpl.replace("{value}", label != null ? label : "");
-        return text2;
+        var text = tpl.replace("{value}", label != null ? label : "");
+        return text;
       };
     })(labelFormatter);
-  } else if (isFunction2(labelFormatter)) {
+  } else if (isFunction(labelFormatter)) {
     return /* @__PURE__ */ (function(cb) {
       return function(tick, idx) {
         if (categoryTickStart != null) {
@@ -29862,7 +28182,7 @@ function use(ext) {
     return;
   }
   extensions.push(ext);
-  if (isFunction2(ext)) {
+  if (isFunction(ext)) {
     ext = {
       install: ext
     };
@@ -29941,7 +28261,7 @@ function makeCategoryLabelsActually(axis, labelModel) {
   }
   var labels;
   var numericLabelInterval;
-  if (isFunction2(optionLabelInterval)) {
+  if (isFunction(optionLabelInterval)) {
     labels = makeLabelsByCustomizedCategoryInterval(axis, optionLabelInterval);
   } else {
     numericLabelInterval = optionLabelInterval === "auto" ? makeAutoCategoryInterval(axis) : optionLabelInterval;
@@ -29964,7 +28284,7 @@ function makeCategoryTicks(axis, tickModel) {
   if (!tickModel.get("show") || axis.scale.isBlank()) {
     ticks = [];
   }
-  if (isFunction2(optionTickInterval)) {
+  if (isFunction(optionTickInterval)) {
     ticks = makeLabelsByCustomizedCategoryInterval(axis, optionTickInterval, true);
   } else if (optionTickInterval === "auto") {
     var labelsResult = makeCategoryLabelsActually(axis, axis.getLabelModel());
@@ -30143,9 +28463,9 @@ var Axis = (
     }
     Axis2.prototype.contain = function(coord) {
       var extent3 = this._extent;
-      var min4 = Math.min(extent3[0], extent3[1]);
-      var max4 = Math.max(extent3[0], extent3[1]);
-      return coord >= min4 && coord <= max4;
+      var min3 = Math.min(extent3[0], extent3[1]);
+      var max3 = Math.max(extent3[0], extent3[1]);
+      return coord >= min3 && coord <= max3;
     };
     Axis2.prototype.containData = function(data) {
       return this.scale.contain(data);
@@ -31782,7 +30102,7 @@ function createGridClipPath(cartesian, hasAnimation, seriesModel, done, during) 
       }
       clipPath.shape.height = 0;
     }
-    var duringCb = isFunction2(during) ? function(percent) {
+    var duringCb = isFunction(during) ? function(percent) {
       during(percent, clipPath);
     } : null;
     initProps(clipPath, {
@@ -32522,11 +30842,11 @@ var LineView = (
       }
       var seriesModel = data.hostModel;
       var seriesDuration = seriesModel.get("animationDuration");
-      if (isFunction2(seriesDuration)) {
+      if (isFunction(seriesDuration)) {
         seriesDuration = seriesDuration(null);
       }
       var seriesDelay = seriesModel.get("animationDelay") || 0;
-      var seriesDelayValue = isFunction2(seriesDelay) ? seriesDelay(null) : seriesDelay;
+      var seriesDelayValue = isFunction(seriesDelay) ? seriesDelay(null) : seriesDelay;
       data.eachItemGraphicEl(function(symbol, idx) {
         var el = symbol;
         if (el) {
@@ -32564,9 +30884,9 @@ var LineView = (
           if (isAxisInverse) {
             ratio = 1 - ratio;
           }
-          var delay = isFunction2(seriesDelay) ? seriesDelay(idx) : seriesDuration * ratio + seriesDelayValue;
+          var delay = isFunction(seriesDelay) ? seriesDelay(idx) : seriesDuration * ratio + seriesDelayValue;
           var symbolPath = el.getSymbolPath();
-          var text2 = symbolPath.getTextContent();
+          var text = symbolPath.getTextContent();
           el.attr({
             scaleX: 0,
             scaleY: 0
@@ -32579,8 +30899,8 @@ var LineView = (
             setToFinal: true,
             delay
           });
-          if (text2) {
-            text2.animateFrom({
+          if (text) {
+            text.animateFrom({
               style: {
                 opacity: 0
               }
@@ -32858,36 +31178,36 @@ function pointsLayout(seriesType2, forceStoreInTypedArray) {
 // node_modules/echarts/lib/processor/dataSample.js
 var samplers = {
   average: function(frame) {
-    var sum2 = 0;
-    var count2 = 0;
+    var sum = 0;
+    var count = 0;
     for (var i = 0; i < frame.length; i++) {
       if (!isNaN(frame[i])) {
-        sum2 += frame[i];
-        count2++;
+        sum += frame[i];
+        count++;
       }
     }
-    return count2 === 0 ? NaN : sum2 / count2;
+    return count === 0 ? NaN : sum / count;
   },
   sum: function(frame) {
-    var sum2 = 0;
+    var sum = 0;
     for (var i = 0; i < frame.length; i++) {
-      sum2 += frame[i] || 0;
+      sum += frame[i] || 0;
     }
-    return sum2;
+    return sum;
   },
   max: function(frame) {
-    var max4 = -Infinity;
+    var max3 = -Infinity;
     for (var i = 0; i < frame.length; i++) {
-      frame[i] > max4 && (max4 = frame[i]);
+      frame[i] > max3 && (max3 = frame[i]);
     }
-    return isFinite(max4) ? max4 : NaN;
+    return isFinite(max3) ? max3 : NaN;
   },
   min: function(frame) {
-    var min4 = Infinity;
+    var min3 = Infinity;
     for (var i = 0; i < frame.length; i++) {
-      frame[i] < min4 && (min4 = frame[i]);
+      frame[i] < min3 && (min3 = frame[i]);
     }
-    return isFinite(min4) ? min4 : NaN;
+    return isFinite(min3) ? min3 : NaN;
   },
   // TODO
   // Median
@@ -32907,14 +31227,14 @@ function dataSample(seriesType2) {
       var data = seriesModel.getData();
       var sampling = seriesModel.get("sampling");
       var coordSys = seriesModel.coordinateSystem;
-      var count2 = data.count();
-      if (count2 > 10 && coordSys.type === "cartesian2d" && sampling) {
+      var count = data.count();
+      if (count > 10 && coordSys.type === "cartesian2d" && sampling) {
         var baseAxis = coordSys.getBaseAxis();
         var valueAxis2 = coordSys.getOtherAxis(baseAxis);
         var extent3 = baseAxis.getExtent();
         var dpr2 = api2.getDevicePixelRatio();
         var size = Math.abs(extent3[1] - extent3[0]) * (dpr2 || 1);
-        var rate = Math.round(count2 / size);
+        var rate = Math.round(count / size);
         if (isFinite(rate) && rate > 1) {
           if (sampling === "lttb") {
             seriesModel.setData(data.lttbDownSample(data.mapDimension(valueAxis2.dim), 1 / rate));
@@ -32924,7 +31244,7 @@ function dataSample(seriesType2) {
           var sampler = void 0;
           if (isString(sampling)) {
             sampler = samplers[sampling];
-          } else if (isFunction2(sampling)) {
+          } else if (isFunction(sampling)) {
             sampler = sampling;
           }
           if (sampler) {
@@ -34206,8 +32526,8 @@ function pieLayout(seriesType2, ecModel, api2) {
     data.each(valueDim, function(value) {
       !isNaN(value) && validDataCount++;
     });
-    var sum2 = data.getSum(valueDim);
-    var unitRadian = Math.PI / (sum2 || validDataCount) * 2;
+    var sum = data.getSum(valueDim);
+    var unitRadian = Math.PI / (sum || validDataCount) * 2;
     var clockwise = seriesModel.get("clockwise");
     var roseType = seriesModel.get("roseType");
     var stillShowZeroSum = seriesModel.get("stillShowZeroSum");
@@ -34246,7 +32566,7 @@ function pieLayout(seriesType2, ecModel, api2) {
         return;
       }
       if (roseType !== "area") {
-        angle = sum2 === 0 && stillShowZeroSum ? unitRadian : value * unitRadian;
+        angle = sum === 0 && stillShowZeroSum ? unitRadian : value * unitRadian;
       } else {
         angle = angleRange / validDataCount;
       }
@@ -34742,8 +33062,8 @@ var PiePiece = (
     function PiePiece2(data, idx, startAngle) {
       var _this = _super.call(this) || this;
       _this.z2 = 2;
-      var text2 = new Text_default();
-      _this.setTextContent(text2);
+      var text = new Text_default();
+      _this.setTextContent(text);
       _this.updateData(data, idx, startAngle, true);
       return _this;
     }
@@ -35725,21 +34045,21 @@ function alignScaleTicks(scale4, axisModel, alignToScale) {
     rawExtent[1] = extent3[1];
   }
   var interval = intervalScaleProto2.getInterval.call(scale4);
-  var min4 = rawExtent[0];
-  var max4 = rawExtent[1];
+  var min3 = rawExtent[0];
+  var max3 = rawExtent[1];
   if (isMinFixed && isMaxFixed) {
-    interval = (max4 - min4) / alignToSplitNumber;
+    interval = (max3 - min3) / alignToSplitNumber;
   } else if (isMinFixed) {
-    max4 = rawExtent[0] + interval * alignToSplitNumber;
-    while (max4 < rawExtent[1] && isFinite(max4) && isFinite(rawExtent[1])) {
+    max3 = rawExtent[0] + interval * alignToSplitNumber;
+    while (max3 < rawExtent[1] && isFinite(max3) && isFinite(rawExtent[1])) {
       interval = increaseInterval(interval);
-      max4 = rawExtent[0] + interval * alignToSplitNumber;
+      max3 = rawExtent[0] + interval * alignToSplitNumber;
     }
   } else if (isMaxFixed) {
-    min4 = rawExtent[1] - interval * alignToSplitNumber;
-    while (min4 > rawExtent[0] && isFinite(min4) && isFinite(rawExtent[0])) {
+    min3 = rawExtent[1] - interval * alignToSplitNumber;
+    while (min3 > rawExtent[0] && isFinite(min3) && isFinite(rawExtent[0])) {
       interval = increaseInterval(interval);
-      min4 = rawExtent[1] - interval * alignToSplitNumber;
+      min3 = rawExtent[1] - interval * alignToSplitNumber;
     }
   } else {
     var nicedSplitNumber = scale4.getTicks().length - 1;
@@ -35747,22 +34067,22 @@ function alignScaleTicks(scale4, axisModel, alignToScale) {
       interval = increaseInterval(interval);
     }
     var range = interval * alignToSplitNumber;
-    max4 = Math.ceil(rawExtent[1] / interval) * interval;
-    min4 = round(max4 - range);
-    if (min4 < 0 && rawExtent[0] >= 0) {
-      min4 = 0;
-      max4 = round(range);
-    } else if (max4 > 0 && rawExtent[1] <= 0) {
-      max4 = 0;
-      min4 = -round(range);
+    max3 = Math.ceil(rawExtent[1] / interval) * interval;
+    min3 = round(max3 - range);
+    if (min3 < 0 && rawExtent[0] >= 0) {
+      min3 = 0;
+      max3 = round(range);
+    } else if (max3 > 0 && rawExtent[1] <= 0) {
+      max3 = 0;
+      min3 = -round(range);
     }
   }
   var t0 = (alignToTicks[0].value - alignToNicedTicks[0].value) / alignToInterval;
   var t1 = (alignToTicks[alignToSplitNumber].value - alignToNicedTicks[alignToSplitNumber].value) / alignToInterval;
-  intervalScaleProto2.setExtent.call(scale4, min4 + interval * t0, max4 + interval * t1);
+  intervalScaleProto2.setExtent.call(scale4, min3 + interval * t0, max3 + interval * t1);
   intervalScaleProto2.setInterval.call(scale4, interval);
   if (t0 || t1) {
-    intervalScaleProto2.setNiceExtent.call(scale4, min4 + interval, max4 - interval);
+    intervalScaleProto2.setNiceExtent.call(scale4, min3 + interval, max3 - interval);
   }
   if (true) {
     var ticks = intervalScaleProto2.getTicks.call(scale4);
@@ -36598,7 +34918,7 @@ function buildAxisLabel(group, transformGroup, axisModel, opt) {
         text: formattedLabel,
         align: index === 0 ? alignMin : index === labels.length - 1 ? alignMax : align,
         verticalAlign: index === 0 ? verticalAlignMin : index === labels.length - 1 ? verticalAlignMax : verticalAlign,
-        fill: isFunction2(textColor) ? textColor(
+        fill: isFunction(textColor) ? textColor(
           // (1) In category axis with data zoom, tick is not the original
           // index of axis.data. So tick should not be exposed to user
           // in category axis.
@@ -37503,14 +35823,14 @@ function buildElStyle(axisPointerModel) {
 }
 function buildLabelElOption(elOption, axisModel, axisPointerModel, api2, labelPos) {
   var value = axisPointerModel.get("value");
-  var text2 = getValueLabel(value, axisModel.axis, axisModel.ecModel, axisPointerModel.get("seriesDataIndices"), {
+  var text = getValueLabel(value, axisModel.axis, axisModel.ecModel, axisPointerModel.get("seriesDataIndices"), {
     precision: axisPointerModel.get(["label", "precision"]),
     formatter: axisPointerModel.get(["label", "formatter"])
   });
   var labelModel = axisPointerModel.getModel("label");
   var paddings = normalizeCssArray2(labelModel.get("padding") || 0);
   var font = labelModel.getFont();
-  var textRect = getBoundingRect(text2, font);
+  var textRect = getBoundingRect(text, font);
   var position = labelPos.position;
   var width = textRect.width + paddings[1] + paddings[3];
   var height = textRect.height + paddings[0] + paddings[2];
@@ -37530,7 +35850,7 @@ function buildLabelElOption(elOption, axisModel, axisPointerModel, api2, labelPo
     x: position[0],
     y: position[1],
     style: createTextStyle(labelModel, {
-      text: text2,
+      text,
       font,
       fill: labelModel.getTextColor(),
       padding: paddings,
@@ -37550,7 +35870,7 @@ function confineInContainer(position, width, height, api2) {
 }
 function getValueLabel(value, axis, ecModel, seriesDataIndices, opt) {
   value = axis.scale.parse(value);
-  var text2 = axis.scale.getLabel({
+  var text = axis.scale.getLabel({
     value
   }, {
     // If `precision` is set, width can be fixed (like '12.00500'), which
@@ -37574,12 +35894,12 @@ function getValueLabel(value, axis, ecModel, seriesDataIndices, opt) {
       dataParams && params_1.seriesData.push(dataParams);
     });
     if (isString(formatter)) {
-      text2 = formatter.replace("{value}", text2);
-    } else if (isFunction2(formatter)) {
-      text2 = formatter(params_1);
+      text = formatter.replace("{value}", text);
+    } else if (isFunction(formatter)) {
+      text = formatter(params_1);
     }
   }
-  return text2;
+  return text;
 }
 function getTransformedPosition(axis, value, layoutInfo) {
   var transform = create2();
@@ -38453,15 +36773,15 @@ function assembleTransition(duration, onlyFade) {
   }
   return CSS_TRANSITION_VENDOR + ":" + transitionText;
 }
-function assembleTransform(x, y, toString2) {
+function assembleTransform(x, y, toString) {
   var x0 = x.toFixed(0) + "px";
   var y0 = y.toFixed(0) + "px";
   if (!env_default.transformSupported) {
-    return toString2 ? "top:" + y0 + ";left:" + x0 + ";" : [["top", y0], ["left", x0]];
+    return toString ? "top:" + y0 + ";left:" + x0 + ";" : [["top", y0], ["left", x0]];
   }
   var is3d = env_default.transform3dSupported;
   var translate2 = "translate" + (is3d ? "3d" : "") + "(" + x0 + "," + y0 + (is3d ? ",0" : "") + ")";
-  return toString2 ? "top:0;left:0;" + CSS_TRANSFORM_VENDOR + ":" + translate2 + ";" : [["top", 0], ["left", 0], [TRANSFORM_VENDOR, translate2]];
+  return toString ? "top:0;left:0;" + CSS_TRANSFORM_VENDOR + ":" + translate2 + ";" : [["top", 0], ["left", 0], [TRANSFORM_VENDOR, translate2]];
 }
 function assembleFont(textStyleModel) {
   var cssText = [];
@@ -38547,7 +36867,7 @@ var TooltipHTMLContent = (
       this.el = el;
       var zr = this._zr = api2.getZr();
       var appendTo = opt.appendTo;
-      var container = appendTo && (isString(appendTo) ? document.querySelector(appendTo) : isDom(appendTo) ? appendTo : isFunction2(appendTo) && appendTo(api2.getDom()));
+      var container = appendTo && (isString(appendTo) ? document.querySelector(appendTo) : isDom(appendTo) ? appendTo : isFunction(appendTo) && appendTo(api2.getDom()));
       makeStyleCoord(this._styleCoord, zr, container, api2.getWidth() / 2, api2.getHeight() / 2);
       (container || api2.getDom()).appendChild(el);
       this._api = api2;
@@ -39260,7 +37580,7 @@ var TooltipView = (
             html = format(params0.axisValue, html, useUTC);
           }
           html = formatTpl(html, params, true);
-        } else if (isFunction2(formatter)) {
+        } else if (isFunction(formatter)) {
           var callback = bind(function(cbTicket, html2) {
             if (cbTicket === this._ticket) {
               tooltipContent.setContent(html2, markupStyleCreator, tooltipModel, nearPointColor, positionExpr);
@@ -39298,7 +37618,7 @@ var TooltipView = (
       var vAlign = tooltipModel.get("verticalAlign");
       var rect = el && el.getBoundingRect().clone();
       el && rect.applyTransform(el.transform);
-      if (isFunction2(positionExpr)) {
+      if (isFunction(positionExpr)) {
         positionExpr = positionExpr([x, y], params, content.el, rect, {
           viewSize: [viewWidth, viewHeight],
           contentSize: contentSize.slice()
@@ -39976,7 +38296,7 @@ var LegendView = (
       var style = getLegendStyle(legendIcon, legendItemModel, lineVisualStyle, itemVisualStyle, drawType, isSelected, api2);
       var itemGroup = new Group2();
       var textStyleModel = legendItemModel.getModel("textStyle");
-      if (isFunction2(seriesModel.getLegendIcon) && (!legendIconType || legendIconType === "inherit")) {
+      if (isFunction(seriesModel.getLegendIcon) && (!legendIconType || legendIconType === "inherit")) {
         itemGroup.add(seriesModel.getLegendIcon({
           itemWidth,
           itemHeight,
@@ -40004,7 +38324,7 @@ var LegendView = (
       var content = name;
       if (isString(formatter) && formatter) {
         content = formatter.replace("{name}", name != null ? name : "");
-      } else if (isFunction2(formatter)) {
+      } else if (isFunction(formatter)) {
         content = formatter(name);
       }
       var textColor = isSelected ? textStyleModel.getTextColor() : legendItemModel.get("inactiveColor");
@@ -41560,358 +39880,12 @@ function install11(registers) {
   registers.registerPainter("canvas", Painter_default);
 }
 
-// src/client.jsx
+// src/components/primitives.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
-var NS = "dsh-web-supervision";
-var PANEL_ID = "dsh-web-supervision";
-var API = "/services/supervision/api/supervision";
-var PBASE = "/services/platform";
-function warmPlatformSession() {
-  if (!window.__dshPlatformWarm) {
-    window.__dshPlatformWarm = fetch(`${PBASE}/api/whoami`, {
-      credentials: "same-origin"
-    }).then((r) => r.ok ? true : null).catch(() => null).then((ok) => {
-      if (ok) return;
-      return new Promise((resolve) => {
-        const f = document.createElement("iframe");
-        f.style.display = "none";
-        const done = () => {
-          setTimeout(() => {
-            try {
-              f.remove();
-            } catch {
-            }
-            resolve();
-          }, 250);
-        };
-        f.onload = done;
-        f.onerror = done;
-        f.src = `${PBASE}/oauth_login?next=` + encodeURIComponent(`${PBASE}/api/whoami`);
-        document.body.appendChild(f);
-        setTimeout(done, 8e3);
-      });
-    }).finally(() => {
-      setTimeout(() => {
-        window.__dshPlatformWarm = null;
-      }, 15e3);
-    });
-  }
-  return window.__dshPlatformWarm;
-}
-var COLUMNS = [
-  { key: "assign_date", label: "\u4EA4\u529E\u65F6\u95F4" },
-  { key: "title", label: "\u4EFB\u52A1\u5185\u5BB9" },
-  { key: "accept_criteria", label: "\u5B8C\u6210\u6807\u51C6" },
-  { key: "lead_leader", label: "\u7275\u5934\u9886\u5BFC" },
-  { key: "dept_name", label: "\u8D23\u4EFB\u90E8\u95E8" },
-  { key: "assist_depts", label: "\u914D\u5408\u90E8\u95E8" },
-  { key: "deadline", label: "\u5B8C\u6210\u65F6\u9650" },
-  { key: "progress", label: "\u5B8C\u6210\u60C5\u51B5" },
-  { key: "status", label: "\u5B8C\u6210\u72B6\u6001" },
-  { key: "remark", label: "\u5907\u6CE8" }
-];
-var BUILTIN_FIELDS = COLUMNS.map((c) => c.label);
-var FLOW_REQUIRED = ["\u4EFB\u52A1\u5185\u5BB9", "\u8D23\u4EFB\u90E8\u95E8", "\u5B8C\u6210\u65F6\u9650", "\u5B8C\u6210\u72B6\u6001"];
-var SOURCE_NAMES = {
-  upload: "\u4E0A\u4F20\u6587\u4EF6\u8BC6\u522B",
-  sheet: "\u8868\u683C\u5BFC\u5165",
-  manual: "\u624B\u5DE5\u65B0\u5EFA",
-  dept: "\u90E8\u95E8\u81EA\u884C\u7533\u62A5"
-};
-var PERIOD_NAMES = { weekly: "\u5468", monthly: "\u6708", quarterly: "\u5B63" };
-var STAGE_SECTIONS = [
-  ["accept", "\u843D\u5B9E\u751F\u6548"],
-  ["completion", "\u5B8C\u6210\u9500\u9879"],
-  ["change", "\u53D8\u66F4\u5EF6\u671F"],
-  ["assess", "\u8003\u6838"]
-];
-var STAGE_NAMES = {
-  accept_fill: "\u5F85\u843D\u5B9E",
-  accept_flow: "\u843D\u5B9E\u5BA1\u6279\u4E2D",
-  active: "\u5DF2\u751F\u6548",
-  archived: "\u5DF2\u5F52\u6863"
-};
-var STAGE_TONES = {
-  accept_fill: "warn",
-  accept_flow: "info",
-  active: "info",
-  archived: "muted"
-};
-var STATUS_TONES = {
-  "\u63A8\u8FDB\u4E2D": "info",
-  "\u5DF2\u5B8C\u6210": "ok",
-  "\u5EF6\u671F": "warn",
-  "\u6EDE\u540E": "danger"
-};
-var LINE_TONES = {
-  fill: "warn",
-  flow: "info",
-  active: "info",
-  done: "ok"
-};
-var REP_STATE_TONES = { open: "warn", flow: "info", done: "ok" };
-var ASSESS_TONES = { flow: "info", archived: "muted", rejected: "danger" };
-var CHANGE_TONES = { flow: "info", approved: "ok", rejected: "danger" };
-var TODO_TONES = {
-  directive: "warn",
-  accept_fill: "warn",
-  accept_approve: "info",
-  report_fill: "info",
-  report_approve: "info",
-  completion_approve: "info",
-  change_approve: "info",
-  read: "muted"
-};
-var ASSESS_STATE_NAMES = {
-  flow: "\u8003\u6838\u5BA1\u6279\u4E2D",
-  archived: "\u5DF2\u5F52\u6863",
-  rejected: "\u5DF2\u9000\u56DE"
-};
-var CHANGE_STATE_NAMES = {
-  flow: "\u5BA1\u6279\u4E2D",
-  approved: "\u5DF2\u751F\u6548",
-  rejected: "\u5DF2\u9000\u56DE"
-};
-var REPORT_STATUS_OPTIONS = ["\u63A8\u8FDB\u4E2D", "\u5DF2\u5B8C\u6210", "\u5EF6\u671F", "\u6EDE\u540E"];
-var REPORT_STATE_NAMES = {
-  open: "\u5F85\u586B\u62A5",
-  flow: "\u586B\u62A5\u5BA1\u6279\u4E2D",
-  done: "\u5DF2\u901A\u8FC7"
-};
-var SCORE_OPTIONS = ["\u4F18\u79C0", "\u826F\u597D", "\u5408\u683C", "\u672A\u5B8C\u6210"];
-var LINE_STATUS_NAMES = {
-  fill: "\u5F85\u843D\u5B9E",
-  flow: "\u843D\u5B9E\u5BA1\u6279\u4E2D",
-  active: "\u586B\u62A5\u4E2D",
-  done: "\u5DF2\u5B8C\u6210"
-};
-var CUSTOM_TYPE_NAMES = {
-  text: "\u6587\u672C",
-  number: "\u6570\u5B57",
-  date: "\u65E5\u671F",
-  select: "\u5355\u9009",
-  user: "\u4EBA\u5458",
-  dept: "\u90E8\u95E8"
-};
-var CUSTOM_TYPES = Object.keys(CUSTOM_TYPE_NAMES);
-function levelValue(task, lv, i, deptNames) {
-  if (lv.field === "dept") return deptNames[task.dept_id] || "";
-  return task.classify && task.classify[i] || "";
-}
-function matchCustom(fd, actual, want) {
-  if (!want) return true;
-  const v = actual == null ? "" : String(actual);
-  if (fd.type === "text") return v.includes(want);
-  return v === want;
-}
-var STEP_ROLE_NAMES = {
-  dept_head: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
-  lead_leader: "\u7275\u5934\u9886\u5BFC",
-  issue_leader: "\u4E0B\u8FBE\u9886\u5BFC",
-  principal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA"
-};
-var STEP_STATUS_NAMES = {
-  pending: "\u7B49\u5F85",
-  active: "\u5F85\u5BA1\u6279",
-  approved: "\u5DF2\u901A\u8FC7",
-  rejected: "\u5DF2\u9000\u56DE",
-  read: "\u5DF2\u9605",
-  voided: "\u5DF2\u4F5C\u5E9F"
-};
-var CSS = `
-.dws-root{font-size:14px;line-height:1.65;color:var(--fg-color,#1f2328);
-    height:100%;overflow-y:auto;box-sizing:border-box;overscroll-behavior:contain}
-.dws-root::-webkit-scrollbar{width:10px}
-.dws-root::-webkit-scrollbar-thumb{background:rgba(87,96,106,.28);border-radius:999px;
-    border:2px solid transparent;background-clip:content-box}
-.dws-root::-webkit-scrollbar-thumb:hover{background:rgba(87,96,106,.45);
-    border:2px solid transparent;background-clip:content-box}
-.dws-root *,.dws-drawer *{box-sizing:border-box}
-.dws-pagehead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 16px;flex-wrap:wrap}
-.dws-title{display:flex;align-items:center;gap:10px}
-.dws-title h2{margin:0;font-size:19px;font-weight:700;line-height:1.3}
-.dws-sub{font-size:12px;color:var(--fg-muted,#57606a);margin-top:3px;display:flex;gap:6px;align-items:center}
-.dws-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.dws-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin:0 0 14px}
-.dws-stat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;
-    padding:10px 12px;border:1px solid var(--border-color,#d0d7de);border-radius:10px;
-    background:var(--bg-color,#fff);cursor:pointer;text-align:left;
-    transition:border-color .15s,box-shadow .15s,transform .1s;
-    font:inherit;color:inherit}
-.dws-stat:hover{border-color:var(--accent,#2563eb)}
-.dws-stat.on{border-color:var(--accent,#2563eb);box-shadow:inset 0 0 0 1px var(--accent,#2563eb);
-    background:rgba(37,99,235,.06)}
-.dws-stat-num{font-size:20px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
-.dws-stat-num.bad{color:#d1242f}
-.dws-stat-num.warn{color:#9a6700}
-.dws-stat-label{font-size:11px;color:var(--fg-muted,#57606a)}
-.dws-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
-.dws-card{border:1px solid var(--border-color,#d0d7de);border-radius:12px;
-    background:var(--bg-color,#fff);box-shadow:0 1px 2px rgba(31,35,40,.05);
-    margin:0 0 14px;overflow:hidden}
-.dws-card-head{display:flex;align-items:center;gap:8px;padding:10px 14px;
-    cursor:pointer;user-select:none;flex-wrap:wrap}
-.dws-card-head.static{cursor:default}
-.dws-card-title{font-weight:600;font-size:14px}
-.dws-card-body{padding:0 14px 14px}
-.dws-count{font-size:12px;color:var(--fg-muted,#57606a);font-weight:400}
-.dws-caret{color:var(--fg-muted,#57606a);font-size:11px;transition:transform .15s;display:inline-block;width:12px}
-.dws-pill{display:inline-flex;align-items:center;gap:4px;padding:1px 9px;border-radius:999px;
-    font-size:11px;font-weight:500;line-height:18px;white-space:nowrap}
-.dws-pill.muted{background:var(--bg-muted,#eff1f3);color:var(--fg-muted,#57606a)}
-.dws-pill.info{background:rgba(9,105,218,.10);color:#0969da}
-.dws-pill.ok{background:rgba(26,127,55,.11);color:#1a7f37}
-.dws-pill.warn{background:rgba(191,143,0,.16);color:#9a6700}
-.dws-pill.danger{background:rgba(209,36,47,.09);color:#d1242f}
-.dws-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
-    background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 7px;white-space:nowrap}
-.dws-lab{display:block;font-size:12px;color:var(--fg-muted,#57606a);margin:0 0 4px;font-weight:500}
-.dws-fld{margin:0 0 10px}
-.dws-in{width:100%;min-height:30px;padding:5px 10px;border:1px solid var(--border-color,#d0d7de);border-radius:8px;
-    background:var(--bg-color,#fff);color:var(--fg-color,#1f2328);font-size:13px;font-family:inherit}
-.dws-in:focus{outline:2px solid rgba(37,99,235,.35);outline-offset:-1px;border-color:var(--accent,#2563eb)}
-.dws-in.auto{width:auto}
-textarea.dws-in{min-height:44px;resize:vertical;line-height:1.55}
-.dws-err{color:#d1242f;font-size:12px;margin:6px 0}
-.dws-mini{padding:2px 10px;font-size:12px;border:1px solid var(--border-color,#d0d7de);border-radius:6px;
-    background:var(--bg-color,#fff);cursor:pointer;color:var(--fg-color,#1f2328);font-family:inherit}
-.dws-mini:hover{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb)}
-.dws-table{width:100%;border-collapse:collapse;font-size:13px}
-.dws-table th{text-align:left;padding:8px 10px;font-size:12px;font-weight:600;
-    color:var(--fg-muted,#57606a);border-bottom:1px solid var(--border-color,#d0d7de);
-    background:var(--bg-color,#fff);white-space:nowrap}
-.dws-table td{padding:8px 10px;border-bottom:1px solid var(--border-color,#e7ecf0);vertical-align:top}
-.dws-row{cursor:pointer;transition:background .1s}
-.dws-row:hover{background:var(--bg-muted,#f6f8fa)}
-.dws-group td{background:var(--bg-muted,#f6f8fa);font-weight:600;font-size:12.5px;
-    border-bottom:1px solid var(--border-color,#d0d7de)}
-.dws-detail-td{background:var(--bg-muted,#fafbfc);padding:12px 14px;border-bottom:1px solid var(--border-color,#d0d7de)}
-.dws-late{color:#d1242f}
-.dws-empty{padding:20px;text-align:center;color:var(--fg-muted,#57606a);font-size:13px}
-.dws-attn{border:1px solid rgba(209,36,47,.35);background:rgba(209,36,47,.05);
-    border-radius:12px;padding:10px 14px;margin:0 0 12px}
-.dws-attn-title{font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;color:#d1242f}
-.dws-attn-item{font-size:13px;margin-top:5px;line-height:1.6}
-.dws-todo{display:flex;align-items:center;gap:8px;padding:7px 10px;
-    border:1px solid var(--border-color,#e4e9ee);border-radius:8px;margin-top:8px;
-    font-size:13px;flex-wrap:wrap}
-.dws-todo-text{flex:1;min-width:200px;line-height:1.5}
-.dws-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-color,#d0d7de);
-    border-radius:8px;padding:3px 10px;font-size:13px;cursor:pointer;user-select:none;
-    background:var(--bg-color,#fff);margin:0 6px 6px 0;transition:all .12s}
-.dws-chip:hover{border-color:var(--accent,#2563eb)}
-.dws-chip.on{border-color:var(--accent,#2563eb);background:rgba(37,99,235,.07)}
-.dws-chip input{margin:0;accent-color:var(--accent,#2563eb)}
-.dws-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
-    gap:4px 16px;margin:10px 0;font-size:12.5px}
-.dws-kv-k{color:var(--fg-muted,#57606a)}
-.dws-sec{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:12px 0 6px}
-.dws-drawer{position:fixed;top:0;right:0;bottom:0;width:420px;
-    background:var(--bg-color,#fff);border-left:1px solid var(--border-color,#d0d7de);
-    box-shadow:-8px 0 24px rgba(31,35,40,.14);z-index:1000;
-    display:flex;flex-direction:column}
-.dws-drawer.wide{width:760px}
-.dws-drawer.mid{width:520px}
-.dws-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;
-    padding:14px 16px;border-bottom:1px solid var(--border-color,#e7ecf0)}
-.dws-drawer-head h3{margin:0;font-size:15px;font-weight:700}
-.dws-drawer-body{flex:1;overflow-y:auto;padding:14px 16px}
-.dws-drawer-foot{padding:12px 16px;border-top:1px solid var(--border-color,#e7ecf0);
-    display:flex;gap:8px;align-items:center}
-.dws-tl{margin:6px 0 0;display:flex;flex-direction:column}
-.dws-tl-item{position:relative;padding:0 0 12px 24px;margin-left:9px;
-    border-left:2px solid var(--border-color,#d0d7de);font-size:12.5px}
-.dws-tl-item:last-child{padding-bottom:2px}
-.dws-tl-item:before{content:'';position:absolute;left:-7px;top:3px;width:10px;height:10px;
-    border-radius:50%;background:var(--border-color,#c6cfd6);border:2px solid var(--bg-color,#fff)}
-.dws-tl-item.done:before{background:#1a7f37}
-.dws-tl-item.act:before{background:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.2)}
-.dws-tl-item.rej:before{background:#d1242f;box-shadow:0 0 0 3px rgba(209,36,47,.15)}
-.dws-tl-cm{color:var(--fg-muted,#57606a);margin-top:1px}
-.dws-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
-.dws-chart-title{font-weight:600;font-size:13px;margin-bottom:6px}
-.dws-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:12px;margin-top:4px}
-.dws-cal-h{text-align:center;color:var(--fg-muted,#57606a);font-size:11px;padding:2px 0}
-.dws-cal-d{text-align:center;padding:5px 0;border-radius:8px;border:1px solid transparent}
-.dws-cal-d.has{cursor:pointer;background:rgba(209,36,47,.07);border-color:rgba(209,36,47,.28)}
-.dws-cal-d.has:hover{background:rgba(209,36,47,.14)}
-.dws-cal-d.on{background:var(--accent,#2563eb);color:#fff}
-.dws-cal-n{font-size:10px;color:#d1242f;font-weight:600;margin-left:2px}
-.dws-cal-d.on .dws-cal-n{color:#fff}
-.dws-info{font-size:12px;padding:6px 10px;margin:4px 0;border-radius:8px;
-    background:rgba(9,105,218,.07)}
-.dws-directive{font-size:12px;padding:6px 10px;margin:4px 0;border-radius:8px;
-    background:rgba(191,143,0,.10);border:1px solid rgba(191,143,0,.25)}
-.dws-subcard{border:1px solid var(--border-color,#e4e9ee);border-radius:10px;
-    padding:10px 12px;margin-bottom:8px;background:var(--bg-color,#fff);
-    transition:border-color .15s,box-shadow .15s}
-.dws-subcard:hover{border-color:var(--accent,#2563eb);
-    box-shadow:0 2px 10px rgba(31,35,40,.07)}
-.dws-muted{color:var(--fg-muted,#57606a)}
-.dws-views{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
-.dws-view{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;
-    border:1px solid var(--border-color,#d0d7de);border-radius:999px;
-    background:var(--bg-color,#fff);cursor:pointer;font:inherit;color:inherit;
-    transition:all .12s}
-.dws-view:hover{border-color:var(--accent,#2563eb)}
-.dws-view.on{border-color:var(--accent,#2563eb);color:var(--accent,#2563eb);
-    background:rgba(37,99,235,.07);font-weight:600}
-.dws-approve-group{border:1px solid var(--border-color,#d0d7de);border-radius:10px;
-    padding:10px 12px;margin:0 0 10px}
-.dws-approve-head{display:flex;align-items:center;gap:10px;cursor:pointer;
-    user-select:none;flex-wrap:wrap}
-.dws-rate{font-size:12px;color:var(--fg-muted,#57606a);
-    background:var(--bg-muted,#eff1f3);border-radius:6px;padding:1px 8px}
-`;
-function fetchOrg(setDeptNames, setOrgUsers) {
-  fetch("/services/supervision/api/org", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => {
-    if (!b) return;
-    setDeptNames(Object.fromEntries(
-      (b.departments || []).map((d) => [d.id, d.name])
-    ));
-    const s = /* @__PURE__ */ new Set();
-    for (const d of b.departments || []) {
-      for (const u of d.members || []) s.add(u);
-      for (const u of Object.values(d.roles || {})) if (u) s.add(u);
-    }
-    if (b.principal) s.add(b.principal);
-    for (const u of b.inspectors || []) s.add(u);
-    setOrgUsers([...s].sort());
-  }).catch(() => {
-  });
-}
-async function aapi(path, opts) {
-  const r = await fetch(`/services/supervision/api${path}`, {
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    ...opts
-  });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    throw Object.assign(
-      new Error(body.error || `HTTP ${r.status}`),
-      { status: r.status }
-    );
-  }
-  return body;
-}
-async function api(path, opts) {
-  const r = await fetch(`${API}${path}`, {
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    ...opts
-  });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    throw Object.assign(
-      new Error(body.error || `HTTP ${r.status}`),
-      {
-        status: r.status,
-        loginUrl: r.status === 401 ? body.login_url || "/services/supervision/oauth_login" : body.login_url
-      }
-    );
-  }
-  return body;
+use([install2, install, install3, install6, install10, install7, install11]);
+function Button({ variant = "outline", className = "", type = "button", children, ...rest }) {
+  const cls = variant === "primary" ? "dws-btn pri" : "dws-btn";
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type, className: `${cls}${className ? ` ${className}` : ""}`, ...rest, children });
 }
 function Field({ label, children }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-fld", children: [
@@ -41933,869 +39907,49 @@ function Pill({ tone, children, testid, style }) {
 function Section({ children }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-sec", children });
 }
+var SafeBoundary = class extends import_react.default.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error2) {
+    return { error: error2 };
+  }
+  render() {
+    if (this.state.error) {
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", style: { padding: 20, margin: "12px 0" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-err", style: { margin: "0 0 10px" }, children: [
+          "\u89C6\u56FE\u52A0\u8F7D\u9047\u5230\u5F02\u5E38\uFF1A",
+          this.state.error?.message || "\u6570\u636E\u5237\u65B0\u4E2D"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, { variant: "outline", onClick: () => {
+          this.setState({ error: null });
+          if (this.props.onRetry) this.props.onRetry();
+        }, children: "\u91CD\u65B0\u52A0\u8F7D" })
+      ] });
+    }
+    return this.props.children;
+  }
+};
 function Drawer({ title, kind, testid, onClose, children, foot, width }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-    "div",
-    {
-      className: `dws-drawer ${kind || ""}`,
-      "data-testid": testid,
-      style: width ? { width } : void 0,
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-drawer-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: title }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "dws-mini", onClick: onClose, "aria-label": "close", children: "\u2715" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-drawer-body", children }),
-        foot && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-drawer-foot", children: foot })
-      ]
-    }
-  );
-}
-function CreateDrawer({ t, categories, onClose, onCreated, me, deptNames: deptNamesProp }) {
-  const declaring = !me?.inspector;
-  const [depts, setDepts] = (0, import_react.useState)(null);
-  const [form, setForm] = (0, import_react.useState)({
-    category_id: categories[0]?.id,
-    assign_date: "",
-    title: "",
-    dept_id: "",
-    lead_leader: "",
-    dept_admin: "",
-    dept_head: "",
-    issue_leader: "",
-    principal: "",
-    executor: "",
-    deadline: "",
-    progress: "",
-    status: "\u63A8\u8FDB\u4E2D",
-    remark: ""
-  });
-  const [resp, setResp] = (0, import_react.useState)([]);
-  const [allDepts, setAllDepts] = (0, import_react.useState)(false);
-  const [assist, setAssist] = (0, import_react.useState)([]);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [classify, setClassify] = (0, import_react.useState)({});
-  const [extra, setExtra] = (0, import_react.useState)({});
-  const [org, setOrg] = (0, import_react.useState)(null);
-  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
-  const curCat = categories.find((c) => c.id === Number(form.category_id));
-  const cols = curCat?.config?.columns || BUILTIN_FIELDS;
-  const req = curCat?.config?.required || [];
-  const levels = curCat?.config?.levels || [];
-  const cfields = curCat?.config?.custom_fields || [];
-  const show = (label) => cols.includes(label);
-  const star = (label) => req.includes(label) ? " *" : "";
-  (0, import_react.useEffect)(() => {
-    if (declaring) {
-      setDepts({
-        departments: (me?.dept_admin_of || []).map(
-          (id) => ({ id, name: deptNamesProp?.[id] || `#${id}`, enabled: true })
-        )
-      });
-    } else {
-      api("/depts").then((b) => setDepts(b)).catch((e2) => setErr(e2.message));
-    }
-    fetch("/services/supervision/api/org", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => b && setOrg(b)).catch(() => {
-    });
-  }, []);
-  const deptNames = Object.fromEntries(
-    (depts?.departments || []).map((d) => [d.id, d.name])
-  );
-  const orgUsers = (() => {
-    const s = /* @__PURE__ */ new Set();
-    for (const d of org?.departments || []) {
-      for (const u of d.members || []) s.add(u);
-      for (const u of Object.values(d.roles || {})) if (u) s.add(u);
-    }
-    if (org?.principal) s.add(org.principal);
-    for (const u of org?.inspectors || []) s.add(u);
-    return [...s].sort();
-  })();
-  const toggleId = (list, setList, id) => setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const effResp = allDepts ? (depts?.departments || []).filter((d) => d.enabled).map((d) => d.id) : resp;
-  const single = !allDepts && resp.length === 1;
-  (0, import_react.useEffect)(() => {
-    if (declaring && resp.length === 0 && (me?.dept_admin_of || []).length > 0) {
-      setResp([me.dept_admin_of[0]]);
-    }
-  }, [declaring, me, resp.length]);
-  const submit = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      if (declaring && resp.length !== 1) {
-        throw new Error(t("declOneDept"));
-      }
-      const body = { ...form };
-      if (allDepts) {
-        body.all_depts = true;
-      } else {
-        body.dept_ids = resp;
-      }
-      delete body.dept_id;
-      if (!single) {
-        delete body.lead_leader;
-        delete body.dept_admin;
-        delete body.dept_head;
-      }
-      if (assist.length) body.assist_dept_ids = assist;
-      if (levels.length) {
-        body.classify = levels.map(
-          (lv, i) => lv.field ? "" : classify[i] || ""
-        );
-      }
-      const ex = {};
-      for (const fd of cfields) {
-        if (extra[fd.key] !== "" && extra[fd.key] != null) {
-          ex[fd.key] = extra[fd.key];
-        }
-      }
-      if (Object.keys(ex).length) body.extra = ex;
-      await api("/tasks", { method: "POST", body: JSON.stringify(body) });
-      onCreated();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-    Drawer,
-    {
-      testid: "sup-drawer",
-      title: declaring ? t("declareTask") : t("createTask"),
-      onClose,
-      foot: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", disabled: busy, onClick: submit, children: t("submit") }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: onClose, children: t("cancel") })
-      ] }),
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("category"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", { className: "dws-in", value: form.category_id, onChange: set2("category_id"), children: categories.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: c.id, children: c.name }, c.id)) }) }),
-        show("\u4EA4\u529E\u65F6\u95F4") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("assignDate") + star("\u4EA4\u529E\u65F6\u95F4"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "date", className: "dws-in", value: form.assign_date, onChange: set2("assign_date") }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("title"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "dws-in", style: { minHeight: 64 }, value: form.title, onChange: set2("title") }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("dept"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-resp-depts", children: [
-          !declaring && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: `dws-chip ${allDepts ? "on" : ""}`, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              "input",
-              {
-                type: "checkbox",
-                checked: allDepts,
-                "data-testid": "sup-all-depts",
-                onChange: (e2) => setAllDepts(e2.target.checked)
-              }
-            ),
-            t("allDepts")
-          ] }),
-          !allDepts && (depts?.departments || []).map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-            "label",
-            {
-              className: `dws-chip ${resp.includes(d.id) ? "on" : ""}`,
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  "input",
-                  {
-                    type: "checkbox",
-                    checked: resp.includes(d.id),
-                    "data-testid": `sup-resp-${d.id}`,
-                    onChange: () => {
-                      const next = resp.includes(d.id) ? resp.filter((x) => x !== d.id) : [...resp, d.id];
-                      setResp(next);
-                      if (next.length === 1) {
-                        const dd = (depts?.departments || []).find((x) => x.id === next[0]);
-                        setForm({
-                          ...form,
-                          dept_admin: dd?.roles?.admin || "",
-                          dept_head: dd?.roles?.head || "",
-                          lead_leader: dd?.roles?.leader || "",
-                          principal: depts?.principal || ""
-                        });
-                      }
-                    }
-                  }
-                ),
-                d.name
-              ]
-            },
-            d.id
-          ))
-        ] }) }),
-        single && !declaring && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("deptAdmin"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.dept_admin, onChange: set2("dept_admin") }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("deptHead"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.dept_head, onChange: set2("dept_head") }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("leadLeader"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.lead_leader, onChange: set2("lead_leader") }) })
-        ] }),
-        !single && effResp.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-info", "data-testid": "sup-resp-roles", children: effResp.map((id) => {
-          const d = (depts?.departments || []).find((x) => x.id === id);
-          return d ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-            d.name,
-            "\uFF1A",
-            d.roles?.admin || "\u2014",
-            " / ",
-            d.roles?.head || "\u2014",
-            " / ",
-            d.roles?.leader || "\u2014"
-          ] }, id) : null;
-        }) }),
-        !declaring && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("assistDepts"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-assist-depts", children: (depts?.departments || []).filter((d) => !effResp.includes(d.id)).map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "label",
-          {
-            className: `dws-chip ${assist.includes(d.id) ? "on" : ""}`,
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                "input",
-                {
-                  type: "checkbox",
-                  checked: assist.includes(d.id),
-                  "data-testid": `sup-assist-${d.id}`,
-                  onChange: () => toggleId(assist, setAssist, d.id)
-                }
-              ),
-              d.name
-            ]
-          },
-          d.id
-        )) }) }),
-        !declaring && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("issueLeader"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.issue_leader, onChange: set2("issue_leader") }) }),
-        !declaring && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("principal"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.principal, onChange: set2("principal") }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("deadline"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "date", className: "dws-in", value: form.deadline, onChange: set2("deadline") }) }),
-        show("\u5B8C\u6210\u60C5\u51B5") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("progress") + star("\u5B8C\u6210\u60C5\u51B5"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.progress, onChange: set2("progress"), "data-testid": "sup-create-progress" }) }),
-        show("\u5907\u6CE8") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("remark") + star("\u5907\u6CE8"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.remark, onChange: set2("remark") }) }),
-        levels.map((lv, i) => !lv.field && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: lv.name, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            className: "dws-in",
-            value: classify[i] || "",
-            "data-testid": `sup-cl-${i}`,
-            onChange: (e2) => setClassify({ ...classify, [i]: e2.target.value })
-          }
-        ) }, i)),
-        cfields.map((fd) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: fd.label + (fd.required ? " *" : ""), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          CustomInput,
-          {
-            fd,
-            value: extra[fd.key] || "",
-            deptNames,
-            orgUsers,
-            testid: `sup-x-${fd.key}`,
-            onChange: (v) => setExtra({ ...extra, [fd.key]: v })
-          }
-        ) }, fd.key)),
-        err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err })
-      ]
-    }
-  );
-}
-function AcceptForm({ task, line, t, onDone }) {
-  const [form, setForm] = (0, import_react.useState)({
-    executor: line?.executor || task.executor || "",
-    accept_criteria: line?.accept_criteria || task.accept_criteria || "",
-    deadline: line?.deadline || task.deadline || "",
-    feedback_freq: line?.feedback_freq || task.feedback_freq || ""
-  });
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
-  const submit = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const body = { ...form };
-      if (line) body.dept_id = line.dept_id;
-      await api(`/tasks/${task.id}/accept`, {
-        method: "POST",
-        body: JSON.stringify(body)
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-accept-form", children: [
-    line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-lab", style: { marginBottom: 8 }, children: line.dept_name }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("executor"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.executor, onChange: set2("executor") }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("acceptCriteria"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "dws-in", value: form.accept_criteria, onChange: set2("accept_criteria") }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("deadline"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "date", className: "dws-in", value: form.deadline, onChange: set2("deadline") }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("feedbackFreq"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: form.feedback_freq, onChange: set2("feedback_freq"), placeholder: t("feedbackFreqPh") }) }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", disabled: busy, onClick: submit, "data-testid": "sup-accept-submit", children: t("acceptSubmit") })
-  ] });
-}
-function ApproveBox({ step, t, onDone, scoreRequired, principal }) {
-  const [comment, setComment] = (0, import_react.useState)("");
-  const [score, setScore] = (0, import_react.useState)("");
-  const [included, setIncluded] = (0, import_react.useState)(true);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const isCompletion = step.stage === "completion";
-  const principalStep = step.stage === "accept" && (step.role === "principal" || step.approver === principal);
-  const act = async (action) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const body = { action, comment, score };
-      if (principalStep && !included) {
-        body.included = false;
-      }
-      await api(`/steps/${step.id}`, {
-        method: "POST",
-        body: JSON.stringify(body)
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-approve-box", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-lab", style: { marginBottom: 6 }, children: [
-      t("myStep"),
-      "\uFF1A",
-      STEP_ROLE_NAMES[step.role] || step.role,
-      isCompletion ? `\uFF08${t("completionStage")}\uFF09` : ""
-    ] }),
-    principalStep && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "label",
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-backdrop", onClick: onClose }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "div",
       {
-        style: { display: "block", fontSize: 13, marginBottom: 6 },
-        "data-testid": "sup-include-check",
+        className: `dws-drawer ${kind || ""}`,
+        "data-testid": testid,
+        style: width ? { width } : void 0,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              type: "checkbox",
-              checked: included,
-              onChange: (e2) => setIncluded(e2.target.checked)
-            }
-          ),
-          " ",
-          t("includeInSup")
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-drawer-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { style: { flex: 1, minWidth: 0 }, children: title }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "dws-mini", onClick: onClose, "aria-label": "close", children: "\u2715" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-drawer-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SafeBoundary, { children }) }),
+          foot && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-drawer-foot", children: foot })
         ]
-      }
-    ),
-    isCompletion && scoreRequired && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("score"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "dws-in", value: score, onChange: (e2) => setScore(e2.target.value), "data-testid": "sup-score", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("pickScore") }),
-      SCORE_OPTIONS.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: o, children: o }, o))
-    ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("comment"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: comment, onChange: (e2) => setComment(e2.target.value) }) }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", disabled: busy, onClick: () => act("approve"), "data-testid": "sup-approve", children: t("approve") }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", disabled: busy, onClick: () => act("reject"), "data-testid": "sup-reject", children: t("reject") })
-    ] })
-  ] });
-}
-function DirectiveForm({ task, t, onDone }) {
-  const [text2, setText] = (0, import_react.useState)("");
-  const [err, setErr] = (0, import_react.useState)(null);
-  const submit = async () => {
-    setErr(null);
-    try {
-      await api(`/tasks/${task.id}/directives`, {
-        method: "POST",
-        body: JSON.stringify({ text: text2 })
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { margin: "8px 0" }, "data-testid": "sup-directive-form", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          value: text2,
-          placeholder: t("directivePh"),
-          onChange: (e2) => setText(e2.target.value)
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.Button,
-        {
-          variant: "outline",
-          onClick: submit,
-          "data-testid": "sup-directive-add",
-          children: t("addDirective")
-        }
-      )
-    ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-err", children: [
-      " ",
-      err
-    ] })
-  ] });
-}
-function NoteForm({ task, line, t, onDone }) {
-  const [note, setNote] = (0, import_react.useState)("");
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const submit = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api(`/tasks/${task.id}/notes`, {
-        method: "POST",
-        body: JSON.stringify({ note, dept_id: line?.dept_id })
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-note-form", style: { marginTop: 6 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          value: note,
-          placeholder: t("assistNotePh"),
-          "data-testid": "sup-note-input",
-          onChange: (e2) => setNote(e2.target.value)
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          disabled: busy || !note.trim(),
-          onClick: submit,
-          "data-testid": "sup-note-submit",
-          children: t("assistNote")
-        }
-      )
-    ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err })
-  ] });
-}
-function ChangeForm({ task, line, t, onDone }) {
-  const [form, setForm] = (0, import_react.useState)({
-    new_criteria: "",
-    new_deadline: "",
-    reason: ""
-  });
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
-  const submit = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api(`/tasks/${task.id}/changes`, {
-        method: "POST",
-        body: JSON.stringify({ ...form, dept_id: line.dept_id })
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-change-form-${line.dept_id}`, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-lab", style: { marginBottom: 8 }, children: [
-      line.dept_name,
-      " \xB7 ",
-      t("submitChange")
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("newCriteria"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        className: "dws-in",
-        value: form.new_criteria,
-        "data-testid": "sup-change-criteria",
-        onChange: set2("new_criteria")
-      }
-    ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("newDeadline"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        type: "date",
-        className: "dws-in",
-        value: form.new_deadline,
-        "data-testid": "sup-change-deadline",
-        onChange: set2("new_deadline")
-      }
-    ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: `${t("changeReason")} *`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        className: "dws-in",
-        value: form.reason,
-        "data-testid": "sup-change-reason",
-        onChange: set2("reason")
-      }
-    ) }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
-      {
-        variant: "primary",
-        disabled: busy,
-        onClick: submit,
-        "data-testid": "sup-change-submit",
-        children: t("submitChange")
       }
     )
-  ] });
-}
-function ReadBox({ step, t, onDone }) {
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const mark = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api(`/steps/${step.id}`, {
-        method: "POST",
-        body: JSON.stringify({ action: "read" })
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-read-box", style: { margin: "8px 0" }, children: [
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", disabled: busy, onClick: mark, "data-testid": "sup-read", children: t("markRead") })
-  ] });
-}
-var _uiWorkspace = null;
-var _workspaces = null;
-var openAgentSession = async (prompt) => {
-  try {
-    let ws = await (_workspaces?.initializeDefault?.().catch?.(() => void 0) ?? Promise.resolve(void 0));
-    if (!ws && _uiWorkspace?.listDirectory) {
-      const home = await _uiWorkspace.listDirectory();
-      if (home?.path) {
-        ws = await _workspaces?.create?.({ path: home.path });
-      }
-    }
-    if (ws?.workspaceId) {
-      _uiWorkspace?.startSession(ws.workspaceId, {
-        prompt,
-        whenDraftExists: "replace"
-      });
-      return;
-    }
-  } catch (e2) {
-    console.warn("[sup] workspace init failed", e2);
-  }
-  _uiWorkspace?.startSession(void 0, {
-    prompt,
-    whenDraftExists: "replace"
-  });
-};
-function SimilarBox({ task, t, onDone }) {
-  const cands = task.similar_candidates || [];
-  const links = task.links || [];
-  const [other, setOther] = (0, import_react.useState)("");
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-similar", style: { marginTop: 8 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("similar") }),
-    cands.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "div",
-      {
-        "data-testid": `sup-sim-${c.id}`,
-        className: "dws-todo",
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: c.other_code || `#${c.other_id}` }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-todo-text", children: c.reason }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "button",
-            {
-              className: "dws-mini",
-              "data-testid": `sup-sim-ok-${c.id}`,
-              onClick: () => api(
-                `/tasks/${task.id}/similar/${c.other_id}`,
-                {
-                  method: "POST",
-                  body: JSON.stringify({ action: "confirm" })
-                }
-              ).then(onDone),
-              children: t("simConfirm")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "button",
-            {
-              className: "dws-mini",
-              "data-testid": `sup-sim-no-${c.id}`,
-              onClick: () => api(
-                `/tasks/${task.id}/similar/${c.other_id}`,
-                {
-                  method: "POST",
-                  body: JSON.stringify({ action: "dismiss" })
-                }
-              ).then(onDone),
-              children: t("simDismiss")
-            }
-          )
-        ]
-      },
-      c.id
-    )),
-    links.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "div",
-      {
-        "data-testid": `sup-linked-${l.task_id}`,
-        className: "dws-todo",
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-            t("linked"),
-            " ",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: l.code || `#${l.task_id}` }),
-            " ",
-            l.title
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "button",
-            {
-              className: "dws-mini",
-              "data-testid": `sup-unlink-${l.task_id}`,
-              onClick: () => api(`/tasks/${task.id}/links/${l.task_id}`, {
-                method: "DELETE"
-              }).then(onDone),
-              children: t("unlink")
-            }
-          )
-        ]
-      },
-      l.task_id
-    )),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6, marginTop: 6 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          style: { width: 160 },
-          placeholder: t("linkById"),
-          value: other,
-          "data-testid": "sup-link-input",
-          onChange: (e2) => setOther(e2.target.value)
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          "data-testid": "sup-link-add",
-          onClick: () => api(`/tasks/${task.id}/links`, {
-            method: "POST",
-            body: JSON.stringify(
-              /^\d+$/.test(other.trim()) ? { other_id: Number(other.trim()) } : { other_code: other.trim() }
-            )
-          }).then(onDone).catch(() => {
-          }),
-          children: t("linkAdd")
-        }
-      )
-    ] })
-  ] });
-}
-function AssessForm({ task, t, onDone, onClose }) {
-  const [note, setNote] = (0, import_react.useState)("");
-  const [file, setFile] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const submit = async () => {
-    setErr(null);
-    let fileData = null;
-    if (file) {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 8192) {
-        bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      }
-      fileData = btoa(bin);
-    }
-    try {
-      await api(`/tasks/${task.id}/assess`, {
-        method: "POST",
-        body: JSON.stringify({
-          note,
-          file_name: file ? file.name : null,
-          file_data: fileData
-        })
-      });
-      setNote("");
-      setFile(null);
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-assess-form", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-lab", style: { marginBottom: 8 }, children: t("assessGo") }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("assessNote"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        className: "dws-in",
-        value: note,
-        "data-testid": "sup-assess-note",
-        onChange: (e2) => setNote(e2.target.value)
-      }
-    ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: "\u9644\u4EF6", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        type: "file",
-        className: "dws-in",
-        "data-testid": "sup-assess-file",
-        onChange: (e2) => setFile(e2.target.files[0] || null)
-      }
-    ) }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.Button,
-        {
-          variant: "primary",
-          onClick: submit,
-          "data-testid": "sup-assess-submit",
-          children: t("assessGo")
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: onClose, children: t("cancel") })
-    ] })
-  ] });
-}
-function ReportForm({ report, t, directive, links, prior, onDone }) {
-  const [form, setForm] = (0, import_react.useState)(() => {
-    const base2 = {
-      report_status: "\u63A8\u8FDB\u4E2D",
-      progress_note: "",
-      progress_pct: "",
-      delay_note: ""
-    };
-    if (!report.draft) return base2;
-    try {
-      const d = JSON.parse(report.draft);
-      for (const k of Object.keys(base2)) {
-        if (d[k] !== void 0 && d[k] !== null) base2[k] = String(d[k]);
-      }
-    } catch (e2) {
-    }
-    return base2;
-  });
-  const askAgent = () => openAgentSession([
-    "\u8BF7\u5E2E\u6211\u8D77\u8349\u7763\u529E\u4EFB\u52A1\u7684\u8FDB\u5C55\u586B\u62A5\u3002\u6B65\u9AA4\uFF1A",
-    `1. \u7528 sup_task_detail \u5DE5\u5177\u8BFB\u53D6\u4EFB\u52A1 id=${report.task_id} \u7684\u8BE6\u60C5\u548C\u5386\u6B21\u8FDB\u5C55\uFF1B`,
-    "2. \u6839\u636E\u4E0A\u9762\u7684\u6750\u6599\u8D77\u8349\u672C\u671F\u8FDB\u5C55\uFF08\u5B8C\u6210\u60C5\u51B5/\u8FDB\u5C55\u8BF4\u660E/\u8FDB\u5EA6\u767E\u5206\u6BD4/\u5EF6\u671F\u8BF4\u660E\uFF09\uFF1B",
-    `3. \u7528 sup_report_draft \u5DE5\u5177\u628A\u8349\u7A3F\u5199\u8FDB\u586B\u62A5 id=${report.id}\uFF08report_id=${report.id}\uFF09\u3002`,
-    "\u5199\u597D\u540E\u544A\u8BC9\u6211\uFF0C\u6211\u4F1A\u56DE\u7763\u529E\u9875\u9762\u68C0\u67E5\u540E\u81EA\u5DF1\u63D0\u4EA4\u2014\u2014\u4E0D\u8981\u66FF\u6211\u63D0\u4EA4\u3002"
-  ].join("\n"));
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
-  const submit = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api(`/reports/${report.id}/submit`, {
-        method: "POST",
-        body: JSON.stringify({
-          ...form,
-          progress_pct: form.progress_pct === "" ? null : Number(form.progress_pct)
-        })
-      });
-      onDone();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fillPrior = () => setForm({
-    ...form,
-    report_status: prior.report_status || "\u63A8\u8FDB\u4E2D",
-    progress_note: prior.progress_note || form.progress_note,
-    progress_pct: prior.progress_pct != null ? String(prior.progress_pct) : form.progress_pct,
-    delay_note: prior.delay_note || ""
-  });
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-report-form", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontWeight: 600, marginBottom: 6, display: "flex", gap: 8, alignItems: "center" }, children: [
-      t("reportTitle"),
-      " ",
-      report.period_start,
-      " ~ ",
-      report.period_end,
-      report.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-      prior && prior.progress_note != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          type: "button",
-          "data-testid": "sup-prior",
-          onClick: fillPrior,
-          children: t("fillPrior")
-        }
-      )
-    ] }),
-    (links || []).map((l) => l.latest && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-info", "data-testid": `sup-link-${l.task_id}`, children: [
-      t("linkedLatest"),
-      " ",
-      l.title,
-      "\uFF08",
-      l.code,
-      "\uFF09\uFF1A",
-      l.latest.progress_note,
-      l.latest.progress_pct != null && ` ${l.latest.progress_pct}%`,
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          style: { marginLeft: 8 },
-          "data-testid": `sup-cite-${l.task_id}`,
-          onClick: () => setForm({
-            ...form,
-            progress_note: l.latest.progress_note || form.progress_note,
-            progress_pct: l.latest.progress_pct != null ? String(l.latest.progress_pct) : form.progress_pct
-          }),
-          children: t("cite")
-        }
-      )
-    ] }, l.task_id)),
-    directive && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-directive", "data-testid": "sup-report-directive", children: [
-      t("directiveBy"),
-      "\uFF08",
-      STEP_ROLE_NAMES[directive.role] || directive.role,
-      " ",
-      directive.author,
-      "\uFF09\uFF1A",
-      directive.text,
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-        " ",
-        String(directive.created_at).slice(0, 16)
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("reportStatus"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", { className: "dws-in", value: form.report_status, onChange: set2("report_status"), "data-testid": "sup-report-status", children: REPORT_STATUS_OPTIONS.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: o, children: o }, o)) }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("progressNote"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "dws-in", value: form.progress_note, onChange: set2("progress_note"), "data-testid": "sup-progress-note" }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("progressPct"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "number", min: "0", max: "100", className: "dws-in", value: form.progress_pct, onChange: set2("progress_pct") }) }),
-    form.report_status === "\u5EF6\u671F" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("delayNote"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "dws-in", value: form.delay_note, onChange: set2("delay_note"), "data-testid": "sup-delay-note" }) }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", disabled: busy, onClick: submit, "data-testid": "sup-report-submit", children: t("reportSubmit") }),
-      _uiWorkspace && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.Button,
-        {
-          variant: "outline",
-          disabled: busy,
-          onClick: askAgent,
-          "data-testid": "sup-report-draft-by-agent",
-          children: t("draftByAgent")
-        }
-      )
-    ] })
   ] });
 }
 function StepChain({ steps, t, testid }) {
@@ -42806,7 +39960,7 @@ function StepChain({ steps, t, testid }) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         STEP_ROLE_NAMES[s.role] || s.role,
         "\uFF08",
-        s.approver,
+        uName(s.approver),
         "\uFF09\uFF1A",
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: s.status === "approved" || s.status === "read" ? "ok" : s.status === "rejected" ? "danger" : s.status === "active" ? "info" : "muted", children: STEP_STATUS_NAMES[s.status] || s.status })
       ] }),
@@ -42817,802 +39971,6 @@ function StepChain({ steps, t, testid }) {
       ] })
     ] }, s.id)) })
   ] });
-}
-function TaskDetail({ task, me, t, cat, onChanged, today }) {
-  const [detail, setDetail] = (0, import_react.useState)(null);
-  const [assessOpen, setAssessOpen] = (0, import_react.useState)(false);
-  const load = () => api(`/tasks/${task.id}`).then(setDetail).catch(() => {
-  });
-  (0, import_react.useEffect)(() => {
-    load();
-  }, [task.id]);
-  if (!detail) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", children: t("loading") });
-  const steps = detail.steps || [];
-  const acceptSteps = steps.filter((s) => s.stage === "accept");
-  const accMax = /* @__PURE__ */ new Map();
-  for (const st of acceptSteps) {
-    const k = st.dept_id || 0;
-    accMax.set(k, Math.max(accMax.get(k) || 0, st.round));
-  }
-  const curAccept = acceptSteps.filter(
-    (s) => s.round === accMax.get(s.dept_id || 0)
-  );
-  const rep = detail.current_report;
-  const openReps = detail.open_reports || (rep ? [rep] : []);
-  const directives = detail.directives || [];
-  const latestDir = directives.length ? directives[directives.length - 1] : null;
-  const canDirect = me && ([detail.lead_leader, detail.issue_leader, detail.principal].includes(me.username) || (detail.dept_lines || []).some((l) => l.lead_leader === me.username));
-  const repRounds = openReps.map((rp) => {
-    const rs = steps.filter(
-      (s) => s.stage === "report" && s.report_id === rp.id
-    );
-    const rr = Math.max(0, ...rs.map((s) => s.round));
-    return { rep: rp, cur: rs.filter((s) => s.round === rr) };
-  });
-  const curRep = repRounds.flatMap((x) => x.cur);
-  const compSteps = steps.filter((s) => s.stage === "completion");
-  const compRound = Math.max(0, ...compSteps.map((s) => s.round));
-  const curComp = compSteps.filter((s) => s.round === compRound);
-  const curChange = steps.filter(
-    (s) => s.stage === "change" && s.status === "active"
-  );
-  const allCur = [...curAccept, ...curRep, ...curComp, ...curChange];
-  const myActiveStep = allCur.find(
-    (s) => s.kind !== "read" && s.status === "active" && s.approver === me?.username
-  );
-  const isLastCompApprove = myActiveStep && myActiveStep.stage === "completion" && !curComp.some(
-    (s) => s.kind === "approve" && s.step_no > myActiveStep.step_no
-  );
-  const myReadStep = allCur.find(
-    (s) => s.kind === "read" && s.status === "active" && s.approver === me?.username
-  );
-  const lines = detail.dept_lines || [];
-  const respLines = lines.filter((l) => l.kind === "resp");
-  const assistLines = lines.filter((l) => l.kind === "assist");
-  const multi = lines.length > 1;
-  const fillLines = respLines.filter(
-    (l) => l.status === "fill" && (l.dept_admin === me?.username || (me?.dept_admin_of || []).includes(l.dept_id))
-  );
-  const fillable = !multi ? detail.stage === "accept_fill" && (detail.dept_admin === me?.username || (me?.dept_admin_of || []).includes(detail.dept_id)) : fillLines.length > 0;
-  const reportable = (rp) => rp.status === "open" && detail.executor === me?.username;
-  const noteLines = assistLines.filter((l) => l.mine);
-  const changes = detail.changes || [];
-  const changeLines = respLines.filter(
-    (l) => l.status === "active" && l.executor === me?.username && !changes.some(
-      (c) => c.dept_id === l.dept_id && c.status === "flow"
-    )
-  );
-  const lineName = (d) => (lines.find((l) => l.dept_id === d) || {}).dept_name || d;
-  const lineSteps = (d) => {
-    const acc = steps.filter(
-      (s) => s.stage === "accept" && s.dept_id === d
-    );
-    const r = Math.max(0, ...acc.map((s) => s.round));
-    return acc.filter((s) => s.round === r);
-  };
-  const repStepsOf = (rid) => {
-    const rs = steps.filter(
-      (s) => s.stage === "report" && s.report_id === rid
-    );
-    const rr = Math.max(0, ...rs.map((x) => x.round));
-    return rs.filter((x) => x.round === rr);
-  };
-  const repReportContent = (rp) => rp.submitted_by && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": `sup-report-content-${rp.id}`, style: { marginTop: 4 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      Pill,
-      {
-        tone: STATUS_TONES[rp.report_status] || "info",
-        style: { marginRight: 6 },
-        children: rp.report_status
-      }
-    ),
-    rp.progress_pct != null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      "\xB7 ",
-      rp.progress_pct,
-      "%",
-      " "
-    ] }),
-    rp.progress_note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      rp.progress_note,
-      " "
-    ] }),
-    rp.delay_note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      "\xB7 ",
-      t("delayNote"),
-      "\uFF1A",
-      rp.delay_note,
-      " "
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-      "\uFF08",
-      rp.submitted_by,
-      " ",
-      rp.submitted_at,
-      "\uFF09"
-    ] })
-  ] });
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": `sup-detail-${task.id}`, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-code", children: [
-        t("code"),
-        " ",
-        detail.code
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
-        t("seq"),
-        " ",
-        detail.seq,
-        " \xB7 ",
-        detail.category_name
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        Pill,
-        {
-          tone: STAGE_TONES[detail.stage] || "muted",
-          testid: "sup-stage",
-          children: STAGE_NAMES[detail.stage] || detail.stage
-        }
-      ),
-      detail.included === false && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Pill, { tone: "warn", testid: "sup-not-included", children: [
-        "\u3014",
-        t("notIncluded"),
-        "\u3015"
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-kv", style: { marginTop: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-          t("deptAdmin"),
-          "\uFF1A"
-        ] }),
-        detail.dept_admin || "\u2014"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-          t("deptHead"),
-          "\uFF1A"
-        ] }),
-        detail.dept_head || "\u2014"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-          t("issueLeader"),
-          "\uFF1A"
-        ] }),
-        detail.issue_leader || "\u2014"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-          t("principal"),
-          "\uFF1A"
-        ] }),
-        detail.principal || "\u2014"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-          t("executor"),
-          "\uFF1A"
-        ] }),
-        detail.executor || "\u2014"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-          t("feedbackFreq"),
-          "\uFF1A"
-        ] }),
-        detail.feedback_freq || "\u2014"
-      ] })
-    ] }),
-    detail.accept_criteria && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 13 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-        t("acceptCriteria"),
-        "\uFF1A"
-      ] }),
-      detail.accept_criteria
-    ] }),
-    (cat?.config?.levels || []).length > 0 && detail.classify && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-classify", style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }, children: cat.config.levels.map((lv, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-pill muted", children: [
-      lv.name,
-      "\uFF1A",
-      detail.classify[i] || "\u2014"
-    ] }, i)) }),
-    (cat?.config?.custom_fields || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-extra", style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }, children: cat.config.custom_fields.map((fd) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-pill muted", children: [
-      fd.label,
-      "\uFF1A",
-      detail.extra?.[fd.key] ?? "\u2014"
-    ] }, fd.key)) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 12, marginTop: 4 }, children: [
-      t("created"),
-      "\uFF1A",
-      detail.created_by,
-      " ",
-      detail.created_at
-    ] }),
-    multi && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-dept-lines", style: { marginTop: 8 }, children: lines.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "div",
-      {
-        "data-testid": `sup-line-${l.dept_id}`,
-        className: "dws-subcard",
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: l.dept_name || l.dept_id }),
-            l.kind === "assist" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", children: t("assistDept") }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: LINE_TONES[l.status] || "muted", children: LINE_STATUS_NAMES[l.status] || l.status }),
-            l.executor && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
-              t("executor"),
-              ":",
-              l.executor
-            ] })
-          ] }),
-          l.accept_criteria && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, marginTop: 4 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-kv-k", children: [
-              t("acceptCriteria"),
-              "\uFF1A"
-            ] }),
-            l.accept_criteria
-          ] }),
-          (l.open_reports || []).map((rp) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-            "div",
-            {
-              style: { fontSize: 12, marginTop: 4 },
-              "data-testid": `sup-line-rep-${l.dept_id}-${rp.id}`,
-              children: [
-                t("currentReport"),
-                "\uFF1A",
-                rp.period_start,
-                " ~ ",
-                rp.period_end,
-                " ",
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  Pill,
-                  {
-                    tone: REP_STATE_TONES[rp.status] || "muted",
-                    style: { marginRight: 4 },
-                    children: REPORT_STATE_NAMES[rp.status] || rp.status
-                  }
-                ),
-                rp.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  StepChain,
-                  {
-                    steps: repStepsOf(rp.id),
-                    t,
-                    testid: `sup-line-rep-steps-${rp.id}`
-                  }
-                ),
-                rp.status === "open" && l.executor === me?.username && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  ReportForm,
-                  {
-                    report: rp,
-                    t,
-                    directive: latestDir,
-                    links: detail.links,
-                    onDone: () => {
-                      load();
-                      onChanged();
-                    }
-                  }
-                )
-              ]
-            },
-            rp.id
-          )),
-          !l.open_reports?.length && l.current_report && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, marginTop: 4 }, "data-testid": `sup-line-rep-${l.dept_id}`, children: [
-            t("currentReport"),
-            " ~",
-            l.current_report.period_end,
-            " ",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: REP_STATE_TONES[l.current_report.status] || "muted", children: REPORT_STATE_NAMES[l.current_report.status] || l.current_report.status }),
-            l.current_report.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            StepChain,
-            {
-              steps: lineSteps(l.dept_id),
-              t,
-              testid: `sup-line-steps-${l.dept_id}`
-            }
-          ),
-          (l.notes || []).map((n, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-            "div",
-            {
-              className: "dws-muted",
-              style: { fontSize: 12 },
-              "data-testid": `sup-note-${l.dept_id}-${i}`,
-              children: [
-                n.author,
-                "\uFF1A",
-                n.note
-              ]
-            },
-            i
-          )),
-          noteLines.includes(l) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            NoteForm,
-            {
-              task: detail,
-              line: l,
-              t,
-              onDone: () => {
-                load();
-                onChanged();
-              }
-            }
-          ),
-          changeLines.includes(l) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            ChangeForm,
-            {
-              task: detail,
-              line: l,
-              t,
-              onDone: () => {
-                load();
-                onChanged();
-              }
-            }
-          )
-        ]
-      },
-      l.dept_id
-    )) }),
-    (directives.length > 0 || canDirect) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 8 }, "data-testid": "sup-directives", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("directives") }),
-      directives.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "div",
-        {
-          className: "dws-info",
-          "data-testid": `sup-directive-${d.id}`,
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
-              STEP_ROLE_NAMES[d.role] || d.role,
-              " ",
-              d.author
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-              "\uFF08",
-              String(d.created_at).slice(0, 16),
-              "\uFF09"
-            ] }),
-            "\uFF1A",
-            d.text
-          ]
-        },
-        d.id
-      )),
-      canDirect && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        DirectiveForm,
-        {
-          task: detail,
-          t,
-          onDone: () => {
-            load();
-            onChanged();
-          }
-        }
-      )
-    ] }),
-    !multi && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepChain, { steps: curAccept, t, testid: "sup-steps" }),
-    !multi && repRounds.map(({ rep: rp, cur }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 6 }, "data-testid": `sup-report-${rp.id}`, children: [
-        t("currentReport"),
-        "\uFF1A",
-        rp.period_start,
-        " ~ ",
-        rp.period_end,
-        " ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          Pill,
-          {
-            tone: REP_STATE_TONES[rp.status] || "muted",
-            style: { marginRight: 4 },
-            children: REPORT_STATE_NAMES[rp.status] || rp.status
-          }
-        ),
-        rp.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") }),
-        rp.held_by && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-          " \xB7 ",
-          t("heldBy"),
-          "\uFF1A",
-          rp.held_by
-        ] }),
-        repReportContent(rp)
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepChain, { steps: cur, t, testid: `sup-report-steps-${rp.id}` }),
-      reportable(rp) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        ReportForm,
-        {
-          report: rp,
-          t,
-          links: detail.links,
-          directive: latestDir,
-          prior: (detail.last_submitted || {})[rp.dept_id],
-          onDone: () => {
-            load();
-            onChanged();
-          }
-        }
-      )
-    ] }, rp.id)),
-    rep && !multi && rep.status === "done" && !openReps.some((o) => o.id === rep.id) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 6 }, "data-testid": "sup-current-report", children: [
-      t("currentReport"),
-      "\uFF1A",
-      rep.period_start,
-      " ~ ",
-      rep.period_end,
-      " ",
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        Pill,
-        {
-          tone: REP_STATE_TONES[rep.status] || "muted",
-          style: { marginRight: 4 },
-          children: REPORT_STATE_NAMES[rep.status] || rep.status
-        }
-      ),
-      rep.late && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: t("late") }),
-      rep.held_by && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-        " \xB7 ",
-        t("heldBy"),
-        "\uFF1A",
-        rep.held_by
-      ] }),
-      repReportContent(rep)
-    ] }),
-    curComp.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 6 }, "data-testid": "sup-completion", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("completionStage") }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepChain, { steps: curComp, t, testid: "sup-completion-steps" }),
-    detail.score && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 4 }, children: [
-      t("score"),
-      "\uFF1A",
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "ok", style: { marginLeft: 4 }, children: detail.score })
-    ] }),
-    changes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-changes", style: { marginTop: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("changeHistory") }),
-      changes.map((c) => {
-        const rej = steps.find(
-          (st) => st.stage === "change" && st.report_id === c.id && st.status === "rejected"
-        );
-        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "div",
-          {
-            "data-testid": `sup-change-${c.id}`,
-            className: "dws-todo",
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: lineName(c.dept_id) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: CHANGE_TONES[c.status] || "muted", children: CHANGE_STATE_NAMES[c.status] || c.status }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-                c.new_criteria && ` \xB7 ${t("acceptCriteria")}\u2192${c.new_criteria}`,
-                c.new_deadline && ` \xB7 ${t("deadline")}\u2192${c.new_deadline}`,
-                ` \xB7 ${c.submitted_by}`,
-                c.reason && ` \xB7 ${t("changeReason")}\uFF1A${c.reason}`,
-                rej?.comment && ` \xB7 ${t("rejectReason")}\uFF1A${rej.comment}`
-              ] })
-            ]
-          },
-          c.id
-        );
-      })
-    ] }),
-    (detail.checks || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-checks", style: { marginTop: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("checks") }),
-      (detail.checks || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "div",
-        {
-          "data-testid": `sup-check-${c.id}`,
-          className: "dws-todo",
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-code", children: [
-              "\u586B\u62A5#",
-              c.report_id
-            ] }),
-            c.has_issue ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", style: { marginRight: 6 }, children: c.category || "?" }),
-              c.opinion || ""
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "ok", children: t("checkOk") })
-          ]
-        },
-        c.id
-      ))
-    ] }),
-    (detail.assessments || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-assessments", style: { marginTop: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("assessments") }),
-      (detail.assessments || []).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "div",
-        {
-          "data-testid": `sup-assessment-${a.id}`,
-          className: "dws-todo",
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: ASSESS_TONES[a.status] || "muted", children: ASSESS_STATE_NAMES[a.status] || a.status }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-              a.note,
-              a.file_name ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-                " \xB7 ",
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  "a",
-                  {
-                    href: `${API}/assessments/${a.id}/file`,
-                    "data-testid": `sup-assess-file-${a.id}`,
-                    download: true,
-                    children: a.file_name
-                  }
-                )
-              ] }) : "",
-              ` \xB7 ${a.created_by}`
-            ] })
-          ]
-        },
-        a.id
-      ))
-    ] }),
-    me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SimilarBox, { task: detail, t, onDone: onChanged }),
-    me?.inspector && !assessOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
-      {
-        variant: "outline",
-        "data-testid": "sup-assess-open",
-        style: { marginTop: 8 },
-        onClick: () => setAssessOpen(true),
-        children: t("assessGo")
-      }
-    ),
-    me?.inspector && assessOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      AssessForm,
-      {
-        task: detail,
-        t,
-        onDone: () => {
-          setAssessOpen(false);
-          onChanged();
-        },
-        onClose: () => setAssessOpen(false)
-      }
-    ),
-    !multi && changeLines.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      ChangeForm,
-      {
-        task: detail,
-        line: l,
-        t,
-        onDone: () => {
-          load();
-          onChanged();
-        }
-      },
-      l.dept_id
-    )),
-    !multi && fillable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      AcceptForm,
-      {
-        task: detail,
-        line: respLines[0],
-        t,
-        onDone: () => {
-          load();
-          onChanged();
-        }
-      }
-    ),
-    multi && fillLines.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      AcceptForm,
-      {
-        task: detail,
-        line: l,
-        t,
-        onDone: () => {
-          load();
-          onChanged();
-        }
-      },
-      l.dept_id
-    )),
-    myActiveStep && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      ApproveBox,
-      {
-        step: myActiveStep,
-        t,
-        onDone: () => {
-          load();
-          onChanged();
-        },
-        principal: detail.principal,
-        scoreRequired: detail.completion_score_required && isLastCompApprove
-      }
-    ),
-    myReadStep && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      ReadBox,
-      {
-        step: myReadStep,
-        t,
-        onDone: () => {
-          load();
-          onChanged();
-        }
-      }
-    )
-  ] });
-}
-function buildGroupRows(tasks, levels, deptNames, collapsed, t) {
-  const rows = [];
-  const walk = (list, depth, path) => {
-    if (depth >= levels.length) {
-      for (const tk of list) rows.push({ kind: "t", task: tk, depth });
-      return;
-    }
-    const lv = levels[depth];
-    const byVal = /* @__PURE__ */ new Map();
-    for (const tk of list) {
-      const v = levelValue(tk, lv, depth, deptNames) || t("uncategorized");
-      if (!byVal.has(v)) byVal.set(v, []);
-      byVal.get(v).push(tk);
-    }
-    for (const [v, items] of byVal) {
-      const key = [...path, v].join("");
-      rows.push({
-        kind: "h",
-        key,
-        name: lv.name,
-        value: v,
-        count: items.length,
-        depth
-      });
-      if (!collapsed.has(key)) walk(items, depth + 1, [...path, v]);
-    }
-  };
-  walk(tasks, 0, []);
-  return rows;
-}
-function TaskTable({ tasks, deptNames, me, t, onChanged, cat, today }) {
-  const [open, setOpen] = (0, import_react.useState)(null);
-  const [collapsed, setCollapsed] = (0, import_react.useState)(/* @__PURE__ */ new Set());
-  const shownFields = cat?.config?.columns;
-  const levels = cat?.config?.levels || [];
-  const customFields = cat?.config?.custom_fields || [];
-  const col = createColumnHelper();
-  const cols = shownFields ? COLUMNS.filter((c) => shownFields.includes(c.label)) : COLUMNS;
-  const columns = (0, import_react.useMemo)(
-    () => [
-      ...cols.map((c) => col.accessor((r) => {
-        if (c.key === "title")
-          return r;
-        if (c.key === "dept_name")
-          return (r.dept_ids?.length ? r.dept_ids : [r.dept_id]).map((d) => deptNames[d] || d).join("\u3001");
-        if (c.key === "assist_depts")
-          return (r.assist_ids || []).map((d) => deptNames[d] || d).join("\u3001");
-        return r[c.key];
-      }, {
-        id: c.key,
-        header: c.label,
-        // title/status/deadline 有专属 cell；其余列不定义——
-        // 显式 undefined 会盖掉 tanstack 合并的默认
-        // renderValue，列里会渲染成列头文字
-        ...c.key === "title" && {
-          cell: (info) => {
-            const tk = info.getValue();
-            return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-              tk.title,
-              tk.included === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "data-testid": `sup-notinc-${tk.id}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "warn", style: { marginLeft: 6 }, children: t("notIncluded") }) })
-            ] });
-          }
-        },
-        ...c.key === "status" && {
-          cell: (info) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: STATUS_TONES[info.getValue()] || "muted", children: info.getValue() })
-        },
-        ...c.key === "deadline" && {
-          cell: (info) => {
-            const v = info.getValue();
-            return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: today && v && v < today ? "dws-late" : "", children: v });
-          }
-        }
-      })),
-      // 自定义字段在任务表里也是列，值在 task.extra[key]
-      ...customFields.map((f) => col.accessor((r) => r.extra?.[f.key] ?? "", { id: `extra.${f.key}`, header: f.label }))
-    ],
-    [deptNames, shownFields, customFields, today]
-  );
-  const table = useReactTable({ data: tasks, columns, getCoreRowModel: getCoreRowModel() });
-  const rowById = new Map(table.getRowModel().rows.map((r) => [r.original.id, r]));
-  const flat = levels.length === 0;
-  const rows = (0, import_react.useMemo)(
-    () => flat ? tasks.map((tk) => ({ kind: "t", task: tk, depth: 0 })) : buildGroupRows(tasks, levels, deptNames, collapsed, t),
-    [tasks, levels, deptNames, collapsed, flat]
-  );
-  const nCols = cols.length + customFields.length;
-  const taskRow = (tk, depth) => {
-    const row = rowById.get(tk.id);
-    if (!row) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.default.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { className: "dws-row", onClick: () => setOpen(open === tk.id ? null : tk.id), "data-testid": `sup-task-${tk.id}`, children: row.getVisibleCells().map((c, ci) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: ci === 0 ? { paddingLeft: 10 + depth * 16 } : void 0, children: flexRender(c.column.columnDef.cell ?? c.column.columnDef.header, c.getContext()) }, c.id)) }),
-      open === tk.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: nCols, className: "dws-detail-td", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        TaskDetail,
-        {
-          task: tk,
-          me,
-          t,
-          cat,
-          today,
-          onChanged: () => {
-            setOpen(tk.id);
-            onChanged();
-          }
-        }
-      ) }) })
-    ] }, tk.id);
-  };
-  const toggle = (key) => {
-    const next = new Set(collapsed);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setCollapsed(next);
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: table.getHeaderGroups().map((hg) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: hg.headers.map((h) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: flexRender(h.column.columnDef.header, h.getContext()) }, h.id)) }, hg.id)) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tbody", { children: [
-      rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: nCols, className: "dws-empty", children: t("noTasks") }) }),
-      rows.map((it) => it.kind === "h" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "tr",
-        {
-          className: "dws-group",
-          onClick: () => toggle(it.key),
-          "data-testid": `sup-group-${it.key}`,
-          children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { colSpan: nCols, style: { paddingLeft: 10 + it.depth * 16 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-caret", children: collapsed.has(it.key) ? "\u25B8" : "\u25BE" }),
-            it.name,
-            "\uFF1A",
-            it.value,
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-count", style: { marginLeft: 6 }, children: [
-              "\uFF08",
-              it.count,
-              "\uFF09"
-            ] })
-          ] })
-        },
-        it.key
-      ) : taskRow(it.task, it.depth))
-    ] })
-  ] }) });
-}
-function CatFilter({ cat, tasks, deptNames, orgUsers, t, lvF, exF, setLvF, setExF }) {
-  const levels = cat.config?.levels || [];
-  const cfields = cat.config?.custom_fields || [];
-  if (!levels.length && !cfields.length) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-    "div",
-    {
-      className: "dws-toolbar",
-      style: { margin: "0 0 8px", padding: 0 },
-      "data-testid": "sup-filter",
-      children: [
-        levels.map((lv, i) => {
-          const vals = [...new Set(tasks.map(
-            (tk) => levelValue(tk, lv, i, deptNames) || t("uncategorized")
-          ))].sort();
-          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-            "select",
-            {
-              className: "dws-in auto",
-              value: lvF[i] || "",
-              onChange: (e2) => setLvF({ ...lvF, [i]: e2.target.value }),
-              "data-testid": `sup-filter-lv${i}`,
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: lv.name }),
-                vals.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: v, children: v }, v))
-              ]
-            },
-            i
-          );
-        }),
-        cfields.map((fd) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          CustomInput,
-          {
-            fd,
-            value: exF[fd.key] || "",
-            deptNames,
-            orgUsers,
-            filter: true,
-            onChange: (v) => setExF({ ...exF, [fd.key]: v })
-          },
-          fd.key
-        ))
-      ]
-    }
-  );
 }
 function CustomInput({ fd, value, onChange, deptNames, orgUsers, filter: filter2, testid }) {
   const tid = testid || `sup-f-${fd.key}`;
@@ -43675,122 +40033,1027 @@ function CustomInput({ fd, value, onChange, deptNames, orgUsers, filter: filter2
     }
   );
 }
-function CategoryBlock({ cat, tasks, deptNames, orgUsers, me, t, rate, onChanged, today }) {
-  const [folded, setFolded] = (0, import_react.useState)(false);
-  const [importOpen, setImportOpen] = (0, import_react.useState)(false);
-  const [lvF, setLvF] = (0, import_react.useState)({});
-  const [exF, setExF] = (0, import_react.useState)({});
-  const levels = cat.config?.levels || [];
-  const cfields = cat.config?.custom_fields || [];
-  const cfByKey = Object.fromEntries(cfields.map((f) => [f.key, f]));
-  const filtered = tasks.filter((tk) => {
-    for (const [i, v] of Object.entries(lvF)) {
-      const lv = levels[Number(i)];
-      if (!v || !lv) continue;
-      const actual = levelValue(tk, lv, Number(i), deptNames) || t("uncategorized");
-      if (actual !== v) return false;
-    }
-    for (const [k, v] of Object.entries(exF)) {
-      const fd = cfByKey[k];
-      if (fd && !matchCustom(fd, tk.extra?.[k], v)) return false;
-    }
+function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, showCat = true }) {
+  const catMap = (0, import_react.useMemo)(
+    () => Object.fromEntries((cats || []).map((c) => [c.id, c.name])),
+    [cats]
+  );
+  const list = Array.isArray(tasks) ? tasks : [];
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u7763\u529E\u4E8B\u9879" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 175 }, children: "\u8D23\u4EFB\u90E8\u95E8" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 105 }, children: "\u7275\u5934\u9886\u5BFC" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 120 }, children: "\u5B8C\u6210\u65F6\u9650" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 115 }, children: "\u5F53\u524D\u72B6\u6001" })
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tbody", { children: [
+      list.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 5, className: "dws-empty", children: emptyText || "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6682\u65E0\u7763\u529E\u4E8B\u9879" }) }),
+      list.map((tk) => {
+        const rIds = tk.dept_ids?.length ? tk.dept_ids : tk.dept_id ? [tk.dept_id] : [];
+        const rNames = rIds.map((id) => deptNames[id] || `#${id}`);
+        const mainDept = rNames[0] || "\u2014";
+        const extraResp = rNames.length > 1 ? ` \u7B49${rNames.length}\u90E8\u95E8` : "";
+        const assistCnt = (tk.assist_ids || []).length;
+        const isOverdue = Boolean(today && tk.deadline && tk.deadline < today && tk.stage !== "archived" && tk.status !== "\u5DF2\u5B8C\u6210");
+        const catName = catMap[tk.category_id] || "";
+        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "tr",
+          {
+            className: "dws-row",
+            "data-testid": `sup-task-${tk.id}`,
+            onClick: () => onPickTask && onPickTask(tk),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-task-main", children: [
+                  tk.title,
+                  tk.included === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "data-testid": `sup-notinc-${tk.id}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "warn", style: { marginLeft: 6 }, children: "\u672A\u7EB3\u5165\u7EDF\u8BA1" }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-task-sub", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: tk.code || `#${tk.id}` }),
+                  showCat && catName && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: catName }),
+                  tk.progress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\xB7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-task-prog", title: tk.progress, children: tk.progress })
+                  ] })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontWeight: 500, color: "#1E2C29" }, children: [
+                  mainDept,
+                  extraResp
+                ] }),
+                assistCnt > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 2 }, children: [
+                  "+",
+                  assistCnt,
+                  " \u4E2A\u914D\u5408\u90E8\u95E8"
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: { whiteSpace: "nowrap" }, children: tk.lead_leader ? uName(tk.lead_leader) : "\u2014" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { style: { whiteSpace: "nowrap" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: isOverdue ? "dws-late" : "", children: tk.deadline || "\u2014" }),
+                isOverdue && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "danger", children: "\u5DF2\u8D85\u671F" }) })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { style: { whiteSpace: "nowrap" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: STATUS_TONES[tk.status] || "info", children: tk.status || "\u63A8\u8FDB\u4E2D" }),
+                tk.stage && tk.stage !== "active" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", style: { fontSize: 11, marginTop: 2 }, children: STAGE_NAMES[tk.stage] || tk.stage })
+              ] })
+            ]
+          },
+          tk.id
+        );
+      })
+    ] })
+  ] }) });
+}
+function applyFilters(tasks, statF, stats, fDept, fStatus) {
+  const bounds = stats?.bounds || {};
+  const today = bounds.today || "";
+  const ids = stats?.ids || {};
+  return tasks.filter((tk) => {
+    if (statF && tk.included === false) return false;
+    if (statF === "active" && tk.stage === "archived") return false;
+    if (statF === "due" && !(tk.deadline >= today && tk.deadline <= (bounds.month_end || "") && tk.stage !== "archived")) return false;
+    if (statF === "overdue" && !(tk.deadline < today && tk.stage !== "archived")) return false;
+    if (statF === "duer" && !(ids.due || []).includes(tk.id)) return false;
+    if (statF === "todo" && !(ids.todo || []).includes(tk.id)) return false;
+    if (statF === "read" && !(ids.read || []).includes(tk.id)) return false;
+    if (fDept && !(tk.dept_ids || [tk.dept_id]).map(String).includes(fDept)) return false;
+    if (fStatus && tk.stage !== fStatus) return false;
     return true;
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": `sup-cat-${cat.id}`, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head", onClick: () => setFolded(!folded), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-caret", children: folded ? "\u25B8" : "\u25BE" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: cat.name }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-count", children: [
-        "(",
-        filtered.length,
-        "/",
-        tasks.length,
-        ")"
-      ] }),
-      rate && rate.total > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "data-testid": `sup-rate-${cat.id}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Pill, { tone: "info", children: [
-        t("reportRate"),
-        " ",
-        rate.reported,
-        "/",
-        rate.total
-      ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-      me?.inspector && (cat.config?.sources || []).some((x) => x === "sheet" || x === "upload") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.Button,
+}
+use([
+  install2,
+  install,
+  install3,
+  install6,
+  install10,
+  install7,
+  install11
+]);
+function EChart({ option, height }) {
+  const ref = import_react.default.useRef(null);
+  (0, import_react.useEffect)(() => {
+    if (!ref.current) return void 0;
+    const ch = init2(ref.current);
+    ch.setOption(option);
+    const onR = () => ch.resize();
+    window.addEventListener("resize", onR);
+    return () => {
+      window.removeEventListener("resize", onR);
+      ch.dispose();
+    };
+  }, [JSON.stringify(option)]);
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref, style: { width: "100%", height } });
+}
+function ScopedUserSelect({ value, onChange, users, includeOutOfScope, placeholder, compact }) {
+  const filtered = (users || []).filter((u) => includeOutOfScope || u.in_scope !== false || u.username === value);
+  const groups = /* @__PURE__ */ new Map();
+  for (const u of filtered) {
+    const g = u.dept_path || u.company_name || "\u672A\u5F52\u5C5E\u7EC4\u7EC7";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(u);
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: `dws-in ${compact ? "sm" : ""}`, value: value || "", onChange: (e2) => onChange(e2.target.value), children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: placeholder || "\uFF08\u672A\u8BBE\uFF09" }),
+    [...groups.entries()].map(([grp, list]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", { label: grp, children: list.map((u) => {
+      const rn = u.real_name || u.username;
+      const pos = [u.position_name, u.duty].filter(Boolean).join("/");
+      const outTag = u.in_scope === false ? " [\u8303\u56F4\u5916]" : "";
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: u.username, children: [
+        rn,
+        pos ? ` \xB7 ${pos}` : "",
+        "\uFF08",
+        u.username,
+        "\uFF09",
+        outTag
+      ] }, u.username);
+    }) }, grp))
+  ] });
+}
+
+// src/drawers/CatAdminDrawers.jsx
+var import_react2 = __toESM(require("react"), 1);
+var import_jsx_runtime2 = require("react/jsx-runtime");
+function StepsEditor({ steps, onChange, t }) {
+  const move = (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= steps.length) return;
+    const next = [...steps];
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  };
+  const setField = (i, k, v) => onChange(steps.map((s, x) => x === i ? { ...s, [k]: v } : s));
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-steps-editor", children: [
+    steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dws-todo", style: { cursor: "default" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "select",
         {
-          variant: "outline",
-          "data-testid": `sup-import-btn-${cat.id}`,
-          onClick: (e2) => {
-            e2.stopPropagation();
-            setImportOpen(true);
-          },
-          children: (cat.config?.sources || []).includes("sheet") ? t("importLedger") : t("importDoc")
+          className: "dws-in auto",
+          style: { width: 130 },
+          value: s.role,
+          onChange: (e2) => setField(i, "role", e2.target.value),
+          children: Object.entries(STEP_ROLE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: k, children: v }, k))
         }
       ),
-      me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "a",
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+        "select",
         {
-          "data-testid": `sup-export-${cat.id}`,
-          href: `${API}/export/tasks?category_id=${cat.id}`,
-          onClick: (e2) => e2.stopPropagation(),
+          className: "dws-in auto",
+          style: { width: 90 },
+          value: s.kind || "approve",
+          onChange: (e2) => setField(i, "kind", e2.target.value),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: "approve", children: t("kindApprove") }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: "read", children: t("kindRead") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { flex: 1 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "dws-mini", onClick: () => move(i, -1), children: "\u2191" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { className: "dws-mini", onClick: () => move(i, 1), children: "\u2193" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
           className: "dws-mini",
-          style: { textDecoration: "none" },
-          children: t("exportLedger")
+          onClick: () => onChange(steps.filter((_, x) => x !== i)),
+          children: "\u2715"
         }
       )
-    ] }),
-    importOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      ImportDrawer,
+    ] }, i)),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      Button,
       {
-        t,
-        cat,
-        onClose: () => setImportOpen(false),
-        onDone: () => {
-          setImportOpen(false);
-          onChanged();
-        }
+        variant: "outline",
+        "data-testid": "sup-add-step",
+        onClick: () => onChange([...steps, { role: "dept_head", kind: "approve" }]),
+        children: t("addStep")
       }
-    ),
-    !folded && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "0 14px" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        CatFilter,
+    )
+  ] });
+}
+function PeriodsEditor({ periods, onChange, t }) {
+  const setP = (i, k, v) => onChange(periods.map((p, x) => x === i ? { ...p, [k]: v } : p));
+  const num = (v) => v === "" ? 1 : Math.max(1, Math.min(31, Number(v) || 1));
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-periods-editor", children: [
+    periods.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dws-subcard", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 6, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "select",
+          {
+            className: "dws-in auto",
+            style: { width: 70 },
+            value: p.period,
+            onChange: (e2) => setP(i, "period", e2.target.value),
+            children: Object.entries(PERIOD_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: k, children: v }, k))
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 12 }, children: [
+          t("genDay"),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "input",
+            {
+              type: "number",
+              className: "dws-in auto",
+              style: { width: 56, marginLeft: 4 },
+              value: p.gen_day,
+              onChange: (e2) => setP(i, "gen_day", num(e2.target.value))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 12 }, children: [
+          t("dueDay"),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "input",
+            {
+              type: "number",
+              className: "dws-in auto",
+              style: { width: 56, marginLeft: 4 },
+              value: p.due_day,
+              onChange: (e2) => setP(i, "due_day", num(e2.target.value))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "button",
+          {
+            className: "dws-mini",
+            onClick: () => onChange(periods.filter((_, x) => x !== i)),
+            children: "\u2715"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        StepsEditor,
         {
-          cat,
-          tasks,
-          deptNames,
-          orgUsers,
-          t,
-          lvF,
-          exF,
-          setLvF,
-          setExF
-        }
-      ) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        TaskTable,
-        {
-          tasks: filtered,
-          deptNames,
-          me,
-          t,
-          cat,
-          onChanged,
-          today
+          steps: p.steps || [],
+          onChange: (s) => setP(i, "steps", s),
+          t
         }
       )
+    ] }, i)),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      Button,
+      {
+        variant: "outline",
+        "data-testid": "sup-add-period",
+        onClick: () => onChange([...periods, {
+          period: "weekly",
+          gen_day: 1,
+          due_day: 5,
+          steps: []
+        }]),
+        children: t("addPeriod")
+      }
+    )
+  ] });
+}
+function LevelsEditor({ levels, onChange, t }) {
+  const setLv = (i, k, v) => onChange(levels.map((lv, x) => x === i ? { ...lv, [k]: v } : lv));
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-levels-editor", children: [
+    levels.map((lv, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dws-todo", style: { cursor: "default" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+        i + 1,
+        "."
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          className: "dws-in",
+          value: lv.name || "",
+          placeholder: t("levelNamePh"),
+          "data-testid": `sup-lv-name-${i}`,
+          onChange: (e2) => setLv(i, "name", e2.target.value)
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+        "select",
+        {
+          className: "dws-in auto",
+          style: { width: 130 },
+          value: lv.field || "",
+          "data-testid": `sup-lv-field-${i}`,
+          onChange: (e2) => setLv(i, "field", e2.target.value || void 0),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: "", children: t("levelCustom") }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: "dept", children: t("levelDept") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "button",
+        {
+          className: "dws-mini",
+          onClick: () => onChange(levels.filter((_, x) => x !== i)),
+          children: "\u2715"
+        }
+      )
+    ] }, i)),
+    levels.length < 3 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      Button,
+      {
+        variant: "outline",
+        "data-testid": "sup-add-level",
+        onClick: () => onChange([...levels, { name: "" }]),
+        children: t("addLevel")
+      }
+    )
+  ] });
+}
+function CustomFieldsEditor({ fields, onChange, t }) {
+  const nextKey = () => {
+    let n = 1;
+    const used = new Set(fields.map((f) => f.key));
+    while (used.has(`cf${n}`)) n += 1;
+    return `cf${n}`;
+  };
+  const setF = (i, k, v) => onChange(fields.map((f, x) => x === i ? { ...f, [k]: v } : f));
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-cf-editor", children: [
+    fields.map((f, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dws-subcard", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 6, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "input",
+          {
+            className: "dws-in auto",
+            style: { width: 100 },
+            value: f.key,
+            placeholder: "key",
+            "data-testid": `sup-cf-key-${i}`,
+            onChange: (e2) => setF(i, "key", e2.target.value)
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "input",
+          {
+            className: "dws-in",
+            style: { flex: 1, minWidth: 120 },
+            value: f.label,
+            placeholder: t("cfLabelPh"),
+            "data-testid": `sup-cf-label-${i}`,
+            onChange: (e2) => setF(i, "label", e2.target.value)
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "select",
+          {
+            className: "dws-in auto",
+            style: { width: 90 },
+            value: f.type,
+            "data-testid": `sup-cf-type-${i}`,
+            onChange: (e2) => setF(i, "type", e2.target.value),
+            children: CUSTOM_TYPES.map((ty) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: ty, children: CUSTOM_TYPE_NAMES[ty] }, ty))
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 12, whiteSpace: "nowrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "input",
+            {
+              type: "checkbox",
+              checked: Boolean(f.required),
+              onChange: (e2) => setF(i, "required", e2.target.checked)
+            }
+          ),
+          " ",
+          t("cfRequired")
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "button",
+          {
+            className: "dws-mini",
+            onClick: () => onChange(fields.filter((_, x) => x !== i)),
+            children: "\u2715"
+          }
+        )
+      ] }),
+      f.type === "select" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          className: "dws-in",
+          placeholder: t("cfOptionsPh"),
+          value: (f.options || []).join("\uFF0C"),
+          "data-testid": `sup-cf-opts-${i}`,
+          onChange: (e2) => setF(
+            i,
+            "options",
+            e2.target.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+          )
+        }
+      )
+    ] }, i)),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      Button,
+      {
+        variant: "outline",
+        "data-testid": "sup-add-cf",
+        onClick: () => onChange([
+          ...fields,
+          { key: nextKey(), label: "", type: "text" }
+        ]),
+        children: t("addCustomField")
+      }
+    )
+  ] });
+}
+function CatForm({ cat, t, onClose, onSaved }) {
+  const isNew = !cat;
+  const [form, setForm] = (0, import_react2.useState)({
+    name: cat?.name || "",
+    code: cat?.code || "",
+    enabled: cat?.enabled ?? true,
+    columns: cat?.config?.columns || [...BUILTIN_FIELDS],
+    required: cat?.config?.required || [...FLOW_REQUIRED],
+    sources: cat?.config?.sources || ["manual"],
+    levels: cat?.config?.levels || [],
+    customFields: cat?.config?.custom_fields || [],
+    periods: cat?.config?.report?.periods || [
+      { period: "weekly", gen_day: 1, due_day: 5, steps: [] }
+    ],
+    compSteps: cat?.config?.completion?.steps || [],
+    score: Boolean(cat?.config?.completion?.score),
+    change: cat?.config?.change?.steps || [],
+    assess: cat?.config?.assess?.steps || []
+  });
+  const [err, setErr] = (0, import_react2.useState)(null);
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const toggle = (list, v) => list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    const config = {
+      columns: form.columns,
+      required: form.required.filter((f) => form.columns.includes(f)),
+      sources: form.sources,
+      classify: cat?.config?.classify || [],
+      levels: form.levels.filter((lv) => (lv.name || "").trim()).map((lv) => lv.field ? { name: lv.name, field: lv.field } : { name: lv.name }),
+      custom_fields: form.customFields.filter((f) => f.key.trim() && f.label.trim()).map((f) => {
+        const out2 = { key: f.key, label: f.label, type: f.type };
+        if (f.type === "select") out2.options = f.options || [];
+        if (f.required) out2.required = true;
+        return out2;
+      }),
+      report: { periods: form.periods },
+      completion: { steps: form.compSteps, score: form.score },
+      change: { steps: form.change },
+      assess: { steps: form.assess }
+    };
+    try {
+      if (isNew) {
+        await api("/categories", {
+          method: "POST",
+          body: JSON.stringify({
+            name: form.name,
+            code: form.code,
+            config
+          })
+        });
+      } else {
+        await api(`/categories/${cat.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: form.name,
+            enabled: form.enabled,
+            config
+          })
+        });
+      }
+      onSaved();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-cat-form", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("catName"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      "input",
+      {
+        className: "dws-in",
+        value: form.name,
+        "data-testid": "sup-cat-name",
+        onChange: (e2) => setForm({ ...form, name: e2.target.value })
+      }
+    ) }),
+    isNew && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("catCode"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      "input",
+      {
+        className: "dws-in",
+        value: form.code,
+        "data-testid": "sup-cat-code",
+        placeholder: "\u5982 ZJH",
+        onChange: (e2) => setForm({ ...form, code: e2.target.value })
+      }
+    ) }),
+    !isNew && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 13, display: "block", marginBottom: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          type: "checkbox",
+          checked: form.enabled,
+          "data-testid": "sup-cat-enabled",
+          onChange: (e2) => setForm({ ...form, enabled: e2.target.checked })
+        }
+      ),
+      " ",
+      t("catEnabled")
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("showFields"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { "data-testid": "sup-cat-columns", children: BUILTIN_FIELDS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: `dws-chip ${form.columns.includes(f) ? "on" : ""}`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          type: "checkbox",
+          checked: form.columns.includes(f),
+          disabled: FLOW_REQUIRED.includes(f),
+          onChange: () => setForm({ ...form, columns: toggle(form.columns, f) })
+        }
+      ),
+      f
+    ] }, f)) }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("requiredFields"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { "data-testid": "sup-cat-required", children: form.columns.map((f) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: `dws-chip ${form.required.includes(f) ? "on" : ""}`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          type: "checkbox",
+          checked: form.required.includes(f),
+          onChange: () => setForm({ ...form, required: toggle(form.required, f) })
+        }
+      ),
+      f
+    ] }, f)) }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("sources"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { "data-testid": "sup-cat-sources", children: Object.entries(SOURCE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: `dws-chip ${form.sources.includes(k) ? "on" : ""}`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          type: "checkbox",
+          checked: form.sources.includes(k),
+          onChange: () => setForm({ ...form, sources: toggle(form.sources, k) })
+        }
+      ),
+      v
+    ] }, k)) }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("levelsCfg"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      LevelsEditor,
+      {
+        levels: form.levels,
+        onChange: (l) => setForm({ ...form, levels: l }),
+        t
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("customFields"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      CustomFieldsEditor,
+      {
+        fields: form.customFields,
+        onChange: (f) => setForm({ ...form, customFields: f }),
+        t
+      }
+    ) }),
+    STAGE_SECTIONS.map(([key, label]) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: `${t("stageCfg")}\uFF1A${label}`, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      StepsEditor,
+      {
+        steps: form[key === "completion" ? "compSteps" : key],
+        onChange: (s) => setForm({
+          ...form,
+          [key === "completion" ? "compSteps" : key]: s
+        }),
+        t
+      }
+    ) }, key)),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: t("reportPeriods"), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      PeriodsEditor,
+      {
+        periods: form.periods,
+        onChange: (p) => setForm({ ...form, periods: p }),
+        t
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 13, display: "block", marginBottom: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "input",
+        {
+          type: "checkbox",
+          checked: form.score,
+          "data-testid": "sup-cat-score",
+          onChange: (e2) => setForm({ ...form, score: e2.target.checked })
+        }
+      ),
+      " ",
+      t("scoreOn")
+    ] }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        Button,
+        {
+          variant: "primary",
+          disabled: busy,
+          onClick: save,
+          "data-testid": "sup-cat-save",
+          children: t("save")
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Button, { variant: "outline", onClick: onClose, children: t("cancel") })
     ] })
   ] });
 }
-function ImportDrawer({ t, cat, onClose, onDone }) {
-  const isDoc = !(cat.config?.sources || []).includes("sheet");
-  const [imp, setImp] = (0, import_react.useState)(null);
-  const [cands, setCands] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [done, setDone] = (0, import_react.useState)(null);
+function CatAdmin({ cats, t, onClose, onSaved }) {
+  const [editing, setEditing] = (0, import_react2.useState)(void 0);
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+    Drawer,
+    {
+      testid: "sup-cat-admin",
+      kind: "mid",
+      title: t("catAdmin"),
+      onClose,
+      children: editing === void 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+        cats.map((c) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+          "div",
+          {
+            className: "dws-todo",
+            style: { justifyContent: "space-between" },
+            "data-testid": `sup-cat-row-${c.id}`,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+                c.name,
+                c.enabled ? "" : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Pill, { tone: "muted", style: { marginLeft: 6 }, children: t("disabled") })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { display: "flex", gap: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                "button",
+                {
+                  className: "dws-mini",
+                  "data-testid": `sup-cat-edit-${c.id}`,
+                  onClick: () => setEditing(c),
+                  children: t("edit")
+                }
+              ) })
+            ]
+          },
+          c.id
+        )),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          Button,
+          {
+            variant: "primary",
+            "data-testid": "sup-cat-new",
+            style: { marginTop: 8 },
+            onClick: () => setEditing(null),
+            children: t("newCat")
+          }
+        )
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        CatForm,
+        {
+          cat: editing,
+          t,
+          onClose: () => setEditing(void 0),
+          onSaved: () => {
+            setEditing(void 0);
+            onSaved();
+          }
+        }
+      )
+    }
+  );
+}
+
+// src/drawers/CreateImportDrawers.jsx
+var import_react3 = __toESM(require("react"), 1);
+var import_jsx_runtime3 = require("react/jsx-runtime");
+function CreateDrawer({ t, categories, onClose, onCreated, me, deptNames: deptNamesProp }) {
+  const declaring = !me?.inspector;
+  const [depts, setDepts] = (0, import_react3.useState)(null);
+  const [form, setForm] = (0, import_react3.useState)({
+    category_id: categories[0]?.id,
+    assign_date: "",
+    title: "",
+    dept_id: "",
+    lead_leader: "",
+    dept_admin: "",
+    dept_head: "",
+    issue_leader: "",
+    principal: "",
+    executor: "",
+    deadline: "",
+    progress: "",
+    status: "\u63A8\u8FDB\u4E2D",
+    remark: ""
+  });
+  const [resp, setResp] = (0, import_react3.useState)([]);
+  const [allDepts, setAllDepts] = (0, import_react3.useState)(false);
+  const [assist, setAssist] = (0, import_react3.useState)([]);
+  const [err, setErr] = (0, import_react3.useState)(null);
+  const [busy, setBusy] = (0, import_react3.useState)(false);
+  const [classify, setClassify] = (0, import_react3.useState)({});
+  const [extra, setExtra] = (0, import_react3.useState)({});
+  const [org, setOrg] = (0, import_react3.useState)(null);
+  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
+  const curCat = categories.find((c) => c.id === Number(form.category_id));
+  const cols = curCat?.config?.columns || BUILTIN_FIELDS;
+  const req = curCat?.config?.required || [];
+  const levels = curCat?.config?.levels || [];
+  const cfields = curCat?.config?.custom_fields || [];
+  const show = (label) => cols.includes(label);
+  const star = (label) => req.includes(label) ? " *" : "";
+  (0, import_react3.useEffect)(() => {
+    if (declaring) {
+      setDepts({
+        departments: (me?.dept_admin_of || []).map(
+          (id) => ({ id, name: deptNamesProp?.[id] || `#${id}`, enabled: true })
+        )
+      });
+    } else {
+      api("/depts").then((b) => setDepts(b)).catch((e2) => setErr(e2.message));
+    }
+    fetch("/services/supervision/api/org", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => b && setOrg(b)).catch(() => {
+    });
+  }, []);
+  const deptNames = Object.fromEntries(
+    (depts?.departments || []).map((d) => [d.id, d.name])
+  );
+  const orgUsers = (() => {
+    const s = /* @__PURE__ */ new Set();
+    for (const d of org?.departments || []) {
+      for (const u of d.members || []) s.add(u);
+      for (const u of Object.values(d.roles || {})) if (u) s.add(u);
+    }
+    if (org?.principal) s.add(org.principal);
+    for (const u of org?.inspectors || []) s.add(u);
+    return [...s].sort();
+  })();
+  const toggleId = (list, setList, id) => setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const effResp = allDepts ? (depts?.departments || []).filter((d) => d.enabled).map((d) => d.id) : resp;
+  const single = !allDepts && resp.length === 1;
+  (0, import_react3.useEffect)(() => {
+    if (declaring && resp.length === 0 && (me?.dept_admin_of || []).length > 0) {
+      setResp([me.dept_admin_of[0]]);
+    }
+  }, [declaring, me, resp.length]);
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (declaring && resp.length !== 1) {
+        throw new Error(t("declOneDept"));
+      }
+      const body = { ...form };
+      if (allDepts) {
+        body.all_depts = true;
+      } else {
+        body.dept_ids = resp;
+      }
+      delete body.dept_id;
+      if (!single) {
+        delete body.lead_leader;
+        delete body.dept_admin;
+        delete body.dept_head;
+      }
+      if (assist.length) body.assist_dept_ids = assist;
+      if (levels.length) {
+        body.classify = levels.map(
+          (lv, i) => lv.field ? "" : classify[i] || ""
+        );
+      }
+      const ex = {};
+      for (const fd of cfields) {
+        if (extra[fd.key] !== "" && extra[fd.key] != null) {
+          ex[fd.key] = extra[fd.key];
+        }
+      }
+      if (Object.keys(ex).length) body.extra = ex;
+      await api("/tasks", { method: "POST", body: JSON.stringify(body) });
+      onCreated();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+    Drawer,
+    {
+      testid: "sup-drawer",
+      title: declaring ? t("declareTask") : t("createTask"),
+      onClose,
+      foot: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { variant: "primary", disabled: busy, onClick: submit, children: t("submit") }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { variant: "outline", onClick: onClose, children: t("cancel") })
+      ] }),
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("category"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("select", { className: "dws-in", value: form.category_id, onChange: set2("category_id"), children: categories.map((c) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: c.id, children: c.name }, c.id)) }) }),
+        show("\u4EA4\u529E\u65F6\u95F4") && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("assignDate") + star("\u4EA4\u529E\u65F6\u95F4"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { type: "date", className: "dws-in", value: form.assign_date, onChange: set2("assign_date") }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("title"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("textarea", { className: "dws-in", style: { minHeight: 64 }, value: form.title, onChange: set2("title") }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("dept"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { "data-testid": "sup-resp-depts", children: [
+          !declaring && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: `dws-chip ${allDepts ? "on" : ""}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "input",
+              {
+                type: "checkbox",
+                checked: allDepts,
+                "data-testid": "sup-all-depts",
+                onChange: (e2) => setAllDepts(e2.target.checked)
+              }
+            ),
+            t("allDepts")
+          ] }),
+          !allDepts && (depts?.departments || []).map((d) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+            "label",
+            {
+              className: `dws-chip ${resp.includes(d.id) ? "on" : ""}`,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                  "input",
+                  {
+                    type: "checkbox",
+                    checked: resp.includes(d.id),
+                    "data-testid": `sup-resp-${d.id}`,
+                    onChange: () => {
+                      const next = resp.includes(d.id) ? resp.filter((x) => x !== d.id) : [...resp, d.id];
+                      setResp(next);
+                      if (next.length === 1) {
+                        const dd = (depts?.departments || []).find((x) => x.id === next[0]);
+                        setForm({
+                          ...form,
+                          dept_admin: dd?.roles?.admin || "",
+                          dept_head: dd?.roles?.head || "",
+                          lead_leader: dd?.roles?.leader || "",
+                          principal: depts?.principal || ""
+                        });
+                      }
+                    }
+                  }
+                ),
+                d.name
+              ]
+            },
+            d.id
+          ))
+        ] }) }),
+        single && !declaring && (() => {
+          const dirList = Object.values(_dirUsersMap);
+          return dirList.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: "0 10px" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("deptAdmin"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(ScopedUserSelect, { value: form.dept_admin, onChange: (v) => setForm({ ...form, dept_admin: v }), users: dirList, includeOutOfScope: true, placeholder: t("mUnset") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("deptHead"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(ScopedUserSelect, { value: form.dept_head, onChange: (v) => setForm({ ...form, dept_head: v }), users: dirList, includeOutOfScope: true, placeholder: t("mUnset") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("leadLeader"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(ScopedUserSelect, { value: form.lead_leader, onChange: (v) => setForm({ ...form, lead_leader: v }), users: dirList, includeOutOfScope: true, placeholder: t("mUnset") }) })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("deptAdmin"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.dept_admin, onChange: set2("dept_admin") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("deptHead"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.dept_head, onChange: set2("dept_head") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("leadLeader"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.lead_leader, onChange: set2("lead_leader") }) })
+          ] });
+        })(),
+        !single && effResp.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dws-info", "data-testid": "sup-resp-roles", children: effResp.map((id) => {
+          const d = (depts?.departments || []).find((x) => x.id === id);
+          return d ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("b", { children: d.name }),
+            "\uFF1A",
+            uName(d.roles?.admin),
+            " / ",
+            uName(d.roles?.head),
+            " / ",
+            uName(d.roles?.leader)
+          ] }, id) : null;
+        }) }),
+        !declaring && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("assistDepts"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { "data-testid": "sup-assist-depts", children: (depts?.departments || []).filter((d) => !effResp.includes(d.id)).map((d) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+          "label",
+          {
+            className: `dws-chip ${assist.includes(d.id) ? "on" : ""}`,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                "input",
+                {
+                  type: "checkbox",
+                  checked: assist.includes(d.id),
+                  "data-testid": `sup-assist-${d.id}`,
+                  onChange: () => toggleId(assist, setAssist, d.id)
+                }
+              ),
+              d.name
+            ]
+          },
+          d.id
+        )) }) }),
+        !declaring && (() => {
+          const dirList = Object.values(_dirUsersMap);
+          return dirList.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 10px" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("issueLeader"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(ScopedUserSelect, { value: form.issue_leader, onChange: (v) => setForm({ ...form, issue_leader: v }), users: dirList, includeOutOfScope: true, placeholder: t("mUnset") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("principal"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(ScopedUserSelect, { value: form.principal, onChange: (v) => setForm({ ...form, principal: v }), users: dirList, includeOutOfScope: true, placeholder: t("mUnset") }) })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("issueLeader"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.issue_leader, onChange: set2("issue_leader") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("principal"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.principal, onChange: set2("principal") }) })
+          ] });
+        })(),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("deadline"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { type: "date", className: "dws-in", value: form.deadline, onChange: set2("deadline") }) }),
+        show("\u5B8C\u6210\u60C5\u51B5") && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("progress") + star("\u5B8C\u6210\u60C5\u51B5"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.progress, onChange: set2("progress"), "data-testid": "sup-create-progress" }) }),
+        show("\u5907\u6CE8") && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: t("remark") + star("\u5907\u6CE8"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in", value: form.remark, onChange: set2("remark") }) }),
+        levels.map((lv, i) => !lv.field && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: lv.name, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          "input",
+          {
+            className: "dws-in",
+            value: classify[i] || "",
+            "data-testid": `sup-cl-${i}`,
+            onChange: (e2) => setClassify({ ...classify, [i]: e2.target.value })
+          }
+        ) }, i)),
+        cfields.map((fd) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: fd.label + (fd.required ? " *" : ""), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          CustomInput,
+          {
+            fd,
+            value: extra[fd.key] || "",
+            deptNames,
+            orgUsers,
+            testid: `sup-x-${fd.key}`,
+            onChange: (v) => setExtra({ ...extra, [fd.key]: v })
+          }
+        ) }, fd.key)),
+        err && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dws-err", children: err })
+      ]
+    }
+  );
+}
+function TaskListDrawer({ modal, deptNames, cats, today, onClose, onPickTask }) {
+  const [kw, setKw] = (0, import_react3.useState)("");
+  const [deptF, setDeptF] = (0, import_react3.useState)("");
+  if (!modal) return null;
+  const baseTasks = Array.isArray(modal.tasks) ? modal.tasks : [];
+  const q = kw.trim().toLowerCase();
+  const shown = baseTasks.filter((tk) => {
+    if (deptF && !(tk.dept_ids || [tk.dept_id]).map(String).includes(deptF)) return false;
+    if (q) {
+      const hay = `${tk.code || ""} ${tk.title || ""} ${tk.progress || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+    Drawer,
+    {
+      testid: "sup-list-drawer",
+      kind: "wide",
+      width: 880,
+      title: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: modal.title || "\u7763\u529E\u4E8B\u9879\u660E\u7EC6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dws-count", children: [
+          shown.length,
+          " \u9879"
+        ] })
+      ] }),
+      onClose,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dws-toolbar", style: { marginBottom: 12 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              className: "dws-in auto",
+              style: { width: 240 },
+              placeholder: "\u641C\u7D22\u4E8B\u9879\u540D\u79F0 / \u7F16\u53F7 / \u8FDB\u5C55\u2026",
+              value: kw,
+              onChange: (e2) => setKw(e2.target.value)
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("select", { className: "dws-in auto", value: deptF, onChange: (e2) => setDeptF(e2.target.value), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: "", children: "\u5168\u90E8\u8D23\u4EFB\u90E8\u95E8" }),
+            Object.entries(deptNames || {}).map(([id, nm]) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: id, children: nm }, id))
+          ] }),
+          (kw || deptF) && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
+            setKw("");
+            setDeptF("");
+          }, children: "\u6E05\u7A7A\u7B5B\u9009" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dws-card", style: { marginBottom: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          CleanTaskTable,
+          {
+            tasks: shown,
+            deptNames,
+            cats,
+            today,
+            showCat: !modal.hideCat,
+            onPickTask: (tk) => onPickTask(tk)
+          }
+        ) })
+      ]
+    }
+  );
+}
+function ImportDrawer({ t, cat: initialCat, cats, onClose, onDone }) {
+  const selectableCats = (cats || []).filter(
+    (c) => c.enabled && ((c.config?.sources || []).includes("upload") || (c.config?.sources || []).includes("doc") || (c.config?.sources || []).includes("sheet"))
+  );
+  const fallbackCats = (cats || []).filter((c) => c.enabled);
+  const catList = selectableCats.length ? selectableCats : fallbackCats;
+  const [catId, setCatId] = (0, import_react3.useState)(
+    initialCat ? String(initialCat.id) : catList[0] ? String(catList[0].id) : ""
+  );
+  const cat = initialCat || catList.find((c) => String(c.id) === String(catId)) || catList[0] || { id: 0, name: "", config: {} };
+  const sources = cat.config?.sources || [];
+  const allowDoc = sources.includes("upload") || sources.includes("doc") || !sources.includes("sheet");
+  const allowSheet = sources.includes("sheet");
+  const [imp, setImp] = (0, import_react3.useState)(null);
+  const [cands, setCands] = (0, import_react3.useState)(null);
+  const [err, setErr] = (0, import_react3.useState)(null);
+  const [busy, setBusy] = (0, import_react3.useState)(false);
+  const [done, setDone] = (0, import_react3.useState)(null);
   const upload = async (e2) => {
     const f = e2.target.files && e2.target.files[0];
-    if (!f) return;
+    if (!f || !cat.id) return;
     setBusy(true);
     setErr(null);
     try {
@@ -43814,6 +41077,34 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
       setErr(e22.message);
     }
     setBusy(false);
+  };
+  const triggerAgentExtract = async () => {
+    if (!imp) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const b = await api(`/imports/${imp.id}/ai-extract`, { method: "POST", body: "{}" });
+      const list = b.candidates || [];
+      setImp((prev) => ({ ...prev, status: "candidates", candidates: list }));
+      setCands(list.map((c) => ({
+        ...c,
+        title: c.title || "",
+        dept_names: (c.dept_names || []).join("/"),
+        assist_names: (c.assist_names || []).join("/"),
+        assign_date: c.assign_date || "",
+        classify: (c.classify || []).join("/"),
+        deadline: c.deadline || "",
+        status: c.status || "\u63A8\u8FDB\u4E2D",
+        progress_pct: c.progress?.progress_pct ?? "",
+        progress_note: c.progress?.progress_note || "",
+        report_status: c.progress?.report_status || "",
+        delay_note: c.progress?.delay_note || ""
+      })));
+    } catch (e2) {
+      setErr(e2.message || "\u81EA\u52A8\u8BC6\u522B\u5931\u8D25");
+    } finally {
+      setBusy(false);
+    }
   };
   const refresh = async () => {
     if (!imp) return;
@@ -43893,68 +41184,113 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
     });
     onClose();
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+  const stepNum = done ? 3 : cands ? 3 : imp ? 2 : 1;
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
     Drawer,
     {
       testid: "sup-import",
       kind: "wide",
-      title: `${isDoc ? t("importDoc") : t("importLedger")} \xB7 ${cat.name}`,
+      title: initialCat ? `\u5BFC\u5165\u7ACB\u9879 \xB7 ${cat.name}` : "\u5BFC\u5165\u7ACB\u9879\uFF08\u7EAA\u8981 / Excel / \u6279\u793A\u4EF6\uFF09",
       onClose,
       children: [
-        !imp && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: isDoc ? t("pickDoc") : t("pickXlsx"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            type: "file",
-            accept: ".xlsx,.xlsm,.docx,.pdf",
-            className: "dws-in",
-            "data-testid": "sup-import-file",
-            onChange: upload
-          }
-        ) }),
-        imp && !done && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 12, margin: "8px 0" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dws-steps-bar", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: stepNum === 1 ? "cur" : "dws-muted", children: "1. \u9009\u62E9\u7C7B\u522B\u5E76\u4E0A\u4F20\u6587\u4EF6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dws-muted", children: "/" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: stepNum === 2 ? "cur" : "dws-muted", children: "2. \u667A\u80FD\u8BC6\u522B\u6761\u76EE" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dws-muted", children: "/" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: stepNum === 3 ? "cur" : "dws-muted", children: "3. \u6838\u5BF9\u5E76\u786E\u8BA4\u5165\u5E93" })
+        ] }),
+        !imp && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+          !initialCat && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u7C7B\u522B", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "select",
+            {
+              className: "dws-in",
+              "data-testid": "sup-import-cat",
+              value: catId,
+              onChange: (e2) => setCatId(e2.target.value),
+              children: catList.map((c) => {
+                const srcs = (c.config?.sources || []).map((s) => SOURCE_NAMES[s] || s).join(" / ");
+                return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("option", { value: c.id, children: [
+                  c.name,
+                  "\uFF08",
+                  srcs || "\u6587\u6863/\u53F0\u8D26",
+                  "\uFF09"
+                ] }, c.id);
+              })
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: allowDoc && allowSheet ? "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08Word / PDF\uFF09\u6216 Excel \u53F0\u8D26" : allowSheet ? t("pickXlsx") : t("pickDoc"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "input",
+            {
+              type: "file",
+              accept: ".xlsx,.xlsm,.docx,.pdf",
+              className: "dws-in",
+              "data-testid": "sup-import-file",
+              onChange: upload,
+              disabled: busy
+            }
+          ) })
+        ] }),
+        imp && !done && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dws-muted", style: { fontSize: 12, margin: "8px 0" }, children: [
             imp.kind === "doc" ? t("normText") : t("normPreview"),
             imp.kind !== "doc" && `\uFF08${(imp.normalized || []).length} ${t("sheetCount")}\uFF09`
           ] }),
-          imp.kind === "doc" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          imp.kind === "doc" && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "pre",
             {
               style: {
                 whiteSpace: "pre-wrap",
-                fontSize: 12,
-                maxHeight: 240,
+                fontSize: 12.5,
+                lineHeight: 1.6,
+                maxHeight: 220,
                 overflowY: "auto",
                 margin: 0,
-                border: "1px solid var(--border-color,#d0d7de)",
+                background: "#F8FAFA",
+                border: "1px solid #E5EBE9",
                 borderRadius: 8,
-                padding: 10
+                padding: "10px 12px"
               },
               "data-testid": "sup-import-text",
               children: (imp.normalized || {}).text
             }
           ),
-          imp.kind !== "doc" && (imp.normalized || []).map((sh, si) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginBottom: 10, fontSize: 12 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: sh.sheet }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: sh.headers.map((h, hi) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: h }, hi)) }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: sh.rows.slice(0, 3).map((r, ri) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: r.map((c, ci) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: String(c ?? "") }, ci)) }, ri)) })
+          imp.kind !== "doc" && (imp.normalized || []).map((sh, si) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { marginBottom: 10, fontSize: 12 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("b", { children: sh.sheet }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("table", { className: "dws-table", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("tr", { children: sh.headers.map((h, hi) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: h }, hi)) }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("tbody", { children: sh.rows.slice(0, 3).map((r, ri) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("tr", { children: r.map((c, ci) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { children: String(c ?? "") }, ci)) }, ri)) })
             ] }) })
           ] }, si)),
-          imp.status === "pending" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { margin: "8px 0" }, "data-testid": "sup-import-wait", children: [
-            t("waitAgent"),
-            " ",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              import_dsh_client_ui_primitives.Button,
+          imp.status === "pending" && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { margin: "10px 0", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, "data-testid": "sup-import-wait", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              Button,
+              {
+                variant: "primary",
+                disabled: busy,
+                onClick: triggerAgentExtract,
+                "data-testid": "sup-import-agent",
+                children: busy ? "\u8BC6\u522B\u4E2D\u2026" : "\u81EA\u52A8\u8BC6\u522B\u6761\u76EE"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              Button,
               {
                 variant: "outline",
+                disabled: busy,
                 onClick: refresh,
                 "data-testid": "sup-import-refresh",
-                children: t("refresh")
+                children: "\u5237\u65B0\u5019\u9009\u8868"
               }
-            )
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+              "\u6279\u6B21 #",
+              imp.id,
+              " \xB7 \u539F\u4F4D\u8BC6\u522B\u540E\u53EF\u76F4\u63A5\u6838\u5BF9\u5165\u5E93"
+            ] })
           ] }),
-          imp.status === "candidates" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            import_dsh_client_ui_primitives.Button,
+          imp.status === "candidates" && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            Button,
             {
               variant: "outline",
               onClick: refresh,
@@ -43962,32 +41298,32 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
               children: t("refresh")
             }
           ),
-          cands && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, { children: t("candidates") }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", "data-testid": "sup-import-cands", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colDept") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colAssist") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colAssign") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colClassify") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colDeadline") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colStatus") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colPct") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("colNote") }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {})
+          cands && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Section, { children: t("candidates") }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("table", { className: "dws-table", "data-testid": "sup-import-cands", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("tr", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colDept") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colAssist") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colAssign") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colClassify") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colDeadline") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colStatus") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colPct") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", { children: t("colNote") }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("th", {})
               ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: cands.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.title, onChange: edit(i, "title") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.dept_names, onChange: edit(i, "dept_names") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.assist_names, onChange: edit(i, "assist_names") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.assign_date, onChange: edit(i, "assign_date") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.classify, onChange: edit(i, "classify") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.deadline, onChange: edit(i, "deadline") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.status, onChange: edit(i, "status") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.progress_pct, onChange: edit(i, "progress_pct") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "dws-in", value: c.progress_note, onChange: edit(i, "progress_note") }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("tbody", { children: cands.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("tr", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 200 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.title, onChange: edit(i, "title") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 120 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.dept_names, onChange: edit(i, "dept_names") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 100 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.assist_names, onChange: edit(i, "assist_names") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 105 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.assign_date, onChange: edit(i, "assign_date") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 90 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.classify, onChange: edit(i, "classify") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 105 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.deadline, onChange: edit(i, "deadline") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 92 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("select", { className: "dws-in sm", value: c.status, onChange: edit(i, "status"), children: REPORT_STATUS_OPTIONS.map((o) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: o, children: o }, o)) }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { width: 72 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.progress_pct, onChange: edit(i, "progress_pct") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { style: { minWidth: 140 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("input", { className: "dws-in sm", value: c.progress_note, onChange: edit(i, "progress_note") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                   "button",
                   {
                     className: "dws-mini",
@@ -43998,9 +41334,9 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
                 ) })
               ] }, i)) })
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 10 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                import_dsh_client_ui_primitives.Button,
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 10 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                Button,
                 {
                   variant: "outline",
                   "data-testid": "sup-import-add",
@@ -44018,8 +41354,8 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
                   children: t("addRow")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                import_dsh_client_ui_primitives.Button,
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                Button,
                 {
                   variant: "primary",
                   disabled: busy || !cands.length,
@@ -44028,8 +41364,8 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
                   children: t("confirmImport")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                import_dsh_client_ui_primitives.Button,
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                Button,
                 {
                   variant: "outline",
                   onClick: discard,
@@ -44040,205 +41376,2518 @@ function ImportDrawer({ t, cat, onClose, onDone }) {
             ] })
           ] })
         ] }),
-        done && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-import-done", style: { marginTop: 12 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-info", children: [
+        done && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { "data-testid": "sup-import-done", style: { marginTop: 12 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dws-info", children: [
             t("importDone"),
             done.length,
             "\uFF1A",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: done.map((d) => d.code).join("\u3001") })
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dws-code", children: done.map((d) => d.code).join("\u3001") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => {
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { marginTop: 10 }, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { variant: "primary", onClick: () => {
             onDone();
           }, children: t("close") }) })
         ] }),
-        err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-import-err", className: "dws-err", children: err })
+        err && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { "data-testid": "sup-import-err", className: "dws-err", children: err })
       ]
     }
   );
 }
-function applyFilters(tasks, statF, stats, fDept, fStatus) {
-  const bounds = stats?.bounds || {};
-  const today = bounds.today || "";
-  const ids = stats?.ids || {};
-  return tasks.filter((tk) => {
-    if (statF && tk.included === false) return false;
-    if (statF === "active" && tk.stage === "archived") return false;
-    if (statF === "due" && !(tk.deadline >= today && tk.deadline <= (bounds.month_end || "") && tk.stage !== "archived")) return false;
-    if (statF === "overdue" && !(tk.deadline < today && tk.stage !== "archived")) return false;
-    if (statF === "duer" && !(ids.due || []).includes(tk.id)) return false;
-    if (statF === "todo" && !(ids.todo || []).includes(tk.id)) return false;
-    if (statF === "read" && !(ids.read || []).includes(tk.id)) return false;
-    if (fDept && !(tk.dept_ids || [tk.dept_id]).map(String).includes(fDept)) return false;
-    if (fStatus && tk.stage !== fStatus) return false;
-    return true;
-  });
-}
-use([
-  install2,
-  install,
-  install3,
-  install6,
-  install10,
-  install7,
-  install11
-]);
-function EChart({ option, height }) {
-  const ref = import_react.default.useRef(null);
-  (0, import_react.useEffect)(() => {
-    if (!ref.current) return void 0;
-    const ch = init2(ref.current);
-    ch.setOption(option);
-    const onR = () => ch.resize();
-    window.addEventListener("resize", onR);
-    return () => {
-      window.removeEventListener("resize", onR);
-      ch.dispose();
-    };
-  }, [JSON.stringify(option)]);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref, style: { width: "100%", height } });
-}
-function ChartsSection({ t, tasks }) {
-  const [open, setOpen] = (0, import_react.useState)(true);
-  const [data, setData] = (0, import_react.useState)(null);
-  const [chartErr, setChartErr] = (0, import_react.useState)(null);
-  const [day, setDay] = (0, import_react.useState)(null);
-  const [themeTick, setThemeTick] = (0, import_react.useState)(0);
-  (0, import_react.useEffect)(() => {
-    const mo = new MutationObserver(
-      () => setThemeTick((x) => x + 1)
-    );
-    for (const el of [document.documentElement, document.body]) {
-      mo.observe(el, {
-        attributes: true,
-        attributeFilter: ["class", "style", "data-theme"]
+
+// src/drawers/TaskDetailDrawer.jsx
+var import_react4 = __toESM(require("react"), 1);
+var import_jsx_runtime4 = require("react/jsx-runtime");
+function ApproveBox({ step, t, onDone, scoreRequired, principal }) {
+  const [comment, setComment] = (0, import_react4.useState)("");
+  const [score, setScore] = (0, import_react4.useState)("");
+  const [included, setIncluded] = (0, import_react4.useState)(true);
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const isCompletion = step.stage === "completion";
+  const principalStep = step.stage === "accept" && (step.role === "principal" || step.approver === principal);
+  const act = async (action) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const body = { action, comment, score };
+      if (principalStep && !included) {
+        body.included = false;
+      }
+      await api(`/steps/${step.id}`, {
+        method: "POST",
+        body: JSON.stringify(body)
       });
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
     }
-    return () => mo.disconnect();
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-approve-box", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-lab", style: { marginBottom: 6 }, children: [
+      t("myStep"),
+      "\uFF1A",
+      STEP_ROLE_NAMES[step.role] || step.role,
+      isCompletion ? `\uFF08${t("completionStage")}\uFF09` : ""
+    ] }),
+    principalStep && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+      "label",
+      {
+        style: { display: "block", fontSize: 13, marginBottom: 6 },
+        "data-testid": "sup-include-check",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "input",
+            {
+              type: "checkbox",
+              checked: included,
+              onChange: (e2) => setIncluded(e2.target.checked)
+            }
+          ),
+          " ",
+          t("includeInSup")
+        ]
+      }
+    ),
+    isCompletion && scoreRequired && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("score"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("select", { className: "dws-in", value: score, onChange: (e2) => setScore(e2.target.value), "data-testid": "sup-score", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: "", children: t("pickScore") }),
+      SCORE_OPTIONS.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: o, children: o }, o))
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("comment"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { className: "dws-in", value: comment, onChange: (e2) => setComment(e2.target.value) }) }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "primary", disabled: busy, onClick: () => act("approve"), "data-testid": "sup-approve", children: t("approve") }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "outline", disabled: busy, onClick: () => act("reject"), "data-testid": "sup-reject", children: t("reject") })
+    ] })
+  ] });
+}
+function DirectiveForm({ task, t, onDone }) {
+  const [text, setText] = (0, import_react4.useState)("");
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const submit = async () => {
+    setErr(null);
+    try {
+      await api(`/tasks/${task.id}/directives`, {
+        method: "POST",
+        body: JSON.stringify({ text })
+      });
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { margin: "8px 0" }, "data-testid": "sup-directive-form", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "input",
+        {
+          className: "dws-in",
+          value: text,
+          placeholder: t("directivePh"),
+          onChange: (e2) => setText(e2.target.value)
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        Button,
+        {
+          variant: "outline",
+          onClick: submit,
+          "data-testid": "sup-directive-add",
+          children: t("addDirective")
+        }
+      )
+    ] }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-err", children: [
+      " ",
+      err
+    ] })
+  ] });
+}
+function NoteForm({ task, line, t, onDone }) {
+  const [note, setNote] = (0, import_react4.useState)("");
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/tasks/${task.id}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ note, dept_id: line?.dept_id })
+      });
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": "sup-note-form", style: { marginTop: 6 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "input",
+        {
+          className: "dws-in",
+          value: note,
+          placeholder: t("assistNotePh"),
+          "data-testid": "sup-note-input",
+          onChange: (e2) => setNote(e2.target.value)
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "button",
+        {
+          className: "dws-mini",
+          disabled: busy || !note.trim(),
+          onClick: submit,
+          "data-testid": "sup-note-submit",
+          children: t("assistNote")
+        }
+      )
+    ] }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: err })
+  ] });
+}
+function ChangeForm({ task, line, t, onDone }) {
+  const [form, setForm] = (0, import_react4.useState)({
+    new_criteria: "",
+    new_deadline: "",
+    reason: ""
+  });
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/tasks/${task.id}/changes`, {
+        method: "POST",
+        body: JSON.stringify({ ...form, dept_id: line.dept_id })
+      });
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-change-form-${line.dept_id}`, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-lab", style: { marginBottom: 8 }, children: [
+      line.dept_name,
+      " \xB7 ",
+      t("submitChange")
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("newCriteria"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "input",
+      {
+        className: "dws-in",
+        value: form.new_criteria,
+        "data-testid": "sup-change-criteria",
+        onChange: set2("new_criteria")
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("newDeadline"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "input",
+      {
+        type: "date",
+        className: "dws-in",
+        value: form.new_deadline,
+        "data-testid": "sup-change-deadline",
+        onChange: set2("new_deadline")
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: `${t("changeReason")} *`, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "input",
+      {
+        className: "dws-in",
+        value: form.reason,
+        "data-testid": "sup-change-reason",
+        onChange: set2("reason")
+      }
+    ) }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      Button,
+      {
+        variant: "primary",
+        disabled: busy,
+        onClick: submit,
+        "data-testid": "sup-change-submit",
+        children: t("submitChange")
+      }
+    )
+  ] });
+}
+function ReadBox({ step, t, onDone }) {
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const mark = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/steps/${step.id}`, {
+        method: "POST",
+        body: JSON.stringify({ action: "read" })
+      });
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": "sup-read-box", style: { margin: "8px 0" }, children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "outline", disabled: busy, onClick: mark, "data-testid": "sup-read", children: t("markRead") })
+  ] });
+}
+function SimilarBox({ task, t, onDone }) {
+  const cands = task.similar_candidates || [];
+  const links = task.links || [];
+  const [other, setOther] = (0, import_react4.useState)("");
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": "sup-similar", style: { marginTop: 8 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Section, { children: t("similar") }),
+    cands.map((c) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+      "div",
+      {
+        "data-testid": `sup-sim-${c.id}`,
+        className: "dws-todo",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dws-code", children: c.other_code || `#${c.other_id}` }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dws-todo-text", children: c.reason }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "button",
+            {
+              className: "dws-mini",
+              "data-testid": `sup-sim-ok-${c.id}`,
+              onClick: () => api(
+                `/tasks/${task.id}/similar/${c.other_id}`,
+                {
+                  method: "POST",
+                  body: JSON.stringify({ action: "confirm" })
+                }
+              ).then(onDone),
+              children: t("simConfirm")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "button",
+            {
+              className: "dws-mini",
+              "data-testid": `sup-sim-no-${c.id}`,
+              onClick: () => api(
+                `/tasks/${task.id}/similar/${c.other_id}`,
+                {
+                  method: "POST",
+                  body: JSON.stringify({ action: "dismiss" })
+                }
+              ).then(onDone),
+              children: t("simDismiss")
+            }
+          )
+        ]
+      },
+      c.id
+    )),
+    links.map((l) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+      "div",
+      {
+        "data-testid": `sup-linked-${l.task_id}`,
+        className: "dws-todo",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-todo-text", children: [
+            t("linked"),
+            " ",
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dws-code", children: l.code || `#${l.task_id}` }),
+            " ",
+            l.title
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            "button",
+            {
+              className: "dws-mini",
+              "data-testid": `sup-unlink-${l.task_id}`,
+              onClick: () => api(`/tasks/${task.id}/links/${l.task_id}`, {
+                method: "DELETE"
+              }).then(onDone),
+              children: t("unlink")
+            }
+          )
+        ]
+      },
+      l.task_id
+    )),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 6, marginTop: 6 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "input",
+        {
+          className: "dws-in",
+          style: { width: 160 },
+          placeholder: t("linkById"),
+          value: other,
+          "data-testid": "sup-link-input",
+          onChange: (e2) => setOther(e2.target.value)
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "button",
+        {
+          className: "dws-mini",
+          "data-testid": "sup-link-add",
+          onClick: () => api(`/tasks/${task.id}/links`, {
+            method: "POST",
+            body: JSON.stringify(
+              /^\d+$/.test(other.trim()) ? { other_id: Number(other.trim()) } : { other_code: other.trim() }
+            )
+          }).then(onDone).catch(() => {
+          }),
+          children: t("linkAdd")
+        }
+      )
+    ] })
+  ] });
+}
+function AssessForm({ task, t, onDone, onClose }) {
+  const [note, setNote] = (0, import_react4.useState)("");
+  const [file, setFile] = (0, import_react4.useState)(null);
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const submit = async () => {
+    setErr(null);
+    let fileData = null;
+    if (file) {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      }
+      fileData = btoa(bin);
+    }
+    try {
+      await api(`/tasks/${task.id}/assess`, {
+        method: "POST",
+        body: JSON.stringify({
+          note,
+          file_name: file ? file.name : null,
+          file_data: fileData
+        })
+      });
+      setNote("");
+      setFile(null);
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-assess-form", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-lab", style: { marginBottom: 8 }, children: t("assessGo") }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("assessNote"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "input",
+      {
+        className: "dws-in",
+        value: note,
+        "data-testid": "sup-assess-note",
+        onChange: (e2) => setNote(e2.target.value)
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: "\u9644\u4EF6", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "input",
+      {
+        type: "file",
+        className: "dws-in",
+        "data-testid": "sup-assess-file",
+        onChange: (e2) => setFile(e2.target.files[0] || null)
+      }
+    ) }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        Button,
+        {
+          variant: "primary",
+          onClick: submit,
+          "data-testid": "sup-assess-submit",
+          children: t("assessGo")
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "outline", onClick: onClose, children: t("cancel") })
+    ] })
+  ] });
+}
+function ReportForm({ report, t, directive, hideDirective, links, prior, onDone }) {
+  const [form, setForm] = (0, import_react4.useState)(() => {
+    const base2 = {
+      report_status: "\u63A8\u8FDB\u4E2D",
+      progress_note: "",
+      progress_pct: "",
+      delay_note: ""
+    };
+    if (!report.draft) return base2;
+    try {
+      const d = JSON.parse(report.draft);
+      for (const k of Object.keys(base2)) {
+        if (d[k] !== void 0 && d[k] !== null) base2[k] = String(d[k]);
+      }
+    } catch (e2) {
+    }
+    return base2;
+  });
+  const [err, setErr] = (0, import_react4.useState)(null);
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [drafting, setDrafting] = (0, import_react4.useState)(false);
+  const askAgent = async () => {
+    setDrafting(true);
+    setErr(null);
+    try {
+      const b = await api(`/reports/${report.id}/ai-draft`, { method: "POST", body: "{}" });
+      const d = b.draft || {};
+      setForm((prev) => ({
+        ...prev,
+        report_status: d.report_status || prev.report_status,
+        progress_note: d.progress_note || prev.progress_note,
+        progress_pct: d.progress_pct != null ? String(d.progress_pct) : prev.progress_pct,
+        delay_note: d.delay_note || prev.delay_note
+      }));
+    } catch (e2) {
+      setErr(e2.message || "\u667A\u80FD\u8D77\u8349\u5931\u8D25");
+    } finally {
+      setDrafting(false);
+    }
+  };
+  const set2 = (k) => (e2) => setForm({ ...form, [k]: e2.target.value });
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/reports/${report.id}/submit`, {
+        method: "POST",
+        body: JSON.stringify({
+          ...form,
+          progress_pct: form.progress_pct === "" ? null : Number(form.progress_pct)
+        })
+      });
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fillPrior = () => setForm({
+    ...form,
+    report_status: prior.report_status || "\u63A8\u8FDB\u4E2D",
+    progress_note: prior.progress_note || form.progress_note,
+    progress_pct: prior.progress_pct != null ? String(prior.progress_pct) : form.progress_pct,
+    delay_note: prior.delay_note || ""
+  });
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-report-form", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontWeight: 600, marginBottom: 6, display: "flex", gap: 8, alignItems: "center" }, children: [
+      t("reportTitle"),
+      " ",
+      report.period_start,
+      " ~ ",
+      report.period_end,
+      report.late && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "danger", children: t("late") }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { flex: 1 } }),
+      prior && prior.progress_note != null && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "button",
+        {
+          className: "dws-mini",
+          type: "button",
+          "data-testid": "sup-prior",
+          onClick: fillPrior,
+          children: t("fillPrior")
+        }
+      )
+    ] }),
+    (links || []).map((l) => l.latest && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-info", "data-testid": `sup-link-${l.task_id}`, children: [
+      t("linkedLatest"),
+      " ",
+      l.title,
+      "\uFF08",
+      l.code,
+      "\uFF09\uFF1A",
+      l.latest.progress_note,
+      l.latest.progress_pct != null && ` ${l.latest.progress_pct}%`,
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "button",
+        {
+          className: "dws-mini",
+          style: { marginLeft: 8 },
+          "data-testid": `sup-cite-${l.task_id}`,
+          onClick: () => setForm({
+            ...form,
+            progress_note: l.latest.progress_note || form.progress_note,
+            progress_pct: l.latest.progress_pct != null ? String(l.latest.progress_pct) : form.progress_pct
+          }),
+          children: t("cite")
+        }
+      )
+    ] }, l.task_id)),
+    directive && !hideDirective && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-directive", "data-testid": "sup-report-directive", children: [
+      t("directiveBy"),
+      "\uFF08",
+      STEP_ROLE_NAMES[directive.role] || directive.role,
+      " ",
+      uName(directive.author),
+      "\uFF09\uFF1A",
+      directive.text,
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", children: [
+        " ",
+        fmtTime(directive.created_at)
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("reportStatus"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("select", { className: "dws-in", value: form.report_status, onChange: set2("report_status"), "data-testid": "sup-report-status", children: REPORT_STATUS_OPTIONS.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: o, children: o }, o)) }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("progressNote"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("textarea", { className: "dws-in", value: form.progress_note, onChange: set2("progress_note"), "data-testid": "sup-progress-note" }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("progressPct"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "number", min: "0", max: "100", className: "dws-in", value: form.progress_pct, onChange: set2("progress_pct") }) }),
+    form.report_status === "\u5EF6\u671F" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("delayNote"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("textarea", { className: "dws-in", value: form.delay_note, onChange: set2("delay_note"), "data-testid": "sup-delay-note" }) }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "primary", disabled: busy || drafting, onClick: submit, "data-testid": "sup-report-submit", children: t("reportSubmit") }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        Button,
+        {
+          variant: "outline",
+          disabled: busy || drafting,
+          onClick: askAgent,
+          "data-testid": "sup-report-draft-by-agent",
+          children: drafting ? "\u8D77\u8349\u4E2D\u2026" : "\u667A\u80FD\u8D77\u8349"
+        }
+      )
+    ] })
+  ] });
+}
+function TaskDetail({ task, me, t, cat, onChanged, today }) {
+  const [detail, setDetail] = (0, import_react4.useState)(null);
+  const [assessOpen, setAssessOpen] = (0, import_react4.useState)(false);
+  const [editing, setEditing] = (0, import_react4.useState)(false);
+  const [editForm, setEditForm] = (0, import_react4.useState)(null);
+  const [editDepts, setEditDepts] = (0, import_react4.useState)([]);
+  const [editErr, setEditErr] = (0, import_react4.useState)(null);
+  const [editBusy, setEditBusy] = (0, import_react4.useState)(false);
+  const load = () => api(`/tasks/${task.id}`).then(setDetail).catch(() => {
+  });
+  (0, import_react4.useEffect)(() => {
+    load();
+  }, [task.id]);
+  if (!detail) return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-muted", children: t("loading") });
+  const canEditTask = !!(me && (me.inspector || me.sup_admin || me.platform_admin));
+  const startEdit = () => {
+    const respIds = (detail.dept_lines || []).filter((l) => l.kind === "resp").map((l) => l.dept_id);
+    const assistIds = (detail.dept_lines || []).filter((l) => l.kind === "assist").map((l) => l.dept_id);
+    setEditForm({
+      title: detail.title || "",
+      deadline: detail.deadline || "",
+      status: detail.status || "\u63A8\u8FDB\u4E2D",
+      feedback_freq: detail.feedback_freq || "",
+      accept_criteria: detail.accept_criteria || "",
+      remark: detail.remark || "",
+      included: detail.included !== false,
+      dept_ids: respIds.length ? respIds : detail.dept_id ? [detail.dept_id] : [],
+      assist_ids: assistIds
+    });
+    setEditErr(null);
+    setEditing(true);
+    fetch("/services/supervision/api/org", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => {
+      if (b && b.departments) setEditDepts(b.departments.filter((d) => d.enabled));
+    }).catch(() => {
+    });
+  };
+  const saveEdit = async () => {
+    setEditBusy(true);
+    setEditErr(null);
+    try {
+      await api(`/tasks/${detail.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(editForm)
+      });
+      setEditing(false);
+      load();
+      onChanged();
+    } catch (e2) {
+      setEditErr(e2.message || "\u4FDD\u5B58\u5931\u8D25");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+  const delTask = async () => {
+    if (!window.confirm(`\u786E\u8BA4\u5220\u9664\u4EFB\u52A1\u300C${detail.title}\u300D\uFF1F\u5220\u9664\u540E\u4E0D\u53EF\u6062\u590D\u3002`)) return;
+    setEditBusy(true);
+    setEditErr(null);
+    try {
+      await api(`/tasks/${detail.id}`, { method: "DELETE" });
+      setEditing(false);
+      onChanged();
+    } catch (e2) {
+      setEditErr(e2.message || "\u5220\u9664\u5931\u8D25");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+  const steps = detail.steps || [];
+  const acceptSteps = steps.filter((s) => s.stage === "accept");
+  const accMax = /* @__PURE__ */ new Map();
+  for (const st of acceptSteps) {
+    const k = st.dept_id || 0;
+    accMax.set(k, Math.max(accMax.get(k) || 0, st.round));
+  }
+  const curAccept = acceptSteps.filter(
+    (s) => s.round === accMax.get(s.dept_id || 0)
+  );
+  const rep = detail.current_report;
+  const openReps = detail.open_reports || (rep ? [rep] : []);
+  const directives = detail.directives || [];
+  const latestDir = directives.length ? directives[directives.length - 1] : null;
+  const canDirect = me && ([detail.lead_leader, detail.issue_leader, detail.principal].includes(me.username) || (detail.dept_lines || []).some((l) => l.lead_leader === me.username));
+  const repRounds = openReps.map((rp) => {
+    const rs = steps.filter(
+      (s) => s.stage === "report" && s.report_id === rp.id
+    );
+    const rr = Math.max(0, ...rs.map((s) => s.round));
+    return { rep: rp, cur: rs.filter((s) => s.round === rr) };
+  });
+  const curRep = repRounds.flatMap((x) => x.cur);
+  const compSteps = steps.filter((s) => s.stage === "completion");
+  const compRound = Math.max(0, ...compSteps.map((s) => s.round));
+  const curComp = compSteps.filter((s) => s.round === compRound);
+  const curChange = steps.filter(
+    (s) => s.stage === "change" && s.status === "active"
+  );
+  const curAssess = steps.filter(
+    (s) => s.stage === "assess" && s.status === "active"
+  );
+  const allCur = [...curAccept, ...curRep, ...curComp, ...curChange, ...curAssess];
+  const myActiveStep = allCur.find(
+    (s) => s.kind !== "read" && s.status === "active" && s.approver === me?.username
+  );
+  const isLastCompApprove = myActiveStep && myActiveStep.stage === "completion" && !curComp.some(
+    (s) => s.kind === "approve" && s.step_no > myActiveStep.step_no
+  );
+  const myReadStep = allCur.find(
+    (s) => s.kind === "read" && s.status === "active" && s.approver === me?.username
+  );
+  const lines = detail.dept_lines || [];
+  const respLines = lines.filter((l) => l.kind === "resp");
+  const assistLines = lines.filter((l) => l.kind === "assist");
+  const multi = lines.length > 1;
+  const myMemberDepts = me?.member_dept_ids || [];
+  const reportable = (rp) => rp.status === "open" && (detail.executor === me?.username || myMemberDepts.includes(rp.dept_id));
+  const noteLines = assistLines.filter((l) => l.mine);
+  const changes = detail.changes || [];
+  const changeLines = respLines.filter(
+    (l) => l.status === "active" && (l.executor === me?.username || myMemberDepts.includes(l.dept_id) || (me?.dept_admin_of || []).includes(l.dept_id) || (me?.dept_head_of || []).includes(l.dept_id)) && !changes.some(
+      (c) => c.dept_id === l.dept_id && c.status === "flow"
+    )
+  );
+  const lineName = (d) => (lines.find((l) => l.dept_id === d) || {}).dept_name || d;
+  const lineSteps = (d) => {
+    const acc = steps.filter(
+      (s) => s.stage === "accept" && s.dept_id === d
+    );
+    const r = Math.max(0, ...acc.map((s) => s.round));
+    return acc.filter((s) => s.round === r);
+  };
+  const repStepsOf = (rid) => {
+    const rs = steps.filter(
+      (s) => s.stage === "report" && s.report_id === rid
+    );
+    const rr = Math.max(0, ...rs.map((x) => x.round));
+    return rs.filter((x) => x.round === rr);
+  };
+  const repReportContent = (rp) => rp.submitted_by && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": `sup-report-content-${rp.id}`, style: { marginTop: 4 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      Pill,
+      {
+        tone: STATUS_TONES[rp.report_status] || "info",
+        style: { marginRight: 6 },
+        children: rp.report_status
+      }
+    ),
+    rp.progress_pct != null && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+      "\xB7 ",
+      rp.progress_pct,
+      "%",
+      " "
+    ] }),
+    rp.progress_note && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+      rp.progress_note,
+      " "
+    ] }),
+    rp.delay_note && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+      "\xB7 ",
+      t("delayNote"),
+      "\uFF1A",
+      rp.delay_note,
+      " "
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", children: [
+      "\uFF08",
+      uName(rp.submitted_by),
+      " \xB7 ",
+      fmtTime(rp.submitted_at),
+      "\uFF09"
+    ] })
+  ] });
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": `sup-detail-${task.id}`, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-code", children: [
+        t("code"),
+        " ",
+        detail.code
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+        t("seq"),
+        " ",
+        detail.seq,
+        " \xB7 ",
+        detail.category_name
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        Pill,
+        {
+          tone: STAGE_TONES[detail.stage] || "muted",
+          testid: "sup-stage",
+          children: STAGE_NAMES[detail.stage] || detail.stage
+        }
+      ),
+      detail.included === false && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(Pill, { tone: "warn", testid: "sup-not-included", children: [
+        "\u3014",
+        t("notIncluded"),
+        "\u3015"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { flex: 1 } }),
+      canEditTask && !editing && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-task-edit-btn", onClick: startEdit, children: "\u8C03\u6574\u4EFB\u52A1" })
+    ] }),
+    editing && editForm && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", style: { marginTop: 10 }, "data-testid": "sup-task-edit-form", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontWeight: 600, marginBottom: 8 }, children: "\u8C03\u6574\u4EFB\u52A1\u5C5E\u6027" }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("title"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "textarea",
+        {
+          className: "dws-in",
+          value: editForm.title,
+          onChange: (e2) => setEditForm({ ...editForm, title: e2.target.value })
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("deadline"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            type: "date",
+            className: "dws-in",
+            value: editForm.deadline,
+            onChange: (e2) => setEditForm({ ...editForm, deadline: e2.target.value })
+          }
+        ) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("reportStatus"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "select",
+          {
+            className: "dws-in",
+            value: editForm.status,
+            onChange: (e2) => setEditForm({ ...editForm, status: e2.target.value }),
+            children: REPORT_STATUS_OPTIONS.map((o) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("option", { value: o, children: o }, o))
+          }
+        ) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("feedbackFreq"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            className: "dws-in",
+            placeholder: "\u5982\uFF1A\u6BCF\u5468\u4E94 / \u6BCF\u670825\u65E5",
+            value: editForm.feedback_freq,
+            onChange: (e2) => setEditForm({ ...editForm, feedback_freq: e2.target.value })
+          }
+        ) })
+      ] }),
+      editDepts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: "\u8D23\u4EFB\u90E8\u95E8\uFF08\u53EF\u591A\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { children: editDepts.map((d) => {
+          const on = editForm.dept_ids.includes(d.id);
+          return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: `dws-chip ${on ? "on" : ""}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "checkbox", checked: on, onChange: () => setEditForm({
+              ...editForm,
+              dept_ids: on ? editForm.dept_ids.filter((x) => x !== d.id) : [...editForm.dept_ids, d.id]
+            }) }),
+            d.name
+          ] }, d.id);
+        }) }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: "\u914D\u5408\u90E8\u95E8\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { children: editDepts.map((d) => {
+          const on = editForm.assist_ids.includes(d.id);
+          return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: `dws-chip ${on ? "on" : ""}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("input", { type: "checkbox", checked: on, onChange: () => setEditForm({
+              ...editForm,
+              assist_ids: on ? editForm.assist_ids.filter((x) => x !== d.id) : [...editForm.assist_ids, d.id]
+            }) }),
+            d.name
+          ] }, d.id);
+        }) }) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("acceptCriteria"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "textarea",
+        {
+          className: "dws-in",
+          value: editForm.accept_criteria,
+          onChange: (e2) => setEditForm({ ...editForm, accept_criteria: e2.target.value })
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: t("remark"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "input",
+        {
+          className: "dws-in",
+          value: editForm.remark,
+          onChange: (e2) => setEditForm({ ...editForm, remark: e2.target.value })
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: `dws-chip ${editForm.included ? "on" : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "input",
+          {
+            type: "checkbox",
+            checked: editForm.included,
+            onChange: (e2) => setEditForm({ ...editForm, included: e2.target.checked })
+          }
+        ),
+        "\u7EB3\u5165\u7763\u529E\u7EDF\u8BA1"
+      ] }),
+      editErr && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dws-err", children: editErr }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "primary", disabled: editBusy, onClick: saveEdit, "data-testid": "sup-task-edit-save", children: editBusy ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u4FEE\u6539" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "outline", disabled: editBusy, onClick: () => setEditing(false), children: "\u53D6\u6D88" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dws-mini",
+            style: { color: "#C9352B", borderColor: "#E9B1AD" },
+            disabled: editBusy,
+            onClick: delTask,
+            "data-testid": "sup-task-delete",
+            children: "\u5220\u9664\u4EFB\u52A1"
+          }
+        )
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { background: "#F8FAFA", border: "1px solid #E8EEEC", borderRadius: 8, padding: "10px 14px", marginTop: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-kv", style: { margin: 0 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+            t("deptAdmin"),
+            "\uFF1A"
+          ] }),
+          uName(detail.dept_admin)
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+            t("deptHead"),
+            "\uFF1A"
+          ] }),
+          uName(detail.dept_head)
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+            t("issueLeader"),
+            "\uFF1A"
+          ] }),
+          uName(detail.issue_leader)
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+            t("principal"),
+            "\uFF1A"
+          ] }),
+          uName(detail.principal)
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+            t("executor"),
+            "\uFF1A"
+          ] }),
+          uName(detail.executor)
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+            t("feedbackFreq"),
+            "\uFF1A"
+          ] }),
+          detail.feedback_freq || "\u2014"
+        ] })
+      ] }),
+      detail.accept_criteria && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12.5, marginTop: 8, paddingTop: 8, borderTop: "1px solid #ECEFEF" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+          t("acceptCriteria"),
+          "\uFF1A"
+        ] }),
+        detail.accept_criteria
+      ] }),
+      (cat?.config?.levels || []).length > 0 && (detail.classify || []).some(Boolean) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { "data-testid": "sup-classify", style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }, children: cat.config.levels.map((lv, i) => detail.classify[i] ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-pill muted", children: [
+        lv.name,
+        "\uFF1A",
+        detail.classify[i]
+      ] }, i) : null) }),
+      (cat?.config?.custom_fields || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { "data-testid": "sup-extra", style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }, children: cat.config.custom_fields.map((fd) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-pill muted", children: [
+        fd.label,
+        "\uFF1A",
+        detail.extra?.[fd.key] ?? "\u2014"
+      ] }, fd.key)) }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 8 }, children: [
+        t("created"),
+        "\uFF1A",
+        uName(detail.created_by),
+        " \xB7 ",
+        fmtTime(detail.created_at)
+      ] })
+    ] }),
+    (directives.length > 0 || canDirect) && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 12 }, "data-testid": "sup-directives", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Section, { children: t("directives") }),
+      directives.map((d) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+        "div",
+        {
+          className: "dws-directive",
+          "data-testid": `sup-directive-${d.id}`,
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("b", { children: [
+              STEP_ROLE_NAMES[d.role] || d.role,
+              " ",
+              uName(d.author)
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", children: [
+              "\uFF08",
+              fmtTime(d.created_at),
+              "\uFF09"
+            ] }),
+            "\uFF1A",
+            d.text
+          ]
+        },
+        d.id
+      )),
+      canDirect && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        DirectiveForm,
+        {
+          task: detail,
+          t,
+          onDone: () => {
+            load();
+            onChanged();
+          }
+        }
+      )
+    ] }),
+    multi && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { "data-testid": "sup-dept-lines", style: { marginTop: 10 }, children: lines.map((l) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+      "div",
+      {
+        "data-testid": `sup-line-${l.dept_id}`,
+        className: "dws-subcard",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: l.dept_name || l.dept_id }),
+            l.kind === "assist" && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "muted", children: t("assistDept") }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: LINE_TONES[l.status] || "muted", children: LINE_STATUS_NAMES[l.status] || l.status }),
+            l.executor && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+              t("executor"),
+              "\uFF1A",
+              uName(l.executor)
+            ] })
+          ] }),
+          l.accept_criteria && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12, marginTop: 4 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-kv-k", children: [
+              t("acceptCriteria"),
+              "\uFF1A"
+            ] }),
+            l.accept_criteria
+          ] }),
+          (l.open_reports || []).map((rp) => {
+            const canFill = rp.status === "open" && (l.executor === me?.username || myMemberDepts.includes(l.dept_id));
+            return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+              "div",
+              {
+                style: { fontSize: 12, marginTop: 8 },
+                "data-testid": `sup-line-rep-${l.dept_id}-${rp.id}`,
+                children: [
+                  !canFill && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+                    t("currentReport"),
+                    "\uFF1A",
+                    rp.period_start,
+                    " ~ ",
+                    rp.period_end,
+                    " ",
+                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: REP_STATE_TONES[rp.status] || "muted", style: { marginRight: 4 }, children: REPORT_STATE_NAMES[rp.status] || rp.status }),
+                    rp.late && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "danger", children: t("late") })
+                  ] }),
+                  repReportContent(rp),
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                    StepChain,
+                    {
+                      steps: repStepsOf(rp.id),
+                      t,
+                      testid: `sup-line-rep-steps-${rp.id}`
+                    }
+                  ),
+                  canFill && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                    ReportForm,
+                    {
+                      report: rp,
+                      t,
+                      prior: l.prior,
+                      directive: latestDir,
+                      hideDirective: directives.length > 0,
+                      links: detail.links,
+                      onDone: () => {
+                        load();
+                        onChanged();
+                      }
+                    }
+                  )
+                ]
+              },
+              rp.id
+            );
+          }),
+          !l.open_reports?.length && l.current_report && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { fontSize: 12, marginTop: 6 }, "data-testid": `sup-line-rep-${l.dept_id}`, children: [
+            t("currentReport"),
+            " ~",
+            l.current_report.period_end,
+            " ",
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: REP_STATE_TONES[l.current_report.status] || "muted", children: REPORT_STATE_NAMES[l.current_report.status] || l.current_report.status }),
+            l.current_report.late && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "danger", children: t("late") }),
+            repReportContent(l.current_report)
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            StepChain,
+            {
+              steps: lineSteps(l.dept_id),
+              t,
+              testid: `sup-line-steps-${l.dept_id}`
+            }
+          ),
+          (l.notes || []).map((n, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+            "div",
+            {
+              className: "dws-muted",
+              style: { fontSize: 12, marginTop: 4 },
+              "data-testid": `sup-note-${l.dept_id}-${i}`,
+              children: [
+                uName(n.author),
+                "\uFF1A",
+                n.note
+              ]
+            },
+            i
+          )),
+          noteLines.includes(l) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            NoteForm,
+            {
+              task: detail,
+              line: l,
+              t,
+              onDone: () => {
+                load();
+                onChanged();
+              }
+            }
+          ),
+          changeLines.includes(l) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            ChangeForm,
+            {
+              task: detail,
+              line: l,
+              t,
+              onDone: () => {
+                load();
+                onChanged();
+              }
+            }
+          )
+        ]
+      },
+      l.dept_id
+    )) }),
+    !multi && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StepChain, { steps: curAccept, t, testid: "sup-steps" }),
+    !multi && repRounds.map(({ rep: rp, cur }) => {
+      const canFill = reportable(rp);
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 10 }, "data-testid": `sup-report-${rp.id}`, children: [
+        !canFill && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          t("currentReport"),
+          "\uFF1A",
+          rp.period_start,
+          " ~ ",
+          rp.period_end,
+          " ",
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: REP_STATE_TONES[rp.status] || "muted", style: { marginRight: 4 }, children: REPORT_STATE_NAMES[rp.status] || rp.status }),
+          rp.late && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "danger", children: t("late") }),
+          rp.held_by && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", children: [
+            " \xB7 ",
+            t("heldBy"),
+            "\uFF1A",
+            uName(rp.held_by)
+          ] })
+        ] }),
+        repReportContent(rp),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StepChain, { steps: cur, t, testid: `sup-report-steps-${rp.id}` }),
+        canFill && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          ReportForm,
+          {
+            report: rp,
+            t,
+            links: detail.links,
+            directive: latestDir,
+            hideDirective: directives.length > 0,
+            prior: (detail.last_submitted || {})[rp.dept_id],
+            onDone: () => {
+              load();
+              onChanged();
+            }
+          }
+        )
+      ] }, rp.id);
+    }),
+    rep && !multi && rep.status === "done" && !openReps.some((o) => o.id === rep.id) && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 8 }, "data-testid": "sup-current-report", children: [
+      t("currentReport"),
+      "\uFF1A",
+      rep.period_start,
+      " ~ ",
+      rep.period_end,
+      " ",
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        Pill,
+        {
+          tone: REP_STATE_TONES[rep.status] || "muted",
+          style: { marginRight: 4 },
+          children: REPORT_STATE_NAMES[rep.status] || rep.status
+        }
+      ),
+      rep.late && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "danger", children: t("late") }),
+      rep.held_by && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-muted", children: [
+        " \xB7 ",
+        t("heldBy"),
+        "\uFF1A",
+        uName(rep.held_by)
+      ] }),
+      repReportContent(rep)
+    ] }),
+    curComp.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { marginTop: 6 }, "data-testid": "sup-completion", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Section, { children: t("completionStage") }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StepChain, { steps: curComp, t, testid: "sup-completion-steps" }),
+    detail.score && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 4 }, children: [
+      t("score"),
+      "\uFF1A",
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "ok", style: { marginLeft: 4 }, children: detail.score })
+    ] }),
+    changes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": "sup-changes", style: { marginTop: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Section, { children: t("changeHistory") }),
+      changes.map((c) => {
+        const rej = steps.find(
+          (st) => st.stage === "change" && st.report_id === c.id && st.status === "rejected"
+        );
+        return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          "div",
+          {
+            "data-testid": `sup-change-${c.id}`,
+            className: "dws-todo",
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dws-code", children: lineName(c.dept_id) }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: CHANGE_TONES[c.status] || "muted", children: CHANGE_STATE_NAMES[c.status] || c.status }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-todo-text", children: [
+                c.new_criteria && ` \xB7 ${t("acceptCriteria")}\u2192${c.new_criteria}`,
+                c.new_deadline && ` \xB7 ${t("deadline")}\u2192${c.new_deadline}`,
+                ` \xB7 ${c.submitted_by}`,
+                c.reason && ` \xB7 ${t("changeReason")}\uFF1A${c.reason}`,
+                rej?.comment && ` \xB7 ${t("rejectReason")}\uFF1A${rej.comment}`
+              ] })
+            ]
+          },
+          c.id
+        );
+      })
+    ] }),
+    (detail.checks || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": "sup-checks", style: { marginTop: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Section, { children: t("checks") }),
+      (detail.checks || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+        "div",
+        {
+          "data-testid": `sup-check-${c.id}`,
+          className: "dws-todo",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-code", children: [
+              "\u586B\u62A5#",
+              c.report_id
+            ] }),
+            c.has_issue ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-todo-text", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "danger", style: { marginRight: 6 }, children: c.category || "?" }),
+              c.opinion || ""
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: "ok", children: t("checkOk") })
+          ]
+        },
+        c.id
+      ))
+    ] }),
+    (detail.assessments || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { "data-testid": "sup-assessments", style: { marginTop: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Section, { children: t("assessments") }),
+      (detail.assessments || []).map((a) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+        "div",
+        {
+          "data-testid": `sup-assessment-${a.id}`,
+          className: "dws-todo",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Pill, { tone: ASSESS_TONES[a.status] || "muted", children: ASSESS_STATE_NAMES[a.status] || a.status }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-todo-text", children: [
+              a.note,
+              a.file_name ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+                " \xB7 ",
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "a",
+                  {
+                    href: `${API}/assessments/${a.id}/file`,
+                    "data-testid": `sup-assess-file-${a.id}`,
+                    download: true,
+                    children: a.file_name
+                  }
+                )
+              ] }) : "",
+              ` \xB7 ${a.created_by}`
+            ] })
+          ]
+        },
+        a.id
+      ))
+    ] }),
+    me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(SimilarBox, { task: detail, t, onDone: onChanged }),
+    me?.inspector && !assessOpen && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      Button,
+      {
+        variant: "outline",
+        "data-testid": "sup-assess-open",
+        style: { marginTop: 8 },
+        onClick: () => setAssessOpen(true),
+        children: t("assessGo")
+      }
+    ),
+    me?.inspector && assessOpen && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      AssessForm,
+      {
+        task: detail,
+        t,
+        onDone: () => {
+          setAssessOpen(false);
+          onChanged();
+        },
+        onClose: () => setAssessOpen(false)
+      }
+    ),
+    !multi && changeLines.map((l) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      ChangeForm,
+      {
+        task: detail,
+        line: l,
+        t,
+        onDone: () => {
+          load();
+          onChanged();
+        }
+      },
+      l.dept_id
+    )),
+    myActiveStep && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      ApproveBox,
+      {
+        step: myActiveStep,
+        t,
+        onDone: () => {
+          load();
+          onChanged();
+        },
+        principal: detail.principal,
+        scoreRequired: detail.completion_score_required && isLastCompApprove
+      }
+    ),
+    myReadStep && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      ReadBox,
+      {
+        step: myReadStep,
+        t,
+        onDone: () => {
+          load();
+          onChanged();
+        }
+      }
+    )
+  ] });
+}
+function TaskDetailDrawer({ task, me, t, cats, today, onClose, onBack, onChanged }) {
+  if (!task) return null;
+  const cat = (cats || []).find((c) => c.id === task.category_id) || null;
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    Drawer,
+    {
+      testid: "sup-task-drawer",
+      kind: "wide",
+      width: 820,
+      title: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+        onBack && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", className: "dws-mini", onClick: onBack, children: "\u2190 \u8FD4\u56DE\u6E05\u5355" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dws-code", children: task.code || `#${task.id}` }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: task.title })
+      ] }),
+      onClose,
+      children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(TaskDetail, { task, me, t, cat, today, onChanged })
+    }
+  );
+}
+
+// src/views/CockpitView.jsx
+var import_react5 = __toESM(require("react"), 1);
+var import_jsx_runtime5 = require("react/jsx-runtime");
+function renderQaInline(text) {
+  const parts = String(text || "").split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((p, i) => p.startsWith("**") && p.endsWith("**") ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("strong", { style: { color: "#0E3F37" }, children: p.slice(2, -2) }, i) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_react5.default.Fragment, { children: p }, i));
+}
+function FloatingQA({ tasks, scopeLabel, onPickTask }) {
+  const [open, setOpen] = (0, import_react5.useState)(false);
+  const [q, setQ] = (0, import_react5.useState)("");
+  const [busy, setBusy] = (0, import_react5.useState)(false);
+  const [res, setRes] = (0, import_react5.useState)(null);
+  const [err, setErr] = (0, import_react5.useState)(null);
+  const presets = [
+    "\u672C\u6708\u5230\u671F\u672A\u5B8C\u6210\u7684\u91CD\u70B9\u4EFB\u52A1\u6709\u54EA\u4E9B\uFF1F",
+    "\u5404\u90E8\u95E8\u529E\u7ED3\u7387\u6392\u540D\u53CA\u8D85\u671F\u60C5\u51B5\u6C47\u603B",
+    "\u672C\u5468\u9700\u8981\u91CD\u70B9\u7763\u529E\u4E0E\u534F\u8C03\u7684\u4E8B\u9879"
+  ];
+  const ask = async (question) => {
+    const text = (question ?? q).trim();
+    if (!text || busy) return;
+    setQ(text);
+    setBusy(true);
+    setErr(null);
+    try {
+      const b = await api("/cockpit/qa", {
+        method: "POST",
+        body: JSON.stringify({ question: text })
+      });
+      setRes({ question: text, ...b });
+    } catch (e2) {
+      setErr(e2.message || "\u95EE\u7B54\u8BF7\u6C42\u5931\u8D25");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const renderAnswer = (ans) => {
+    const lines = String(ans || "").split("\n").filter((l) => l.trim() !== "");
+    const blocks = [];
+    let list = [];
+    const flush = () => {
+      if (list.length) {
+        blocks.push(/* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { children: list.map((it, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("li", { children: renderQaInline(it) }, idx)) }, `ul-${blocks.length}`));
+        list = [];
+      }
+    };
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (/^#{1,4}\s+/.test(line)) {
+        flush();
+        blocks.push(
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { fontWeight: 600, color: "#111B19", margin: "6px 0 3px", fontSize: 13 }, children: renderQaInline(line.replace(/^#{1,4}\s+/, "")) }, `h-${blocks.length}`)
+        );
+      } else if (/^[-•*]\s+/.test(line)) {
+        list.push(line.replace(/^[-•*]\s+/, ""));
+      } else {
+        flush();
+        blocks.push(/* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { style: { margin: "4px 0" }, children: renderQaInline(line) }, `p-${blocks.length}`));
+      }
+    }
+    flush();
+    return blocks;
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      "button",
+      {
+        type: "button",
+        className: `dws-qa-fab ${open ? "open" : ""}`,
+        "data-testid": "sup-qa-fab",
+        onClick: () => setOpen(!open),
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 14 }, children: open ? "\u2715" : "\u2726" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: open ? "\u6536\u8D77\u95EE\u7B54" : "\u7763\u529E\u95EE\u7B54" })
+        ]
+      }
+    ),
+    open && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-qa-pop", "data-testid": "sup-cockpit-qa", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-qa-hd", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-chart-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-chart-dot" }),
+            "\u7763\u529E\u667A\u80FD\u95EE\u7B54"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 2 }, children: scopeLabel || "\u6309\u5F53\u524D\u53EF\u89C1\u8303\u56F4\u5B9E\u65F6\u67E5\u6570\uFF0C\u4E0D\u8DF3\u8F6C\u9875\u9762" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setOpen(false), children: "\u2715" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-qa-body", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-qa-presets", children: presets.map((p, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "dws-qa-preset",
+            "data-testid": `sup-qa-preset-${idx}`,
+            disabled: busy,
+            onClick: () => ask(p),
+            children: p
+          },
+          idx
+        )) }),
+        err && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-err", style: { margin: 0 }, children: err }),
+        busy && !res && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-info", style: { margin: 0 }, children: "\u6B63\u5728\u68C0\u7D22\u7763\u529E\u53F0\u8D26\u5E76\u751F\u6210\u89E3\u7B54\u2026" }),
+        res && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-qa-ans", "data-testid": "sup-qa-answer", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4, fontSize: 11.5, color: "#5A6966" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+              "\u95EE\uFF1A",
+              res.question
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dws-mini", style: { height: 22, padding: "0 7px" }, onClick: () => setRes(null), children: "\u6E05\u7A7A" })
+          ] }),
+          renderAnswer(res.answer),
+          (res.related_tasks || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-qa-tasks", "data-testid": "sup-qa-tasks", children: res.related_tasks.map((rt2) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "dws-qa-task",
+              style: rt2.overdue ? { borderColor: "#E9B1AD" } : void 0,
+              onClick: () => {
+                const full = (tasks || []).find((x) => x.id === rt2.id) || rt2;
+                onPickTask(full);
+              },
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-code", children: rt2.code }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-qa-task-t", title: rt2.title, children: rt2.title }),
+                rt2.overdue && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: "danger", children: "\u8D85\u671F" })
+              ]
+            },
+            rt2.id
+          )) })
+        ] }),
+        !res && !busy && !err && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-muted", style: { fontSize: 12, padding: "6px 2px", lineHeight: 1.6 }, children: "\u70B9\u51FB\u4E0A\u65B9\u5FEB\u6377\u95EE\u9898\u6216\u76F4\u63A5\u63D0\u95EE\uFF0C\u7CFB\u7EDF\u5C06\u5B9E\u65F6\u6C47\u603B\u8D85\u671F\u9884\u8B66\u3001\u90E8\u95E8\u529E\u7ED3\u7387\u53CA\u5177\u4F53\u4E8B\u9879\u8FDB\u5C55\u3002" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-qa-foot", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("form", { className: "dws-qa-form", onSubmit: (e2) => {
+        e2.preventDefault();
+        ask();
+      }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          "input",
+          {
+            className: "dws-in",
+            "data-testid": "sup-qa-input",
+            placeholder: "\u8F93\u5165\u95EE\u9898\uFF0C\u5982\uFF1A\u901A\u4FE1\u5EFA\u8BBE\u4E2D\u5FC3\u6709\u54EA\u4E9B\u8D85\u671F\u4EFB\u52A1\uFF1F",
+            value: q,
+            onChange: (e2) => setQ(e2.target.value)
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          Button,
+          {
+            variant: "primary",
+            disabled: busy || !q.trim(),
+            "data-testid": "sup-qa-submit",
+            onClick: () => ask(),
+            children: busy ? "\u67E5\u8BE2\u4E2D\u2026" : "\u63D0\u95EE"
+          }
+        )
+      ] }) })
+    ] })
+  ] });
+}
+function CockpitAnalytics({ t, tasks, deptNames, today, onPickTask, onOpenList, onMeta }) {
+  const [data, setData] = (0, import_react5.useState)(null);
+  const [tab, setTab] = (0, import_react5.useState)("focus");
+  const [day, setDay] = (0, import_react5.useState)(null);
+  const [hiddenCats, setHiddenCats] = (0, import_react5.useState)(() => /* @__PURE__ */ new Set());
+  (0, import_react5.useEffect)(() => {
+    api("/charts").then((b) => {
+      setData(b);
+      if (onMeta) onMeta({ scope_level: b.scope_level, scope_dept_names: b.scope_dept_names || [] });
+    }).catch(() => {
+    });
   }, []);
-  (0, import_react.useEffect)(() => {
-    if (open && !data) {
-      api("/charts").then(setData).catch((e2) => setChartErr(e2.message || "charts"));
-    }
-  }, [open]);
+  if (!data) return null;
   const cs = getComputedStyle(document.body);
-  const fg = cs.color || "#24292f";
-  const mut = cs.getPropertyValue("--fg-muted").trim() || "#888";
-  const acc = cs.getPropertyValue("--accent").trim() || "#2563eb";
-  const grid = { left: 40, right: 20, top: 30, bottom: 28 };
+  const fg = cs.color || "#1A2422";
+  const mut = cs.getPropertyValue("--fg-muted").trim() || "#64726F";
+  const brand = "#006B5B";
+  const palette = ["#006B5B", "#2A8C7D", "#C98A1B", "#2F6DB5", "#6B5CA5", "#3A8296", "#B85D6E", "#64726F"];
+  const grid = { left: 42, right: 36, top: 28, bottom: 36 };
   const base2 = { textStyle: { color: fg }, tooltip: { trigger: "axis" } };
-  const today = /* @__PURE__ */ new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth();
+  const now = /* @__PURE__ */ new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const todayDate = now.getDate();
   const first = new Date(year, month, 1);
   const days = new Date(year, month + 1, 0).getDate();
   const offset = (first.getDay() + 6) % 7;
   const dueMap = {};
-  for (const d of data?.due_days || []) {
+  for (const d of data.due_days || []) {
     const dayN = Number(d.date.slice(8, 10));
     dueMap[dayN] = d.task_ids;
   }
-  const dayTasks = day ? (dueMap[day] || []).map((id) => tasks.find((x) => x.id === id)).filter(Boolean) : [];
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-charts", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head", onClick: () => setOpen(!open), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-caret", children: open ? "\u25BE" : "\u25B8" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("charts") })
+  const dayTasks = day ? (dueMap[day] || []).map((id) => (tasks || []).find((x) => x.id === id)).filter(Boolean) : [];
+  const visCats = (data.categories || []).filter((c) => !hiddenCats.has(c.name));
+  const toggleCat = (name) => {
+    const next = new Set(hiddenCats);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    setHiddenCats(next);
+  };
+  const isDeptLevel = data.scope_level === "dept" && (data.executors || []).length > 0;
+  const leftList = isDeptLevel ? data.executors : data.departments || [];
+  const leftTitle = isDeptLevel ? "\u672C\u90E8\u95E8\u6267\u884C\u4EBA\u627F\u529E\u6570\u4E0E\u529E\u7ED3\u7387" : t("chartDept");
+  const leftUnit = isDeptLevel ? `${leftList.length} \u540D\u6267\u884C\u4EBA` : `${leftList.length} \u4E2A\u90E8\u95E8/\u4E2D\u5FC3`;
+  const activeTasks = (tasks || []).filter((x) => x.included !== false && x.stage !== "archived" && x.status !== "\u5DF2\u5B8C\u6210");
+  const urgentTasks = [...activeTasks].sort((a, b) => {
+    const ao = today && a.deadline && a.deadline < today ? 0 : 1;
+    const bo = today && b.deadline && b.deadline < today ? 0 : 1;
+    if (ao !== bo) return ao - bo;
+    return String(a.deadline || "9999").localeCompare(String(b.deadline || "9999"));
+  }).slice(0, 5);
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-charts", style: { marginBottom: 16 }, "data-testid": "sup-charts", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-chart-card", "data-testid": "sup-chart-dept", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-chart-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-chart-title", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-chart-dot" }),
+          leftTitle
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-count", children: leftUnit })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(EChart, { height: 240, option: {
+        ...base2,
+        grid,
+        color: [brand, "#18794E"],
+        legend: { top: 0, right: 0, textStyle: { color: mut, fontSize: 11 } },
+        xAxis: {
+          type: "category",
+          data: leftList.map((d) => d.name),
+          axisLabel: { interval: 0, color: mut, fontSize: 11, rotate: leftList.length > 4 ? 16 : 0 }
+        },
+        yAxis: [
+          { type: "value", minInterval: 1, axisLabel: { color: mut, fontSize: 11 }, splitLine: { lineStyle: { color: "#EDF2F0" } } },
+          { type: "value", max: 100, axisLabel: { color: mut, fontSize: 11, formatter: "{value}%" }, splitLine: { show: false } }
+        ],
+        series: [
+          { name: t("chartTotal"), type: "bar", barMaxWidth: 24, data: leftList.map((d) => d.total), itemStyle: { borderRadius: [4, 4, 0, 0] } },
+          { name: t("chartRate"), type: "line", yAxisIndex: 1, data: leftList.map((d) => d.rate), smooth: false, symbolSize: 5, lineStyle: { width: 2 } }
+        ]
+      } })
     ] }),
-    open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { padding: 14 }, children: [
-      !data && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", children: chartErr || t("loading") }),
-      data && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-charts", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-chart-dept", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-chart-title", children: t("chartDept") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EChart, { height: 220, option: {
-            ...base2,
-            grid,
-            color: [acc, "#1a7f37"],
-            legend: { textStyle: { color: mut } },
-            xAxis: {
-              type: "category",
-              data: data.departments.map((d) => d.name),
-              axisLabel: { color: mut }
-            },
-            yAxis: [
-              { type: "value", axisLabel: { color: mut }, splitLine: { lineStyle: { color: "rgba(128,128,128,.18)" } } },
-              { type: "value", max: 100, axisLabel: { color: mut, formatter: "{value}%" }, splitLine: { show: false } }
-            ],
-            series: [
-              { name: t("chartTotal"), type: "bar", data: data.departments.map((d) => d.total), itemStyle: { borderRadius: [4, 4, 0, 0] } },
-              { name: t("chartRate"), type: "line", yAxisIndex: 1, data: data.departments.map((d) => d.rate), smooth: true }
-            ]
-          } })
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-chart-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-chart-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-chart-title", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-chart-dot" }),
+          tab === "focus" ? "\u91CD\u70B9\u5173\u6CE8\uFF08\u8D85\u671F\u4E0E\u4E34\u671F\uFF09" : tab === "cal" ? `${year}\u5E74${month + 1}\u6708\u5230\u671F\u65E5\u5386` : t("chartCat")
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-chart-cat", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-chart-title", children: t("chartCat") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EChart, { height: 220, option: {
-            ...base2,
-            color: [acc, "#1a7f37", "#d1880d", "#d1242f", "#8250df", "#0969da", "#bf3989", "#57606a"],
-            tooltip: { trigger: "item" },
-            series: [{
-              type: "pie",
-              radius: "62%",
-              data: data.categories.map((c) => ({ name: c.name, value: c.total })),
-              label: { color: fg }
-            }]
-          } })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-chart-trend", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-chart-title", children: t("chartTrend") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EChart, { height: 220, option: {
-            ...base2,
-            grid,
-            color: [acc, "#1a7f37"],
-            legend: { textStyle: { color: mut } },
-            xAxis: {
-              type: "category",
-              data: data.trend.map((w) => w.week.slice(5)),
-              axisLabel: { color: mut }
-            },
-            yAxis: { type: "value", axisLabel: { color: mut }, splitLine: { lineStyle: { color: "rgba(128,128,128,.18)" } } },
-            series: [
-              { name: t("chartDue"), type: "line", data: data.trend.map((w) => w.due), smooth: true },
-              { name: t("chartDoneOnTime"), type: "line", data: data.trend.map((w) => w.done), smooth: true }
-            ]
-          } })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-chart-cal", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-chart-title", children: t("chartCal") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-cal", children: [
-            t("calWeekDays").split(",").map((w) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-cal-h", children: w }, w)),
-            Array.from({ length: offset }).map((_, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {}, `e${i}`)),
-            Array.from({ length: days }).map((_, i) => {
-              const d = i + 1;
-              const n = (dueMap[d] || []).length;
-              return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-                "div",
-                {
-                  "data-testid": `sup-cal-${d}`,
-                  className: `dws-cal-d ${n ? "has" : ""} ${day === d ? "on" : ""}`,
-                  onClick: () => n && setDay(day === d ? null : d),
-                  children: [
-                    d,
-                    n ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-cal-n", children: [
-                      "\u25CF",
-                      n
-                    ] }) : ""
-                  ]
-                },
-                d
-              );
-            })
-          ] }),
-          day && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 8 }, "data-testid": "sup-cal-list", children: [
-            dayTasks.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-empty", children: t("noTasks") }),
-            dayTasks.map((x) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-todo", style: { marginTop: 4 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: x.code }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: x.title })
-            ] }, x.id))
-          ] })
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-tabs-sm", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: tab === "focus" ? "on" : "", onClick: () => setTab("focus"), children: "\u91CD\u70B9\u5173\u6CE8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: tab === "cal" ? "on" : "", onClick: () => setTab("cal"), children: "\u5230\u671F\u65E5\u5386" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: tab === "cat" ? "on" : "", onClick: () => setTab("cat"), children: "\u7C7B\u522B\u5360\u6BD4" })
         ] })
+      ] }),
+      tab === "focus" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 7, paddingTop: 2 }, children: [
+        urgentTasks.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-empty", style: { padding: "32px 12px" }, children: "\u5F53\u524D\u6682\u65E0\u8D85\u671F\u6216\u4E34\u671F\u5728\u529E\u4E8B\u9879" }) : urgentTasks.map((tk) => {
+          const isLate = Boolean(today && tk.deadline && tk.deadline < today);
+          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            "div",
+            {
+              className: "dws-cat-item",
+              style: { padding: "8px 10px" },
+              onClick: () => onPickTask(tk),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: isLate ? "danger" : STATUS_TONES[tk.status] || "info", children: isLate ? "\u8D85\u671F" : tk.status || "\u63A8\u8FDB\u4E2D" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-cat-item-t", style: { fontWeight: 500 }, title: tk.title, children: tk.title }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-muted", style: { fontSize: 11.5, flexShrink: 0 }, children: [
+                  (deptNames || {})[tk.dept_id] || "",
+                  tk.deadline ? ` \xB7 ${tk.deadline.slice(5)}` : ""
+                ] })
+              ]
+            },
+            tk.id
+          );
+        }),
+        activeTasks.length > urgentTasks.length && onOpenList && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { textAlign: "right", marginTop: 2 }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "dws-mini",
+            onClick: () => onOpenList({ title: "\u5728\u529E\u91CD\u70B9\u4E8B\u9879\u6E05\u5355", tasks: activeTasks }),
+            children: [
+              "\u67E5\u770B\u5168\u90E8 ",
+              activeTasks.length,
+              " \u9879\u5728\u529E \u2192"
+            ]
+          }
+        ) })
+      ] }),
+      tab === "cal" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-testid": "sup-chart-cal", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-cal", children: [
+          t("calWeekDays").split(",").map((w) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-cal-h", children: w }, w)),
+          Array.from({ length: offset }).map((_, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", {}, `e${i}`)),
+          Array.from({ length: days }).map((_, i) => {
+            const d = i + 1;
+            const n = (dueMap[d] || []).length;
+            return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              "div",
+              {
+                "data-testid": `sup-cal-${d}`,
+                className: `dws-cal-d ${d === todayDate ? "today" : ""} ${n ? "has" : ""} ${day === d ? "on" : ""}`,
+                onClick: () => n && setDay(day === d ? null : d),
+                children: [
+                  d,
+                  n ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-cal-n", children: n }) : ""
+                ]
+              },
+              d
+            );
+          })
+        ] }),
+        day && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 8 }, "data-testid": "sup-cal-list", children: [
+          dayTasks.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-empty", children: t("noTasks") }),
+          dayTasks.map((x) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            "div",
+            {
+              className: "dws-cat-item",
+              style: { marginTop: 4 },
+              onClick: () => onPickTask(x),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-code", children: x.code }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-cat-item-t", children: x.title }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: STATUS_TONES[x.status] || "muted", children: x.status })
+              ]
+            },
+            x.id
+          ))
+        ] })
+      ] }),
+      tab === "cat" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-testid": "sup-chart-cat", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-cat-chips", children: (data.categories || []).map((c, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          "span",
+          {
+            className: `dws-cat-chip ${hiddenCats.has(c.name) ? "off" : ""}`,
+            onClick: () => toggleCat(c.name),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { width: 6, height: 6, borderRadius: 2, background: palette[idx % palette.length] } }),
+              c.name,
+              " (",
+              c.total,
+              ")"
+            ]
+          },
+          c.name
+        )) }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(EChart, { height: 196, option: {
+          ...base2,
+          color: palette,
+          tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
+          series: [{
+            type: "pie",
+            radius: ["45%", "70%"],
+            itemStyle: { borderColor: "#fff", borderWidth: 2 },
+            data: visCats.map((c) => ({ name: c.name, value: c.total })),
+            label: { color: fg, fontSize: 11.5, formatter: "{b} {d}%" }
+          }]
+        } })
       ] })
     ] })
   ] });
 }
+function CockpitView({
+  t,
+  me,
+  tasks,
+  cats,
+  stats,
+  deptNames,
+  today,
+  scopeName,
+  myViews,
+  cockpitMeta,
+  setCockpitMeta,
+  setListModal,
+  setView,
+  onPickTask
+}) {
+  const myDepts = /* @__PURE__ */ new Set([
+    ...me?.dept_head_of || [],
+    ...me?.dept_admin_of || [],
+    ...me?.dept_leader_of || []
+  ]);
+  const scoped = tasks.filter((x) => {
+    if (me?.principal || me?.inspector) return true;
+    if (x.lead_leader === me?.username || x.issue_leader === me?.username || (x.line_lead_leaders || []).includes(me?.username) || (x.line_dept_heads || []).includes(me?.username)) return true;
+    if (myDepts.size && (myDepts.has(x.dept_id) || (x.dept_ids || []).some((d) => myDepts.has(d)))) return true;
+    return false;
+  });
+  const incScoped = scoped.filter((x) => x.included !== false);
+  const doneCnt = incScoped.filter((x) => x.stage === "archived" || x.status === "\u5DF2\u5B8C\u6210").length;
+  const activeList = incScoped.filter((x) => x.stage !== "archived");
+  const overdueList = activeList.filter((x) => today && x.deadline && x.deadline < today && x.status !== "\u5DF2\u5B8C\u6210");
+  const dueMonthEnd = stats?.bounds?.month_end || "";
+  const dueList = activeList.filter((x) => today && dueMonthEnd && x.deadline >= today && x.deadline <= dueMonthEnd);
+  const dueWeekCnt = stats?.counts?.due_week ?? 0;
+  const dueMonthCnt = stats?.counts?.due_month ?? dueList.length;
+  const dueRep = stats?.counts?.due_reported ?? 0;
+  const dueTot = stats?.counts?.due ?? 0;
+  const todoCnt = stats?.counts?.todo ?? 0;
+  const doneRate = incScoped.length ? Math.round(doneCnt * 100 / incScoped.length) : 0;
+  const enabledCats = cats.filter((c) => c.enabled);
+  const cockpitScopeLabel = me?.principal || me?.inspector ? `\u516C\u53F8\u7EA7\u9A7E\u9A76\u8231 \xB7 ${scopeName || "\u5168\u516C\u53F8"}` : (me?.dept_leader_of || []).length ? `\u5206\u7BA1\u9886\u5BFC\u9A7E\u9A76\u8231 \xB7 ${(cockpitMeta?.scope_dept_names || []).join("\u3001") || "\u5206\u7BA1\u6761\u7EBF"}` : `\u90E8\u95E8\u4E2D\u5FC3\u9A7E\u9A76\u8231 \xB7 ${(cockpitMeta?.scope_dept_names || []).join("\u3001") || "\u672C\u90E8\u95E8"}`;
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-testid": "sup-view-body-cockpit", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, gap: 8, flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { style: { fontSize: 13.5, fontWeight: 600, color: "#14201E" }, children: cockpitScopeLabel }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+          "\u6574\u4F53\u529E\u7ED3\u7387 ",
+          doneRate,
+          "%\uFF08\u7D2F\u8BA1 ",
+          incScoped.length,
+          " \u9879\uFF09"
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        Button,
+        {
+          variant: "outline",
+          "data-testid": "sup-open-all-list",
+          onClick: () => setListModal({ title: `${cockpitScopeLabel} \xB7 \u5168\u90E8\u7763\u529E\u4E8B\u9879`, tasks: incScoped }),
+          children: [
+            "\u67E5\u770B\u5168\u90E8\u660E\u7EC6\uFF08",
+            incScoped.length,
+            "\uFF09\u2192"
+          ]
+        }
+      )
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-kpi-strip", "data-testid": "sup-stats", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "button",
+        {
+          type: "button",
+          "data-testid": "sup-stat-active",
+          className: "dws-kpi-cell lead",
+          onClick: () => setListModal({ title: "\u5728\u529E\u7763\u529E\u4E8B\u9879", tasks: activeList }),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-lbl", children: "\u5728\u529E\u4E8B\u9879" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-val brand", children: activeList.length }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-kpi-sub", children: [
+              "\u529E\u7ED3 ",
+              doneCnt,
+              " \u9879 \xB7 \u70B9\u6B64\u67E5\u5728\u529E\u6E05\u5355"
+            ] })
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "button",
+        {
+          type: "button",
+          "data-testid": "sup-stat-overdue",
+          className: "dws-kpi-cell",
+          onClick: () => setListModal({ title: "\u8D85\u671F\u9884\u8B66\u4E8B\u9879", tasks: overdueList }),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-lbl", children: "\u8D85\u671F\u9884\u8B66" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: `dws-kpi-val ${overdueList.length > 0 ? "bad" : ""}`, children: overdueList.length }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-sub", children: overdueList.length > 0 ? "\u70B9\u6B64\u67E5\u770B\u8D85\u671F\u660E\u7EC6" : "\u5F53\u524D\u96F6\u8D85\u671F" })
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "button",
+        {
+          type: "button",
+          "data-testid": "sup-stat-due",
+          className: "dws-kpi-cell",
+          onClick: () => setListModal({ title: "\u672C\u6708\u4E34\u671F\u4E8B\u9879", tasks: dueList }),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-lbl", children: "\u4E34\u671F\uFF08\u672C\u5468 / \u672C\u6708\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: `dws-kpi-val ${dueWeekCnt > 0 ? "warn" : ""}`, children: [
+              dueWeekCnt,
+              "/",
+              dueMonthCnt
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-sub", children: "\u70B9\u6B64\u67E5\u770B\u8FD1\u671F\u5230\u671F\u4E8B\u9879" })
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "button",
+        {
+          type: "button",
+          "data-testid": "sup-stat-todo",
+          className: "dws-kpi-cell",
+          onClick: () => {
+            if (myViews.some(([k]) => k === "todo")) setView("todo");
+            else setListModal({ title: "\u5F85\u5904\u7406\u76F8\u5173\u4E8B\u9879", tasks: activeList });
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-kpi-lbl", children: "\u5F85\u529E\u4E0E\u5468\u671F\u53CD\u9988" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: `dws-kpi-val ${todoCnt > 0 ? "warn" : ""}`, children: todoCnt }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-kpi-sub", children: [
+              "\u672C\u5468\u5DF2\u62A5 ",
+              dueRep,
+              "/",
+              dueTot,
+              " \xB7 \u70B9\u6B64\u5904\u7406"
+            ] })
+          ]
+        }
+      )
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      CockpitAnalytics,
+      {
+        t,
+        tasks: scoped,
+        deptNames,
+        today,
+        onPickTask,
+        onOpenList: setListModal,
+        onMeta: setCockpitMeta
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-sec", style: { marginTop: 4 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u5404\u7C7B\u522B\u63A8\u8FDB\u6982\u89C8" }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-muted", style: { fontSize: 12, fontWeight: 400 }, children: "\u70B9\u51FB\u4EFB\u610F\u7C7B\u522B\u5361\u7247\u62BD\u5C49\u67E5\u9605\u8BE5\u7C7B\u660E\u7EC6" })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-cat-grid", "data-testid": "sup-cockpit-cats", style: { marginBottom: 4 }, children: enabledCats.map((c) => {
+      const cTasks = incScoped.filter((x) => x.category_id === c.id);
+      const cActive = cTasks.filter((x) => x.stage !== "archived");
+      const cDone = cTasks.filter((x) => x.stage === "archived" || x.status === "\u5DF2\u5B8C\u6210").length;
+      const cOver = cActive.filter((x) => today && x.deadline && x.deadline < today && x.status !== "\u5DF2\u5B8C\u6210");
+      const cRate = cTasks.length ? Math.round(cDone * 100 / cTasks.length) : 0;
+      return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "div",
+        {
+          className: "dws-cat-card",
+          style: { cursor: "pointer", padding: "13px 16px", gap: 8 },
+          "data-testid": `sup-cockpit-cat-${c.id}`,
+          onClick: () => setListModal({ title: `${c.name} \xB7 \u4E8B\u9879\u6E05\u5355`, tasks: cTasks, hideCat: true }),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-cat-card-hd", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-cat-card-nm", children: c.name }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", gap: 5, alignItems: "center" }, children: [
+                cOver.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Pill, { tone: "danger", children: [
+                  "\u8D85\u671F ",
+                  cOver.length
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-count", children: [
+                  "\u5728\u529E ",
+                  cActive.length,
+                  "/",
+                  cTasks.length
+                ] })
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-pbar", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-pbar-fill", style: { width: `${cRate}%` } }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-muted", style: { fontSize: 11.5, fontVariantNumeric: "tabular-nums" }, children: [
+                "\u529E\u7ED3 ",
+                cRate,
+                "%"
+              ] })
+            ] })
+          ]
+        },
+        c.id
+      );
+    }) })
+  ] });
+}
+
+// src/views/LedgerView.jsx
+var import_react7 = __toESM(require("react"), 1);
+
+// src/views/TodoView.jsx
+var import_react6 = __toESM(require("react"), 1);
+var import_jsx_runtime6 = require("react/jsx-runtime");
+var APPROVE_KINDS = [
+  "report_approve",
+  "completion_approve",
+  "change_approve",
+  "assess_approve"
+];
+function ApproveGroups({ todos, tasks, cats, stats, deptNames, me, today, t, onActed, onPickTask }) {
+  const [closed, setClosed] = (0, import_react6.useState)({});
+  const [openTask, setOpenTask] = (0, import_react6.useState)(null);
+  const [busy, setBusy] = (0, import_react6.useState)(false);
+  const [err, setErr] = (0, import_react6.useState)(null);
+  const taskById = new Map((tasks || []).map((x) => [x.id, x]));
+  const catById = new Map((cats || []).map((c) => [c.id, c]));
+  const items = (todos || []).filter(
+    (td) => APPROVE_KINDS.includes(td.kind)
+  );
+  const reads = (todos || []).filter((td) => td.kind === "read");
+  const byCat = /* @__PURE__ */ new Map();
+  for (const td of items) {
+    const tk = taskById.get(td.task_id);
+    const cid = tk ? tk.category_id : 0;
+    if (!byCat.has(cid)) byCat.set(cid, []);
+    byCat.get(cid).push({ td, tk });
+  }
+  const quickApprove = async (stepId) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/steps/${stepId}`, {
+        method: "POST",
+        body: JSON.stringify({ action: "approve" })
+      });
+      onActed();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+    setBusy(false);
+  };
+  const quickRead = async (stepId) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/steps/${stepId}`, {
+        method: "POST",
+        body: JSON.stringify({ action: "read" })
+      });
+      onActed();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+    setBusy(false);
+  };
+  if (!items.length && !reads.length) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dws-empty", children: t("vNone") });
+  const batch = async (cid, rows) => {
+    setBusy(true);
+    setErr(null);
+    const failed = [];
+    for (const { td } of rows) {
+      if (td.score_required) {
+        failed.push(`${td.code}: \u9700\u6253\u5206\uFF0C\u9010\u6761\u5BA1`);
+        continue;
+      }
+      try {
+        await api(`/steps/${td.step_id}`, {
+          method: "POST",
+          body: JSON.stringify({ action: "approve" })
+        });
+      } catch (e2) {
+        failed.push(`${td.code}: ${e2.message}`);
+      }
+    }
+    if (failed.length) setErr(`${t("batchFailed")} ${failed.join("\uFF1B")}`);
+    setBusy(false);
+    onActed();
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { "data-testid": "sup-approve-groups", children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dws-err", children: err }),
+    [...byCat.entries()].map(([cid, rows]) => {
+      const cat = catById.get(cid);
+      const weekly = (cat?.config?.report?.periods || []).some((p) => p.period === "weekly");
+      const rate = (stats?.rates || {})[cid];
+      const pct = rate && rate.total > 0 ? Math.round(rate.reported * 100 / rate.total) : null;
+      const open = closed[cid] !== false;
+      return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        "div",
+        {
+          className: weekly ? "" : "dws-approve-group",
+          "data-testid": `sup-approve-group-${cid}`,
+          children: [
+            !weekly && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+              "div",
+              {
+                className: "dws-approve-head",
+                onClick: () => setClosed({ ...closed, [cid]: !open }),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-caret", children: open ? "\u25BE" : "\u25B8" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("b", { children: cat && cat.name || t("uncategorized") }),
+                  rate && rate.total > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                    "span",
+                    {
+                      className: "dws-rate",
+                      "data-testid": `sup-approve-rate-${cid}`,
+                      children: [
+                        t("vRateUp"),
+                        " ",
+                        pct,
+                        "%\uFF08",
+                        rate.reported,
+                        "/",
+                        rate.total,
+                        "\uFF09"
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-muted", children: [
+                    rows.length,
+                    " ",
+                    t("vApproveUnit")
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { flex: 1 } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                    "button",
+                    {
+                      className: "dws-mini pri",
+                      "data-testid": `sup-approve-batch-${cid}`,
+                      disabled: busy,
+                      onClick: (e2) => {
+                        e2.stopPropagation();
+                        batch(cid, rows);
+                      },
+                      children: t("vBatchG")
+                    }
+                  )
+                ]
+              }
+            ),
+            (weekly || open) && rows.map(({ td, tk }) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_react6.default.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                "div",
+                {
+                  className: "dws-todo",
+                  style: { cursor: "pointer" },
+                  onClick: (e2) => {
+                    if (e2.target.tagName === "BUTTON") return;
+                    if (onPickTask) onPickTask(tk || { id: td.task_id, code: td.code, title: td.title });
+                    else setOpenTask(openTask === td.task_id ? null : td.task_id);
+                  },
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
+                      report_approve: t("todoApprove"),
+                      completion_approve: t("todoApprove"),
+                      change_approve: t("todoApprove"),
+                      assess_approve: "\u8003\u6838\u5BA1\u6279"
+                    }[td.kind] || td.kind }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-todo-text", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("b", { children: td.code }),
+                      " ",
+                      td.title,
+                      td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
+                      td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-muted", children: [
+                        " \xB7 ",
+                        t("due"),
+                        " ",
+                        td.period_end
+                      ] }) : "",
+                      td.late && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-late", children: [
+                        " \xB7 ",
+                        t("late")
+                      ] })
+                    ] }),
+                    !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                      "button",
+                      {
+                        className: "dws-mini pri",
+                        disabled: busy,
+                        onClick: () => quickApprove(td.step_id),
+                        children: t("approve")
+                      }
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                      "button",
+                      {
+                        className: "dws-mini",
+                        onClick: () => {
+                          if (onPickTask) onPickTask(tk || { id: td.task_id, code: td.code, title: td.title });
+                          else setOpenTask(openTask === td.task_id ? null : td.task_id);
+                        },
+                        children: "\u8BE6\u60C5"
+                      }
+                    )
+                  ]
+                }
+              ),
+              openTask === td.task_id && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "dws-detail-td", style: { margin: "6px 0 8px 4px", borderRadius: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                TaskDetail,
+                {
+                  task: { id: td.task_id },
+                  me,
+                  t,
+                  cat,
+                  today,
+                  onChanged: onActed
+                }
+              ) })
+            ] }, td.step_id))
+          ]
+        },
+        cid
+      );
+    }),
+    reads.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-approve-group", "data-testid": "sup-approve-reads", style: { marginTop: 12 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-approve-head", style: { cursor: "default", marginBottom: 6 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("b", { children: t("todoRead") }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-count", children: reads.length }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u9886\u5BFC\u6279\u793A\u4E0E\u6284\u9001\u67E5\u9605\uFF0C\u4E0D\u8FDB\u5BA1\u6279\u6D41" })
+      ] }),
+      reads.map((td) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-todo", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Pill, { tone: "muted", children: t("todoRead") }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-todo-text", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("b", { children: td.code }),
+          " ",
+          td.title
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            className: "dws-mini",
+            disabled: busy,
+            onClick: () => quickRead(td.step_id),
+            children: t("markRead")
+          }
+        )
+      ] }, td.step_id))
+    ] })
+  ] });
+}
+function TodosBlock({
+  items,
+  collapsible = false,
+  todosExpanded,
+  setTodosExpanded,
+  picked,
+  setPicked,
+  setErr,
+  setMrOpen,
+  setDetailTask,
+  tasks,
+  t,
+  load
+}) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  if (collapsible && !todosExpanded) {
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-todos", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(Pill, { tone: "warn", children: [
+        "\u5F85\u529E ",
+        items.length
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { style: { color: "#243330", fontWeight: 500 }, children: [
+        "\u60A8\u5F53\u524D\u6709 ",
+        items.length,
+        " \u9879\u5F85\u586B\u62A5\u6216\u5F85\u77E5\u6653\u4E8B\u9879"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+        "\uFF08\u5982\uFF1A",
+        items[0]?.code || items[0]?.month || "",
+        " ",
+        items[0]?.title || items[0]?.dept_name || "",
+        "\uFF09"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { flex: 1 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "dws-mini pri", onClick: () => setTodosExpanded(true), children: "\u5C55\u5F00\u5904\u7406" })
+    ] });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-card", "data-testid": "sup-todos", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-card-head static", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-card-title", children: collapsible ? "\u5F85\u6211\u5904\u7406\u7684\u4E8B\u9879" : "\u5F85\u6211\u586B\u62A5\u4E0E\u77E5\u6653" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-count", children: items.length }),
+      picked.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        Button,
+        {
+          variant: "primary",
+          "data-testid": "sup-batch-approve",
+          onClick: async () => {
+            const failed = [];
+            for (const id of picked) {
+              try {
+                await api(`/steps/${id}`, {
+                  method: "POST",
+                  body: JSON.stringify({ action: "approve" })
+                });
+              } catch (e2) {
+                failed.push(`${id}: ${e2.message}`);
+              }
+            }
+            if (failed.length) setErr(`${t("batchFailed")} ${failed.join("\uFF1B")}`);
+            else setErr(null);
+            load();
+          },
+          children: [
+            t("batchApprove"),
+            "\uFF08",
+            picked.length,
+            "\uFF09"
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { flex: 1 } }),
+      collapsible && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setTodosExpanded(false), children: "\u6536\u8D77\u5F85\u529E" })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { padding: "4px 16px 12px" }, children: items.map((td, i) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "div",
+      {
+        className: "dws-todo",
+        style: { cursor: "pointer" },
+        "data-testid": `sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`,
+        onClick: (e2) => {
+          if (e2.target.tagName === "INPUT" || e2.target.tagName === "BUTTON") return;
+          if (td.kind === "mr_urge" && td.report_id) {
+            setMrOpen(td.report_id);
+            return;
+          }
+          if (!td.task_id) return;
+          const tk = tasks.find((x) => x.id === td.task_id) || { id: td.task_id, code: td.code, title: td.title };
+          setDetailTask(tk);
+        },
+        children: [
+          td.step_id && td.kind !== "read" && !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "input",
+            {
+              type: "checkbox",
+              "data-testid": `sup-todo-check-${td.step_id}`,
+              checked: picked.includes(td.step_id),
+              onChange: () => setPicked(
+                picked.includes(td.step_id) ? picked.filter((x) => x !== td.step_id) : [...picked, td.step_id]
+              )
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
+            directive: t("todoDirective"),
+            mr_urge: t("todoMrUrge"),
+            report_fill: t("todoReport"),
+            report_approve: t("todoApprove"),
+            completion_approve: t("todoApprove"),
+            change_approve: t("todoApprove"),
+            assess_approve: "\u8003\u6838\u5BA1\u6279",
+            read: t("todoRead")
+          }[td.kind] || td.kind }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-todo-text", children: [
+            td.kind === "mr_urge" ? `${t("mrUrgeTodo")} ${td.month} \xB7 ${td.dept_name}` : `${td.code} ${td.title}`,
+            td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
+            td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-muted", children: [
+              " \xB7 ",
+              t("due"),
+              " ",
+              td.period_end
+            ] }) : "",
+            td.late && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "dws-late", children: [
+              " \xB7 ",
+              t("late")
+            ] })
+          ] }),
+          td.kind === "directive" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dws-mini",
+              "data-testid": `sup-ack-${td.directive_id}`,
+              onClick: () => api(`/directives/${td.directive_id}/ack`, { method: "POST" }).then(load),
+              children: t("ack")
+            }
+          ),
+          td.task_id && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dws-mini pri",
+              onClick: () => {
+                const tk = tasks.find((x) => x.id === td.task_id) || { id: td.task_id, code: td.code, title: td.title };
+                setDetailTask(tk);
+              },
+              children: td.kind === "report_fill" ? "\u53BB\u586B\u62A5" : "\u5904\u7406"
+            }
+          )
+        ]
+      },
+      i
+    )) })
+  ] });
+}
+function TodoView({
+  todos,
+  tasks,
+  cats,
+  stats,
+  deptNames,
+  me,
+  today,
+  t,
+  isLeader,
+  statF,
+  fDept,
+  fStatus,
+  ledgerKw,
+  renderFilterBar,
+  todosProps,
+  onActed,
+  onPickTask
+}) {
+  const allTodos = Array.isArray(todos) ? todos : [];
+  const fillItems = allTodos.filter((td) => !APPROVE_KINDS.includes(td.kind) && td.kind !== "read");
+  const approveAndReadItems = allTodos.filter((td) => APPROVE_KINDS.includes(td.kind) || td.kind === "read");
+  const mdepts = /* @__PURE__ */ new Set([
+    ...me?.member_dept_ids || [],
+    ...me?.dept_admin_of || [],
+    ...me?.dept_head_of || []
+  ]);
+  const workTasks = tasks.filter((x) => x.executor === me?.username || (x.line_executors || []).includes(me?.username) || mdepts.has(x.dept_id) || (x.dept_ids || []).some((d) => mdepts.has(d)) || (x.assist_ids || []).some((d) => mdepts.has(d)));
+  const shownWork = applyFilters(workTasks, statF, stats, fDept, fStatus).filter((tk) => {
+    const q = ledgerKw.trim().toLowerCase();
+    return !q || `${tk.code || ""} ${tk.title || ""} ${tk.progress || ""}`.toLowerCase().includes(q);
+  });
+  const showDeptTasksCard = workTasks.length > 0 || mdepts.size > 0 || !isLeader;
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { "data-testid": "sup-view-body-todo", children: [
+    allTodos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-todos-empty", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Pill, { tone: "ok", children: "\u65E0\u5F85\u529E" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { color: "#243330", fontWeight: 500 }, children: "\u5F53\u524D\u6CA1\u6709\u5F85\u60A8\u586B\u62A5\u3001\u5BA1\u6838\u6216\u77E5\u6653\u7684\u4E8B\u9879" })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+      fillItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TodosBlock, { ...todosProps, items: fillItems, collapsible: false }),
+      approveAndReadItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        ApproveGroups,
+        {
+          todos: approveAndReadItems,
+          tasks,
+          cats,
+          stats,
+          deptNames,
+          me,
+          today,
+          t,
+          onActed,
+          onPickTask
+        }
+      )
+    ] }),
+    showDeptTasksCard && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-card", style: { marginTop: 14 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-card-head static", style: { gap: 10 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-card-title", children: "\u672C\u90E8\u95E8\u7763\u529E\u4EFB\u52A1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-count", children: shownWork.length }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { style: { flex: 1 } }),
+        renderFilterBar(true)
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        CleanTaskTable,
+        {
+          tasks: shownWork,
+          deptNames,
+          cats,
+          today,
+          onPickTask
+        }
+      )
+    ] })
+  ] });
+}
+
+// src/views/LedgerView.jsx
+var import_jsx_runtime7 = require("react/jsx-runtime");
+function LedgerView({
+  t,
+  me,
+  cats,
+  tasks,
+  todos,
+  stats,
+  attention,
+  deptNames,
+  today,
+  statF,
+  setStatF,
+  fCat,
+  setFCat,
+  fDept,
+  fStatus,
+  ledgerKw,
+  renderFilterBar,
+  todosProps,
+  onPickTask
+}) {
+  const enabledCats = cats.filter((c) => c.enabled);
+  const baseFiltered = applyFilters(tasks, statF, stats, fDept, fStatus).filter((tk) => {
+    const q = ledgerKw.trim().toLowerCase();
+    return !q || `${tk.code || ""} ${tk.title || ""} ${tk.progress || ""}`.toLowerCase().includes(q);
+  });
+  const shownTasks = baseFiltered.filter((tk) => !fCat || String(tk.category_id) === String(fCat));
+  const exportHref = fCat ? `${API}/export/tasks?category_id=${fCat}` : enabledCats[0] ? `${API}/export/tasks?category_id=${enabledCats[0].id}` : null;
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { "data-testid": "sup-view-body-ledger", children: [
+    stats && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-stats", "data-testid": "sup-stats", children: [
+      ["active", "\u5728\u529E\u4E8B\u9879", stats.counts.active, ""],
+      ["overdue", "\u8D85\u671F\u9884\u8B66", stats.counts.overdue, stats.counts.overdue > 0 ? "bad" : ""],
+      ["due", "\u4E34\u671F\uFF08\u5468 / \u6708\uFF09", `${stats.counts.due_week}/${stats.counts.due_month}`, stats.counts.due_week > 0 ? "warn" : ""],
+      ["todo", "\u6211\u7684\u5F85\u529E", stats.counts.todo, stats.counts.todo > 0 ? "warn" : ""]
+    ].map(([k, label, n, tone]) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+      "button",
+      {
+        type: "button",
+        "data-testid": `sup-stat-${k}`,
+        onClick: () => setStatF(statF === k ? null : k),
+        className: `dws-stat ${statF === k ? "on" : ""}`,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: `dws-stat-num ${tone}`, children: n }),
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-stat-label", children: label })
+        ]
+      },
+      k
+    )) }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(TodosBlock, { ...todosProps, items: todos, collapsible: true }),
+    me?.inspector && Array.isArray(attention) && attention.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { "data-testid": "sup-attention", className: "dws-attn", style: { padding: "9px 14px" }, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-attn-title", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { children: [
+        "\u586B\u62A5\u8D28\u68C0\u63D0\u793A\uFF08",
+        attention.length,
+        " \u9879\uFF09"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-muted", style: { fontWeight: 400, fontSize: 12 }, children: attention.slice(0, 2).map((a) => `${a.title}`).join("\uFF1B") })
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-card-head static", style: { gap: 10 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-cat-tabs", "data-testid": "sup-cat-tabs", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: `dws-cat-tab ${!fCat ? "on" : ""}`,
+              onClick: () => setFCat(""),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: "\u5168\u90E8\u4E8B\u9879" }),
+                /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-cat-tab-n", children: baseFiltered.length })
+              ]
+            }
+          ),
+          enabledCats.map((c) => {
+            const cnt = baseFiltered.filter((x) => x.category_id === c.id).length;
+            return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+              "button",
+              {
+                type: "button",
+                "data-testid": `sup-cat-${c.id}`,
+                className: `dws-cat-tab ${String(fCat) === String(c.id) ? "on" : ""}`,
+                onClick: () => setFCat(String(fCat) === String(c.id) ? "" : String(c.id)),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: c.name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-cat-tab-n", children: cnt })
+                ]
+              },
+              c.id
+            );
+          })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { style: { flex: 1 } }),
+        renderFilterBar(true),
+        me?.inspector && exportHref && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          "a",
+          {
+            "data-testid": "sup-export-ledger",
+            href: exportHref,
+            className: "dws-mini",
+            style: { textDecoration: "none" },
+            children: t("exportLedger")
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+        CleanTaskTable,
+        {
+          tasks: shownTasks,
+          deptNames,
+          cats,
+          today,
+          showCat: !fCat,
+          onPickTask
+        }
+      )
+    ] })
+  ] });
+}
+
+// src/views/MonthlyReportView.jsx
+var import_react8 = __toESM(require("react"), 1);
+var import_jsx_runtime8 = require("react/jsx-runtime");
 var MR_STATUS = {
   draft: "\u672A\u5F00\u59CB",
   editing: "\u7F16\u8F91\u4E2D",
@@ -44252,69 +43901,105 @@ var MR_TONES = {
   rejected: "danger"
 };
 function MReportPanel({ me, t, cats, onOpen }) {
-  const [items, setItems] = (0, import_react.useState)(null);
-  const [tpls, setTpls] = (0, import_react.useState)([]);
-  const [tplId, setTplId] = (0, import_react.useState)("");
-  const [tplOpen, setTplOpen] = (0, import_react.useState)(false);
-  const [month, setMonth] = (0, import_react.useState)(() => {
+  const [items, setItems] = (0, import_react8.useState)(null);
+  const [tpls, setTpls] = (0, import_react8.useState)([]);
+  const [tplId, setTplId] = (0, import_react8.useState)("");
+  const [tplOpen, setTplOpen] = (0, import_react8.useState)(false);
+  const [issueBusy, setIssueBusy] = (0, import_react8.useState)(false);
+  const [panelErr, setPanelErr] = (0, import_react8.useState)(null);
+  const [month, setMonth] = (0, import_react8.useState)(() => {
     const d = /* @__PURE__ */ new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   });
+  const canTplAdmin = !!(me?.inspector || me?.sup_admin || me?.platform_admin);
   const load = () => {
-    api("/mreports").then((b) => setItems(b.items)).catch(() => setItems([]));
-    if (me?.inspector) {
-      api("/mreport/templates").then((b) => setTpls(b.templates)).catch(() => {
-      });
+    setPanelErr(null);
+    api("/mreports").then((b) => setItems(Array.isArray(b?.items) ? b.items : [])).catch((e2) => {
+      setPanelErr(e2.message || "\u52A0\u8F7D\u6708\u62A5\u5217\u8868\u5931\u8D25");
+      setItems([]);
+    });
+    if (canTplAdmin) {
+      api("/mreport/templates").then((b) => setTpls(Array.isArray(b?.templates) ? b.templates : [])).catch(() => setTpls([]));
     }
   };
-  (0, import_react.useEffect)(load, [me?.inspector]);
-  if (!items || !me?.inspector && !items.length) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-mreports", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head static", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mreports") }),
-      me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            className: "dws-in auto",
-            style: { width: 100 },
-            "data-testid": "sup-mr-month",
-            value: month,
-            onChange: (e2) => setMonth(e2.target.value)
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "select",
-          {
-            className: "dws-in auto",
-            style: { width: 140 },
-            "data-testid": "sup-mr-tpl",
-            value: tplId,
-            onChange: (e2) => setTplId(e2.target.value),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mrTplDefault") }),
-              tpls.filter((tp) => tp.enabled).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: tp.id, children: tp.name }, tp.id))
-            ]
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
-          {
-            variant: "outline",
-            "data-testid": "sup-mr-issue",
-            onClick: () => api("/mreport/issues", {
-              method: "POST",
-              body: JSON.stringify({
-                month,
-                template_id: tplId ? Number(tplId) : void 0
-              })
-            }).then(load).catch(() => {
-            }),
-            children: t("mrIssue")
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
+  (0, import_react8.useEffect)(load, [canTplAdmin]);
+  if (items === null) return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-empty", children: t("loading") });
+  const safeItems = Array.isArray(items) ? items : [];
+  const safeTpls = Array.isArray(tpls) ? tpls : [];
+  const mrSubmitted = safeItems.filter((m2) => m2.status === "submitted").length;
+  const mrEditing = safeItems.filter((m2) => m2.status === "editing").length;
+  const mrPct = safeItems.length ? Math.round(mrSubmitted * 100 / safeItems.length) : 0;
+  const issueMonth = () => {
+    setIssueBusy(true);
+    setPanelErr(null);
+    api("/mreport/issues", {
+      method: "POST",
+      body: JSON.stringify({
+        month,
+        template_id: tplId ? Number(tplId) : void 0
+      })
+    }).then(load).catch((e2) => setPanelErr(e2.message === "issue for month exists" ? `${month} \u671F\u6708\u62A5\u5DF2\u53D1\u8D77\uFF0C\u8BF7\u76F4\u63A5\u5728\u4E0B\u65B9\u5217\u8868\u6253\u5F00` : e2.message)).finally(() => setIssueBusy(false));
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-card", "data-testid": "sup-mreports", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-card-head static", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-card-title", children: "\u90E8\u95E8\u6708\u5EA6\u5DE5\u4F5C\u6C47\u62A5" }),
+      safeItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, marginLeft: 4 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-rate", children: [
+          "\u5DF2\u63D0\u4EA4 ",
+          mrSubmitted,
+          "/",
+          safeItems.length,
+          "\uFF08",
+          mrPct,
+          "%\uFF09"
+        ] }),
+        mrEditing > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-count", children: [
+          "\u7F16\u5199\u4E2D ",
+          mrEditing
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-pbar", style: { width: 92 }, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-pbar-fill", style: { width: `${mrPct}%` } }) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { style: { flex: 1 } }),
+      canTplAdmin && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+            "input",
+            {
+              className: "dws-in auto",
+              style: { width: 102 },
+              "data-testid": "sup-mr-month",
+              value: month,
+              placeholder: "YYYY-MM",
+              onChange: (e2) => setMonth(e2.target.value)
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+            "select",
+            {
+              className: "dws-in auto",
+              style: { width: 150 },
+              "data-testid": "sup-mr-tpl",
+              value: tplId,
+              onChange: (e2) => setTplId(e2.target.value),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("option", { value: "", children: t("mrTplDefault") }),
+                safeTpls.filter((tp) => tp && tp.enabled).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("option", { value: tp.id, children: tp.name }, tp.id))
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+            Button,
+            {
+              variant: "primary",
+              disabled: issueBusy,
+              "data-testid": "sup-mr-issue",
+              onClick: issueMonth,
+              children: issueBusy ? "\u53D1\u8D77\u4E2D\u2026" : t("mrIssue")
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
           {
             variant: "outline",
             "data-testid": "sup-mr-tpl-admin",
@@ -44324,62 +44009,67 @@ function MReportPanel({ me, t, cats, onOpen }) {
         )
       ] })
     ] }),
-    items.map((m2) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "div",
-      {
-        "data-testid": `sup-mr-${m2.id}`,
-        className: "dws-todo",
-        style: { margin: "0 14px 10px" },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: m2.month }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: m2.dept_name }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: MR_TONES[m2.status] || "muted", children: MR_STATUS[m2.status] || m2.status }),
-          m2.editor && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
-            m2.editor,
-            " ",
-            t("mrEditing"),
-            m2.editor === me?.username && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              "button",
-              {
-                className: "dws-mini",
-                "data-testid": `sup-mr-release-${m2.id}`,
-                onClick: () => api(
-                  `/mreports/${m2.id}/release`,
-                  { method: "POST" }
-                ).then(load).catch(() => {
-                }),
-                children: t("mrRelease")
-              }
-            )
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-          me?.inspector && m2.status !== "submitted" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "button",
-            {
-              className: "dws-mini",
-              "data-testid": `sup-mr-urge-${m2.id}`,
-              onClick: () => api(
-                `/mreports/${m2.id}/urge`,
-                { method: "POST" }
-              ).then(load).catch(() => {
-              }),
-              children: t("mrUrge")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "button",
-            {
-              className: "dws-mini",
-              "data-testid": `sup-mr-open-${m2.id}`,
-              onClick: () => onOpen(m2.id),
-              children: t("mrOpen")
-            }
-          )
-        ]
-      },
-      m2.id
-    )),
-    tplOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    panelErr && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-err", style: { margin: "10px 18px 0" }, children: panelErr }),
+    safeItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-empty", children: [
+      "\u6682\u65E0\u5DF2\u53D1\u8D77\u7684\u6708\u62A5\u671F\u6B21",
+      me?.inspector ? "\uFF0C\u53EF\u9009\u62E9\u6708\u4EFD\u70B9\u51FB\u4E0A\u65B9\u300C\u53D1\u8D77\u672C\u671F\u300D\u6309\u90E8\u95E8\u4E00\u952E\u5EFA\u6863" : ""
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("table", { className: "dws-table", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { style: { width: 105 }, children: "\u671F\u6B21" }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: "\u627F\u529E\u90E8\u95E8 / \u4E2D\u5FC3" }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { style: { width: 130 }, children: "\u5728\u529E\u4E8B\u9879" }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { style: { width: 120 }, children: "\u6C47\u62A5\u72B6\u6001" }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { style: { width: 180 }, children: "\u6700\u8FD1\u7F16\u5199 / \u63D0\u4EA4" }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { style: { width: 170, textAlign: "right" }, children: "\u64CD\u4F5C" })
+      ] }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tbody", { children: safeItems.map((m2) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+        "tr",
+        {
+          "data-testid": `sup-mr-${m2.id}`,
+          className: "dws-row",
+          onClick: (e2) => {
+            if (e2.target.tagName === "BUTTON") return;
+            onOpen(m2.id);
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-code", children: m2.month }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { style: { fontWeight: 500, color: "#14201E" }, children: m2.dept_name }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-count", children: [
+              Number(m2.task_count || 0),
+              " \u9879\u5728\u529E"
+            ] }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: MR_TONES[m2.status] || "muted", children: MR_STATUS[m2.status] || m2.status }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { className: "dws-muted", style: { fontSize: 12 }, children: m2.status === "submitted" && m2.submitted_by ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { children: [
+              uName(m2.submitted_by),
+              " \u5DF2\u62A5"
+            ] }) : m2.status === "editing" ? "\u7F16\u5199\u4E2D" : "\u5F85\u7F16\u5199" }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { style: { textAlign: "right" }, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { style: { display: "inline-flex", gap: 6, justifyContent: "flex-end" }, children: [
+              me?.inspector && m2.status !== "submitted" && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                "button",
+                {
+                  className: "dws-mini",
+                  "data-testid": `sup-mr-urge-${m2.id}`,
+                  onClick: () => api(`/mreports/${m2.id}/urge`, { method: "POST" }).then(load).catch(() => {
+                  }),
+                  children: t("mrUrge")
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                "button",
+                {
+                  className: "dws-mini pri",
+                  "data-testid": `sup-mr-open-${m2.id}`,
+                  onClick: () => onOpen(m2.id),
+                  children: m2.status === "submitted" ? "\u67E5\u9605" : "\u7F16\u5199\u6C47\u62A5"
+                }
+              )
+            ] }) })
+          ]
+        },
+        m2.id
+      )) })
+    ] }),
+    tplOpen && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
       MRTemplateDrawer,
       {
         t,
@@ -44393,13 +44083,13 @@ function MReportPanel({ me, t, cats, onOpen }) {
   ] });
 }
 function MRTemplateDrawer({ t, cats, onClose }) {
-  const [items, setItems] = (0, import_react.useState)(null);
-  const [edit, setEdit] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)(null);
+  const [items, setItems] = (0, import_react8.useState)(null);
+  const [edit, setEdit] = (0, import_react8.useState)(null);
+  const [err, setErr] = (0, import_react8.useState)(null);
   const load = () => {
-    api("/mreport/templates").then((b) => setItems(b.templates)).catch(() => setItems([]));
+    api("/mreport/templates").then((b) => setItems(Array.isArray(b?.templates) ? b.templates : [])).catch(() => setItems([]));
   };
-  (0, import_react.useEffect)(load, []);
+  (0, import_react8.useEffect)(load, []);
   const startEdit = (tp) => setEdit(tp ? {
     id: tp.id,
     name: tp.name,
@@ -44411,10 +44101,10 @@ function MRTemplateDrawer({ t, cats, onClose }) {
     }))
   } : {
     name: "",
-    secs: "\u4E0A\u6708\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\n\u5B58\u5728\u7684\u95EE\u9898\n\u9700\u8981\u534F\u8C03\u7684\u4E8B\u9879\n\u672C\u6708\u5DE5\u4F5C\u8BA1\u5212",
+    secs: "\u4E0A\u6708\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\n\u672C\u6708\u5DE5\u4F5C\u8BA1\u5212\n\u5DE5\u4F5C\u63D0\u9192\n\u5B58\u5728\u95EE\u9898\u53CA\u5EFA\u8BAE",
     tbls: [{
       name: "\u5E74\u5EA6\u91CD\u70B9\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\u8868",
-      cols: "\u4EFB\u52A1\u5185\u5BB9,\u7275\u5934\u9886\u5BFC,\u8D23\u4EFB\u90E8\u95E8,\u5DE5\u4F5C\u8FDB\u5C55,\u5B8C\u6210\u65F6\u9650,\u5B8C\u6210\u72B6\u6001",
+      cols: "\u4EFB\u52A1\u540D\u79F0,\u5206\u9879\u6307\u6807,\u4EFB\u52A1\u5185\u5BB9,\u8D23\u4EFB\u90E8\u95E8,\u5DE5\u4F5C\u8FDB\u5C55",
       cats: []
     }]
   });
@@ -44446,9 +44136,9 @@ function MRTemplateDrawer({ t, cats, onClose }) {
     ...edit,
     tbls: edit.tbls.map((tb, j) => j === i ? { ...tb, ...patch } : tb)
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Drawer, { testid: "sup-mr-tpl-drawer", title: t("mrTplAdmin"), onClose, children: [
-    !edit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(Drawer, { testid: "sup-mr-tpl-drawer", kind: "mid", title: t("mrTplAdmin"), onClose, children: [
+    !edit && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      Button,
       {
         variant: "primary",
         "data-testid": "sup-mr-tpl-new",
@@ -44456,16 +44146,16 @@ function MRTemplateDrawer({ t, cats, onClose }) {
         children: t("mrTplNew")
       }
     ),
-    (items || []).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    (items || []).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
       "div",
       {
         "data-testid": `sup-mr-tpl-${tp.id}`,
         className: "dws-todo",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tp.name }),
-          !tp.enabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", children: t("mrTplDisabled") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: tp.name }),
+          !tp.enabled && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: "muted", children: t("mrTplDisabled") }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { style: { flex: 1 } }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               className: "dws-mini",
@@ -44474,7 +44164,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
               children: t("edit")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               className: "dws-mini",
@@ -44483,7 +44173,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
               children: tp.enabled ? t("mrTplDisable") : t("mrTplEnable")
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               className: "dws-mini",
@@ -44496,8 +44186,8 @@ function MRTemplateDrawer({ t, cats, onClose }) {
       },
       tp.id
     )),
-    edit && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-mr-tpl-form", style: { marginTop: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mrTplName"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    edit && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { "data-testid": "sup-mr-tpl-form", style: { marginTop: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Field, { label: t("mrTplName"), children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
         "input",
         {
           className: "dws-in",
@@ -44508,7 +44198,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           )
         }
       ) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mrTplSecs"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Field, { label: t("mrTplSecs"), children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
         "textarea",
         {
           className: "dws-in",
@@ -44520,8 +44210,8 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           )
         }
       ) }),
-      edit.tbls.map((tb, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mrTplTable"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      edit.tbls.map((tb, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-subcard", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Field, { label: t("mrTplTable"), children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
           "input",
           {
             className: "dws-in",
@@ -44533,7 +44223,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
             )
           }
         ) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mrTplCols"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Field, { label: t("mrTplCols"), children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
           "input",
           {
             className: "dws-in",
@@ -44545,12 +44235,12 @@ function MRTemplateDrawer({ t, cats, onClose }) {
             )
           }
         ) }),
-        (cats || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mrTplCats"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: (cats || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        (cats || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Field, { label: t("mrTplCats"), children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { children: (cats || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
           "label",
           {
             className: `dws-chip ${tb.cats.includes(c.id) ? "on" : ""}`,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                 "input",
                 {
                   type: "checkbox",
@@ -44568,7 +44258,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           },
           c.id
         )) }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
           "button",
           {
             className: "dws-mini",
@@ -44583,8 +44273,8 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           }
         )
       ] }, i)),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.Button,
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+        Button,
         {
           variant: "outline",
           "data-testid": "sup-mr-tbl-add",
@@ -44599,9 +44289,9 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           children: t("mrTplAddTable")
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
           {
             variant: "primary",
             "data-testid": "sup-mr-tpl-save",
@@ -44609,8 +44299,8 @@ function MRTemplateDrawer({ t, cats, onClose }) {
             children: t("save")
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
           {
             variant: "outline",
             onClick: () => setEdit(null),
@@ -44619,75 +44309,120 @@ function MRTemplateDrawer({ t, cats, onClose }) {
         )
       ] })
     ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err })
+    err && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-err", children: err })
   ] });
 }
-function MReportDrawer({ rid, me, t, onClose }) {
-  const [d, setD] = (0, import_react.useState)(null);
-  const [sections, setSections] = (0, import_react.useState)({});
-  const [tables, setTables] = (0, import_react.useState)([]);
-  const [err, setErr] = (0, import_react.useState)(null);
+function MReportDrawer({ rid, me, t, onClose, onSaved }) {
+  const [d, setD] = (0, import_react8.useState)(null);
+  const [sections, setSections] = (0, import_react8.useState)({});
+  const [tables, setTables] = (0, import_react8.useState)([]);
+  const [err, setErr] = (0, import_react8.useState)(null);
+  const [saving, setSaving] = (0, import_react8.useState)(false);
+  const [savedMsg, setSavedMsg] = (0, import_react8.useState)(false);
+  const [drafting, setDrafting] = (0, import_react8.useState)(false);
   const load = () => {
+    setErr(null);
     api(`/mreports/${rid}`).then((r) => {
       setD(r);
-      setSections(r.sections || {});
-      setTables(r.tables || []);
-    }).catch(() => {
-    });
+      setSections(r && typeof r.sections === "object" && r.sections || {});
+      setTables(Array.isArray(r?.tables) ? r.tables : []);
+    }).catch((e2) => setErr(e2.message || "\u52A0\u8F7D\u6708\u62A5\u8BE6\u60C5\u5931\u8D25"));
   };
-  (0, import_react.useEffect)(load, [rid]);
-  if (!d) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-    Drawer,
-    {
-      testid: "sup-mr-drawer",
-      title: t("loading"),
-      onClose,
-      children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", children: t("loading") })
-    }
+  (0, import_react8.useEffect)(load, [rid]);
+  if (!d) {
+    return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Drawer, { testid: "sup-mr-drawer", kind: "wide", title: t("loading"), onClose, children: err ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-err", children: err }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-muted", children: t("loading") }) });
+  }
+  const mine = Boolean(
+    me?.inspector || me?.sup_admin || me?.platform_admin || (me?.dept_admin_of || []).includes(d.dept_id) || (me?.dept_head_of || []).includes(d.dept_id) || (me?.member_dept_ids || []).includes(d.dept_id)
   );
-  const mine = me?.inspector || (me?.dept_admin_of || []).includes(d.dept_id) || (me?.dept_head_of || []).includes(d.dept_id);
-  const lockedByOther = d.editor && me && d.editor !== me.username;
-  const canEdit = mine && d.status !== "submitted" && !lockedByOther;
+  const canEdit = mine && d.status !== "submitted";
   const exportHref = `${API}/mreports/${rid}/export`;
-  const lock = () => api(`/mreports/${rid}/lock`, { method: "POST" }).then(load).catch((e2) => setErr(e2.message));
-  const save = () => api(`/mreports/${rid}`, {
-    method: "PUT",
-    body: JSON.stringify({ sections, tables })
-  }).then(load).catch((e2) => setErr(e2.message));
+  const save = async () => {
+    setSaving(true);
+    setErr(null);
+    setSavedMsg(false);
+    try {
+      await api(`/mreports/${rid}`, {
+        method: "PUT",
+        body: JSON.stringify({ sections, tables })
+      });
+      setSavedMsg(true);
+      setTimeout(() => setSavedMsg(false), 2200);
+      load();
+      if (onSaved) onSaved();
+    } catch (e2) {
+      setErr(e2.message || "\u4FDD\u5B58\u5931\u8D25");
+    } finally {
+      setSaving(false);
+    }
+  };
   const submit = (action) => api(`/mreports/${rid}/submit`, {
     method: "POST",
     body: JSON.stringify({ action })
-  }).then(load).catch((e2) => setErr(e2.message));
-  const draftByAgent = () => openAgentSession([
-    "\u8BF7\u5E2E\u6211\u8D77\u8349\u672C\u6708\u90E8\u95E8\u7763\u529E\u6708\u62A5\u6B63\u6587\u3002\u6B65\u9AA4\uFF1A",
-    "1. \u7528 sup_tasks / sup_task_detail \u8BFB\u53D6\u672C\u90E8\u95E8\u5F53\u6708\u4EFB\u52A1\u8FDB\u5C55\uFF1B",
-    `2. \u6309\u7AE0\u8282\u8D77\u8349\u6B63\u6587\uFF08${Object.keys(sections).join("\u3001")}\uFF09\uFF1B`,
-    `3. \u7528 sup_mreport_draft \u5DE5\u5177\u628A\u8349\u7A3F\u5199\u8FDB\u6708\u62A5\uFF08mreport_id=${rid}\uFF0Csections \u4E3A {"\u7AE0\u8282\u540D":"\u6B63\u6587"}\uFF09\u3002\u9996\u7AE0\u5F00\u5934\u7EDF\u8BA1\u53E5\u7531\u5E73\u53F0\u76F4\u7B97\uFF0C\u8349\u7A3F\u91CC\u4E0D\u7528\u5199\u3002`,
-    "\u5199\u597D\u540E\u544A\u8BC9\u6211\uFF0C\u6211\u4F1A\u5728\u9875\u9762\u68C0\u67E5\u540E\u63D0\u4EA4\u2014\u2014\u4E0D\u8981\u66FF\u6211\u63D0\u4EA4\u3002"
-  ].join("\n"));
+  }).then(() => {
+    load();
+    if (onSaved) onSaved();
+  }).catch((e2) => setErr(e2.message));
+  const draftByAgent = async () => {
+    setDrafting(true);
+    setErr(null);
+    try {
+      const b = await api(`/mreports/${rid}/ai-draft`, { method: "POST", body: "{}" });
+      if (b && b.sections) setSections(b.sections);
+      await api(`/mreports/${rid}`).then((r) => {
+        setD(r);
+        if (r?.sections) setSections(r.sections);
+      }).catch(() => {
+      });
+      if (onSaved) onSaved();
+    } catch (e2) {
+      setErr(e2.message || "\u81EA\u52A8\u751F\u6210\u6708\u62A5\u6B63\u6587\u5931\u8D25");
+    } finally {
+      setDrafting(false);
+    }
+  };
   const planToTasks = () => {
     const plan = (sections["\u672C\u6708\u5DE5\u4F5C\u8BA1\u5212"] || "").split("\n").map((x) => x.trim()).filter(Boolean);
-    if (!plan.length) return;
+    if (!plan.length) return setErr("\u8BF7\u5148\u586B\u5199\u300C\u672C\u6708\u5DE5\u4F5C\u8BA1\u5212\u300D\u6761\u76EE\u540E\u518D\u8F6C\u6362");
     api(`/mreports/${rid}/plan-tasks`, {
       method: "POST",
       body: JSON.stringify({ items: plan })
-    }).then(() => setErr(null)).catch((e2) => setErr(e2.message));
+    }).then((b) => {
+      setErr(null);
+      setSavedMsg(true);
+      setTimeout(() => setSavedMsg(false), 2200);
+      if (onSaved && b?.codes?.length) onSaved();
+    }).catch((e2) => setErr(e2.message));
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+  const secKeys = d.section_order && d.section_order.length ? d.section_order : Object.keys(sections);
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
     Drawer,
     {
       testid: "sup-mr-drawer",
-      title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-        d.month,
-        " \xB7 ",
-        d.dept_name,
-        " ",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: MR_TONES[d.status] || "muted", children: MR_STATUS[d.status] })
+      kind: "wide",
+      width: 840,
+      title: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { children: [
+          d.month,
+          " \xB7 ",
+          d.dept_name
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: MR_TONES[d.status] || "muted", children: MR_STATUS[d.status] || d.status })
       ] }),
       onClose,
-      foot: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-        d.status !== "submitted" && (me?.inspector || (me?.dept_head_of || []).includes(d.dept_id)) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
+      foot: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+        canEdit && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
+          {
+            variant: "outline",
+            disabled: saving || drafting,
+            "data-testid": "sup-mr-save",
+            onClick: save,
+            children: saving ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u8349\u7A3F"
+          }
+        ),
+        d.status !== "submitted" && (me?.inspector || (me?.dept_head_of || []).includes(d.dept_id)) && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
           {
             variant: "primary",
             "data-testid": "sup-mr-submit",
@@ -44695,8 +44430,8 @@ function MReportDrawer({ rid, me, t, onClose }) {
             children: t("mrSubmit")
           }
         ),
-        me?.inspector && d.status === "submitted" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
+        me?.inspector && d.status === "submitted" && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
           {
             variant: "outline",
             "data-testid": "sup-mr-reject",
@@ -44704,8 +44439,8 @@ function MReportDrawer({ rid, me, t, onClose }) {
             children: t("mrReject")
           }
         ),
-        mine && d.status !== "submitted" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
+        canEdit && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          Button,
           {
             variant: "outline",
             "data-testid": "sup-mr-plan",
@@ -44713,8 +44448,9 @@ function MReportDrawer({ rid, me, t, onClose }) {
             children: t("mrPlan")
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        savedMsg && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { style: { color: "#006B5B", fontSize: 12.5, fontWeight: 500 }, children: "\u2713 \u5DF2\u4FDD\u5B58" }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
           "a",
           {
             "data-testid": "sup-mr-export",
@@ -44726,832 +44462,821 @@ function MReportDrawer({ rid, me, t, onClose }) {
         )
       ] }),
       children: [
-        lockedByOther && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-mr-busy", className: "dws-err", children: [
-          d.editor,
-          " ",
-          t("mrBusy")
-        ] }),
-        canEdit && d.editor !== me?.username && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
-          {
-            variant: "outline",
-            "data-testid": "sup-mr-lock",
-            onClick: lock,
-            children: t("mrEdit")
-          }
-        ),
-        d.editor === me?.username && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, margin: "0 0 10px" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            import_dsh_client_ui_primitives.Button,
+        canEdit && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-notice-bar", style: { justifyContent: "space-between" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-muted", children: "\u53EF\u76F4\u63A5\u7F16\u5199\u4EE5\u4E0B\u56DB\u4E2A\u7AE0\u8282\u53CA\u9644\u8868\u8FDB\u5C55\uFF0C\u6216\u57FA\u4E8E\u672C\u90E8\u95E8\u5728\u529E\u4EFB\u52A1\u4E00\u952E\u6C47\u603B\u8349\u7A3F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+            Button,
             {
               variant: "primary",
-              "data-testid": "sup-mr-save",
-              onClick: save,
-              children: t("mrSave")
-            }
-          ),
-          _uiWorkspace && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            import_dsh_client_ui_primitives.Button,
-            {
-              variant: "outline",
+              disabled: drafting || saving,
               "data-testid": "sup-mr-agent",
               onClick: draftByAgent,
-              children: t("draftByAgent")
+              children: drafting ? "\u6B63\u5728\u751F\u6210\u8349\u7A3F\u2026" : "\u2726 AI \u81EA\u52A8\u751F\u6210\u6B63\u6587"
             }
           )
         ] }),
-        Object.keys(sections).map((sec) => {
-          const first = (d.section_order || [])[0];
+        secKeys.map((sec, idx) => {
           const v = sections[sec] || "";
-          const body = sec === first && d.stats && v.startsWith(d.stats) ? v.slice(d.stats.length).replace(/^\n+/, "") : v;
-          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-lab", style: { fontWeight: 600, color: "inherit" }, children: sec }),
-            sec === first && d.stats && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          const body = idx === 0 && d.stats && v.startsWith(d.stats) ? v.slice(d.stats.length).replace(/^\n+/, "") : v;
+          return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { marginBottom: 14 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-lab", style: { fontWeight: 600, color: "#14201E", fontSize: 13 }, children: [
+              idx + 1,
+              ". ",
+              sec
+            ] }),
+            idx === 0 && d.stats && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
               "div",
               {
                 "data-testid": "sup-mr-stats",
-                className: "dws-muted",
-                style: { fontSize: 12, margin: "2px 0" },
-                children: d.stats
+                className: "dws-info",
+                style: { margin: "4px 0 6px", fontSize: 12 },
+                children: [
+                  "\u7EDF\u8BA1\u6982\u89C8\uFF1A",
+                  d.stats
+                ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
               "textarea",
               {
                 className: "dws-in",
-                style: { minHeight: 72 },
+                style: { minHeight: 76 },
                 "data-testid": `sup-mr-sec-${sec}`,
                 value: body,
-                readOnly: d.editor !== me?.username,
-                onChange: (e2) => setSections(
-                  { ...sections, [sec]: e2.target.value }
-                )
+                readOnly: !canEdit,
+                placeholder: canEdit ? `\u8BF7\u586B\u5199\u300C${sec}\u300D\uFF0C\u6216\u70B9\u51FB\u4E0A\u65B9\u300CAI \u81EA\u52A8\u751F\u6210\u6B63\u6587\u300D\u81EA\u52A8\u6C47\u603B\u2026` : "\u6682\u65E0\u5185\u5BB9",
+                onChange: (e2) => setSections({ ...sections, [sec]: e2.target.value })
               }
             )
           ] }, sec);
         }),
-        tables.map((tb, ti) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 8, overflowX: "auto" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-lab", style: { fontWeight: 600, color: "inherit" }, children: tb.name }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", style: { fontSize: 12 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: tb.columns.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: c }, c)) }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: tb.rows.map((row, ri) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: tb.columns.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: c === "\u5DE5\u4F5C\u8FDB\u5C55" && d.editor === me?.username ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              "input",
-              {
-                className: "dws-in",
-                "data-testid": `sup-mr-cell-${ti}-${ri}`,
-                value: row[c] || "",
-                onChange: (e2) => {
-                  const nt = [...tables];
-                  nt[ti] = {
-                    ...nt[ti],
-                    rows: nt[ti].rows.map(
-                      (r, i) => i === ri ? { ...r, [c]: e2.target.value } : r
-                    )
-                  };
-                  setTables(nt);
+        (tables || []).map((tb, ti) => {
+          const cols = Array.isArray(tb?.columns) ? tb.columns : [];
+          const rows = Array.isArray(tb?.rows) ? tb.rows : [];
+          return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-card", style: { marginTop: 12, marginBottom: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-card-head static", style: { padding: "10px 14px" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-card-title", style: { fontSize: 13 }, children: tb.name }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-count", children: [
+                rows.length,
+                " \u9879"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("table", { className: "dws-table", style: { fontSize: 12 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: c }, c)) }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tbody", { children: rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { colSpan: cols.length || 1, className: "dws-empty", style: { padding: "16px" }, children: "\u672C\u90E8\u95E8\u672C\u671F\u6682\u65E0\u5F52\u5C5E\u8BE5\u9644\u8868\u7684\u5728\u529E\u4E8B\u9879" }) }) : rows.map((row, ri) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tr", { children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: c === "\u5DE5\u4F5C\u8FDB\u5C55" && canEdit ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                "input",
+                {
+                  className: "dws-in sm",
+                  "data-testid": `sup-mr-cell-${ti}-${ri}`,
+                  value: row[c] || "",
+                  placeholder: "\u586B\u5199\u672C\u671F\u8FDB\u5C55\u2026",
+                  onChange: (e2) => {
+                    const nt = [...tables];
+                    nt[ti] = {
+                      ...nt[ti],
+                      rows: rows.map((r, i) => i === ri ? { ...r, [c]: e2.target.value } : r)
+                    };
+                    setTables(nt);
+                  }
                 }
-              }
-            ) : row[c] || "" }, c)) }, ri)) })
-          ] })
-        ] }, ti)),
-        err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err })
+              ) : row[c] || "\u2014" }, c)) }, ri)) })
+            ] }) })
+          ] }, ti);
+        }),
+        err && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-err", children: err })
       ]
     }
   );
 }
-var APPROVE_KINDS = [
-  "accept_approve",
-  "report_approve",
-  "completion_approve",
-  "change_approve"
-];
-function ApproveGroups({ todos, tasks, cats, stats, deptNames, t, onActed }) {
-  const [closed, setClosed] = (0, import_react.useState)({});
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const taskById = new Map((tasks || []).map((x) => [x.id, x]));
-  const catById = new Map((cats || []).map((c) => [c.id, c]));
-  const items = (todos || []).filter(
-    (td) => APPROVE_KINDS.includes(td.kind)
-  );
-  const byCat = /* @__PURE__ */ new Map();
-  for (const td of items) {
-    const tk = taskById.get(td.task_id);
-    const cid = tk ? tk.category_id : 0;
-    if (!byCat.has(cid)) byCat.set(cid, []);
-    byCat.get(cid).push({ td, tk });
-  }
-  if (!items.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-empty", children: t("vNone") });
-  const batch = async (cid, rows) => {
-    setBusy(true);
-    setErr(null);
-    const failed = [];
-    for (const { td } of rows) {
-      if (td.score_required) {
-        failed.push(`${td.code}: \u9700\u6253\u5206\uFF0C\u9010\u6761\u5BA1`);
-        continue;
-      }
-      try {
-        await api(`/steps/${td.step_id}`, {
-          method: "POST",
-          body: JSON.stringify({ action: "approve" })
-        });
-      } catch (e2) {
-        failed.push(`${td.code}: ${e2.message}`);
-      }
-    }
-    if (failed.length) setErr(`${t("batchFailed")} ${failed.join("\uFF1B")}`);
-    setBusy(false);
-    onActed();
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-approve-groups", children: [
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    [...byCat.entries()].map(([cid, rows]) => {
-      const cat = catById.get(cid);
-      const weekly = (cat?.config?.report?.periods || []).some((p) => p.period === "weekly");
-      const rate = (stats?.rates || {})[cid];
-      const open = closed[cid] !== false;
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "div",
-        {
-          className: weekly ? "" : "dws-approve-group",
-          "data-testid": `sup-approve-group-${cid}`,
-          children: [
-            !weekly && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-              "div",
-              {
-                className: "dws-approve-head",
-                onClick: () => setClosed(
-                  { ...closed, [cid]: !open }
-                ),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-caret", children: open ? "\u25BE" : "\u25B8" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: cat && cat.name || t("uncategorized") }),
-                  rate && rate.total > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-                    "span",
-                    {
-                      className: "dws-rate",
-                      "data-testid": `sup-approve-rate-${cid}`,
-                      children: [
-                        t("vRateUp"),
-                        " ",
-                        rate.reported,
-                        "/",
-                        rate.total
-                      ]
-                    }
-                  ),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-                    rows.length,
-                    " ",
-                    t("vApproveUnit")
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                    "button",
-                    {
-                      className: "dws-mini",
-                      "data-testid": `sup-approve-batch-${cid}`,
-                      disabled: busy,
-                      onClick: (e2) => {
-                        e2.stopPropagation();
-                        batch(cid, rows);
-                      },
-                      children: t("vBatchG")
-                    }
-                  )
-                ]
-              }
-            ),
-            (weekly || open) && rows.map(({ td, tk }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-todo", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
-                accept_approve: t("todoFill"),
-                report_approve: t("todoApprove"),
-                completion_approve: t("todoApprove"),
-                change_approve: t("todoApprove")
-              }[td.kind] || td.kind }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-                td.code,
-                " ",
-                td.title,
-                td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
-                td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-                  " \xB7 ",
-                  t("due"),
-                  " ",
-                  td.period_end
-                ] }) : "",
-                td.late && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-late", children: [
-                  " \xB7 ",
-                  t("late")
-                ] })
-              ] })
-            ] }, td.step_id))
-          ]
-        },
-        cid
-      );
-    })
-  ] });
-}
-function DeptCard({ dp, dir: dir3, t, onSaved }) {
+
+// src/views/OrgAdminView.jsx
+var import_react9 = __toESM(require("react"), 1);
+var import_jsx_runtime9 = require("react/jsx-runtime");
+function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
   const roles0 = dp.roles || {};
-  const [roles, setRoles] = (0, import_react.useState)({
+  const [roles, setRoles] = (0, import_react9.useState)({
     admin: roles0.admin || "",
     head: roles0.head || "",
     leader: roles0.leader || ""
   });
-  const [err, setErr] = (0, import_react.useState)(null);
-  const save = () => aapi(`/admin/departments/${dp.id}/roles`, {
-    method: "PUT",
-    body: JSON.stringify({
-      admin: roles.admin || null,
-      head: roles.head || null,
-      leader: roles.leader || null
-    })
-  }).then(onSaved).catch((e2) => setErr(e2.message));
+  (0, import_react9.useEffect)(() => {
+    setRoles({
+      admin: (dp.roles || {}).admin || "",
+      head: (dp.roles || {}).head || "",
+      leader: (dp.roles || {}).leader || ""
+    });
+  }, [dp.id, dp.roles?.admin, dp.roles?.head, dp.roles?.leader]);
+  const [err, setErr] = (0, import_react9.useState)(null);
+  const [okMsg, setOkMsg] = (0, import_react9.useState)(false);
+  const dirty = roles.admin !== (roles0.admin || "") || roles.head !== (roles0.head || "") || roles.leader !== (roles0.leader || "");
+  const save = () => {
+    setErr(null);
+    setOkMsg(false);
+    aapi(`/admin/departments/${dp.id}/roles`, {
+      method: "PUT",
+      body: JSON.stringify({
+        admin: roles.admin || null,
+        head: roles.head || null,
+        leader: roles.leader || null
+      })
+    }).then(() => {
+      setOkMsg(true);
+      setTimeout(() => setOkMsg(false), 2e3);
+      onSaved();
+    }).catch((e2) => setErr(e2.message));
+  };
   const toggle = () => aapi(`/admin/departments/${dp.id}`, {
     method: "PATCH",
     body: JSON.stringify({ enabled: !dp.enabled })
   }).then(onSaved).catch((e2) => setErr(e2.message));
-  const sel = (role) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-    "select",
-    {
-      className: "dws-in",
-      value: roles[role],
-      onChange: (e2) => setRoles({ ...roles, [role]: e2.target.value }),
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
-        dir3.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: n, children: n }, n))
-      ]
-    }
-  );
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-manage-dept-${dp.id}`, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: dp.name }),
-      !dp.enabled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", children: t("mDisabled") }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: toggle, children: dp.enabled ? t("mDisable") : t("mEnable") })
+  const memberNames = (dp.members || []).map(uName).join("\u3001");
+  const missing = dp.enabled && (!roles0.admin || !roles0.head);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("tr", { "data-testid": `sup-manage-dept-${dp.id}`, style: !dp.enabled ? { opacity: 0.6 } : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("td", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { fontWeight: 600, color: "#14201E" }, children: dp.name }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-count", title: memberNames || "\u6682\u65E0\u6210\u5458", children: [
+          (dp.members || []).length,
+          " \u4EBA"
+        ] }),
+        !dp.enabled && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "muted", children: t("mDisabled") }),
+        missing && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "warn", children: "\u5F85\u8865\u89D2\u8272" })
+      ] }),
+      memberNames && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 2, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: memberNames, children: memberNames }),
+      err && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { fontSize: 11.5, color: "#C43228", marginTop: 2 }, children: err })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 12 }, children: [
-      t("mMembers"),
-      "\uFF1A",
-      (dp.members || []).join("\u3001") || "\u2014"
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mDeptAdmin"), children: sel("admin") }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mDeptHead"), children: sel("head") }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mDeptLeader"), children: sel("leader") }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 4 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: save, children: t("mSaveRoles") }) }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err })
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      ScopedUserSelect,
+      {
+        compact: true,
+        value: roles.admin,
+        onChange: (v) => setRoles({ ...roles, admin: v }),
+        users: dirUsers,
+        includeOutOfScope: includeOut,
+        placeholder: t("mUnset")
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      ScopedUserSelect,
+      {
+        compact: true,
+        value: roles.head,
+        onChange: (v) => setRoles({ ...roles, head: v }),
+        users: dirUsers,
+        includeOutOfScope: includeOut,
+        placeholder: t("mUnset")
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      ScopedUserSelect,
+      {
+        compact: true,
+        value: roles.leader,
+        onChange: (v) => setRoles({ ...roles, leader: v }),
+        users: dirUsers,
+        includeOutOfScope: includeOut,
+        placeholder: t("mUnset")
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { style: { textAlign: "right", whiteSpace: "nowrap" }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+      okMsg && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { fontSize: 11.5, color: "#006B5B" }, children: "\u5DF2\u5B58" }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: `dws-mini ${dirty ? "pri" : ""}`, onClick: save, children: t("save") }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: toggle, children: dp.enabled ? t("mDisable") : t("mEnable") })
+    ] }) })
   ] });
 }
-function ManageView({ t, onChanged }) {
-  const [org, setOrg] = (0, import_react.useState)(null);
-  const [dir3, setDir] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [principal, setPrincipal] = (0, import_react.useState)("");
-  const [inspAdd, setInspAdd] = (0, import_react.useState)("");
-  const [newDept, setNewDept] = (0, import_react.useState)("");
-  const [moved, setMoved] = (0, import_react.useState)({});
+function buildOrgTreeRows(orgs) {
+  const byParent = /* @__PURE__ */ new Map();
+  const ids = new Set((orgs || []).map((o) => o.bizorg_id));
+  for (const o of orgs || []) {
+    const pid = o.parent_bizorg_id && ids.has(o.parent_bizorg_id) ? o.parent_bizorg_id : "";
+    if (!byParent.has(pid)) byParent.set(pid, []);
+    byParent.get(pid).push(o);
+  }
+  const rows = [];
+  const walk = (pid, depth) => {
+    for (const o of byParent.get(pid) || []) {
+      const kids = byParent.get(o.bizorg_id) || [];
+      rows.push({ org: o, depth, childCount: kids.length });
+      walk(o.bizorg_id, depth + 1);
+    }
+  };
+  walk("", 0);
+  return rows;
+}
+function ManageView({ t, me, onChanged }) {
+  const [org, setOrg] = (0, import_react9.useState)(null);
+  const [dirData, setDirData] = (0, import_react9.useState)(null);
+  const [scopeInfo, setScopeInfo] = (0, import_react9.useState)(null);
+  const [pickedScope, setPickedScope] = (0, import_react9.useState)("");
+  const [scopeTreeOpen, setScopeTreeOpen] = (0, import_react9.useState)(false);
+  const [rosterOpen, setRosterOpen] = (0, import_react9.useState)(false);
+  const [includeOut, setIncludeOut] = (0, import_react9.useState)(false);
+  const [showDisabled, setShowDisabled] = (0, import_react9.useState)(false);
+  const [err, setErr] = (0, import_react9.useState)(null);
+  const [msg, setMsg] = (0, import_react9.useState)(null);
+  const [busyScope, setBusyScope] = (0, import_react9.useState)(false);
+  const [principal, setPrincipal] = (0, import_react9.useState)("");
+  const [inspAdd, setInspAdd] = (0, import_react9.useState)("");
+  const [supAdminAdd, setSupAdminAdd] = (0, import_react9.useState)("");
+  const [newDept, setNewDept] = (0, import_react9.useState)("");
+  const [userFilter, setUserFilter] = (0, import_react9.useState)("");
+  const [moved, setMoved] = (0, import_react9.useState)({});
   const load = () => {
     aapi("/org").then((b) => {
       setOrg(b);
       setPrincipal(b.principal || "");
     }).catch((e2) => setErr(e2.message));
-    aapi("/admin/directory").then((d) => setDir(
-      (d.users || []).filter((u) => u.authorized).map((u) => u.username).sort()
-    )).catch((e2) => setErr(e2.message));
+    aapi("/admin/directory").then((d) => {
+      setDirData(d);
+      for (const u of d.users || []) _dirUsersMap[u.username] = u;
+    }).catch((e2) => setErr(e2.message));
+    aapi("/admin/org/scope").then((sc) => {
+      setScopeInfo(sc);
+      setPickedScope((prev) => prev || sc.scope?.scope_org_id || "");
+      if (!sc.scope?.scope_org_id) setScopeTreeOpen(true);
+    }).catch(() => {
+    });
   };
-  (0, import_react.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     warmPlatformSession().then(load);
   }, []);
-  if (!org || !dir3) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card", "data-testid": "sup-manage", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") }) });
+  if (!org || !dirData) {
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-card", "data-testid": "sup-manage", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-muted", style: { padding: 18 }, children: t("loading") }) });
   }
-  const names = dir3;
-  const doAct = (p, opts) => aapi(p, opts).then(load).then(onChanged).catch((e2) => setErr(e2.message));
-  const memberRows = [];
+  const dirUsers = (dirData.users || []).filter((u) => u.authorized);
+  const curScope = scopeInfo?.scope || org.scope || {};
+  const treeRows = buildOrgTreeRows(scopeInfo?.orgs || dirData.orgs || []);
+  const pickedRow = treeRows.find((r) => r.org.bizorg_id === pickedScope);
+  const changingWithTasks = Boolean(
+    curScope.scope_org_id && pickedScope && curScope.scope_org_id !== pickedScope && (scopeInfo?.active_task_count || 0) > 0
+  );
+  const doAct = (p, opts) => {
+    setErr(null);
+    return aapi(p, opts).then((res) => {
+      load();
+      onChanged();
+      return res;
+    }).catch((e2) => setErr(e2.message));
+  };
+  const applyScopeAndSync = () => {
+    if (!pickedScope) return setErr("\u8BF7\u5148\u5728 ISC \u7EC4\u7EC7\u6811\u4E2D\u70B9\u9009\u63A5\u5165\u6839\u8282\u70B9");
+    setBusyScope(true);
+    setMsg(null);
+    setErr(null);
+    aapi("/admin/org/scope", {
+      method: "PUT",
+      body: JSON.stringify({
+        scope_org_id: pickedScope,
+        sync: true,
+        disable_outside: true
+      })
+    }).then((res) => {
+      const s = res.sync || {};
+      setMsg(`\u5DF2\u5207\u6362\u63A5\u5165\u8303\u56F4\u81F3\u300C${res.scope?.scope_org_name}\u300D\uFF1A\u542F\u7528 ${s.total_isc_depts || 0} \u4E2A\u90E8\u95E8/\u4E2D\u5FC3\uFF0C\u540C\u6B65 ${s.synced_users || 0} \u4EBA`);
+      setScopeTreeOpen(false);
+      load();
+      onChanged();
+    }).catch((e2) => setErr(e2.message)).finally(() => setBusyScope(false));
+  };
+  const syncIscOnly = () => {
+    setMsg(null);
+    setErr(null);
+    aapi("/admin/org/sync-isc", { method: "POST" }).then((res) => {
+      setMsg(`\u5DF2\u540C\u6B65 ISC \u540D\u5F55\uFF1A${res.total_isc_depts} \u4E2A\u90E8\u95E8/\u4E2D\u5FC3\uFF0C${res.synced_users} \u540D\u6210\u5458`);
+      load();
+      onChanged();
+    }).catch((e2) => setErr(e2.message));
+  };
+  const deptByUser = {};
   for (const dp of org.departments || []) {
-    for (const m2 of dp.members || []) {
-      memberRows.push(
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { className: "dws-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: m2 }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: dp.name }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-            "select",
+    for (const m2 of dp.members || []) deptByUser[m2] = dp;
+  }
+  const ql = userFilter.trim().toLowerCase();
+  const scopedDirUsers = dirUsers.filter((u) => includeOut || u.in_scope !== false);
+  const filteredUsers = scopedDirUsers.filter((u) => {
+    if (!ql) return true;
+    const hay = `${u.username} ${u.real_name} ${u.company_name} ${u.dept_path} ${u.position_name} ${u.duty}`.toLowerCase();
+    return hay.includes(ql);
+  });
+  const visibleDepts = (org.departments || []).filter((d) => showDisabled || d.enabled);
+  const disabledCount = (org.departments || []).filter((d) => !d.enabled).length;
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { "data-testid": "sup-manage", children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-err", children: err }),
+    msg && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-info", children: msg }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card", "data-testid": "sup-scope-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card-head static", style: !scopeTreeOpen ? { borderBottom: 0 } : void 0, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-card-title", children: "\u63A5\u5165\u7EC4\u7EC7" }),
+        curScope.scope_org_name ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "ok", children: curScope.scope_org_path || curScope.scope_org_name }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "warn", children: "\u5C1A\u672A\u9009\u5B9A\u63A5\u5165\u8303\u56F4" }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+          visibleDepts.length,
+          " \u4E2A\u90E8\u95E8/\u4E2D\u5FC3 \xB7 ",
+          scopedDirUsers.length,
+          " \u540D\u5728\u518C\u4EBA\u5458"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { style: { fontSize: 12, color: "#586764", display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", marginRight: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("input", { type: "checkbox", checked: includeOut, onChange: (e2) => setIncludeOut(e2.target.checked) }),
+          "\u9009\u4EBA\u542B\u4E0A\u7EA7/\u8303\u56F4\u5916"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-sync-isc", onClick: syncIscOnly, children: "\u540C\u6B65\u540D\u5F55" }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setScopeTreeOpen(!scopeTreeOpen), children: scopeTreeOpen ? "\u6536\u8D77\u8303\u56F4\u6811" : "\u5207\u6362\u8303\u56F4" })
+      ] }),
+      scopeTreeOpen && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card-body", style: { paddingTop: 12 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-tree", "data-testid": "sup-scope-tree", children: [
+          treeRows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-empty", children: "\u6682\u65E0 ISC \u7EC4\u7EC7\u6811" }),
+          treeRows.map(({ org: o, depth, childCount }) => {
+            const sel = pickedScope === o.bizorg_id;
+            const isUnit = o.bizorg_catlog === "1";
+            return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+              "div",
+              {
+                "data-testid": `sup-tree-${o.bizorg_id}`,
+                className: `dws-tree-row ${sel ? "on" : ""}`,
+                style: { paddingLeft: 10 + depth * 20 },
+                onClick: () => setPickedScope(o.bizorg_id),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { color: "var(--dws-brand)", fontSize: 11 }, children: childCount > 0 ? "\u25BE" : "\u2022" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: isUnit ? "info" : "muted", children: o.bizorg_type || (isUnit ? "\u5355\u4F4D" : "\u90E8\u95E8") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: o.bizorg_name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-muted", style: { fontSize: 11.5 }, children: [
+                    o.subtree_user_count ?? 0,
+                    " \u4EBA",
+                    childCount > 0 ? ` \xB7 ${childCount} \u4E2A\u4E0B\u7EA7` : ""
+                  ] })
+                ]
+              },
+              o.bizorg_id
+            );
+          })
+        ] }),
+        pickedRow && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-info", style: { marginTop: 8 }, children: [
+          "\u5DF2\u9009\u8282\u70B9\uFF1A",
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("b", { children: pickedRow.org.path || pickedRow.org.bizorg_name }),
+          "\uFF08\u542B\u4E0B\u5C5E\u73ED\u7EC4\u5171 ",
+          pickedRow.org.subtree_user_count ?? 0,
+          " \u4EBA\uFF09"
+        ] }),
+        changingWithTasks && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-directive", style: { marginTop: 8 }, children: [
+          "\u5F53\u524D\u6709 ",
+          scopeInfo.active_task_count,
+          " \u6761\u5728\u529E\u4EFB\u52A1\uFF0C\u5207\u6362\u8303\u56F4\u5C06\u505C\u7528\u8303\u56F4\u5916\u65E7\u90E8\u95E8\uFF08\u5386\u53F2\u8BB0\u5F55\u5B8C\u6574\u4FDD\u7559\uFF09\u3002"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+            Button,
             {
-              className: "dws-in",
-              value: moved[m2] ?? dp.id,
-              onChange: (e2) => setMoved(
-                { ...moved, [m2]: e2.target.value }
-              ),
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
-                (org.departments || []).filter((d) => d.enabled).map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                  "option",
-                  {
-                    value: d.id,
-                    children: d.name
-                  },
-                  d.id
-                ))
-              ]
+              variant: "primary",
+              disabled: busyScope || !pickedScope,
+              "data-testid": "sup-scope-apply",
+              onClick: applyScopeAndSync,
+              children: busyScope ? "\u6B63\u5728\u540C\u6B65\u2026" : "\u5E94\u7528\u8303\u56F4\u5E76\u540C\u6B65\u90E8\u95E8"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Button, { variant: "outline", onClick: () => setScopeTreeOpen(false), children: "\u53D6\u6D88" })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card-head static", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-card-title", children: "\u5168\u5C40\u89D2\u8272\u6388\u6743" }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u533A\u5206\u573A\u666F\u914D\u7F6E\u7BA1\u7406\u5458\u3001\u516C\u53F8\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u65E5\u5E38\u53D1\u8D77\u7ACB\u9879\u7684\u7763\u529E\u4E13\u8D23" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-role-grid", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-role-lbl", children: [
+          "\u7763\u529E\u7BA1\u7406\u5458",
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-role-sub", children: "\u7EF4\u62A4\u7EC4\u7EC7\u4E0E\u89D2\u8272" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
+          (org.sup_admins || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-pill ok", children: [
+            uName(u),
+            "\uFF08",
+            u,
+            "\uFF09",
+            me?.platform_admin && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-chip-rm", title: t("mRemove"), onClick: () => doAct("/admin/org/admins", {
+              method: "PUT",
+              body: JSON.stringify({ usernames: (org.sup_admins || []).filter((x) => x !== u) })
+            }), children: "\xD7" })
+          ] }, u)),
+          (org.sup_admins || []).length === 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u5E73\u53F0\u7BA1\u7406\u5458\u76F4\u7BA1" }),
+          me?.platform_admin && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { width: 220 }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              ScopedUserSelect,
+              {
+                compact: true,
+                value: supAdminAdd,
+                onChange: setSupAdminAdd,
+                users: dirUsers,
+                includeOutOfScope: includeOut,
+                placeholder: "\u6DFB\u52A0\u7763\u529E\u7BA1\u7406\u5458\u2026"
+              }
+            ) }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-admin-add", onClick: () => {
+              if (!supAdminAdd) return;
+              doAct("/admin/org/admins", {
+                method: "PUT",
+                body: JSON.stringify({ usernames: [.../* @__PURE__ */ new Set([...org.sup_admins || [], supAdminAdd])] })
+              });
+              setSupAdminAdd("");
+            }, children: t("mAdd") })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-role-lbl", children: [
+          "\u516C\u53F8\u4E3B\u8981\u8D1F\u8D23\u4EBA",
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-role-sub", children: "\u5168\u5C40\u9A7E\u9A76\u8231\u4E0E\u9500\u9879\u7EC8\u5BA1" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { width: 280, maxWidth: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+            ScopedUserSelect,
+            {
+              compact: true,
+              value: principal,
+              onChange: setPrincipal,
+              users: dirUsers,
+              includeOutOfScope: includeOut,
+              placeholder: t("mUnset")
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => doAct(
-            `/admin/users/${encodeURIComponent(m2)}/department`,
-            {
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini pri", onClick: () => doAct(
+            "/admin/org/principal",
+            { method: "PUT", body: JSON.stringify({ username: principal }) }
+          ), children: t("save") })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-role-lbl", children: [
+          "\u7763\u529E\u4E13\u8D23",
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-role-sub", children: "\u7EAA\u8981/\u53F0\u8D26\u7ACB\u9879\u4E0E\u7763\u529E" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
+          (org.inspectors || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-pill info", children: [
+            uName(u),
+            "\uFF08",
+            u,
+            "\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-chip-rm", title: t("mRemove"), onClick: () => doAct("/admin/org/inspectors", {
               method: "PUT",
-              body: JSON.stringify({
-                dept_id: Number(moved[m2] ?? dp.id) || null
-              })
-            }
-          ), children: t("mMove") }) })
-        ] }, `${dp.id}-${m2}`)
-      );
-    }
-  }
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-manage", children: [
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mOrgTop") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mPrincipal"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
-        display: "flex",
-        gap: 8,
-        alignItems: "center",
-        flexWrap: "wrap"
-      }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "select",
-          {
-            className: "dws-in",
-            style: { flex: "1 1 220px", minWidth: 0 },
-            value: principal,
-            onChange: (e2) => setPrincipal(e2.target.value),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
-              names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                "option",
-                {
-                  value: n,
-                  children: n
-                },
-                n
-              ))
-            ]
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: {
-          flexShrink: 0,
-          whiteSpace: "nowrap",
-          display: "inline-flex"
-        }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => doAct(
-          "/admin/org/principal",
-          { method: "PUT", body: JSON.stringify(
-            { username: principal }
-          ) }
-        ), children: t("save") }) })
-      ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("mInspectors"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
-        display: "flex",
-        gap: 6,
-        flexWrap: "wrap",
-        alignItems: "center"
-      }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "select",
-          {
-            className: "dws-in",
-            value: inspAdd,
-            onChange: (e2) => setInspAdd(e2.target.value),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("mUnset") }),
-              names.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                "option",
-                {
-                  value: n,
-                  children: n
-                },
-                n
-              ))
-            ]
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => {
-          if (!inspAdd) return;
-          doAct("/admin/org/inspectors", {
-            method: "PUT",
-            body: JSON.stringify({ usernames: [
-              .../* @__PURE__ */ new Set([...org.inspectors || [], inspAdd])
-            ] })
-          });
-          setInspAdd("");
-        }, children: t("mAdd") }),
-        (org.inspectors || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-pill", children: [
-          u,
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "button",
-            {
-              className: "dws-mini",
-              onClick: () => doAct(
-                "/admin/org/inspectors",
-                {
-                  method: "PUT",
-                  body: JSON.stringify({
-                    usernames: (org.inspectors || []).filter(
-                      (x) => x !== u
-                    )
-                  })
-                }
-              ),
-              children: t("mRemove")
-            }
-          )
-        ] }, u))
-      ] }) })
+              body: JSON.stringify({ usernames: (org.inspectors || []).filter((x) => x !== u) })
+            }), children: "\xD7" })
+          ] }, u)),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { width: 220 }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              ScopedUserSelect,
+              {
+                compact: true,
+                value: inspAdd,
+                onChange: setInspAdd,
+                users: dirUsers,
+                includeOutOfScope: includeOut,
+                placeholder: "\u6DFB\u52A0\u7763\u529E\u4E13\u8D23\u2026"
+              }
+            ) }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
+              if (!inspAdd) return;
+              doAct("/admin/org/inspectors", {
+                method: "PUT",
+                body: JSON.stringify({ usernames: [.../* @__PURE__ */ new Set([...org.inspectors || [], inspAdd])] })
+              });
+              setInspAdd("");
+            }, children: t("mAdd") })
+          ] })
+        ] })
+      ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mDepts") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: {
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))",
-        gap: 12,
-        padding: "4px 14px 14px"
-      }, children: (org.departments || []).map((dp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        DeptCard,
-        {
-          dp,
-          dir: names,
-          t,
-          onSaved: load
-        },
-        dp.id
-      )) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: {
-        padding: "0 14px 14px",
-        display: "flex",
-        gap: 8,
-        alignItems: "center",
-        flexWrap: "wrap"
-      }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card-head static", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-card-title", children: t("mDepts") }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-count", children: [
+          visibleDepts.length,
+          " \u4E2A\u90E8\u95E8/\u4E2D\u5FC3"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
+        disabledCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("label", { style: { fontSize: 12, color: "#586764", cursor: "pointer", display: "inline-flex", gap: 5, alignItems: "center" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("input", { type: "checkbox", checked: showDisabled, onChange: (e2) => setShowDisabled(e2.target.checked) }),
+          "\u663E\u793A\u5DF2\u505C\u7528\uFF08",
+          disabledCount,
+          "\uFF09"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
           "input",
           {
-            className: "dws-in",
-            style: { width: 180, flex: "0 0 180px" },
-            placeholder: t("mNewDeptPh"),
+            className: "dws-in sm auto",
+            style: { width: 165 },
+            placeholder: "\u65B0\u589E\u4E34\u65F6\u627F\u529E\u90E8\u95E8\u2026",
             value: newDept,
             onChange: (e2) => setNewDept(e2.target.value)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: {
-          flexShrink: 0,
-          whiteSpace: "nowrap",
-          display: "inline-flex"
-        }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => {
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
           if (!newDept.trim()) return;
           doAct("/admin/departments", {
             method: "POST",
-            body: JSON.stringify(
-              { name: newDept.trim() }
-            )
+            body: JSON.stringify({
+              name: newDept.trim(),
+              company_id: curScope.scope_org_id || "",
+              company_name: curScope.scope_org_name || ""
+            })
           });
           setNewDept("");
-        }, children: t("mNewDept") }) })
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("mUserDepts") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", style: { margin: "4px 14px 14px" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("mMember") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("mDeptNow") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: t("mDeptTo") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {})
+        }, children: t("mNewDept") })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("table", { className: "dws-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { style: { minWidth: 190 }, children: "\u627F\u529E\u90E8\u95E8 / \u4E2D\u5FC3" }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: t("mDeptAdmin") }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: t("mDeptHead") }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: t("mDeptLeader") }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { style: { width: 130, textAlign: "right" }, children: "\u64CD\u4F5C" })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: memberRows })
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("tbody", { children: visibleDepts.map((dp) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+          DeptRow,
+          {
+            dp,
+            dirUsers,
+            includeOut,
+            t,
+            onSaved: load
+          },
+          dp.id
+        )) })
+      ] }) })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+        "div",
+        {
+          className: "dws-card-head",
+          style: !rosterOpen ? { borderBottom: 0 } : void 0,
+          onClick: (e2) => {
+            if (e2.target.tagName === "INPUT") return;
+            setRosterOpen(!rosterOpen);
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-caret", children: rosterOpen ? "\u25BE" : "\u25B8" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-card-title", children: "\u4EBA\u5458\u4E0E ISC \u73ED\u7EC4\u540D\u5F55" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-count", children: [
+              filteredUsers.length,
+              " \u4EBA"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u4E0B\u5C5E\u73ED\u7EC4\u4EBA\u5458\u81EA\u52A8\u5F52\u5E76\u81F3\u6240\u5C5E\u90E8\u95E8/\u4E2D\u5FC3\u5171\u4EAB\u5F85\u529E" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
+            rosterOpen && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              "input",
+              {
+                className: "dws-in sm auto",
+                style: { width: 220 },
+                placeholder: "\u641C\u7D22\u59D3\u540D / \u8D26\u53F7 / \u73ED\u7EC4 / \u5C97\u4F4D",
+                value: userFilter,
+                onClick: (e2) => e2.stopPropagation(),
+                onChange: (e2) => setUserFilter(e2.target.value)
+              }
+            )
+          ]
+        }
+      ),
+      rosterOpen && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("table", { className: "dws-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: t("mMember") }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: "ISC \u7EC4\u7EC7\u8DEF\u5F84" }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: "\u5C97\u4F4D / \u804C\u52A1" }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { children: "\u627F\u529E\u5F52\u5C5E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("th", { style: { width: 220 }, children: "\u624B\u5DE5\u5FAE\u8C03" })
+        ] }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("tbody", { children: filteredUsers.map((u) => {
+          const curDp = deptByUser[u.username];
+          const curId = curDp ? String(curDp.id) : "";
+          return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("tr", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("td", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("b", { children: u.real_name || u.username }),
+              " ",
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+                "(",
+                u.username,
+                ")"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { style: { fontSize: 12 }, children: u.dept_path || "\u2014" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { className: "dws-muted", style: { fontSize: 12 }, children: [u.position_name, u.duty].filter(Boolean).join(" \xB7 ") || "\u2014" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { children: curDp ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "info", children: curDp.name }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-muted", children: "\u672A\u5206\u914D" }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+                "select",
+                {
+                  className: "dws-in sm auto",
+                  style: { width: 145 },
+                  value: moved[u.username] ?? curId,
+                  onChange: (e2) => setMoved({ ...moved, [u.username]: e2.target.value }),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("option", { value: "", children: t("mUnset") }),
+                    (org.departments || []).filter((d) => d.enabled).map((d) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("option", { value: String(d.id), children: d.name }, d.id))
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: () => doAct(
+                `/admin/users/${encodeURIComponent(u.username)}/department`,
+                {
+                  method: "PUT",
+                  body: JSON.stringify({
+                    dept_id: Number(moved[u.username] ?? curId) || null
+                  })
+                }
+              ), children: t("mMove") })
+            ] }) })
+          ] }, u.username);
+        }) })
       ] })
     ] })
   ] });
 }
+
+// src/client.jsx
+var import_jsx_runtime10 = require("react/jsx-runtime");
 function Panel({ t }) {
-  const [cats, setCats] = (0, import_react.useState)(null);
-  const [tasks, setTasks] = (0, import_react.useState)(null);
-  const [todos, setTodos] = (0, import_react.useState)(null);
-  const [me, setMe] = (0, import_react.useState)(null);
-  const [deptNames, setDeptNames] = (0, import_react.useState)({});
-  const [orgUsers, setOrgUsers] = (0, import_react.useState)([]);
-  const [drawer, setDrawer] = (0, import_react.useState)(false);
-  const [catAdmin, setCatAdmin] = (0, import_react.useState)(false);
-  const [login, setLogin] = (0, import_react.useState)(null);
-  const [stats, setStats] = (0, import_react.useState)(null);
-  const [statF, setStatF] = (0, import_react.useState)(null);
-  const [fCat, setFCat] = (0, import_react.useState)("");
-  const [fDept, setFDept] = (0, import_react.useState)("");
-  const [fStatus, setFStatus] = (0, import_react.useState)("");
-  const [picked, setPicked] = (0, import_react.useState)([]);
-  const [openTodo, setOpenTodo] = (0, import_react.useState)(null);
-  const [attention, setAttention] = (0, import_react.useState)(null);
-  const [mrOpen, setMrOpen] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)(null);
-  const canApprove = !!(me && (me.principal || (me.dept_admin_of || []).length || (me.dept_head_of || []).length || (me.dept_leader_of || []).length));
-  const defaultView = me ? me.inspector ? "ledger" : me.principal ? "cockpit" : canApprove ? "approve" : me.platform_admin ? "intro" : "work" : null;
-  const seesLedger = !!(me && (me.inspector || (me.dept_admin_of || []).length || (me.dept_head_of || []).length));
-  const myViews = me ? [
-    ...me.platform_admin ? [["manage", t("vManage")]] : [],
-    ["work", t("vWork")],
-    ...canApprove ? [["approve", t("vApprove")]] : [],
-    ...me.principal || canApprove || me.platform_admin ? [["cockpit", t("vCockpit")]] : [],
-    ...seesLedger ? [["ledger", t("vLedger")]] : []
-  ] : [["work", t("vWork")]];
-  const [view, setView] = (0, import_react.useState)(null);
-  const effectiveView = view || defaultView || "work";
+  const [cats, setCats] = (0, import_react10.useState)(null);
+  const [tasks, setTasks] = (0, import_react10.useState)(null);
+  const [todos, setTodos] = (0, import_react10.useState)(null);
+  const [me, setMe] = (0, import_react10.useState)(null);
+  const [scopeName, setScopeName] = (0, import_react10.useState)("");
+  const [deptNames, setDeptNames] = (0, import_react10.useState)({});
+  const [, setOrgUsers] = (0, import_react10.useState)([]);
+  const [drawer, setDrawer] = (0, import_react10.useState)(false);
+  const [importOpen, setImportOpen] = (0, import_react10.useState)(false);
+  const [detailTask, setDetailTask] = (0, import_react10.useState)(null);
+  const [listModal, setListModal] = (0, import_react10.useState)(null);
+  const [ledgerKw, setLedgerKw] = (0, import_react10.useState)("");
+  const [todosExpanded, setTodosExpanded] = (0, import_react10.useState)(false);
+  const [catAdmin, setCatAdmin] = (0, import_react10.useState)(false);
+  const [login, setLogin] = (0, import_react10.useState)(null);
+  const [stats, setStats] = (0, import_react10.useState)(null);
+  const [statF, setStatF] = (0, import_react10.useState)(null);
+  const [fCat, setFCat] = (0, import_react10.useState)("");
+  const [fDept, setFDept] = (0, import_react10.useState)("");
+  const [fStatus, setFStatus] = (0, import_react10.useState)("");
+  const [picked, setPicked] = (0, import_react10.useState)([]);
+  const [attention, setAttention] = (0, import_react10.useState)(null);
+  const [mrOpen, setMrOpen] = (0, import_react10.useState)(null);
+  const [cockpitMeta, setCockpitMeta] = (0, import_react10.useState)(null);
+  const [err, setErr] = (0, import_react10.useState)(null);
+  const isAnyAdmin = !!(me && (me.platform_admin || me.sup_admin));
+  const isLeader = !!(me && (me.principal || (me.dept_leader_of || []).length));
+  const isDeptHead = !!(me?.dept_head_of || []).length;
+  const isDeptAdmin = !!(me?.dept_admin_of || []).length;
+  const hasBizRole = !!(me && (me.inspector || isLeader || isDeptHead || isDeptAdmin));
+  const pureAdmin = isAnyAdmin && !hasBizRole;
+  const todoCount = Array.isArray(todos) ? todos.length : 0;
+  const todoTabLabel = todoCount > 0 ? `\u6211\u7684\u5F85\u529E (${todoCount})` : "\u6211\u7684\u5F85\u529E";
+  const defaultView = me ? pureAdmin ? "manage" : me.inspector ? "ledger" : isLeader ? "cockpit" : "todo" : null;
+  const myViews = me ? pureAdmin ? [["manage", "\u7EC4\u7EC7\u4E0E\u6743\u9650"]] : me.inspector ? [
+    ["ledger", "\u7763\u529E\u53F0\u8D26"],
+    ["mreport", "\u5468\u6708\u62A5"],
+    ["cockpit", "\u9A7E\u9A76\u8231"],
+    ...isAnyAdmin ? [["manage", "\u7EC4\u7EC7\u4E0E\u6743\u9650"]] : []
+  ] : isLeader ? [
+    ["cockpit", "\u9A7E\u9A76\u8231"],
+    ["todo", todoTabLabel],
+    ...isDeptHead || isDeptAdmin ? [["mreport", "\u5468\u6708\u62A5"]] : [],
+    ...isAnyAdmin ? [["manage", "\u7EC4\u7EC7\u4E0E\u6743\u9650"]] : []
+  ] : isDeptHead || isDeptAdmin ? [
+    ["todo", todoTabLabel],
+    ["mreport", "\u5468\u6708\u62A5"],
+    ["cockpit", "\u9A7E\u9A76\u8231"],
+    ...isAnyAdmin ? [["manage", "\u7EC4\u7EC7\u4E0E\u6743\u9650"]] : []
+  ] : [["todo", "\u6211\u7684\u5F85\u529E"]] : [["todo", "\u6211\u7684\u5F85\u529E"]];
+  const [view, setView] = (0, import_react10.useState)(null);
+  const validViewKeys = new Set(myViews.map(([k]) => k));
+  const effectiveView = view && validViewKeys.has(view) ? view : defaultView || myViews[0]?.[0] || "todo";
   const load = () => {
     api("/categories").then((b) => setCats(b.categories)).catch((e2) => e2.loginUrl && setLogin(e2.loginUrl));
     api("/tasks").then((b) => setTasks(b.tasks)).catch(() => {
     });
-    api("/me").then((b) => setMe(b)).catch(() => {
+    api("/me").then((b) => {
+      setMe(b);
+      if (b?.inspector) {
+        api("/attention").then((a) => setAttention(a.items)).catch(() => setAttention([]));
+      } else {
+        setAttention([]);
+      }
+    }).catch(() => {
     });
     api("/todos").then((b) => setTodos(b.todos)).catch(() => {
     });
     api("/stats").then(setStats).catch(() => {
     });
-    api("/attention").then((b) => setAttention(b.items)).catch(() => setAttention([]));
+    aapi("/directory").then((d) => {
+      updateDirUsersMap(d.users);
+      if (d.scope?.scope_org_name) setScopeName(d.scope.scope_org_name);
+    }).catch(() => {
+    });
     setPicked([]);
   };
-  (0, import_react.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     warmPlatformSession().then(load);
   }, []);
-  (0, import_react.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     fetchOrg(setDeptNames, setOrgUsers);
   }, [tasks]);
   if (login) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { padding: 16 }, "data-testid": "sup-panel", children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { padding: 16 }, "data-testid": "sup-panel", children: [
       t("needLogin"),
       " ",
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: `${login}?next=${encodeURIComponent(location.pathname)}`, "data-testid": "sup-login", children: t("loginPlatform") })
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("a", { href: `${login}?next=${encodeURIComponent(location.pathname)}`, "data-testid": "sup-login", children: t("loginPlatform") })
     ] });
   }
-  if (!cats || !tasks) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") });
+  if (!cats || !tasks) return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") });
   const today = stats?.bounds?.today || "";
-  const myRole = me ? me.inspector ? t("meRoleInsp") : (me.dept_admin_of || []).length ? t("meRoleDept") : (me.dept_head_of || []).length ? t("meRoleHead") : t("meRoleMember") : "";
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-root", style: { padding: 16 }, "data-testid": "sup-panel", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-pagehead", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-title", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "svg",
-          {
-            "aria-hidden": "true",
-            width: "22",
-            height: "22",
-            viewBox: "0 0 16 16",
-            fill: "none",
-            style: { color: "var(--accent,#2563eb)", flexShrink: 0 },
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "2", stroke: "currentColor", strokeWidth: "1.2" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 6.5h6M5 9.5h4", stroke: "currentColor", strokeWidth: "1.2", strokeLinecap: "round" })
-            ]
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: t("panel") }),
-          me && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-sub", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", children: me.username }),
-            myRole
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-actions", children: [
-        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => setCatAdmin(true), "data-testid": "sup-cat-admin-btn", children: t("catAdmin") }),
-        (me?.inspector || me?.dept_admin_of?.length > 0 && cats.some((c) => c.enabled && (c.config?.sources || []).includes("dept"))) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "primary", onClick: () => setDrawer(true), "data-testid": "sup-create", children: me?.inspector ? t("createTask") : t("declareTask") })
-      ] })
-    ] }),
-    effectiveView !== "manage" && stats && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-stats", "data-testid": "sup-stats", children: [
-      ["active", t("stActive"), stats.counts.active, ""],
-      ["due", t("stDue"), `${stats.counts.due_week}/${stats.counts.due_month}`, ""],
-      ["overdue", t("stOverdue"), stats.counts.overdue, "bad"],
-      [
-        "duer",
-        t("stDueReport"),
-        `${stats.counts.due_reported ?? 0}/${stats.counts.due}`,
-        ""
-      ],
-      ["todo", t("stTodo"), stats.counts.todo, "warn"],
-      ["read", t("stRead"), stats.counts.read, ""]
-    ].map(([k, label, n, tone]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "button",
+  const myRole = me ? pureAdmin ? me.sup_admin ? "\u7763\u529E\u7BA1\u7406\u5458" : "\u5E73\u53F0\u7BA1\u7406\u5458" : me.principal ? "\u4E3B\u8981\u8D1F\u8D23\u4EBA" : me.inspector ? t("meRoleInsp") : (me.dept_leader_of || []).length ? "\u5206\u7BA1\u9886\u5BFC" : isDeptHead ? t("meRoleHead") : isDeptAdmin ? t("meRoleDept") : t("meRoleMember") : "";
+  const openTaskFromAny = (tk) => {
+    if (tk) setDetailTask(tk);
+  };
+  const renderFilterBar = (withSearch = false) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-toolbar", "data-testid": "sup-filters", style: { margin: 0 }, children: [
+    withSearch && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      "input",
       {
-        type: "button",
-        "data-testid": `sup-stat-${k}`,
-        onClick: () => setStatF(statF === k ? null : k),
-        className: `dws-stat ${statF === k ? "on" : ""}`,
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `dws-stat-num ${tone}`, children: n }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-stat-label", children: label })
-        ]
-      },
-      k
-    )) }),
-    effectiveView !== "manage" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-toolbar", "data-testid": "sup-filters", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "select",
-        {
-          className: "dws-in auto",
-          "data-testid": "sup-f-cat",
-          value: fCat,
-          onChange: (e2) => setFCat(e2.target.value),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("allCats") }),
-            cats.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: c.id, children: c.name }, c.id))
-          ]
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "select",
-        {
-          className: "dws-in auto",
-          "data-testid": "sup-f-dept",
-          value: fDept,
-          onChange: (e2) => setFDept(e2.target.value),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("allDepts") }),
-            Object.entries(deptNames).map(([id, n]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: id, children: n }, id))
-          ]
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "select",
-        {
-          className: "dws-in auto",
-          "data-testid": "sup-f-status",
-          value: fStatus,
-          onChange: (e2) => setFStatus(e2.target.value),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("allStatus") }),
-            Object.entries(STAGE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: k, children: v }, k))
-          ]
-        }
-      ),
-      statF && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          onClick: () => setStatF(null),
-          children: t("clearFilter")
-        }
-      )
-    ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-batch-err", className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MReportPanel, { me, t, cats, onOpen: setMrOpen }),
-    mrOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      MReportDrawer,
-      {
-        rid: mrOpen,
-        me,
-        t,
-        onClose: () => setMrOpen(null)
+        className: "dws-in sm auto",
+        style: { width: 200 },
+        placeholder: "\u641C\u7D22\u4E8B\u9879\u540D\u79F0 / \u7F16\u53F7\u2026",
+        value: ledgerKw,
+        onChange: (e2) => setLedgerKw(e2.target.value)
       }
     ),
-    me?.inspector && attention && attention.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-attention", className: "dws-attn", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-attn-title", children: [
-        "\u26A0 ",
-        t("attention")
-      ] }),
-      attention.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "div",
-        {
-          className: "dws-attn-item",
-          "data-testid": `sup-attn-${a.id}`,
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", style: { marginRight: 6 }, children: a.category }),
-            a.title,
-            " \xB7 ",
-            a.period_end,
-            a.opinion ? ` \u2014 ${a.opinion}` : ""
-          ]
-        },
-        a.id
-      ))
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      "select",
+      {
+        className: "dws-in sm auto",
+        "data-testid": "sup-f-dept",
+        value: fDept,
+        onChange: (e2) => setFDept(e2.target.value),
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: "", children: t("allDepts") }),
+          Object.entries(deptNames).map(([id, n]) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: id, children: n }, id))
+        ]
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      "select",
+      {
+        className: "dws-in sm auto",
+        "data-testid": "sup-f-status",
+        value: fStatus,
+        onChange: (e2) => setFStatus(e2.target.value),
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: "", children: t("allStatus") }),
+          Object.entries(STAGE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: k, children: v }, k))
+        ]
+      }
+    ),
+    (statF || fCat || fDept || fStatus || ledgerKw) && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { className: "dws-mini", onClick: () => {
+      setStatF(null);
+      setFCat("");
+      setFDept("");
+      setFStatus("");
+      setLedgerKw("");
+    }, children: "\u91CD\u7F6E" })
+  ] });
+  const canImport = !!(me?.inspector && cats.some(
+    (c) => c.enabled && ((c.config?.sources || []).includes("upload") || (c.config?.sources || []).includes("doc") || (c.config?.sources || []).includes("sheet"))
+  ));
+  const myDeptLabel = [
+    .../* @__PURE__ */ new Set([
+      ...me?.dept_head_of || [],
+      ...me?.dept_admin_of || [],
+      ...me?.member_dept_ids || []
+    ])
+  ].map((id) => deptNames[id]).filter(Boolean).join("\u3001");
+  const singleViewMode = myViews.length <= 1;
+  const todosProps = {
+    todosExpanded,
+    setTodosExpanded,
+    picked,
+    setPicked,
+    setErr,
+    setMrOpen,
+    setDetailTask,
+    tasks,
+    t,
+    load
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-root", style: { padding: "22px 28px 36px" }, "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-shell", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-pagehead", style: singleViewMode ? { marginBottom: 16, paddingBottom: 12, borderBottom: "1px solid #E6ECEA" } : void 0, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-title", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("h2", { children: t("panel") }),
+        scopeName && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Pill, { tone: "info", children: scopeName }),
+        me && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dws-sub", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: uName(me.username) }),
+          myDeptLabel && !me.inspector && !me.principal && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(import_jsx_runtime10.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: myDeptLabel })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: "\xB7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: myRole })
+        ] })
+      ] }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-actions", children: [
+        (me?.inspector || isAnyAdmin) && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { variant: "outline", onClick: () => setCatAdmin(true), "data-testid": "sup-cat-admin-btn", children: t("catAdmin") }),
+        canImport && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { variant: "primary", onClick: () => setImportOpen(true), "data-testid": "sup-import-open", children: "\u5BFC\u5165\u7ACB\u9879\uFF08\u7EAA\u8981 / Excel\uFF09" }),
+        (me?.inspector || me?.dept_admin_of?.length > 0 && cats.some((c) => c.enabled && (c.config?.sources || []).includes("dept"))) && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { variant: canImport ? "outline" : "primary", onClick: () => setDrawer(true), "data-testid": "sup-create", children: me?.inspector ? t("createTask") : t("declareTask") })
+      ] })
     ] }),
-    todos && todos.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-todos", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head static", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("myTodos") }),
-        picked.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          import_dsh_client_ui_primitives.Button,
-          {
-            variant: "primary",
-            "data-testid": "sup-batch-approve",
-            onClick: async () => {
-              const failed = [];
-              for (const id of picked) {
-                try {
-                  await api(`/steps/${id}`, {
-                    method: "POST",
-                    body: JSON.stringify({ action: "approve" })
-                  });
-                } catch (e2) {
-                  failed.push(`${id}: ${e2.message}`);
-                }
-              }
-              if (failed.length) setErr(
-                `${t("batchFailed")} ${failed.join("\uFF1B")}`
-              );
-              else setErr(null);
-              load();
-            },
-            children: [
-              t("batchApprove"),
-              "\uFF08",
-              picked.length,
-              "\uFF09"
-            ]
-          }
-        )
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "0 14px 12px" }, children: todos.map((td, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.default.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "div",
-          {
-            className: "dws-todo",
-            style: { cursor: "pointer" },
-            "data-testid": `sup-todo-${td.kind}-${td.report_id || td.step_id || td.task_id}`,
-            onClick: (e2) => {
-              if (e2.target.tagName === "INPUT" || e2.target.tagName === "BUTTON") return;
-              if (!td.task_id) return;
-              setOpenTodo(openTodo === td.task_id ? null : td.task_id);
-            },
-            children: [
-              td.step_id && td.kind !== "read" && !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                "input",
-                {
-                  type: "checkbox",
-                  "data-testid": `sup-todo-check-${td.step_id}`,
-                  checked: picked.includes(td.step_id),
-                  onChange: () => setPicked(
-                    picked.includes(td.step_id) ? picked.filter((x) => x !== td.step_id) : [...picked, td.step_id]
-                  )
-                }
-              ),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: TODO_TONES[td.kind] || "muted", children: {
-                directive: t("todoDirective"),
-                mr_urge: t("todoMrUrge"),
-                accept_fill: t("todoFill"),
-                accept_approve: t("todoApprove"),
-                report_fill: t("todoReport"),
-                report_approve: t("todoApprove"),
-                completion_approve: t("todoApprove"),
-                change_approve: t("todoApprove"),
-                read: t("todoRead")
-              }[td.kind] || td.kind }),
-              td.kind === "directive" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                import_dsh_client_ui_primitives.Button,
-                {
-                  variant: "outline",
-                  "data-testid": `sup-ack-${td.directive_id}`,
-                  onClick: () => api(
-                    `/directives/${td.directive_id}/ack`,
-                    { method: "POST" }
-                  ).then(load),
-                  children: t("ack")
-                }
-              ),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-todo-text", children: [
-                td.kind === "mr_urge" ? `${t("mrUrgeTodo")} ${td.month} \xB7 ${td.dept_name}` : `${td.code} ${td.title}`,
-                td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
-                td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", children: [
-                  " \xB7 ",
-                  t("due"),
-                  " ",
-                  td.period_end
-                ] }) : "",
-                td.late && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-late", children: [
-                  " \xB7 ",
-                  t("late")
-                ] })
-              ] })
-            ]
-          }
-        ),
-        openTodo === td.task_id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-detail-td", style: {
-          margin: "8px 0 8px 4px"
-        }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          TaskDetail,
-          {
-            task: { id: td.task_id },
-            me,
-            t,
-            cat: cats?.find(
-              (c) => c.id === (tasks.find(
-                (x) => x.id === td.task_id
-              ) || {}).category_id
-            ),
-            today,
-            onChanged: load
-          }
-        ) })
-      ] }, i)) })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: myViews.map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    !singleViewMode && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: myViews.map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       "button",
       {
         type: "button",
@@ -45562,109 +45287,125 @@ function Panel({ t }) {
       },
       k
     )) }),
-    effectiveView === "work" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-work", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vMyTasks") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        TaskTable,
+    err && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { "data-testid": "sup-batch-err", className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(SafeBoundary, { onRetry: load, children: [
+      effectiveView === "cockpit" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        CockpitView,
         {
-          tasks: applyFilters(
-            tasks.filter((x) => x.executor === me?.username || (x.line_executors || []).includes(me?.username)),
-            statF,
-            stats,
-            fDept,
-            fStatus
-          ),
-          deptNames,
-          me,
           t,
-          cat: null,
+          me,
+          tasks,
+          cats,
+          stats,
+          deptNames,
           today,
-          onChanged: load
+          scopeName,
+          myViews,
+          cockpitMeta,
+          setCockpitMeta,
+          setListModal,
+          setView,
+          onPickTask: openTaskFromAny
         }
-      )
-    ] }),
-    effectiveView === "approve" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-approve", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vApprove") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { padding: "4px 14px 14px" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        ApproveGroups,
+      ),
+      effectiveView === "todo" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        TodoView,
         {
           todos,
           tasks,
           cats,
           stats,
           deptNames,
+          me,
+          today,
           t,
-          onActed: load
+          isLeader,
+          statF,
+          fDept,
+          fStatus,
+          ledgerKw,
+          renderFilterBar,
+          todosProps,
+          onActed: load,
+          onPickTask: openTaskFromAny
         }
-      ) })
+      ),
+      effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        LedgerView,
+        {
+          t,
+          me,
+          cats,
+          tasks,
+          todos,
+          stats,
+          attention,
+          deptNames,
+          today,
+          statF,
+          setStatF,
+          fCat,
+          setFCat,
+          fDept,
+          fStatus,
+          ledgerKw,
+          renderFilterBar,
+          todosProps,
+          onPickTask: openTaskFromAny
+        }
+      ),
+      effectiveView === "mreport" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { "data-testid": "sup-view-body-mreport", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(MReportPanel, { me, t, cats, onOpen: setMrOpen }) }),
+      effectiveView === "manage" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ManageView, { t, me, onChanged: load })
     ] }),
-    effectiveView === "cockpit" && (() => {
-      const lead = tasks.filter((x) => x.lead_leader === me?.username || x.issue_leader === me?.username);
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-cockpit", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card-head static", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("vLeadTasks") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "span",
-            {
-              className: "dws-count",
-              "data-testid": "sup-lead-count",
-              children: lead.length
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          TaskTable,
-          {
-            tasks: lead,
-            deptNames,
-            me,
-            t,
-            cat: null,
-            today,
-            onChanged: load
-          }
-        )
-      ] });
-    })(),
-    effectiveView === "intro" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-card", "data-testid": "sup-view-body-intro", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-card-head static", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-card-title", children: t("introTitle") }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-empty", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { style: { margin: "0 0 12px", lineHeight: 1.7 }, children: t("introBody") }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            className: "dws-mini",
-            "data-testid": "sup-intro-enter",
-            onClick: () => setView("manage"),
-            children: t("introEnter")
-          }
-        )
-      ] })
-    ] }),
-    effectiveView === "manage" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManageView, { t, onChanged: load }),
-    effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-view-body-ledger", children: cats.filter((c) => !fCat || String(c.id) === fCat).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      CategoryBlock,
+    !pureAdmin && effectiveView !== "manage" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      FloatingQA,
       {
-        cat: c,
+        tasks,
+        scopeLabel: scopeName ? `${scopeName} \xB7 ${uName(me?.username || "")}` : "\u6309\u5F53\u524D\u53EF\u89C1\u8303\u56F4\u5B9E\u65F6\u67E5\u6570",
+        onPickTask: openTaskFromAny
+      }
+    ),
+    mrOpen && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(MReportDrawer, { rid: mrOpen, me, t, onClose: () => setMrOpen(null), onSaved: load }),
+    importOpen && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      ImportDrawer,
+      {
+        t,
+        cats,
+        onClose: () => setImportOpen(false),
+        onDone: () => {
+          setImportOpen(false);
+          load();
+        }
+      }
+    ),
+    listModal && !detailTask && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      TaskListDrawer,
+      {
+        modal: listModal,
         deptNames,
-        orgUsers,
+        cats,
+        today,
+        onClose: () => setListModal(null),
+        onPickTask: (tk) => setDetailTask(tk)
+      }
+    ),
+    detailTask && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      TaskDetailDrawer,
+      {
+        task: detailTask,
         me,
         t,
-        tasks: applyFilters(
-          tasks.filter((x) => x.category_id === c.id),
-          statF,
-          stats,
-          fDept,
-          fStatus
-        ),
-        rate: stats?.rates?.[c.id],
+        cats,
         today,
+        onBack: listModal ? () => setDetailTask(null) : null,
+        onClose: () => {
+          setDetailTask(null);
+          setListModal(null);
+        },
         onChanged: load
-      },
-      c.id
-    )) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChartsSection, { t, tasks }),
-    drawer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      }
+    ),
+    drawer && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       CreateDrawer,
       {
         t,
@@ -45680,7 +45421,7 @@ function Panel({ t }) {
         }
       }
     ),
-    catAdmin && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    catAdmin && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       CatAdmin,
       {
         cats,
@@ -45692,552 +45433,12 @@ function Panel({ t }) {
         }
       }
     )
-  ] });
+  ] }) });
 }
-function StepsEditor({ steps, onChange, t }) {
-  const move = (i, d) => {
-    const j = i + d;
-    if (j < 0 || j >= steps.length) return;
-    const next = [...steps];
-    [next[i], next[j]] = [next[j], next[i]];
-    onChange(next);
-  };
-  const setField = (i, k, v) => onChange(steps.map((s, x) => x === i ? { ...s, [k]: v } : s));
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-steps-editor", children: [
-    steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-todo", style: { cursor: "default" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "select",
-        {
-          className: "dws-in auto",
-          style: { width: 130 },
-          value: s.role,
-          onChange: (e2) => setField(i, "role", e2.target.value),
-          children: Object.entries(STEP_ROLE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: k, children: v }, k))
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "select",
-        {
-          className: "dws-in auto",
-          style: { width: 90 },
-          value: s.kind || "approve",
-          onChange: (e2) => setField(i, "kind", e2.target.value),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "approve", children: t("kindApprove") }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "read", children: t("kindRead") })
-          ]
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "dws-mini", onClick: () => move(i, -1), children: "\u2191" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "dws-mini", onClick: () => move(i, 1), children: "\u2193" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          onClick: () => onChange(steps.filter((_, x) => x !== i)),
-          children: "\u2715"
-        }
-      )
-    ] }, i)),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
-      {
-        variant: "outline",
-        "data-testid": "sup-add-step",
-        onClick: () => onChange([...steps, { role: "dept_head", kind: "approve" }]),
-        children: t("addStep")
-      }
-    )
-  ] });
-}
-function PeriodsEditor({ periods, onChange, t }) {
-  const setP = (i, k, v) => onChange(periods.map((p, x) => x === i ? { ...p, [k]: v } : p));
-  const num = (v) => v === "" ? 1 : Math.max(1, Math.min(31, Number(v) || 1));
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-periods-editor", children: [
-    periods.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "select",
-          {
-            className: "dws-in auto",
-            style: { width: 70 },
-            value: p.period,
-            onChange: (e2) => setP(i, "period", e2.target.value),
-            children: Object.entries(PERIOD_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: k, children: v }, k))
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { style: { fontSize: 12 }, children: [
-          t("genDay"),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              type: "number",
-              className: "dws-in auto",
-              style: { width: 56, marginLeft: 4 },
-              value: p.gen_day,
-              onChange: (e2) => setP(i, "gen_day", num(e2.target.value))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { style: { fontSize: 12 }, children: [
-          t("dueDay"),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              type: "number",
-              className: "dws-in auto",
-              style: { width: 56, marginLeft: 4 },
-              value: p.due_day,
-              onChange: (e2) => setP(i, "due_day", num(e2.target.value))
-            }
-          )
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            className: "dws-mini",
-            onClick: () => onChange(periods.filter((_, x) => x !== i)),
-            children: "\u2715"
-          }
-        )
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        StepsEditor,
-        {
-          steps: p.steps || [],
-          onChange: (s) => setP(i, "steps", s),
-          t
-        }
-      )
-    ] }, i)),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
-      {
-        variant: "outline",
-        "data-testid": "sup-add-period",
-        onClick: () => onChange([...periods, {
-          period: "weekly",
-          gen_day: 1,
-          due_day: 5,
-          steps: []
-        }]),
-        children: t("addPeriod")
-      }
-    )
-  ] });
-}
-function LevelsEditor({ levels, onChange, t }) {
-  const setLv = (i, k, v) => onChange(levels.map((lv, x) => x === i ? { ...lv, [k]: v } : lv));
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-levels-editor", children: [
-    levels.map((lv, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-todo", style: { cursor: "default" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
-        i + 1,
-        "."
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          value: lv.name || "",
-          placeholder: t("levelNamePh"),
-          "data-testid": `sup-lv-name-${i}`,
-          onChange: (e2) => setLv(i, "name", e2.target.value)
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "select",
-        {
-          className: "dws-in auto",
-          style: { width: 130 },
-          value: lv.field || "",
-          "data-testid": `sup-lv-field-${i}`,
-          onChange: (e2) => setLv(i, "field", e2.target.value || void 0),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("levelCustom") }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "dept", children: t("levelDept") })
-          ]
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "button",
-        {
-          className: "dws-mini",
-          onClick: () => onChange(levels.filter((_, x) => x !== i)),
-          children: "\u2715"
-        }
-      )
-    ] }, i)),
-    levels.length < 3 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
-      {
-        variant: "outline",
-        "data-testid": "sup-add-level",
-        onClick: () => onChange([...levels, { name: "" }]),
-        children: t("addLevel")
-      }
-    )
-  ] });
-}
-function CustomFieldsEditor({ fields, onChange, t }) {
-  const nextKey = () => {
-    let n = 1;
-    const used = new Set(fields.map((f) => f.key));
-    while (used.has(`cf${n}`)) n += 1;
-    return `cf${n}`;
-  };
-  const setF = (i, k, v) => onChange(fields.map((f, x) => x === i ? { ...f, [k]: v } : f));
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-cf-editor", children: [
-    fields.map((f, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-subcard", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            className: "dws-in auto",
-            style: { width: 100 },
-            value: f.key,
-            placeholder: "key",
-            "data-testid": `sup-cf-key-${i}`,
-            onChange: (e2) => setF(i, "key", e2.target.value)
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "input",
-          {
-            className: "dws-in",
-            style: { flex: 1, minWidth: 120 },
-            value: f.label,
-            placeholder: t("cfLabelPh"),
-            "data-testid": `sup-cf-label-${i}`,
-            onChange: (e2) => setF(i, "label", e2.target.value)
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "select",
-          {
-            className: "dws-in auto",
-            style: { width: 90 },
-            value: f.type,
-            "data-testid": `sup-cf-type-${i}`,
-            onChange: (e2) => setF(i, "type", e2.target.value),
-            children: CUSTOM_TYPES.map((ty) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: ty, children: CUSTOM_TYPE_NAMES[ty] }, ty))
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { style: { fontSize: 12, whiteSpace: "nowrap" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "input",
-            {
-              type: "checkbox",
-              checked: Boolean(f.required),
-              onChange: (e2) => setF(i, "required", e2.target.checked)
-            }
-          ),
-          " ",
-          t("cfRequired")
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "button",
-          {
-            className: "dws-mini",
-            onClick: () => onChange(fields.filter((_, x) => x !== i)),
-            children: "\u2715"
-          }
-        )
-      ] }),
-      f.type === "select" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          placeholder: t("cfOptionsPh"),
-          value: (f.options || []).join("\uFF0C"),
-          "data-testid": `sup-cf-opts-${i}`,
-          onChange: (e2) => setF(
-            i,
-            "options",
-            e2.target.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
-          )
-        }
-      )
-    ] }, i)),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.Button,
-      {
-        variant: "outline",
-        "data-testid": "sup-add-cf",
-        onClick: () => onChange([
-          ...fields,
-          { key: nextKey(), label: "", type: "text" }
-        ]),
-        children: t("addCustomField")
-      }
-    )
-  ] });
-}
-function CatForm({ cat, t, onClose, onSaved }) {
-  const isNew = !cat;
-  const [form, setForm] = (0, import_react.useState)({
-    name: cat?.name || "",
-    code: cat?.code || "",
-    enabled: cat?.enabled ?? true,
-    columns: cat?.config?.columns || [...BUILTIN_FIELDS],
-    required: cat?.config?.required || [...FLOW_REQUIRED],
-    sources: cat?.config?.sources || ["manual"],
-    levels: cat?.config?.levels || [],
-    customFields: cat?.config?.custom_fields || [],
-    accept: cat?.config?.accept?.steps || [],
-    periods: cat?.config?.report?.periods || [
-      { period: "weekly", gen_day: 1, due_day: 5, steps: [] }
-    ],
-    compSteps: cat?.config?.completion?.steps || [],
-    score: Boolean(cat?.config?.completion?.score),
-    change: cat?.config?.change?.steps || [],
-    assess: cat?.config?.assess?.steps || []
-  });
-  const [err, setErr] = (0, import_react.useState)(null);
-  const [busy, setBusy] = (0, import_react.useState)(false);
-  const toggle = (list, v) => list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    const config = {
-      columns: form.columns,
-      required: form.required.filter((f) => form.columns.includes(f)),
-      sources: form.sources,
-      classify: cat?.config?.classify || [],
-      levels: form.levels.filter((lv) => (lv.name || "").trim()).map((lv) => lv.field ? { name: lv.name, field: lv.field } : { name: lv.name }),
-      custom_fields: form.customFields.filter((f) => f.key.trim() && f.label.trim()).map((f) => {
-        const out2 = { key: f.key, label: f.label, type: f.type };
-        if (f.type === "select") out2.options = f.options || [];
-        if (f.required) out2.required = true;
-        return out2;
-      }),
-      accept: { steps: form.accept },
-      report: { periods: form.periods },
-      completion: { steps: form.compSteps, score: form.score },
-      change: { steps: form.change },
-      assess: { steps: form.assess }
-    };
-    try {
-      if (isNew) {
-        await api("/categories", {
-          method: "POST",
-          body: JSON.stringify({
-            name: form.name,
-            code: form.code,
-            config
-          })
-        });
-      } else {
-        await api(`/categories/${cat.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            name: form.name,
-            enabled: form.enabled,
-            config
-          })
-        });
-      }
-      onSaved();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-testid": "sup-cat-form", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("catName"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        className: "dws-in",
-        value: form.name,
-        "data-testid": "sup-cat-name",
-        onChange: (e2) => setForm({ ...form, name: e2.target.value })
-      }
-    ) }),
-    isNew && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("catCode"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      "input",
-      {
-        className: "dws-in",
-        value: form.code,
-        "data-testid": "sup-cat-code",
-        placeholder: "\u5982 ZJH",
-        onChange: (e2) => setForm({ ...form, code: e2.target.value })
-      }
-    ) }),
-    !isNew && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { style: { fontSize: 13, display: "block", marginBottom: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          type: "checkbox",
-          checked: form.enabled,
-          "data-testid": "sup-cat-enabled",
-          onChange: (e2) => setForm({ ...form, enabled: e2.target.checked })
-        }
-      ),
-      " ",
-      t("catEnabled")
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("showFields"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-cat-columns", children: BUILTIN_FIELDS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: `dws-chip ${form.columns.includes(f) ? "on" : ""}`, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          type: "checkbox",
-          checked: form.columns.includes(f),
-          disabled: FLOW_REQUIRED.includes(f),
-          onChange: () => setForm({ ...form, columns: toggle(form.columns, f) })
-        }
-      ),
-      f
-    ] }, f)) }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("requiredFields"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-cat-required", children: form.columns.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: `dws-chip ${form.required.includes(f) ? "on" : ""}`, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          type: "checkbox",
-          checked: form.required.includes(f),
-          onChange: () => setForm({ ...form, required: toggle(form.required, f) })
-        }
-      ),
-      f
-    ] }, f)) }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("sources"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "sup-cat-sources", children: Object.entries(SOURCE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: `dws-chip ${form.sources.includes(k) ? "on" : ""}`, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          type: "checkbox",
-          checked: form.sources.includes(k),
-          onChange: () => setForm({ ...form, sources: toggle(form.sources, k) })
-        }
-      ),
-      v
-    ] }, k)) }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("levelsCfg"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      LevelsEditor,
-      {
-        levels: form.levels,
-        onChange: (l) => setForm({ ...form, levels: l }),
-        t
-      }
-    ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("customFields"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      CustomFieldsEditor,
-      {
-        fields: form.customFields,
-        onChange: (f) => setForm({ ...form, customFields: f }),
-        t
-      }
-    ) }),
-    STAGE_SECTIONS.map(([key, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: `${t("stageCfg")}\uFF1A${label}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      StepsEditor,
-      {
-        steps: form[key === "completion" ? "compSteps" : key],
-        onChange: (s) => setForm({
-          ...form,
-          [key === "completion" ? "compSteps" : key]: s
-        }),
-        t
-      }
-    ) }, key)),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, { label: t("reportPeriods"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      PeriodsEditor,
-      {
-        periods: form.periods,
-        onChange: (p) => setForm({ ...form, periods: p }),
-        t
-      }
-    ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { style: { fontSize: 13, display: "block", marginBottom: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        "input",
-        {
-          type: "checkbox",
-          checked: form.score,
-          "data-testid": "sup-cat-score",
-          onChange: (e2) => setForm({ ...form, score: e2.target.checked })
-        }
-      ),
-      " ",
-      t("scoreOn")
-    ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.Button,
-        {
-          variant: "primary",
-          disabled: busy,
-          onClick: save,
-          "data-testid": "sup-cat-save",
-          children: t("save")
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: onClose, children: t("cancel") })
-    ] })
-  ] });
-}
-function CatAdmin({ cats, t, onClose, onSaved }) {
-  const [editing, setEditing] = (0, import_react.useState)(void 0);
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-    Drawer,
-    {
-      testid: "sup-cat-admin",
-      kind: "mid",
-      title: t("catAdmin"),
-      onClose,
-      children: editing === void 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-        cats.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "div",
-          {
-            className: "dws-todo",
-            style: { justifyContent: "space-between" },
-            "data-testid": `sup-cat-row-${c.id}`,
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-                c.name,
-                c.enabled ? "" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", style: { marginLeft: 6 }, children: t("disabled") })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { display: "flex", gap: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                "button",
-                {
-                  className: "dws-mini",
-                  "data-testid": `sup-cat-edit-${c.id}`,
-                  onClick: () => setEditing(c),
-                  children: t("edit")
-                }
-              ) })
-            ]
-          },
-          c.id
-        )),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          import_dsh_client_ui_primitives.Button,
-          {
-            variant: "primary",
-            "data-testid": "sup-cat-new",
-            style: { marginTop: 8 },
-            onClick: () => setEditing(null),
-            children: t("newCat")
-          }
-        )
-      ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        CatForm,
-        {
-          cat: editing,
-          t,
-          onClose: () => setEditing(void 0),
-          onSaved: () => {
-            setEditing(void 0);
-            onSaved();
-          }
-        }
-      )
-    }
-  );
-}
-function SideBadge() {
-  const [n, setN] = (0, import_react.useState)(0);
-  (0, import_react.useEffect)(() => {
+function SideBadge({ anchorRef, compact }) {
+  const [n, setN] = (0, import_react10.useState)(0);
+  const [rowEl, setRowEl] = (0, import_react10.useState)(null);
+  (0, import_react10.useEffect)(() => {
     let alive = true;
     const poll = () => fetch("api/dsh-web-supervision/todos", {
       credentials: "same-origin"
@@ -46252,539 +45453,43 @@ function SideBadge() {
       clearInterval(iv);
     };
   }, []);
+  (0, import_react10.useEffect)(() => {
+    if (compact) {
+      setRowEl(null);
+      return;
+    }
+    const btn = anchorRef.current && anchorRef.current.closest("button");
+    setRowEl(btn || null);
+  }, [compact, n]);
   if (!n) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "data-testid": "sup-badge", style: {
-    position: "absolute",
-    top: -5,
-    right: -8,
-    minWidth: 16,
-    padding: "0 4px",
-    borderRadius: 8,
-    background: "#d1242f",
-    color: "#fff",
-    fontSize: 11,
-    textAlign: "center"
-  }, children: n });
+  const text = n > 99 ? "99+" : String(n);
+  if (!compact && rowEl) {
+    return (0, import_react_dom2.createPortal)(
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-badge", children: text }),
+      rowEl
+    );
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-dot", title: `${n} \u9879\u5F85\u529E` });
 }
-function PanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { position: "relative", display: "inline-flex" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { "aria-hidden": "true", width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "1.5", stroke: "currentColor" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 6.5h6M5 9.5h4", stroke: "currentColor", strokeLinecap: "round" })
+function PanelIcon({ size = 16 }) {
+  const ref = (0, import_react10.useRef)(null);
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { ref, style: { position: "relative", display: "inline-flex", alignItems: "center" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("svg", { "aria-hidden": "true", width: size, height: size, viewBox: "0 0 16 16", fill: "none", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "1.8", stroke: "currentColor", strokeWidth: "1.25" }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("path", { d: "M5.2 6.2h5.6M5.2 9.4h3.8", stroke: "currentColor", strokeWidth: "1.25", strokeLinecap: "round" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SideBadge, {})
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(SideBadge, { anchorRef: ref, compact: size > 16 })
   ] });
 }
-var inject = ["slots", "locale", "uiWorkspace", "workspaces"];
+var inject = ["slots", "locale"];
 function apply(ctx) {
-  _uiWorkspace = ctx.uiWorkspace || ctx.get("uiWorkspace") || null;
-  _workspaces = ctx.workspaces || ctx.get("workspaces") || null;
   if (typeof document !== "undefined" && !document.getElementById("dws-style")) {
     const el = document.createElement("style");
     el.id = "dws-style";
     el.textContent = CSS;
     document.head.appendChild(el);
   }
-  ctx.locale.register(NS, {
-    zh: {
-      panel: "\u7763\u529E",
-      loading: "\u52A0\u8F7D\u4E2D\u2026",
-      createTask: "\u65B0\u5EFA\u4EFB\u52A1",
-      stActive: "\u5728\u529E",
-      stDue: "\u5230\u671F(\u5468/\u6708)",
-      stOverdue: "\u8D85\u671F",
-      stDueReport: "\u672C\u5468\u5E94\u529E",
-      stTodo: "\u5F85\u529E",
-      stRead: "\u5F85\u9605",
-      allCats: "\u5168\u90E8\u7C7B\u522B",
-      allStatus: "\u5168\u90E8\u72B6\u6001",
-      batchApprove: "\u6279\u91CF\u901A\u8FC7",
-      reportRate: "\u672C\u671F\u4E0A\u62A5",
-      batchFailed: "\u4EE5\u4E0B\u672A\u901A\u8FC7\uFF1A",
-      draftByAgent: "\u8BA9\u667A\u80FD\u4F53\u8D77\u8349",
-      attention: "\u9700\u8981\u5173\u6CE8",
-      checks: "\u8D28\u68C0\u7ED3\u679C",
-      checkOk: "\u65E0\u95EE\u9898",
-      mreports: "\u6708\u62A5",
-      mrIssue: "\u53D1\u8D77\u672C\u671F",
-      mrOpen: "\u6253\u5F00",
-      mrEdit: "\u5F00\u59CB\u7F16\u8F91",
-      mrEditing: "\u7F16\u8F91\u4E2D",
-      mrSave: "\u4FDD\u5B58",
-      mrSubmit: "\u786E\u8BA4\u63D0\u4EA4",
-      mrReject: "\u9000\u56DE",
-      mrBusy: "\u6B63\u5728\u7F16\u8F91",
-      mrPlan: "\u8BA1\u5212\u8F6C\u5019\u9009",
-      exportWord: "\u5BFC\u51FA Word",
-      exportLedger: "\u5BFC\u51FA\u53F0\u8D26",
-      similar: "\u76F8\u4F3C\u4EFB\u52A1",
-      simConfirm: "\u786E\u8BA4",
-      simDismiss: "\u6392\u9664",
-      linked: "\u5DF2\u7ED1\u5B9A",
-      linkedLatest: "\u5DF2\u7ED1\u5B9A\u4EFB\u52A1\u7684\u6700\u65B0\u8FDB\u5C55",
-      cite: "\u5F15\u7528",
-      unlink: "\u89E3\u9664",
-      linkById: "\u4EFB\u52A1\u7F16\u53F7\u6216ID",
-      linkAdd: "\u624B\u5DE5\u7ED1\u5B9A",
-      assessments: "\u8003\u6838\u8BB0\u5F55",
-      assessNote: "\u8003\u6838\u8BF4\u660E\u2026",
-      assessGo: "\u53D1\u8D77\u8003\u6838",
-      directives: "\u5386\u6B21\u8981\u6C42",
-      addDirective: "\u8FFD\u52A0\u8981\u6C42",
-      directivePh: "\u7ED9\u6267\u884C\u4EBA\u7684\u6700\u65B0\u8981\u6C42\u2026",
-      todoDirective: "\u65B0\u8981\u6C42\u77E5\u6653",
-      ack: "\u77E5\u6653",
-      directiveBy: "\u6700\u65B0\u8981\u6C42",
-      charts: "\u56FE\u8868",
-      chartDept: "\u5404\u90E8\u95E8\u627F\u529E\u4E0E\u529E\u7ED3\u7387",
-      chartCat: "\u5404\u7C7B\u522B\u5360\u6BD4",
-      chartTrend: "\u6309\u65F6\u529E\u7ED3\u8D8B\u52BF",
-      chartCal: "\u5230\u671F\u65E5\u5386",
-      chartTotal: "\u627F\u529E\u6570",
-      chartRate: "\u529E\u7ED3\u7387",
-      chartDue: "\u5E94\u529E\u7ED3",
-      chartDoneOnTime: "\u6309\u65F6\u529E\u7ED3",
-      calWeekDays: "\u4E00,\u4E8C,\u4E09,\u56DB,\u4E94,\u516D,\u65E5",
-      importLedger: "\u53F0\u8D26\u5BFC\u5165",
-      importDoc: "\u6587\u4EF6\u8BC6\u522B",
-      pickXlsx: "\u9009\u62E9 Excel \u53F0\u8D26",
-      pickDoc: "\u9009\u62E9 Word/PDF \u6587\u4EF6",
-      normPreview: "\u89C4\u6574\u9884\u89C8",
-      normText: "\u6587\u672C\u9884\u89C8",
-      sheetCount: "\u5F20\u8868",
-      waitAgent: "\u5DF2\u89C4\u6574\u5B8C\u6210\u3002\u8BA9\u4F60\u7684\u667A\u80FD\u4F53\u8BFB\u8868\u4EA4\u56DE\u5019\u9009\uFF0C\u6216\u76F4\u63A5\u7B49\u5F85\u3002",
-      refresh: "\u5237\u65B0",
-      candidates: "\u5019\u9009\u4EFB\u52A1\u8868",
-      colTitle: "\u4EFB\u52A1\u5185\u5BB9",
-      colDept: "\u8D23\u4EFB\u90E8\u95E8",
-      colAssist: "\u914D\u5408\u90E8\u95E8",
-      colAssign: "\u4EA4\u529E\u65F6\u95F4",
-      colClassify: "\u5206\u7C7B",
-      colDeadline: "\u5B8C\u6210\u65F6\u9650",
-      colStatus: "\u5B8C\u6210\u72B6\u6001",
-      colPct: "\u8FDB\u5EA6%",
-      colNote: "\u8FDB\u5C55\u8BF4\u660E",
-      addRow: "\u6DFB\u52A0\u884C",
-      confirmImport: "\u786E\u8BA4\u5BFC\u5165",
-      discardImport: "\u653E\u5F03",
-      importDone: "\u5DF2\u5BFC\u5165 ",
-      category: "\u4EFB\u52A1\u7C7B\u522B",
-      assignDate: "\u4EA4\u529E\u65F6\u95F4",
-      title: "\u4EFB\u52A1\u5185\u5BB9",
-      dept: "\u8D23\u4EFB\u90E8\u95E8",
-      pickDept: "\u9009\u62E9\u90E8\u95E8",
-      deptAdmin: "\u90E8\u95E8\u7BA1\u7406\u5458",
-      deptHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
-      leadLeader: "\u7275\u5934\u9886\u5BFC",
-      issueLeader: "\u4E0B\u8FBE\u9886\u5BFC",
-      principal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA",
-      executor: "\u6267\u884C\u4EBA",
-      deadline: "\u5B8C\u6210\u65F6\u9650",
-      remark: "\u5907\u6CE8",
-      progress: "\u5B8C\u6210\u60C5\u51B5",
-      submit: "\u63D0\u4EA4",
-      cancel: "\u53D6\u6D88",
-      needLogin: "\u9700\u8981\u5148\u767B\u5F55\u5E73\u53F0",
-      loginPlatform: "\u767B\u5F55\u5E73\u53F0",
-      myTodos: "\u5F85\u529E",
-      todoFill: "\u5F85\u843D\u5B9E",
-      todoApprove: "\u5F85\u5BA1\u6279",
-      code: "\u7F16\u53F7",
-      seq: "\u6D41\u6C34\u53F7",
-      stage: "\u73AF\u8282",
-      created: "\u521B\u5EFA",
-      acceptCriteria: "\u5B8C\u6210\u6807\u51C6",
-      feedbackFreq: "\u53CD\u9988\u9891\u7387",
-      feedbackFreqPh: "\u5982\uFF1A\u6BCF\u5468\u4E94",
-      acceptSubmit: "\u843D\u5B9E\u5E76\u63D0\u4EA4",
-      approvalChain: "\u5BA1\u6279\u94FE",
-      myStep: "\u8F6E\u5230\u6211\u5BA1\u6279",
-      comment: "\u5BA1\u6279\u610F\u89C1",
-      approve: "\u901A\u8FC7",
-      reject: "\u9000\u56DE",
-      todoReport: "\u5F85\u586B\u62A5",
-      due: "\u622A\u6B62",
-      late: "\u672A\u6309\u65F6\u53CD\u9988",
-      currentReport: "\u672C\u671F\u586B\u62A5",
-      heldBy: "\u5728\u529E",
-      reportContent: "\u586B\u62A5\u5185\u5BB9",
-      reportTitle: "\u672C\u671F\u586B\u62A5",
-      reportStatus: "\u5B8C\u6210\u72B6\u6001",
-      progressNote: "\u5B8C\u6210\u60C5\u51B5",
-      progressPct: "\u5F62\u8C61\u8FDB\u5EA6%",
-      delayNote: "\u5EF6\u671F\u60C5\u51B5",
-      reportSubmit: "\u63D0\u4EA4\u586B\u62A5",
-      todoRead: "\u5F85\u9605",
-      markRead: "\u6807\u4E3A\u5DF2\u9605",
-      completionStage: "\u5B8C\u6210\u9500\u9879",
-      score: "\u8BC4\u5206",
-      pickScore: "\u9009\u62E9\u8BC4\u5206",
-      catAdmin: "\u7C7B\u522B\u914D\u7F6E",
-      newCat: "\u65B0\u5EFA\u7C7B\u522B",
-      edit: "\u914D\u7F6E",
-      disabled: "\u5DF2\u505C\u7528",
-      close: "\u5173\u95ED",
-      save: "\u4FDD\u5B58",
-      catName: "\u7C7B\u522B\u540D\u79F0",
-      catCode: "\u7F16\u53F7\u524D\u7F00",
-      catEnabled: "\u542F\u7528",
-      showFields: "\u663E\u793A\u5B57\u6BB5",
-      requiredFields: "\u5FC5\u586B\u5B57\u6BB5",
-      sources: "\u5141\u8BB8\u6765\u6E90",
-      stageCfg: "\u73AF\u8282\u5BA1\u6279\u6B65\u9AA4",
-      reportPeriods: "\u586B\u62A5\u5468\u671F",
-      scoreOn: "\u5B8C\u6210\u65F6\u8BC4\u5206",
-      genDay: "\u751F\u6210\u65E5",
-      dueDay: "\u622A\u6B62\u65E5",
-      addPeriod: "\u52A0\u5468\u671F",
-      addStep: "\u52A0\u6B65\u9AA4",
-      kindApprove: "\u5BA1\u6279",
-      kindRead: "\u67E5\u9605",
-      levelsCfg: "\u5206\u7C7B\u5C42\u7EA7",
-      levelNamePh: "\u5C42\u7EA7\u540D\u79F0",
-      levelCustom: "\u81EA\u586B\u5206\u7C7B\u503C",
-      levelDept: "\u6309\u8D23\u4EFB\u90E8\u95E8",
-      addLevel: "\u52A0\u5C42\u7EA7",
-      customFields: "\u81EA\u5B9A\u4E49\u5B57\u6BB5",
-      cfLabelPh: "\u663E\u793A\u540D\u79F0",
-      cfRequired: "\u5FC5\u586B",
-      cfOptionsPh: "\u9009\u9879\uFF0C\u9017\u53F7\u5206\u9694",
-      addCustomField: "\u52A0\u5B57\u6BB5",
-      ctText: "\u6587\u672C",
-      ctNumber: "\u6570\u5B57",
-      ctDate: "\u65E5\u671F",
-      ctSelect: "\u5355\u9009",
-      ctUser: "\u4EBA\u5458",
-      ctDept: "\u90E8\u95E8",
-      uncategorized: "\u672A\u5206\u7C7B",
-      filterLabel: "\u7B5B\u9009",
-      allDepts: "\u5404\u90E8\u95E8",
-      assistDepts: "\u914D\u5408\u90E8\u95E8",
-      declareTask: "\u90E8\u95E8\u7533\u62A5",
-      notIncluded: "\u672A\u7EB3\u5165\u7763\u529E",
-      declOneDept: "\u7533\u62A5\u987B\u4E14\u53EA\u80FD\u9009\u4E00\u4E2A\u8D23\u4EFB\u90E8\u95E8",
-      includeInSup: "\u7EB3\u5165\u7763\u529E",
-      assistDept: "\u914D\u5408",
-      assistNote: "\u8865\u5145\u8FDB\u5C55",
-      assistNotePh: "\u8865\u5145\u672C\u90E8\u95E8\u8FDB\u5C55\uFF08\u4E0D\u8D70\u5BA1\u6279\uFF09",
-      submitChange: "\u63D0\u4EA4\u53D8\u66F4\u7533\u8BF7",
-      newCriteria: "\u65B0\u5B8C\u6210\u6807\u51C6",
-      newDeadline: "\u65B0\u5B8C\u6210\u65F6\u9650",
-      changeReason: "\u7533\u8BF7\u7406\u7531",
-      changeHistory: "\u53D8\u66F4\u8BB0\u5F55",
-      rejectReason: "\u9000\u56DE\u610F\u89C1",
-      mrTplDefault: "\u9ED8\u8BA4\u6A21\u677F",
-      mrTplAdmin: "\u6A21\u677F\u7EF4\u62A4",
-      mrTplNew: "\u65B0\u5EFA\u6A21\u677F",
-      mrTplDisabled: "\u5DF2\u505C\u7528",
-      mrTplDisable: "\u505C\u7528",
-      mrTplEnable: "\u542F\u7528",
-      mrTplDel: "\u5220\u9664",
-      mrTplName: "\u6A21\u677F\u540D",
-      mrTplSecs: "\u7AE0\u8282\uFF08\u6BCF\u884C\u4E00\u4E2A\uFF09",
-      mrTplTable: "\u9644\u8868\u540D",
-      mrTplCols: "\u5217\u540D\uFF08\u9017\u53F7\u5206\u9694\uFF09",
-      mrTplCats: "\u9650\u5B9A\u7C7B\u522B\uFF08\u4E0D\u9009=\u5168\u90E8\uFF09",
-      mrTplAddTable: "\u52A0\u9644\u8868",
-      mrTplRmTable: "\u5220\u6B64\u8868",
-      noTasks: "\u6682\u65E0\u4EFB\u52A1",
-      clearFilter: "\u6E05\u9664\u6570\u5B57\u7B5B\u9009",
-      vWork: "\u529E\u7406",
-      vApprove: "\u5BA1\u6279",
-      vCockpit: "\u9A7E\u9A76\u8231",
-      vLedger: "\u53F0\u8D26",
-      vManage: "\u7BA1\u7406",
-      vMyTasks: "\u6211\u6267\u884C\u7684\u4EFB\u52A1",
-      introTitle: "\u8FD8\u6CA1\u6709\u7763\u529E\u4E1A\u52A1\u89D2\u8272",
-      introBody: "\u7763\u529E\u9762\u677F\u6309\u4E1A\u52A1\u89D2\u8272\u53D1\u653E\u89C6\u89D2\u3002\u4F60\u5F53\u524D\u6CA1\u6709\u6302\u4EFB\u4F55\u7763\u529E\u89D2\u8272\u2014\u2014\u5E73\u53F0\u7BA1\u7406\u5458\u5728\u300C\u7BA1\u7406\u300D\u89C6\u56FE\u91CC\u5206\u914D\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272\u3001\u6307\u6D3E\u7763\u529E\u4E13\u8D23\uFF1B\u5206\u914D\u540E\u5BF9\u65B9\u5237\u65B0\u9762\u677F\u5373\u6309\u65B0\u8EAB\u4EFD\u751F\u6548\u3002",
-      introEnter: "\u8FDB\u5165\u7BA1\u7406\u89C6\u56FE\uFF08\u5206\u914D\u90E8\u95E8\u4E0E\u89D2\u8272\uFF09",
-      mOrgTop: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u7763\u529E\u4E13\u8D23",
-      mPrincipal: "\u4E3B\u8981\u8D1F\u8D23\u4EBA\uFF08\u516C\u53F8\u7EA7\uFF0C\u4E00\u4EBA\uFF09",
-      mInspectors: "\u7763\u529E\u4E13\u8D23\uFF08\u53EF\u591A\u4EBA\uFF09",
-      mAdd: "\u52A0\u5165",
-      mRemove: "\u79FB\u9664",
-      mDepts: "\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272",
-      mNewDept: "\u65B0\u5EFA\u90E8\u95E8",
-      mNewDeptPh: "\u65B0\u90E8\u95E8\u540D\u79F0",
-      mSaveRoles: "\u4FDD\u5B58\u89D2\u8272",
-      mDeptAdmin: "\u90E8\u95E8\u7BA1\u7406\u5458",
-      mDeptHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
-      mDeptLeader: "\u5206\u7BA1\u9886\u5BFC",
-      mUnset: "\uFF08\u672A\u8BBE\uFF09",
-      mDisabled: "\u5DF2\u505C\u7528",
-      mDisable: "\u505C\u7528",
-      mEnable: "\u542F\u7528",
-      mMembers: "\u6210\u5458",
-      mUserDepts: "\u7528\u6237\u5206\u90E8\u95E8",
-      mMember: "\u6210\u5458",
-      mDeptNow: "\u73B0\u5C5E\u90E8\u95E8",
-      mDeptTo: "\u8C03\u6574\u5230",
-      mMove: "\u8C03\u6574",
-      fillPrior: "\u5E26\u5165\u4E0A\u671F",
-      mrUrge: "\u50AC\u529E",
-      mrRelease: "\u9000\u51FA\u7F16\u8F91",
-      mrUrgeTodo: "\u6708\u62A5\u50AC\u529E\uFF1A",
-      todoMrUrge: "\u6708\u62A5\u50AC\u529E",
-      vLeadTasks: "\u6211\u7275\u5934\u7684\u4EFB\u52A1",
-      vNone: "\u6CA1\u6709\u5F85\u5BA1\u6279\u4EF6",
-      vRateUp: "\u4E0A\u62A5\u7387",
-      vBatchG: "\u6536\u9F50\u7EDF\u4E00\u5BA1",
-      vApproveUnit: "\u4EF6\u5F85\u5BA1",
-      meRoleInsp: "\u7763\u529E\u4E13\u8D23",
-      meRoleDept: "\u90E8\u95E8\u7BA1\u7406\u5458",
-      meRoleHead: "\u90E8\u95E8\u8D1F\u8D23\u4EBA",
-      meRoleMember: "\u6210\u5458"
-    },
-    en: {
-      panel: "Supervision",
-      loading: "Loading\u2026",
-      createTask: "New task",
-      stActive: "Active",
-      stDue: "Due(w/m)",
-      stOverdue: "Overdue",
-      stDueReport: "Due this week",
-      stTodo: "To-do",
-      stRead: "To-read",
-      allCats: "All categories",
-      allStatus: "All states",
-      batchApprove: "Approve all",
-      reportRate: "Reported",
-      batchFailed: "Failed:",
-      draftByAgent: "Draft by agent",
-      directives: "Directives",
-      addDirective: "Add directive",
-      directivePh: "Latest directive for the executor\u2026",
-      todoDirective: "New directive",
-      ack: "Ack",
-      directiveBy: "Directive",
-      charts: "Charts",
-      chartDept: "By dept & done rate",
-      chartCat: "By category",
-      chartTrend: "On-time trend",
-      chartCal: "Due calendar",
-      chartTotal: "Total",
-      chartRate: "Done rate",
-      chartDue: "Due",
-      chartDoneOnTime: "Done on time",
-      calWeekDays: "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
-      importLedger: "Ledger import",
-      importDoc: "File import",
-      pickXlsx: "Pick xlsx ledger",
-      pickDoc: "Pick Word/PDF",
-      normPreview: "Normalized preview",
-      normText: "Text preview",
-      sheetCount: "sheets",
-      waitAgent: "Normalized. Let your agent read it and post candidates.",
-      refresh: "Refresh",
-      candidates: "Candidate tasks",
-      colTitle: "Title",
-      colDept: "Departments",
-      colAssist: "Assist",
-      colAssign: "Assigned",
-      colClassify: "Classify",
-      colDeadline: "Deadline",
-      colStatus: "Status",
-      colPct: "Pct%",
-      colNote: "Progress note",
-      addRow: "Add row",
-      confirmImport: "Confirm import",
-      discardImport: "Discard",
-      importDone: "Imported ",
-      category: "Category",
-      assignDate: "Assigned",
-      title: "Task",
-      dept: "Department",
-      pickDept: "Pick\u2026",
-      deptAdmin: "Dept admin",
-      deptHead: "Dept head",
-      leadLeader: "Lead",
-      issueLeader: "Issued by",
-      principal: "Principal",
-      executor: "Assignee",
-      deadline: "Deadline",
-      remark: "Note",
-      progress: "Progress",
-      submit: "Submit",
-      cancel: "Cancel",
-      needLogin: "Platform sign-in required",
-      loginPlatform: "Sign in to platform",
-      myTodos: "My todos",
-      todoFill: "To fill",
-      todoApprove: "To approve",
-      code: "Code",
-      seq: "Seq",
-      stage: "Stage",
-      created: "Created",
-      acceptCriteria: "Acceptance criteria",
-      feedbackFreq: "Feedback freq.",
-      feedbackFreqPh: "e.g. every Friday",
-      acceptSubmit: "Submit acceptance",
-      approvalChain: "Approval chain",
-      myStep: "My turn to approve",
-      comment: "Comment",
-      approve: "Approve",
-      reject: "Return",
-      todoReport: "To report",
-      due: "Due",
-      late: "Late",
-      currentReport: "Current report",
-      heldBy: "With",
-      reportContent: "Reported",
-      reportTitle: "Report",
-      reportStatus: "Status",
-      progressNote: "Progress",
-      progressPct: "Progress %",
-      delayNote: "Delay reason",
-      reportSubmit: "Submit report",
-      todoRead: "To read",
-      markRead: "Mark read",
-      completionStage: "Completion",
-      score: "Score",
-      pickScore: "Pick score",
-      catAdmin: "Categories",
-      newCat: "New category",
-      edit: "Config",
-      disabled: "Disabled",
-      close: "Close",
-      save: "Save",
-      catName: "Name",
-      catCode: "Code prefix",
-      catEnabled: "Enabled",
-      showFields: "Shown fields",
-      requiredFields: "Required",
-      sources: "Sources",
-      stageCfg: "Stage steps",
-      reportPeriods: "Report periods",
-      scoreOn: "Score on completion",
-      genDay: "Gen day",
-      dueDay: "Due day",
-      addPeriod: "Add period",
-      addStep: "Add step",
-      kindApprove: "Approve",
-      kindRead: "Read",
-      levelsCfg: "Classify levels",
-      levelNamePh: "Level name",
-      levelCustom: "Custom value",
-      levelDept: "By department",
-      addLevel: "Add level",
-      customFields: "Custom fields",
-      cfLabelPh: "Label",
-      cfRequired: "Required",
-      cfOptionsPh: "Options, comma-separated",
-      addCustomField: "Add field",
-      ctText: "Text",
-      ctNumber: "Number",
-      ctDate: "Date",
-      ctSelect: "Select",
-      ctUser: "Person",
-      ctDept: "Dept",
-      uncategorized: "Uncategorized",
-      filterLabel: "Filter",
-      allDepts: "All departments",
-      assistDepts: "Assisting",
-      assistDept: "assisting",
-      assistNote: "Add note",
-      assistNotePh: "Supplement progress (no approval)",
-      submitChange: "Request change",
-      newCriteria: "New criteria",
-      newDeadline: "New deadline",
-      changeReason: "Reason",
-      changeHistory: "Change history",
-      rejectReason: "Rejection",
-      mrTplDefault: "Default template",
-      mrTplAdmin: "Templates",
-      mrTplNew: "New template",
-      mrTplDisabled: "disabled",
-      mrTplDisable: "Disable",
-      mrTplEnable: "Enable",
-      mrTplDel: "Delete",
-      mrTplName: "Template name",
-      mrTplSecs: "Sections (one per line)",
-      mrTplTable: "Table name",
-      mrTplCols: "Columns (comma-separated)",
-      mrTplCats: "Limit categories (none = all)",
-      mrTplAddTable: "Add table",
-      mrTplRmTable: "Remove table",
-      mreports: "Monthly reports",
-      mrIssue: "Issue period",
-      mrOpen: "Open",
-      mrEdit: "Start editing",
-      mrEditing: "editing",
-      mrSave: "Save",
-      mrSubmit: "Submit",
-      mrReject: "Return",
-      mrBusy: "is editing",
-      mrPlan: "Plan to candidates",
-      exportWord: "Export Word",
-      exportLedger: "Export ledger",
-      similar: "Similar tasks",
-      simConfirm: "Confirm",
-      simDismiss: "Dismiss",
-      linked: "Linked",
-      linkedLatest: "Latest progress of linked task",
-      cite: "Cite",
-      unlink: "Unlink",
-      linkById: "Task code or ID",
-      linkAdd: "Link manually",
-      assessments: "Assessments",
-      assessNote: "Assessment note\u2026",
-      assessGo: "Launch assessment",
-      attention: "Needs attention",
-      checks: "QC results",
-      checkOk: "No issues",
-      declareTask: "Dept declaration",
-      declOneDept: "Declare exactly one responsible department",
-      notIncluded: "Not supervised",
-      includeInSup: "Include in supervision",
-      noTasks: "No tasks yet",
-      clearFilter: "Clear stat filter",
-      vWork: "My work",
-      vApprove: "Approvals",
-      vCockpit: "Cockpit",
-      vLedger: "Ledger",
-      vManage: "Manage",
-      vMyTasks: "Tasks I execute",
-      introTitle: "No supervision role yet",
-      introBody: "Panel views are granted by supervision business roles. This account has none \u2014 platform admins assign departments and roles in the Manage view; assignees get their views after a panel refresh.",
-      introEnter: "Open Manage view (assign departments & roles)",
-      mOrgTop: "Principal and inspectors",
-      mPrincipal: "Principal (company level, one)",
-      mInspectors: "Inspectors (multiple)",
-      mAdd: "Add",
-      mRemove: "Remove",
-      mDepts: "Departments and roles",
-      mNewDept: "New department",
-      mNewDeptPh: "New department name",
-      mSaveRoles: "Save roles",
-      mDeptAdmin: "Dept admin",
-      mDeptHead: "Dept head",
-      mDeptLeader: "Lead leader",
-      mUnset: "(unset)",
-      mDisabled: "Disabled",
-      mDisable: "Disable",
-      mEnable: "Enable",
-      mMembers: "Members",
-      mUserDepts: "User departments",
-      mMember: "Member",
-      mDeptNow: "Current dept",
-      mDeptTo: "Move to",
-      mMove: "Move",
-      fillPrior: "Copy last",
-      mrUrge: "Urge",
-      mrRelease: "Release",
-      mrUrgeTodo: "Monthly report due:",
-      todoMrUrge: "Report urge",
-      vLeadTasks: "Tasks I lead",
-      vNone: "Nothing to approve",
-      vRateUp: "Reported",
-      vBatchG: "Approve collected",
-      vApproveUnit: "to review",
-      meRoleInsp: "Inspector",
-      meRoleDept: "Dept admin",
-      meRoleHead: "Dept head",
-      meRoleMember: "Member"
-    }
-  });
+  ctx.locale.register(NS, LOCALE_MESSAGES);
   const t = ctx.locale.bind(NS);
   ctx.slots.register(
     { name: "main", key: PANEL_ID, locale: NS, inject: () => ({ t }) },
@@ -46805,30 +45510,6 @@ function apply(ctx) {
   );
 }
 /*! Bundled license information:
-
-@tanstack/table-core/build/lib/index.mjs:
-  (**
-     * table-core
-     *
-     * Copyright (c) TanStack
-     *
-     * This source code is licensed under the MIT license found in the
-     * LICENSE.md file in the root directory of this source tree.
-     *
-     * @license MIT
-     *)
-
-@tanstack/react-table/build/lib/index.mjs:
-  (**
-     * react-table
-     *
-     * Copyright (c) TanStack
-     *
-     * This source code is licensed under the MIT license found in the
-     * LICENSE.md file in the root directory of this source tree.
-     *
-     * @license MIT
-     *)
 
 tslib/tslib.es6.js:
   (*! *****************************************************************************

@@ -55,6 +55,7 @@ def org(stack):  # noqa: F811
                       json={role: user}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/principal",
                   json={"username": PR}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     _state["insp"] = _bs(INSP)
@@ -134,13 +135,7 @@ def test_directive_in_inspector_todos(org):
 def test_executor_sees_latest(org):
     """执行人视角详情同样带最新要求（填报横幅的数据源）。"""
     se = _bs(EX)
-    # 先落实给 EX 执行人身份
-    sa = _bs(AD)
-    r = sa.post(f"{SUP}/tasks/{_state['tid']}/accept", json={
-        "dept_id": _state["dept"], "executor": EX,
-        "accept_criteria": "标准", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
+
     d = _detail(se, _state["tid"])
     assert d["directives"][-1]["text"] == "每周报进展"
 

@@ -69,6 +69,7 @@ def org(stack):  # noqa: F811
                       json={role: user}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/principal",
                   json={"username": PR}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     _state["insp"] = _bs(INSP)
@@ -98,26 +99,9 @@ def org(stack):  # noqa: F811
     return did
 
 
-def _accept_active(si, tid, dept):
-    """落实填报 → 牵头领导批 → 线 active（本切片类别链只有
-    牵头领导一步；主要负责人步需按审批人追加）。"""
-    sa = _bs(AD)
-    r = sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": dept, "executor": EX,
-        "accept_criteria": "标准", "deadline": "2099-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
-    for u in (LD, PR):
-        su = _bs(u)
-        det = su.get(f"{SUP}/tasks/{tid}", timeout=15).json()
-        st = next((s for s in det["steps"]
-                   if s["stage"] == "accept"
-                   and s["status"] == "active"), None)
-        if st is None:
-            break
-        assert su.post(f"{SUP}/steps/{st['id']}",
-                       json={"action": "approve"},
-                       timeout=15).status_code == 200
+def _accept_active(si, tid, _dept):
+    """立项直达 active。"""
+    assert si.get(f"{SUP}/tasks/{tid}", timeout=15).json()["stage"] == "active"
 
 
 def test_stats_counts_consistent(org):
@@ -207,30 +191,15 @@ def test_rates_and_todo_ids(org):
     rates = r.json()["rates"]
     # S13 类别的任务还未落实、没有填报 → 可能无率值或 0
     cat_rate = rates.get(str(_state["cat"]))
-    # 落实一条线让 LD 有审批待办 → todo ids 含该任务
+    # EX 本期有待填报待办 → todo ids 含该任务
     tid = next(iter(_state["tids"]))
-    sa = _bs(AD)
     sa_admin = _state["admin"]
-    r = sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": EX,
-        "accept_criteria": "标准", "deadline": "2099-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
-    sl = _bs(LD)
-    c = sl.get(f"{SUP}/stats", timeout=15).json()
+    se_chk = _bs(EX)
+    c = se_chk.get(f"{SUP}/stats", timeout=15).json()
     assert c["counts"]["todo"] >= 1
     assert tid in c["ids"]["todo"]
-    # 上报率：生成并提交一期 → reported/total 精确 >=1
     today = datetime.date.today()
-    monday = (today - datetime.timedelta(days=today.weekday())
-              ).isoformat()
-    # 落实链非空：LD 批过后线才 active，周期才生成填报
-    det0 = sl.get(f"{SUP}/tasks/{tid}", timeout=15).json()
-    sid = next(st["id"] for st in det0["steps"]
-               if st["stage"] == "accept" and st["status"] == "active")
-    r = sl.post(f"{SUP}/steps/{sid}",
-                json={"action": "approve"}, timeout=15)
-    assert r.status_code == 200, r.text
+    monday = (today - datetime.timedelta(days=today.weekday())).isoformat()
     sa_admin.post(f"{SUP}/_cycle", json={"date": monday},
                   timeout=15)
     se = _bs(EX)
@@ -314,13 +283,13 @@ def test_panel_stats_strip(org):
             str(_state["dept"]))
         _wait_rows(page, exp_d)
         assert _rows(page).count() == exp_d
-        # 状态筛选：选"待落实"→ 行 stage 全为 accept_fill
+        # 状态筛选：选"已生效"→ 行 stage 全为 active
         page.locator("[data-testid='sup-f-status']").select_option(
-            "accept_fill")
+            "active")
         exp_s = sum(1 for t in tasks
                     if _state["dept"] in (t.get("dept_ids")
                                           or [t["dept_id"]])
-                    and t["stage"] == "accept_fill")
+                    and t["stage"] == "active")
         _wait_rows(page, exp_s)
         assert _rows(page).count() == exp_s
     finally:
@@ -334,25 +303,24 @@ def test_badge_and_batch_approve(org):
     si = _state["insp"]
     tid = _mk(si, f"S13批量{uuid.uuid4().hex[:4]}",
               "2099-12-31", _state["dept"])
-    sa = _bs(AD)
-    assert sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": EX,
-        "accept_criteria": "标准", "deadline": "2099-12-31",
-        "feedback_freq": "每周"}, timeout=15).status_code == 200
-    sl = _bs(LD)
-    det = sl.get(f"{SUP}/tasks/{tid}", timeout=15).json()
+    se = _bs(EX)
+    rid = se.get(f"{SUP}/tasks/{tid}", timeout=15).json()["open_reports"][0]["id"]
+    assert se.post(f"{SUP}/reports/{rid}/submit", json={
+        "report_status": "推进中", "progress_note": "待审"}, timeout=15).status_code == 200
+    sh = _bs(HD)
+    det = sh.get(f"{SUP}/tasks/{tid}", timeout=15).json()
     sid = next(s["id"] for s in det["steps"]
-               if s["stage"] == "accept" and s["status"] == "active")
-    n_todos = len(sl.get(f"{SUP}/todos", timeout=15)
+               if s["stage"] == "report" and s["status"] == "active")
+    n_todos = len(sh.get(f"{SUP}/todos", timeout=15)
                   .json()["todos"])
     pw = sync_playwright().start()
     dsh = DshPage(pw)
     try:
-        dsh.login(LD, PW)
+        dsh.login(HD, PW)
         dsh.page.goto(f"{ORIGIN}/services/platform/oauth_login",
                       wait_until="domcontentloaded")
-        dsh.open_dsh(LD)
-        dsh.open_supervision_panel(LD)
+        dsh.open_dsh(HD)
+        dsh.open_supervision_panel(HD)
         page = dsh.page
         # 角标：督办入口图标右上未办数
         page.wait_for_selector("[data-testid='sup-badge']",
@@ -441,21 +409,7 @@ def test_score_required_no_checkbox(org):
     code = r.json()["code"]
     tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
                .json()["tasks"] if t["code"] == code)
-    # accept 链：AD 填报 → LD → HD(下达领导)
-    sa = _bs(AD)
-    assert sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": EX,
-        "accept_criteria": "标准", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15).status_code == 200
-    for u in (LD, HD):
-        su = _bs(u)
-        det = su.get(f"{SUP}/tasks/{tid}", timeout=15).json()
-        st = next(s for s in det["steps"]
-                  if s["stage"] == "accept"
-                  and s["status"] == "active")
-        assert su.post(f"{SUP}/steps/{st['id']}",
-                       json={"action": "approve"},
-                       timeout=15).status_code == 200
+
     # 拨期 + 提交"已完成" → 填报链 HD → LD 过 → 销项步生成
     today = datetime.date.today()
     monday = (today - datetime.timedelta(

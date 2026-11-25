@@ -64,8 +64,8 @@ def main():
     _para(doc, "{%p for tb in tables %}", "宋体", 10)
     _para(doc, "{{ tb.name }}", "方正黑体_GBK", 16,
           align=WD_ALIGN_PARAGRAPH.CENTER)
-    cols = ["{{ c1 }}", "{{ c2 }}", "{{ c3 }}",
-            "{{ c4 }}", "{{ c5 }}", "{{ c6 }}"]
+    cols = ["{{ tb.c1 }}", "{{ tb.c2 }}", "{{ tb.c3 }}",
+            "{{ tb.c4 }}", "{{ tb.c5 }}", "{{ tb.c6 }}"]
     table = doc.add_table(rows=4, cols=6)
     table.style = "Table Grid"
     for i, c in enumerate(cols):

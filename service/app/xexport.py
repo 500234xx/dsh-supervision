@@ -51,6 +51,12 @@ def export_mreport_docx(title: str, sections: dict,
         "tables": [
             {
                 "name": tb["name"],
+                **{
+                    f"c{i + 1}": (
+                        tb["columns"][i] if i < len(tb["columns"]) else ""
+                    )
+                    for i in range(6)
+                },
                 "rows": [
                     {
                         f"c{i + 1}": (
@@ -65,13 +71,7 @@ def export_mreport_docx(title: str, sections: dict,
             }
             for tb in tables
         ],
-        "c1": "", "c2": "", "c3": "",
-        "c4": "", "c5": "", "c6": "",
     }
-    # 表头列名也要进 context：首个表的列名
-    for tb, ctx_tb in zip(tables, ctx["tables"], strict=False):
-        for i, c in enumerate((tb["columns"] + [""] * 6)[:6]):
-            ctx[f"c{i + 1}"] = c
     tpl.render(ctx, autoescape=True)
     buf = io.BytesIO()
     tpl.save(buf)

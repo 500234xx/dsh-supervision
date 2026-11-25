@@ -113,6 +113,7 @@ def org(stack):  # noqa: F811
                           json={role: user},
                           timeout=15).status_code == 200
         _state["dept" if dn == DEPT else "dept2"] = did
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": dept}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     _state["admin"] = sa
@@ -129,11 +130,7 @@ def org(stack):  # noqa: F811
     tid = _task(si, _state["cat"], [dept],
                 f"S19任务{uuid.uuid4().hex[:4]}")
     _state["tid"] = tid
-    r = _bs(AD).post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": dept, "executor": EX,
-        "accept_criteria": "x", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
+
     sa.post(f"{SUP}/_cycle", json={"date": "2026-11-23"},
             timeout=15)
     se = _bs(EX)
@@ -242,9 +239,8 @@ def test_draft_by_agent(org):
 
 
 def test_urge_flow(org):
-    """S24 月报催办：专责催未开始的月报 → 部门负责人待办出现
-    「月报催办」；负责人取锁编辑（进编辑器）即消；退出编辑放锁
-    （后续锁用例的序列不被占位）。"""
+    """月报催办：专责催未开始的月报 → 部门负责人待办出现
+    「月报催办」；部门直接保存月报即消催办（免抢锁直编）。"""
     si = _state["insp"]
     rid = _state["rid"]
     r = si.post(f"{SUP}/mreports/{rid}/urge", timeout=15)
@@ -253,37 +249,24 @@ def test_urge_flow(org):
     todos = sh.get(f"{SUP}/todos", timeout=15).json()["todos"]
     assert any(t["kind"] == "mr_urge" and t["mreport_id"] == rid
                for t in todos), todos
-    # 负责人取锁（进编辑器）即消
-    r = sh.post(f"{SUP}/mreports/{rid}/lock", timeout=15)
+    d0 = sh.get(f"{SUP}/mreports/{rid}", timeout=15).json()
+    r = sh.put(f"{SUP}/mreports/{rid}", json={
+        "sections": d0["sections"], "tables": d0["tables"]}, timeout=15)
     assert r.status_code == 200, r.text
     todos = sh.get(f"{SUP}/todos", timeout=15).json()["todos"]
     assert not any(t["kind"] == "mr_urge" and t["mreport_id"] == rid
                    for t in todos), todos
-    # 退出编辑放锁，编辑位交还空
-    r = sh.post(f"{SUP}/mreports/{rid}/release", timeout=15)
-    assert r.status_code == 200, r.text
-    d = si.get(f"{SUP}/mreports/{rid}", timeout=15).json()
-    assert d["editor"] is None, d
 
 
-def test_edit_lock_exclusive(org):
-    """同一时间只一人编辑：AD 拿锁后 AD2/OTHER 编辑被拒；
-    保存时统计句不被覆盖。"""
+def test_direct_edit_and_dept_acl(org):
+    """免抢锁直编：本部门成员直接保存，他部门/无关用户 403；保存时统计句不被覆盖。"""
     rid = _state["rid"]
     sa = _bs(AD)
-    r = sa.post(f"{SUP}/mreports/{rid}/lock", timeout=15)
-    assert r.status_code == 200
-    # 别的部门管理员拿不到 DEPT 的锁
-    r = _bs(AD2).post(f"{SUP}/mreports/{rid}/lock", timeout=15)
-    assert r.status_code == 403
-    # 无关用户也被拒
-    r = _bs(OTHER).post(f"{SUP}/mreports/{rid}/lock", timeout=15)
-    assert r.status_code == 403
-    # 同一人重入没问题；保存正文+附表——首章只写正文，
-    # 统计句由平台重拼
-    r = sa.post(f"{SUP}/mreports/{rid}/lock", timeout=15)
-    assert r.status_code == 200
     d = sa.get(f"{SUP}/mreports/{rid}", timeout=15).json()
+    for u in (AD2, OTHER):
+        r = _bs(u).put(f"{SUP}/mreports/{rid}", json={
+            "sections": d["sections"], "tables": d["tables"]}, timeout=15)
+        assert r.status_code == 403
     secs = d["sections"]
     secs["上月工作开展情况"] = "手工写的开展情况正文"
     secs["本月工作计划"] = "下月完成联调\\n推进验收"
@@ -322,7 +305,6 @@ def test_head_submit_inspector_reject(org):
     assert r.status_code == 200
     d = _state["insp"].get(f"{SUP}/mreports/{rid}", timeout=15).json()
     assert d["status"] == "rejected"
-    assert d["editor"] is None
 
 
 def test_plan_to_task_candidates(org):

@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-supervision",
-  "version": "0.1.6",
+  "version": "0.5.2",
   "type": "module",
   "main": "host.js",
   "exports": {
@@ -29,9 +29,7 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-workspace",
-        "@deepseek-ai/dsh-client-ui-primitives",
-        "@deepseek-ai/dsh-api-workspace-controller"
+        "@deepseek-ai/dsh-client-ui-primitives"
       ]
     },
     "title": "督办任务"

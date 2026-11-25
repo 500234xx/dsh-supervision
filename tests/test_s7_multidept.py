@@ -85,6 +85,8 @@ def org(stack):  # noqa: F811
             assert sa.put(f"{P}/api/admin/departments/{did}/roles",
                           json={role: user},
                           timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{E1}/department", json={"dept_id": ids[DEPT1]}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{E2}/department", json={"dept_id": ids[DEPT2]}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]},
                   timeout=15).status_code == 200
@@ -136,8 +138,8 @@ def test_create_multi_dept(org):
     l3 = _line(d, org[DEPT3], "assist")
     assert l1["dept_admin"] == A1 and l2["dept_admin"] == A2
     assert l1["lead_leader"] == L1 and l2["lead_leader"] == L2
-    assert l1["status"] == l2["status"] == "fill"
-    assert d["stage"] == "accept_fill"
+    assert l1["status"] == l2["status"] == "active"
+    assert d["stage"] == "active"
 
 
 def test_visibility_and_acl(org):
@@ -147,84 +149,9 @@ def test_visibility_and_acl(org):
     assert _detail(sa1, tid)["id"] == tid
     assert _detail(sa3, tid)["id"] == tid  # 配合部门可见
     assert so.get(f"{SUP}/tasks/{tid}", timeout=15).status_code == 404
-    # A1 不能落实 A2 的线，也不能给 A3 的配合线补进展
-    r = sa1.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": org[DEPT2], "executor": E1,
-        "accept_criteria": "x", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=60)
-    assert r.status_code == 403
+    # A1 不能给 A3 的配合线补进展
     assert sa1.post(f"{SUP}/tasks/{tid}/notes",
                     json={"note": "x"}, timeout=60).status_code == 403
-
-
-def test_independent_accept(org):
-    """两部门各自落实：一线审批中另一线仍待落实，互不影响。"""
-    tid = _state["tid"]
-    sa1, sa2 = _bs(A1), _bs(A2)
-    r = sa1.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": org[DEPT1], "executor": E1,
-        "accept_criteria": "标准1", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=60)
-    assert r.status_code == 200, r.text
-    d = _detail(_state["insp"], tid)
-    assert _line(d, org[DEPT1])["status"] == "flow"
-    assert _line(d, org[DEPT2])["status"] == "fill"
-    # D1 线步骤属于 D1（dept_head→H1, lead_leader→L1）
-    s1 = [s for s in d["steps"]
-          if s["stage"] == "accept" and s["dept_id"] == org[DEPT1]]
-    assert [s["approver"] for s in s1 if s["kind"] == "approve"] \
-        == [H1, L1]
-    # D2 落实走 D2 的链
-    r = sa2.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": org[DEPT2], "executor": E2,
-        "accept_criteria": "标准2", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=60)
-    assert r.status_code == 200
-    d = _detail(_state["insp"], tid)
-    s2 = [s for s in d["steps"]
-          if s["stage"] == "accept" and s["dept_id"] == org[DEPT2]]
-    assert [s["approver"] for s in s2 if s["kind"] == "approve"] \
-        == [H2, L2]
-
-
-def test_reject_only_own_line(org):
-    """D1 落实被退回：只有 D1 线回到待落实，D2 线不动。"""
-    tid = _state["tid"]
-    si = _state["insp"]
-    d = _detail(si, tid)
-    s1 = next(s for s in d["steps"]
-              if s["stage"] == "accept" and s["dept_id"] == org[DEPT1]
-              and s["status"] == "active")
-    sh1 = _bs(H1)
-    r = sh1.post(f"{SUP}/steps/{s1['id']}",
-                 json={"action": "reject", "comment": "重写"},
-                 timeout=15)
-    assert r.status_code == 200
-    d = _detail(si, tid)
-    assert _line(d, org[DEPT1])["status"] == "fill"
-    assert _line(d, org[DEPT2])["status"] == "flow"
-    # D1 重新落实并过链 → 该线 active；D2 批完 → 任务 active
-    sa1 = _bs(A1)
-    sa1.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": org[DEPT1], "executor": E1,
-        "accept_criteria": "标准1v2", "deadline": "2026-12-31",
-        "feedback_freq": "每周五"}, timeout=60)
-    # 两线各自走各自的链
-    for dept, chain in ((org[DEPT1], (H1, L1)),
-                        (org[DEPT2], (H2, L2))):
-        for u in chain:
-            d = _detail(si, tid)
-            st = next(
-                s for s in d["steps"]
-                if s["stage"] == "accept" and s["dept_id"] == dept
-                and s["status"] == "active")
-            r = _bs(u).post(f"{SUP}/steps/{st['id']}",
-                            json={"action": "approve"}, timeout=60)
-            assert r.status_code == 200, f"{dept}/{u}: {r.text}"
-    d = _detail(si, tid)
-    assert _line(d, org[DEPT1])["status"] == "active"
-    assert _line(d, org[DEPT2])["status"] == "active"
-    assert d["stage"] == "active"
 
 
 def test_reports_per_dept_and_completion_gate(org):
@@ -335,28 +262,7 @@ def test_line_executor_sees_task_in_work_view(org):
     code = r.json()["code"]
     tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=60)
                .json()["tasks"] if t["code"] == code)
-    # 两条线各自落实：E2 是第二条线的执行人（不是任务级 executor）
-    s1, s2 = _bs(A1), _bs(A2)
-    for sess, exe, dept in ((s1, E1, org[DEPT1]), (s2, E2, org[DEPT2])):
-        r = sess.post(f"{SUP}/tasks/{tid}/accept", json={
-            "dept_id": dept,
-            "executor": exe, "accept_criteria": "按期完成",
-            "deadline": "2026-12-31", "feedback_freq": "每周五",
-        }, timeout=60)
-        assert r.status_code == 200, r.text
-    d = _detail(si, tid)
-    assert _line(d, org[DEPT2])["executor"] == E2
-    # 落实审批链逐级通过到生效：每线 部门负责人→牵头领导
-    # （谁批谁登录：批负责人/牵头领导的步骤要用他们本人的会话）
-    for head, lead in ((H1, L1), (H2, L2)):
-        for appr in (head, lead):
-            sap = _bs(appr)
-            st = [x for x in _detail(sap, tid)["steps"]
-                  if x["status"] == "active" and x["approver"] == appr]
-            for step in st:
-                r = sap.post(f"{SUP}/steps/{step['id']}",
-                             json={"action": "approve"}, timeout=60)
-                assert r.status_code == 200, r.text
+    # 立项直达生效，E2 作为 DEPT2 成员在统一待办页直接可见本部门任务
     assert _detail(si, tid)["stage"] == "active"
     pw = sync_playwright().start()
     try:

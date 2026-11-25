@@ -155,6 +155,7 @@ def org(stack):  # noqa: F811
     for role, user in (("admin", DA), ("head", DH), ("leader", DL)):
         assert sa.put(f"{P}/api/admin/departments/{did}/roles",
                       json={role: user}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]},
                   timeout=15).status_code == 200
@@ -306,13 +307,7 @@ def _walk(si, cat_name, dept_id, gen_date, score=None, **kw):
     cat_id = _state["cat_ids"][cat_name]
     _enable_manual(si, cat_id)
     tid = _create(si, cat_id, dept_id, **kw)
-    sa = _bs(DA)
-    r = sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": dept_id, "executor": EX,
-        "accept_criteria": "验收标准", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, f"{cat_name} accept: {r.text}"
-    _approve_chain(si, tid, "accept")
+
     d = _detail(si, tid)
     assert d["stage"] == "active", f"{cat_name}: {d['stage']}"
     sa_admin = _state["admin"]

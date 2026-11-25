@@ -78,12 +78,14 @@ def _steps(s, tid, stage=None):
 
 
 def _activate(dept_id, title):
-    """建任务 → 落实 → 两级审批 → 生效。"""
+    """立项直达生效。"""
     si = _state["inspector"]
     r = si.post(f"{SUP}/tasks", json={
         "category_id": _state["cat_id"], "assign_date": "2026-11-12",
         "title": title, "dept_id": dept_id,
-        "issue_leader": ISSUER, "deadline": "2026-12-31",
+        "issue_leader": ISSUER, "executor": EXEC,
+        "accept_criteria": "标准", "feedback_freq": "每周五",
+        "deadline": "2026-12-31",
     }, timeout=15)
     assert r.status_code == 200, f"{r.status_code} {r.text}"
     code = r.json()["code"]
@@ -91,17 +93,6 @@ def _activate(dept_id, title):
     tid = next(
         t["id"] for t in sd.get(f"{SUP}/tasks", timeout=15)
         .json()["tasks"] if t["code"] == code)
-    assert sd.post(f"{SUP}/tasks/{tid}/accept", json={
-        "executor": EXEC, "accept_criteria": "标准",
-        "deadline": "2026-12-31", "feedback_freq": "每周五",
-    }, timeout=15).status_code == 200
-    steps = _steps(sd, tid, "accept")
-    assert _bsession(LEADER).post(
-        f"{SUP}/steps/{steps[0]['id']}",
-        json={"action": "approve"}, timeout=15).status_code == 200
-    assert _bsession(ISSUER).post(
-        f"{SUP}/steps/{steps[1]['id']}",
-        json={"action": "approve"}, timeout=15).status_code == 200
     assert _detail(sd, tid)["stage"] == "active"
     return tid
 

@@ -102,6 +102,7 @@ def org(stack):  # noqa: F811
     assert sa.put(f"{P}/api/admin/org/principal",
                   json={"username": PRINCIPAL},
                   timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EXEC}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSPECTOR]},
                   timeout=15).status_code == 200
@@ -181,20 +182,10 @@ def test_manual_source_and_required(org):
                     timeout=15).status_code == 200
 
 
-def test_own_accept_chain(org):
-    """落实按本类配置：只有部门负责人一步审批（不是 ZYH 的两步）。"""
+def test_direct_active_on_create(org):
+    """立项直达生效：无需前置落实派单，任务直接 active。"""
     tid = _state["tid"]
     sd = _bsession(DADMIN)
-    r = sd.post(f"{SUP}/tasks/{tid}/accept", json={
-        "executor": EXEC, "accept_criteria": "标准",
-        "deadline": "2026-12-31", "feedback_freq": "每周五",
-    }, timeout=15)
-    assert r.status_code == 200, f"{r.status_code} {r.text}"
-    steps = _steps(sd, tid, "accept")
-    assert len(steps) == 1 and steps[0]["approver"] == DHEAD
-    assert _bsession(DHEAD).post(
-        f"{SUP}/steps/{steps[0]['id']}",
-        json={"action": "approve"}, timeout=15).status_code == 200
     assert _detail(sd, tid)["stage"] == "active"
 
 
@@ -236,31 +227,29 @@ def test_own_report_and_completion(org):
 
 
 def test_config_change_only_affects_new(org):
-    """改配置只影响之后开始的环节：改 accept 链后新任务按新链走。"""
+    """改配置（周期填报链换下达领导）：已归档旧任务不动，新任务填报走新链。"""
     si = _state["inspector"]
     cid = _state["cat_id"]
     cfg = _cat_cfg()
-    cfg["accept"] = {"steps": [{"role": "issue_leader",
-                              "kind": "approve"}]}
+    cfg["report"]["periods"][0]["steps"] = [{"role": "issue_leader", "kind": "approve"}]
     assert si.patch(f"{SUP}/categories/{cid}",
                     json={"config": cfg}, timeout=15).status_code == 200
+    d_old = _detail(si, _state["tid"])
+    assert d_old["stage"] == "archived" and d_old["score"] == "良好"
     r = si.post(f"{SUP}/tasks", json={
-        "category_id": cid, "title": "S5 新配置任务",
-        "dept_id": org, "issue_leader": ISSUER,
-        "assign_date": "2026-11-17", "deadline": "2026-12-31",
+        "category_id": cid, "title": "S5 新链任务", "dept_id": org,
+        "issue_leader": ISSUER, "executor": EXEC, "deadline": "2026-12-31",
     }, timeout=15)
-    assert r.status_code == 200
     code = r.json()["code"]
     sd = _bsession(DADMIN)
     tid = next(t["id"] for t in sd.get(f"{SUP}/tasks", timeout=15)
                .json()["tasks"] if t["code"] == code)
-    assert sd.post(f"{SUP}/tasks/{tid}/accept", json={
-        "executor": EXEC, "accept_criteria": "标准",
-        "deadline": "2026-12-31", "feedback_freq": "每周五",
+    rep = _detail(si, tid)["open_reports"][0]
+    assert _bsession(EXEC).post(f"{SUP}/reports/{rep['id']}/submit", json={
+        "report_status": "推进中", "progress_note": "x",
     }, timeout=15).status_code == 200
-    steps = _steps(sd, tid, "accept")
+    steps = [s for s in _steps(sd, tid, "report") if s["report_id"] == rep["id"]]
     assert len(steps) == 1 and steps[0]["approver"] == ISSUER
-    # 恢复原配置
     assert si.patch(f"{SUP}/categories/{cid}",
                     json={"config": _cat_cfg()},
                     timeout=15).status_code == 200
@@ -295,7 +284,7 @@ def test_config_validation_bounds(org):
     assert _post(bad, "BV4") == 400
     # steps 元素非 dict → 400 而不是 500
     bad = _cat_cfg()
-    bad["accept"] = {"steps": ["dept_head"]}
+    bad["change"] = {"steps": ["dept_head"]}
     assert _post(bad, "BV5") == 400
     # score 开了却没有审批步
     bad = _cat_cfg()
@@ -303,12 +292,13 @@ def test_config_validation_bounds(org):
     assert _post(bad, "BV6") == 400
 
 
-def test_inflight_accept_snapshot(org):
-    """审查#62：建单快照 accept 链——改配置后在途任务仍走旧链。"""
+def test_inflight_report_snapshot(org):
+    """建单即生成首期填报快照 step_cfgs——改配置后已生成的填报单仍走旧链。"""
     si = _state["inspector"]
     cid = _state["cat_id"]
     r = si.post(f"{SUP}/tasks", json={
         "category_id": cid, "title": "S5 快照任务", "dept_id": org,
+        "issue_leader": ISSUER, "executor": EXEC,
         "assign_date": "2026-11-17", "deadline": "2026-12-31",
     }, timeout=15)
     assert r.status_code == 200, r.text
@@ -316,17 +306,16 @@ def test_inflight_accept_snapshot(org):
     sd = _bsession(DADMIN)
     tid = next(t["id"] for t in sd.get(f"{SUP}/tasks", timeout=15)
                .json()["tasks"] if t["code"] == code)
+    rep = _detail(si, tid)["open_reports"][0]
     cfg = _cat_cfg()
-    cfg["accept"] = {"steps": [{"role": "issue_leader",
-                              "kind": "approve"}]}
+    cfg["report"]["periods"][0]["steps"] = [{"role": "issue_leader", "kind": "approve"}]
     assert si.patch(f"{SUP}/categories/{cid}",
                     json={"config": cfg}, timeout=15).status_code == 200
     try:
-        assert sd.post(f"{SUP}/tasks/{tid}/accept", json={
-            "executor": EXEC, "accept_criteria": "标准",
-            "deadline": "2026-12-31", "feedback_freq": "每周五",
+        assert _bsession(EXEC).post(f"{SUP}/reports/{rep['id']}/submit", json={
+            "report_status": "推进中", "progress_note": "快照测试",
         }, timeout=15).status_code == 200
-        steps = _steps(sd, tid, "accept")
+        steps = [s for s in _steps(sd, tid, "report") if s["report_id"] == rep["id"]]
         assert len(steps) == 1 and steps[0]["approver"] == DHEAD
     finally:
         assert si.patch(f"{SUP}/categories/{cid}",
@@ -357,14 +346,7 @@ def test_multi_period_open_reports(org):
         sd = _bsession(DADMIN)
         tid = next(t["id"] for t in sd.get(f"{SUP}/tasks", timeout=15)
                    .json()["tasks"] if t["code"] == code)
-        assert sd.post(f"{SUP}/tasks/{tid}/accept", json={
-            "executor": EXEC, "accept_criteria": "标准",
-            "deadline": "2026-12-31", "feedback_freq": "每周五",
-        }, timeout=15).status_code == 200
-        st = _steps(sd, tid, "accept")[0]
-        assert _bsession(DHEAD).post(
-            f"{SUP}/steps/{st['id']}", json={"action": "approve"},
-            timeout=15).status_code == 200
+        assert _detail(sd, tid)["stage"] == "active"
         _state["admin"].post(f"{SUP}/_cycle",
                              json={"date": MON}, timeout=15)
         d = _detail(si, tid)

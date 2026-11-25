@@ -83,6 +83,7 @@ def org(stack):  # noqa: F811
     for role, user in (("admin", AD), ("head", HD), ("leader", LD)):
         assert sa.put(f"{P}/api/admin/departments/{did}/roles",
                       json={role: user}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     _state["dept"] = did
@@ -119,13 +120,7 @@ def org(stack):  # noqa: F811
             .json()["tasks"] if t["code"] == code)
         if i == 0:
             _state["tid"] = tid
-    # 落实第一条：EX 执行人（产生 open 填报）
-    r = _bs(AD).post(
-        f"{SUP}/tasks/{_state['tid']}/accept", json={
-            "dept_id": did, "executor": EX,
-            "accept_criteria": "标准", "deadline": "2026-12-31",
-            "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
+
     # 拨到周一生成期：weekly gen_day=1 在 assign_date 之后的首个
     # 生成日出 open 填报
     r = sa.post(f"{SUP}/_cycle", json={"date": "2026-11-23"},
@@ -242,36 +237,24 @@ def test_instance_token_cannot_submit(org):
     tid = next(
         t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
         .json()["tasks"] if t["code"] == code)
-    r = _bs(AD).post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": EX,
-        "accept_criteria": "x", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200
-    d = _bs(EX).get(f"{SUP}/tasks/{tid}", timeout=15).json()
-    # 审批/评分共用的步骤端点（本任务有 active 落实步）
-    sid = next(s["id"] for s in d["steps"]
-               if s["stage"] == "accept" and s["status"] == "active")
-    h = {"authorization": f"token {token}"}
-    for path in (
-        f"{SUP}/tasks/{tid}/accept",
-        f"{SUP}/steps/{sid}",
-    ):
-        r = requests.post(path, headers=h, json={}, timeout=15)
-        assert r.status_code == 403, (
-            f"{path} 实例凭证未被拒: {r.status_code}")
-    # 负责人批过落实步 → 线 active → 拨期出填报，再验提交端点
-    r = _bs(HD).post(f"{SUP}/steps/{sid}",
-                     json={"action": "approve"}, timeout=15)
-    assert r.status_code == 200, r.text
     r = _state["admin"].post(
         f"{SUP}/_cycle", json={"date": "2026-11-23"}, timeout=15)
     assert r.status_code == 200, r.text
     d = _bs(EX).get(f"{SUP}/tasks/{tid}", timeout=15).json()
     rid = d["open_reports"][0]["id"]
+    h = {"authorization": f"token {token}"}
     r = requests.post(f"{SUP}/reports/{rid}/submit",
                       headers=h, json={}, timeout=15)
     assert r.status_code == 403, (
         f"submit 实例凭证未被拒: {r.status_code}")
+    assert _bs(EX).post(f"{SUP}/reports/{rid}/submit", json={
+        "report_status": "推进中", "progress_note": "验权"}, timeout=15).status_code == 200
+    d = _bs(HD).get(f"{SUP}/tasks/{tid}", timeout=15).json()
+    sid = next(s["id"] for s in d["steps"]
+               if s["stage"] == "report" and s["status"] == "active")
+    r = requests.post(f"{SUP}/steps/{sid}", headers=h, json={}, timeout=15)
+    assert r.status_code == 403, (
+        f"steps 实例凭证未被拒: {r.status_code}")
 
 
 def test_mock_llm_drives_sup_tool(org):
@@ -301,20 +284,19 @@ def test_draft_prefill_browser(org):
     from sup_browser import declare_trio
 
     declare_trio(_bs(EXB))
+    assert _state["admin"].put(
+        f"{P}/api/admin/users/{EXB}/department",
+        json={"dept_id": _state["dept"]}, timeout=15).status_code == 200
     r = si.post(f"{SUP}/tasks", json={
         "category_id": _state["cat"],
         "title": f"S16起草{uuid.uuid4().hex[:4]}",
         "assign_date": "2026-11-18", "dept_ids": [_state["dept"]],
-        "deadline": "2026-12-31"}, timeout=15)
+        "executor": EXB, "deadline": "2026-12-31"}, timeout=15)
     assert r.status_code == 200, r.text
     code = r.json()["code"]
     tid = next(
         t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
         .json()["tasks"] if t["code"] == code)
-    assert _bs(AD).post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": EXB,
-        "accept_criteria": "x", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15).status_code == 200
     _state["admin"].post(
         f"{SUP}/_cycle", json={"date": "2026-11-23"}, timeout=15)
     d = _bs(EXB).get(f"{SUP}/tasks/{tid}", timeout=15).json()

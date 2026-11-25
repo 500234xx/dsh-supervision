@@ -27,13 +27,13 @@ e = create_engine(dsn.replace("platform@", f"platform:{pw}@", 1))
 with e.connect() as c:
     cats = c.execute(text("SELECT to_regclass('sup_categories')")).scalar()
     ver = c.execute(text("SELECT to_regclass('sup_alembic_version')")).scalar()
-# 表在而版本表不在 = 底座旧链库，stamp 收编；其余（含本链库）正常 upgrade
+# 表在而版本表不在 = 底座旧链库，先 stamp 到拆库基线 0017 再正常 upgrade，
+# 绝不 stamp head 跳过 0018/0019/0020
 sys.exit(0 if (cats and not ver) else 1)
 PY
 then
-    alembic stamp head
-else
-    alembic upgrade head
+    alembic stamp 0017
 fi
+alembic upgrade head
 
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 75

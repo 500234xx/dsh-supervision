@@ -68,11 +68,7 @@ def _task(si, cat, did, tag):
     tid = next(
         t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
         .json()["tasks"] if t["code"] == code)
-    r = _bs(AD).post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": did, "executor": EX,
-        "accept_criteria": "x", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
+
     return tid
 
 

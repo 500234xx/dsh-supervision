@@ -10,6 +10,7 @@ tgz 缺省取脚本同目录的 toolbox/；按三个包名各取最新版本
 打包：cd plugin/dsh-web-supervision && npm pack（技能在 skills/ 子目录
 同法）。同版本重传会被端点明确拒绝（409 人话）——改版本号。
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -53,7 +54,10 @@ def latest(pattern):
     raise SystemExit(f"缺 tgz: {TGZ_DIR / pattern}；目录现有: {have}")
 
 
-sa = login("admin", "wsad8246")
+sa = login(
+    os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430"),
+    os.environ.get("DSH_ADMIN_PASS", "wsad8246"),
+)
 for pattern in PATTERNS:
     path = latest(pattern)
     r = sa.post(f"{ORIGIN}/services/platform/api/admin/toolbox",

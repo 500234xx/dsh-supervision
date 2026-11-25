@@ -1,7 +1,7 @@
 {
   "name": "sup-mcp",
-  "version": "0.1.2",
-  "description": "督办工具通道：sup_tasks/sup_task_detail/sup_todos/sup_report_draft 等读写工具，经智能体会话调用（注册入口必须带 transport——dsh-mcp-manager 的 ServerEntrySchema 必填，0.1.1 缺失导致 web 侧注册静默失败）",
+  "version": "0.1.4",
+  "description": "督办数据与辅助起草通道：提供在办任务查询、周期进展起草与候选立项工具",
   "dsh": {
     "kind": "mcp",
     "title": "督办工具",

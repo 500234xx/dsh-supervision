@@ -55,6 +55,7 @@ def org(stack):  # noqa: F811
                       json={role: user}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/principal",
                   json={"username": PR}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{AD}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     _state["insp"] = _bs(INSP)
@@ -146,12 +147,7 @@ def test_done_requires_archived(org):
     code = r.json()["code"]
     tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
                .json()["tasks"] if t["code"] == code)
-    # 空落实链：填报即生效（无审批步 → 直接 active）
-    sa = _bs(AD)
-    assert sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": AD,
-        "accept_criteria": "标准", "deadline": today.isoformat(),
-        "feedback_freq": "每周"}, timeout=15).status_code == 200
+
     # 拨本周一生成填报，执行人报"已完成"（空填报链+空销项链
     # → 直接归档）
     monday = (today - datetime.timedelta(
@@ -190,18 +186,9 @@ def test_excluded_not_in_charts(org):
     code = r.json()["code"]
     tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
                .json()["tasks"] if t["code"] == code)
-    sa = _bs(AD)
-    assert sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": _state["dept"], "executor": AD,
-        "accept_criteria": "标准", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15).status_code == 200
     sp = _bs(PR)
-    det = sp.get(f"{SUP}/tasks/{tid}", timeout=15).json()
-    sid = next(s["id"] for s in det["steps"]
-               if s["stage"] == "accept" and s["status"] == "active")
-    assert sp.post(f"{SUP}/steps/{sid}", json={
-        "action": "approve", "included": False},
-        timeout=15).status_code == 200
+    assert sp.patch(f"{SUP}/tasks/{tid}", json={"included": False},
+                    timeout=15).status_code == 200
     b = si.get(f"{SUP}/charts", timeout=15).json()
     ids = {i for d in b["due_days"] for i in d["task_ids"]}
     assert tid not in ids

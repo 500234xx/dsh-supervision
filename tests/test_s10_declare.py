@@ -52,26 +52,12 @@ def _declare(u, cat_id, dept_id, title):
         "deadline": "2026-12-31"}, timeout=15)
 
 
-def _accept_and_chain(tid, dept_id, principal_included=None,
+def _accept_and_chain(tid, _dept_id, principal_included=None,
                       admin=AD, approvers=(LD, PR)):
-    """落实填报 → 逐级批（主要负责人步可指定不纳入；合并步按
-    审批人而非 role 识别主要负责人）。"""
-    sa = _bs(admin)
-    r = sa.post(f"{SUP}/tasks/{tid}/accept", json={
-        "dept_id": dept_id, "executor": EX,
-        "accept_criteria": "原标准", "deadline": "2026-12-31",
-        "feedback_freq": "每周"}, timeout=15)
-    assert r.status_code == 200, r.text
-    si = _state["insp"]
-    for who in (_bs(u) for u in approvers):
-        d = _detail(si, tid)
-        st = next(s for s in d["steps"]
-                  if s["stage"] == "accept" and s["status"] == "active")
-        body = {"action": "approve"}
-        if principal_included is False and st["approver"] == PR:
-            body["included"] = False
-        assert who.post(f"{SUP}/steps/{st['id']}",
-                        json=body, timeout=15).status_code == 200
+    """申报/建单直达生效；主要负责人或专责可经 PATCH /tasks/{tid} 切换是否纳入督办。"""
+    if principal_included is False:
+        r = _bs(PR).patch(f"{SUP}/tasks/{tid}", json={"included": False}, timeout=15)
+        assert r.status_code == 200, r.text
 
 
 @pytest.fixture(scope="module")
@@ -103,6 +89,7 @@ def org(stack):  # noqa: F811
                   json={"admin": AD2}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/principal",
                   json={"username": PR}, timeout=15).status_code == 200
+    assert sa.put(f"{P}/api/admin/users/{EX}/department", json={"dept_id": did}, timeout=15).status_code == 200
     assert sa.put(f"{P}/api/admin/org/inspectors",
                   json={"usernames": [INSP]}, timeout=15).status_code == 200
     # AD 兼管第三部门：申报抽屉才能构造"选了多个责任部门"
@@ -156,7 +143,7 @@ def test_dept_admin_declares(org):
     d = _detail(si, tid)
     assert d["self_declared"] is True
     assert d["included"] is True  # 默认纳入
-    assert d["stage"] == "accept_fill"  # 直接落实生效环节
+    assert d["stage"] == "active"  # 申报确认直达生效
 
 
 def test_declare_denied_paths(org):
