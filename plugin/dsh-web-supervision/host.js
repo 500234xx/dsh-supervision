@@ -1,49 +1,34 @@
-// 督办插件宿主侧：把督办接口代理到平台后端。职责只此一件——面板 UI 的
-// 安全代理路由；智能体的督办 MCP 工具统一归工具箱 sup-mcp 声明装载
-// （ADR 0001），本插件不自注册 MCP，web 与 headless 同口径。
-// 共享 API 通道在 handler 前要求登录会话；平台侧用实例的
-// JUPYTERHUB_API_TOKEN 回查 hub 认实例属主——可见范围和建单
-// 权限全部由平台判断，插件只搬字节。
+// 督办业务应用宿主侧（Cordis 插件）：提供实例侧侧栏徽标（SideBadge）所需的只读代理路由。
+// 所有全屏业务交互（1.1 交办抽取 → 1.2 承接审批 → 2.1 周期填报 → 2.2/2.3 动态管控 → 驾驶舱 → 周月报）
+// 均经浏览器会话直连 /services/supervision/*；实例通道持 JUPYTERHUB_API_TOKEN 仅允许只读查询，写接口一律 403。
 export const name = 'dsh-web-supervision';
 
-// 服务地址来自底座实例环境里的通用服务表（hub 按服务接入注册表
-// 下发 DSH_SERVICE_URLS）；底座不提供任何场景专属 env。
 function serviceUrl() {
     try {
         return (JSON.parse(process.env.DSH_SERVICE_URLS || '{}')
-            .supervision) || 'http://supervision:8000'
+            .supervision) || 'http://supervision:8000';
     } catch {
-        return 'http://supervision:8000'
+        return 'http://supervision:8000';
     }
 }
+
 export const inject = ['connection'];
 
 const ROUTES = [
-    // [本地路径, 方法列表, 平台路径或（以 / 结尾时）查询 id 映射]
-    // fetch 路由是精确匹配、同 path 只能注册一次，多方法并在一行
     ['/api/dsh-web-supervision/categories', ['GET'], '/api/supervision/categories'],
+    ['/api/dsh-web-supervision/dict', ['GET'], '/api/supervision/dict'],
     ['/api/dsh-web-supervision/me', ['GET'], '/api/supervision/me'],
     ['/api/dsh-web-supervision/depts', ['GET'], '/api/supervision/depts'],
-    // 部门名展示：/api/org 要平台会话才给——走实例令牌代理后
-    // 普通用户不用单独 OAuth 也能看到部门名而不是数字 ID
     ['/api/dsh-web-supervision/org', ['GET'], '/api/org'],
     ['/api/dsh-web-supervision/directory', ['GET'], '/api/directory'],
-    ['/api/dsh-web-supervision/tasks', ['GET', 'POST'], '/api/supervision/tasks'],
-    // 平台侧详情是 /tasks/<id>；fetch 路由只能精确匹配，走 ?id=
+    ['/api/dsh-web-supervision/tasks', ['GET'], '/api/supervision/tasks'],
     ['/api/dsh-web-supervision/task', ['GET'], '/api/supervision/tasks/'],
     ['/api/dsh-web-supervision/todos', ['GET'], '/api/supervision/todos'],
     ['/api/dsh-web-supervision/stats', ['GET'], '/api/supervision/stats'],
     ['/api/dsh-web-supervision/reports', ['GET'], '/api/supervision/reports'],
     ['/api/dsh-web-supervision/report', ['GET'], '/api/supervision/reports/'],
-    // 审批动作也代理（?id=）：平台对实例身份一律 403，这条链路
-    // 专供验证"实例内发起审批被拒"——智能体通道是只读的
+    // 审计安全门禁验证点：实例通道发起审批动作必被督办服务以 403 拒绝
     ['/api/dsh-web-supervision/step', ['POST'], '/api/supervision/steps/'],
-    // S11 台账导入：智能体读规整结果（GET ?id=）、交回候选
-    // 任务表（POST ?id= 是 candidates 端点）；上传/确认/作废
-    // 不代理——写库动作平台只认 browser 会话
-    ['/api/dsh-web-supervision/imports', ['GET'], '/api/supervision/imports'],
-    ['/api/dsh-web-supervision/import', ['GET', 'POST'], '/api/supervision/imports/'],
-    // 落实不代理：写操作平台只认 browser 会话，实例身份一律 403
 ];
 
 async function proxy(request, platformPath) {
@@ -63,10 +48,7 @@ async function proxy(request, platformPath) {
                 authorization: `token ${token}`,
                 'content-type': 'application/json',
             },
-            body:
-                request.method === 'GET'
-                    ? undefined
-                    : await request.text(),
+            body: request.method === 'GET' ? undefined : await request.text(),
         });
         return new Response(await r.text(), {
             status: r.status,

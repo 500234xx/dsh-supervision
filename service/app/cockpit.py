@@ -1,12 +1,9 @@
-"""督办场景两级驾驶舱统计、图表、智能问数与台账 Excel 导出。"""
+"""督办 2.0 两级高交互可视化驾驶舱后端（一屏六区全量去重切片、主配严格分账、原位 Fail-Loud 智能问数与幂等台账导出）。"""
 
 import calendar as _cal
 import datetime
-import io
 import json
-import os
 import re
-import urllib.parse
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
@@ -18,330 +15,610 @@ from app.auth_org import (
     _is_inspector,
     _is_principal,
     _is_sup_admin,
+    _my_admin_depts,
     _my_dept_roles,
     _my_head_depts,
     _my_leader_depts,
+    _my_supervisor_depts,
     _org_map,
     _platform_directory,
     _require_inspector,
     _require_user,
     _user_member_depts,
 )
-from app.db import _safe_date, engine
-from app.llm import _call_gateway_chat
-from app.tasks_flow import (
-    SUP_FIELDS,
-    _line_people,
-    _my_todos,
-    _resp_lines,
-    _task_lines,
-    _task_out,
-    _task_visible,
-)
+from app.categories import get_l1_l2_dict_rows, normalize_category_config
+from app.db import _jload_dict, _jload_list, _safe_date, engine
+from app.llm import LLMServiceError, call_gateway_json
+from app.tasks_flow import _my_todos, _task_people, _task_visible
 
 
-def sup_stats(request: Request):
-    """顶部数字（S13）：当前用户可见范围统计，未纳入督办
-    （included=false）一律不计。计数由后端算，筛选 id 集返回
-    给前端做点击过滤；各启用类别给本期上报率。"""
-    name, err = _require_user(request)
-    if err:
-        return err
+def _build_real_names() -> dict[str, str]:
+    pdir = _platform_directory() or {}
+    return {
+        u["username"]: (u.get("real_name") or u["username"])
+        for u in (pdir.get("users") or [])
+        if u.get("username")
+    }
+
+
+def _collect_cockpit_slice(username: str) -> dict:
+    """构建两级驾驶舱一屏六区完整切片：
+    - 全盘任务严格以唯一固定 `code` 去重（1 单 = 1 项），included=false 自动排除；
+    - 部门排行与部门中心驾驶舱严格分离 `resp`（主办履约）与 `coop`（配合协同）两本账，绝不混加；
+    - 分管领导同时携带 `is_my_lead` 标记，支持前端 0 延迟切换 `[我分管/牵头的 | 全公司总览]`。
+    """
     today = datetime.date.today()
+    today_iso = today.isoformat()
     week_start = today - datetime.timedelta(days=today.weekday())
     week_end = week_start + datetime.timedelta(days=6)
-    month_end = today.replace(day=_cal.monthrange(
-        today.year, today.month)[1])
+    month_start = today.replace(day=1)
+    month_end = today.replace(day=_cal.monthrange(today.year, today.month)[1])
+
+    org = _org_map()
+    enabled_depts = [
+        {"id": d["id"], "name": d["name"], "sort_no": d.get("sort_no", 0)}
+        for d in org["departments"]
+        if d.get("enabled", True)
+    ]
+    dept_names = {d["id"]: d["name"] for d in org["departments"]}
+    real_names = _build_real_names()
+
     inspectors = _inspectors()
-    dept_admin_of = _my_dept_roles(name)
+    is_comp = (username in inspectors) or _is_principal(username) or _is_sup_admin(username) or _is_admin(username)
+    my_leader_depts = _my_leader_depts(username)
+    my_mgmt_depts = _my_head_depts(username) | _my_admin_depts(username) | _my_supervisor_depts(username)
+    my_member_depts = _user_member_depts(username)
+
     with engine.connect() as conn:
-        rows = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE included")
+        cat_rows = conn.execute(
+            text(
+                "SELECT id, name, code, enabled, sort_no, in_cockpit_chart, config"
+                " FROM sup_categories ORDER BY sort_no, id"
+            )
+        ).mappings().all()
+        task_rows = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE included = true ORDER BY id DESC")
         ).mappings().all()
         line_rows = conn.execute(
             text(
-                "SELECT task_id, dept_id, kind, executor, dept_admin,"
-                " dept_head, lead_leader FROM sup_task_depts"
+                "SELECT * FROM sup_task_depts"
+                " ORDER BY CASE WHEN kind = 'resp' THEN 0 ELSE 1 END, id"
             )
         ).mappings().all()
-        reps = conn.execute(
+        rep_rows = conn.execute(
             text(
-                "SELECT task_id, dept_id, status, period_kind,"
-                " period_start, period_end, submitted_at"
-                " FROM sup_reports"
+                "SELECT r.* FROM sup_reports r"
+                " JOIN sup_tasks t ON t.id = r.task_id"
+                " WHERE t.included = true ORDER BY r.id"
             )
         ).mappings().all()
-    involved, line_ppl = {}, {}
+        active_rep_steps = conn.execute(
+            text(
+                "SELECT id, task_id, report_id, dept_id, approver, role"
+                " FROM sup_steps WHERE stage = 'report' AND status = 'active' AND kind = 'approve'"
+            )
+        ).mappings().all()
+        qc_issue_cnt = (
+            conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM sup_report_checks c"
+                    " JOIN sup_tasks t ON t.id = c.task_id"
+                    " WHERE c.has_issue = true AND t.included = true"
+                )
+            ).scalar()
+            or 0
+        )
+        dict_rows = get_l1_l2_dict_rows(conn)
+
+    categories = []
+    cat_by_id = {}
+    for cr in cat_rows:
+        cfg = normalize_category_config(_jload_dict(cr["config"]), bool(cr["in_cockpit_chart"]))
+        c_obj = {
+            "id": cr["id"],
+            "name": cr["name"],
+            "code": cr["code"],
+            "enabled": bool(cr["enabled"]),
+            "sort_no": int(cr["sort_no"] or 100),
+            "in_cockpit_chart": bool(cfg["in_cockpit_chart"]),
+            "cockpit_collapse": bool(cfg["cockpit_collapse"]),
+            "default_freq": cfg["default_freq"],
+            "fields": cfg["fields"],
+        }
+        categories.append(c_obj)
+        cat_by_id[cr["id"]] = c_obj
+
+    lines_by_task: dict[int, list] = {}
     for lr in line_rows:
-        involved.setdefault(lr["task_id"], set()).add(lr["dept_id"])
-        line_ppl.setdefault(lr["task_id"], set()).update(
-            _line_people(lr))
-    vis = {
-        r["id"] for r in rows
-        if _task_visible(r, name, inspectors, dept_admin_of,
-                         involved.get(r["id"]), line_ppl.get(r["id"]))
+        lines_by_task.setdefault(lr["task_id"], []).append(lr)
+
+    # 判断分管领导角色：被登记为部门分管领导，或在任一任务担任牵头领导/下达领导
+    is_task_leader = False
+    for tr in task_rows:
+        if username in _jload_list(tr.get("issue_leaders")) or tr["issue_leader"] == username:
+            is_task_leader = True
+            break
+        for lr in lines_by_task.get(tr["id"], []):
+            if username in _jload_list(lr.get("lead_leaders")) or lr.get("lead_leader") == username:
+                is_task_leader = True
+                break
+        if is_task_leader:
+            break
+
+    if is_comp:
+        scope_type = "company"
+        default_leader_filter = "all"
+    elif my_leader_depts or is_task_leader:
+        scope_type = "leader"
+        default_leader_filter = "mine"
+    else:
+        scope_type = "dept"
+        default_leader_filter = "dept"
+
+    lock_depts = my_mgmt_depts or my_member_depts
+
+    # 按唯一 code 去重构建任务切片
+    seen_codes: set[str] = set()
+    tasks_out: list[dict] = []
+    vis_task_ids: set[int] = set()
+
+    for tr in task_rows:
+        code = tr["code"]
+        if code in seen_codes:
+            continue
+        t_lines = lines_by_task.get(tr["id"], [])
+        involved_depts = {l["dept_id"] for l in t_lines}
+
+        if scope_type == "dept":
+            if not (involved_depts & lock_depts):
+                continue
+
+        seen_codes.add(code)
+        vis_task_ids.add(tr["id"])
+
+        issue_leaders = _jload_list(tr.get("issue_leaders"))
+        if not issue_leaders and tr.get("issue_leader"):
+            issue_leaders = [tr["issue_leader"]]
+
+        is_my_lead = bool(
+            username in issue_leaders
+            or (involved_depts & my_leader_depts)
+            or any(
+                username in _jload_list(l.get("lead_leaders")) or l.get("lead_leader") == username
+                for l in t_lines
+            )
+        )
+
+        resp_branches = []
+        coop_branches = []
+        for l in t_lines:
+            dl = l["deadline"] or ""
+            is_line_done = tr["stage"] == "archived" or l["line_status"] in ("line_completed", "archived")
+            is_line_overdue = bool(
+                not is_line_done and dl and _safe_date(dl) and dl < today_iso
+            )
+            ex_u = l["executor"] or ""
+            b_item = {
+                "dept_id": l["dept_id"],
+                "dept_name": dept_names.get(l["dept_id"], f"#{l['dept_id']}"),
+                "kind": l["kind"],
+                "executor": ex_u,
+                "executor_name": real_names.get(ex_u, ex_u) if ex_u else "待指派",
+                "supervisor_head": l.get("supervisor_head") or "",
+                "dept_head": l.get("dept_head") or "",
+                "lead_leaders": _jload_list(l.get("lead_leaders")) or ([l["lead_leader"]] if l.get("lead_leader") else []),
+                "line_status": "archived" if tr["stage"] == "archived" else l["line_status"],
+                "done": is_line_done,
+                "overdue": is_line_overdue,
+                "deadline": dl,
+                "freq": l.get("freq") or "weekly",
+                "progress_pct": l.get("progress_pct"),
+                "progress_note": l.get("progress_note") or "",
+                "report_status": l.get("report_status") or "推进中",
+                "score": l.get("score") or "",
+            }
+            if l["kind"] == "resp":
+                resp_branches.append(b_item)
+            else:
+                coop_branches.append(b_item)
+
+        t_dl = tr["deadline"] or ""
+        t_done = tr["stage"] == "archived"
+        overdue_resp = _jload_list(tr.get("overdue_resp_depts"))
+        coop_lag = _jload_list(tr.get("coop_lag_depts"))
+        t_overdue = bool(
+            not t_done
+            and (
+                len(overdue_resp) > 0
+                or (t_dl and _safe_date(t_dl) and t_dl < today_iso)
+            )
+        )
+        cat_info = cat_by_id.get(tr["category_id"]) or {}
+
+        tasks_out.append(
+            {
+                "id": tr["id"],
+                "code": code,
+                "seq_no": tr.get("seq_no") or tr["seq"],
+                "title": tr["title"],
+                "category_id": tr["category_id"],
+                "category_name": cat_info.get("name") or "",
+                "in_cockpit_chart": bool(cat_info.get("in_cockpit_chart", True)),
+                "cockpit_collapse": bool(cat_info.get("cockpit_collapse", False)),
+                "l1_name": tr.get("l1_name") or "",
+                "l2_name": tr.get("l2_name") or "",
+                "l3_name": tr.get("l3_name") or "",
+                "l1_cat": tr.get("l1_name") or "",
+                "l2_cat": tr.get("l2_name") or "",
+                "l3_cat": tr.get("l3_name") or "",
+                "stage": tr["stage"],
+                "status": tr["status"] or "推进中",
+                "done": t_done,
+                "overdue": t_overdue,
+                "overdue_resp_depts": overdue_resp,
+                "coop_lag_depts": coop_lag,
+                "lagging_coop_depts": coop_lag,
+                "progress_pct": tr.get("progress_pct"),
+                "resp_progress_pct": tr.get("progress_pct"),
+                "coop_progress_pct": tr.get("coop_progress_pct"),
+                "progress": tr.get("progress") or "",
+                "assign_date": tr["assign_date"] or "",
+                "deadline": t_dl,
+                "created_at": str(tr.get("created_at") or "")[:10],
+                "activated_at": str(tr.get("activated_at") or tr.get("created_at") or "")[:10],
+                "archived_at": str(tr.get("archived_at") or "")[:10],
+                "issue_leaders": issue_leaders,
+                "is_my_lead": is_my_lead,
+                "dual_lead": len(resp_branches) > 1,
+                "dept_ids": [b["dept_id"] for b in resp_branches],
+                "assist_ids": [b["dept_id"] for b in coop_branches],
+                "resp_dept_ids": [b["dept_id"] for b in resp_branches],
+                "coop_dept_ids": [b["dept_id"] for b in coop_branches],
+                "resp_dept_label": "、".join(b["dept_name"] for b in resp_branches),
+                "coop_dept_label": "、".join(b["dept_name"] for b in coop_branches),
+                "resp_branches": resp_branches,
+                "coop_branches": coop_branches,
+            }
+        )
+
+    task_map = {t["id"]: t for t in tasks_out}
+    rep_step_for_me = {
+        s["report_id"]: s["id"]
+        for s in active_rep_steps
+        if s["approver"] == username and s["report_id"]
     }
-    active = due_week = due_month = overdue = 0
-    for r in rows:
-        if r["id"] not in vis or r["stage"] == "archived":
+    line_kind_map = {(l["task_id"], l["dept_id"]): l["kind"] for l in line_rows}
+
+    # 本周应办周期单（截止日落在本周，或当前处于 open/flow 的在途周期单）与整体按时反馈健康度
+    due_this_week = []
+    total_sched_reps = 0
+    on_time_reps = 0
+    late_reps = 0
+
+    for rp in rep_rows:
+        tid = rp["task_id"]
+        if tid not in vis_task_ids or rp["period_kind"] == "import":
             continue
-        active += 1
-        dl = _safe_date(r["deadline"])
-        if not dl:
+        if scope_type == "dept" and rp["dept_id"] not in lock_depts:
             continue
-        if dl < today:
-            overdue += 1
-        else:
-            if dl <= week_end:
-                due_week += 1
-            # 到期（本月）：含本周，只排超期（不与 overdue 重复计）
-            if dl <= month_end:
-                due_month += 1
-    # 本周应办（已报上来 / 应报）：本期截止日落本周的非
-    # import 填报；period_end 一律 ISO 日期，季度类别也认
-    due_ids = set()
-    due_total = due_reported = 0
-    for rp in reps:
-        if rp["task_id"] not in vis or rp["period_kind"] == "import":
-            continue
+        total_sched_reps += 1
+        if rp["late"]:
+            late_reps += 1
+        elif rp["submitted_at"] is not None or rp["status"] in ("flow", "done"):
+            on_time_reps += 1
+        elif rp["period_end"] >= today_iso:
+            on_time_reps += 1
+
         pe = _safe_date(rp["period_end"])
-        if not pe or not (week_start <= pe <= week_end):
-            continue
-        due_total += 1
-        if rp["status"] in ("flow", "done") or rp["submitted_at"]:
-            due_reported += 1
-        else:
-            due_ids.add(rp["task_id"])
-    # 待办/待阅：与 sup_todos 同一口径（不计 included=false 任务）
-    todos = _my_todos(name)
-    todo_ids, read_ids = set(), set()
-    for td in todos:
-        if td["task_id"] not in vis:
-            continue
-        (read_ids if td["kind"] == "read" else todo_ids).add(
-            td["task_id"])
-    # 本期上报率：各责任线最新一期填报（非 import），
-    # 已提交(flow/done)/全部
-    latest, rates = {}, {}
-    for rp in reps:
-        if rp["task_id"] not in vis or rp["period_kind"] == "import":
-            continue
-        k = (rp["task_id"], rp["dept_id"])
-        if k not in latest or rp["period_start"] > latest[k][0]:
-            latest[k] = (rp["period_start"], rp["status"],
-                         rp["task_id"])
-    cat_of = {r["id"]: r["category_id"] for r in rows}
-    for _k, (_ps, st, tid) in latest.items():
-        c = rates.setdefault(cat_of.get(tid), [0, 0])
-        c[1] += 1
-        if st in ("flow", "done"):
-            c[0] += 1
+        ps = _safe_date(rp["period_start"])
+        sub_d = _safe_date(str(rp.get("submitted_at") or "")[:10])
+        in_this_week = bool(
+            (pe and week_start <= pe <= week_end)
+            or (ps and week_start <= ps <= week_end)
+            or (sub_d and week_start <= sub_d <= week_end)
+        )
+        is_pending_cycle = rp["status"] in ("open", "flow")
+        if in_this_week or is_pending_cycle:
+            tk = task_map[tid]
+            reported = bool(rp["status"] in ("flow", "done") or rp["submitted_at"])
+            due_this_week.append(
+                {
+                    "report_id": rp["id"],
+                    "task_id": tid,
+                    "code": tk["code"],
+                    "title": tk["title"],
+                    "category_id": tk["category_id"],
+                    "category_name": tk["category_name"],
+                    "cockpit_collapse": tk["cockpit_collapse"],
+                    "is_my_lead": tk["is_my_lead"],
+                    "dept_id": rp["dept_id"],
+                    "dept_name": dept_names.get(rp["dept_id"], f"#{rp['dept_id']}"),
+                    "branch_kind": line_kind_map.get((tid, rp["dept_id"]), "resp"),
+                    "period_kind": rp["period_kind"],
+                    "period_start": rp["period_start"],
+                    "period_end": rp["period_end"],
+                    "status": rp["status"],
+                    "reported": reported,
+                    "late": bool(rp["late"]),
+                    "report_status": rp["report_status"] or ("待填报" if rp["status"] == "open" else "推进中"),
+                    "progress_pct": rp["progress_pct"],
+                    "progress_note": rp["progress_note"] or "",
+                    "my_step_id": rep_step_for_me.get(rp["id"]),
+                }
+            )
+
+    # 近 12 周时间轴边界（供前端交叉筛选时毫秒级重算周趋势曲线）
+    weeks_12 = []
+    for i in range(11, -1, -1):
+        ws = week_start - datetime.timedelta(days=7 * i)
+        we = ws + datetime.timedelta(days=6)
+        weeks_12.append(
+            {
+                "label": f"{ws.month:02d}/{ws.day:02d}",
+                "start": ws.isoformat(),
+                "end": we.isoformat(),
+            }
+        )
+
+    all_todos = [
+        td for td in _my_todos(username) if td.get("task_id") in vis_task_ids
+    ]
+    on_time_rate = (
+        round(on_time_reps * 100.0 / total_sched_reps, 1)
+        if total_sched_reps > 0
+        else 100.0
+    )
+
+    return {
+        "scope_type": scope_type,
+        "default_leader_filter": default_leader_filter,
+        "scope_org_name": org.get("scope", {}).get("scope_org_name") or "全公司",
+        "my_dept_ids": sorted(lock_depts) if scope_type == "dept" else sorted(my_mgmt_depts),
+        "my_dept_names": [
+            dept_names[d]
+            for d in (sorted(lock_depts) if scope_type == "dept" else sorted(my_mgmt_depts))
+            if d in dept_names
+        ],
+        "my_leader_dept_ids": sorted(my_leader_depts),
+        "my_leader_dept_names": [dept_names[d] for d in sorted(my_leader_depts) if d in dept_names],
+        "can_edit_cat_chart": bool(
+            username in inspectors or _is_sup_admin(username) or _is_admin(username)
+        ),
+        "can_direct": bool(
+            _is_principal(username) or my_leader_depts or is_task_leader
+        ),
+        "categories": categories,
+        "departments": (
+            [d for d in enabled_depts if d["id"] in lock_depts]
+            if scope_type == "dept"
+            else enabled_depts
+        ),
+        "dict_items": dict_rows,
+        "tasks": tasks_out,
+        "due_this_week": due_this_week,
+        "todos": all_todos,
+        "health": {
+            "total_reports": total_sched_reps,
+            "on_time_reports": on_time_reps,
+            "late_reports": late_reps,
+            "on_time_rate": on_time_rate,
+            "quality_alert_count": int(qc_issue_cnt),
+        },
+        "bounds": {
+            "today": today_iso,
+            "week_start": week_start.isoformat(),
+            "week_end": week_end.isoformat(),
+            "month_start": month_start.isoformat(),
+            "month_end": month_end.isoformat(),
+            "weeks_12": weeks_12,
+        },
+    }
+
+
+def sup_cockpit_dataset(request: Request):
+    """驾驶舱一屏六区高速联动数据集端点（支持 scope / view_mode / dept_id 参数）。"""
+    name, err = _require_user(request)
+    if err:
+        return err
+    ds = _collect_cockpit_slice(name)
+    req_scope = request.query_params.get("scope")
+    view_mode = request.query_params.get("view_mode")
+    want_dept = request.query_params.get("dept_id")
+
+    tasks = ds["tasks"]
+    if view_mode == "mine" and ds["scope_type"] in ("leader", "company"):
+        tasks = [t for t in tasks if t["is_my_lead"]]
+    if req_scope == "dept" and want_dept:
+        did = int(want_dept)
+        tasks = [t for t in tasks if did in t["resp_dept_ids"] or did in t["coop_dept_ids"]]
+
+    flat_branches = []
+    for t in tasks:
+        for b in t["resp_branches"] + t["coop_branches"]:
+            if req_scope == "dept" and want_dept and b["dept_id"] != int(want_dept):
+                continue
+            flat_branches.append(
+                {
+                    **b,
+                    "code": t["code"],
+                    "task_id": t["id"],
+                    "category_id": t["category_id"],
+                }
+            )
+
+    trend = []
+    for w in ds["bounds"]["weeks_12"]:
+        ws, we = w["start"], w["end"]
+        due_cnt = 0
+        done_cnt = 0
+        for t in tasks:
+            dl = t["deadline"]
+            if dl and ws <= dl <= we:
+                due_cnt += 1
+                if t["done"] and (not t["archived_at"] or t["archived_at"] <= dl):
+                    done_cnt += 1
+        trend.append({"week": w["label"], "due": due_cnt, "done_on_time": done_cnt})
+
+    scoped_ids = {t["id"] for t in tasks}
+    scoped_weekly = [
+        {**r, "state": r["status"]}
+        for r in ds["due_this_week"]
+        if r["task_id"] in scoped_ids
+        and (not (req_scope == "dept" and want_dept) or r["dept_id"] == int(want_dept))
+    ]
+    scoped_steps = [
+        td
+        for td in ds["todos"]
+        if td.get("step_id")
+        and td.get("task_id") in scoped_ids
+        and (not (req_scope == "dept" and want_dept) or not td.get("dept_id") or td.get("dept_id") == int(want_dept))
+    ]
+
+    return {
+        **ds,
+        "scope": "dept" if req_scope == "dept" or ds["scope_type"] == "dept" else ds["scope_type"],
+        "tasks": tasks,
+        "branches": flat_branches,
+        "trend": trend,
+        "weekly_due_reports": scoped_weekly,
+        "pending_steps": scoped_steps,
+    }
+
+
+def sup_stats(request: Request):
+    """顶部核心统计指标（严格按唯一固定任务编号去重计数，供督办台账与通用指标条消费）。"""
+    name, err = _require_user(request)
+    if err:
+        return err
+    ds = _collect_cockpit_slice(name)
+    bounds = ds["bounds"]
+    today = bounds["today"]
+    week_end = bounds["week_end"]
+    month_end = bounds["month_end"]
+
+    tasks = (
+        [t for t in ds["tasks"] if t["is_my_lead"]]
+        if ds["scope_type"] == "leader"
+        else ds["tasks"]
+    )
+    active_tasks = [t for t in tasks if not t["done"]]
+    overdue_tasks = [t for t in active_tasks if t["overdue"]]
+    due_month_tasks = [
+        t for t in active_tasks if t["deadline"] and today <= t["deadline"] <= month_end
+    ]
+    due_week_tasks = [
+        t for t in active_tasks if t["deadline"] and today <= t["deadline"] <= week_end
+    ]
+
+    # 本周应办按唯一任务编号统计或周期支线统计（已办/应办）
+    due_reps = [
+        r
+        for r in ds["due_this_week"]
+        if ds["scope_type"] != "leader" or r["is_my_lead"]
+    ]
+    due_total = len(due_reps)
+    due_reported = sum(1 for r in due_reps if r["reported"])
+    due_open_ids = sorted({r["task_id"] for r in due_reps if not r["reported"]})
+    todo_ids = sorted({td["task_id"] for td in ds["todos"] if td.get("task_id")})
+
+    rates: dict[str, dict] = {}
+    for r in due_reps:
+        cid = str(r["category_id"])
+        st = rates.setdefault(cid, {"reported": 0, "total": 0})
+        st["total"] += 1
+        if r["reported"]:
+            st["reported"] += 1
+
     return {
         "counts": {
-            "active": active, "due_week": due_week,
-            "due_month": due_month, "overdue": overdue,
-            "due": due_total, "due_reported": due_reported,
-            "todo": len(todo_ids), "read": len(read_ids),
+            "total": len(tasks),
+            "active": len(active_tasks),
+            "due_week": len(due_week_tasks),
+            "due_month": len(due_month_tasks),
+            "overdue": len(overdue_tasks),
+            "due": due_total,
+            "due_reported": due_reported,
+            "todo": len(ds["todos"]),
         },
         "ids": {
-            "due": sorted(due_ids), "todo": sorted(todo_ids),
-            "read": sorted(read_ids),
+            "due": due_open_ids,
+            "todo": todo_ids,
         },
-        "rates": {
-            str(k): {"reported": v[0], "total": v[1]}
-            for k, v in rates.items() if k is not None
-        },
-        # 本周/本月边界由服务端给（UTC），前端筛选不猜时区
+        "rates": rates,
         "bounds": {
-            "today": today.isoformat(),
-            "week_end": week_end.isoformat(),
-            "month_end": month_end.isoformat(),
+            "today": today,
+            "week_start": bounds["week_start"],
+            "week_end": week_end,
+            "month_end": month_end,
         },
     }
 
 
 def sup_charts(request: Request):
-    """图表区数据（S14）：当前用户可见范围、未纳入督办不计。
-    部门承办数/办结率、类别占比、近 12 周应办结/按时办结趋势、
-    本月到期日历。"""
+    """图表聚合快照（全盘按单号去重，部门榜严格区分 resp_departments 与 coop_departments）。"""
     name, err = _require_user(request)
     if err:
         return err
-    today = datetime.date.today()
-    inspectors = _inspectors()
-    dept_admin_of = _my_dept_roles(name)
-    month_start = today.replace(day=1)
-    month_end = today.replace(day=_cal.monthrange(
-        today.year, today.month)[1])
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE included")
-        ).mappings().all()
-        line_rows = conn.execute(
-            text(
-                "SELECT task_id, dept_id, kind, executor, dept_admin,"
-                " dept_head, lead_leader FROM sup_task_depts"
+    ds = _collect_cockpit_slice(name)
+    tasks = (
+        [t for t in ds["tasks"] if t["is_my_lead"]]
+        if ds["scope_type"] == "leader"
+        else ds["tasks"]
+    )
+
+    resp_dept_agg: dict[int, dict] = {}
+    coop_dept_agg: dict[int, dict] = {}
+    cat_agg: dict[int, int] = {}
+
+    for t in tasks:
+        if t["in_cockpit_chart"]:
+            cat_agg[t["category_id"]] = cat_agg.get(t["category_id"], 0) + 1
+        for b in t["resp_branches"]:
+            st = resp_dept_agg.setdefault(
+                b["dept_id"],
+                {"dept_id": b["dept_id"], "name": b["dept_name"], "total": 0, "done": 0, "overdue": 0, "dual_lead_count": 0},
             )
-        ).mappings().all()
-        # 办结时刻 = 归档触发的最后事件：最后一条已批步骤的
-        # acted_at 或最后一次填报提交（销项链为空时归档跟随
-        # 填报批完/提交发生，无独立时间戳列）。被退回（评分
-        # 未完成）的已批步骤不算——届时任务已非归档也进不了
-        # archived 判定，但时刻取全任务最后已批步与归档真实
-        # 时刻吻合
-        done_steps = conn.execute(
-            text(
-                "SELECT task_id, MAX(acted_at) AS at"
-                " FROM sup_steps WHERE status = 'approved'"
-                " GROUP BY task_id"
+            st["total"] += 1
+            if b["done"]:
+                st["done"] += 1
+            if b["overdue"]:
+                st["overdue"] += 1
+            if t["dual_lead"]:
+                st["dual_lead_count"] += 1
+        for b in t["coop_branches"]:
+            st = coop_dept_agg.setdefault(
+                b["dept_id"],
+                {"dept_id": b["dept_id"], "name": b["dept_name"], "total": 0, "done": 0, "overdue": 0},
             )
-        ).mappings().all()
-        last_sub = conn.execute(
-            text(
-                "SELECT task_id, MAX(submitted_at) AS at"
-                " FROM sup_reports WHERE submitted_at IS NOT NULL"
-                " GROUP BY task_id"
-            )
-        ).mappings().all()
-        cats = conn.execute(
-            text("SELECT id, name FROM sup_categories")
-        ).mappings().all()
-    involved, resp_involved, line_ppl = {}, {}, {}
-    for lr in line_rows:
-        involved.setdefault(lr["task_id"], set()).add(lr["dept_id"])
-        if lr["kind"] == "resp":
-            resp_involved.setdefault(
-                lr["task_id"], set()).add(lr["dept_id"])
-        line_ppl.setdefault(lr["task_id"], set()).update(
-            _line_people(lr))
-    vis = {
-        r["id"]: r for r in rows
-        if _task_visible(r, name, inspectors, dept_admin_of,
-                         involved.get(r["id"]), line_ppl.get(r["id"]))
-    }
-    dept_stats, cat_stats, exec_stats = {}, {}, {}
-    exec_lines = {}
-    for lr in line_rows:
-        if lr["kind"] == "resp" and lr["executor"]:
-            exec_lines.setdefault(lr["task_id"], set()).add(lr["executor"])
-    for r in vis.values():
-        c = cat_stats.setdefault(r["category_id"], 0)
-        cat_stats[r["category_id"]] = c + 1
-        # 承办只算责任部门线；配合部门与"责任部门"筛选同口径
-        dids = resp_involved.get(r["id"]) or {r["dept_id"]}
-        is_done = r["stage"] == "archived"
-        dl = _safe_date(r["deadline"])
-        is_over = bool(not is_done and dl and dl < today)
-        for did in dids:
-            d = dept_stats.setdefault(did, {"total": 0, "done": 0, "overdue": 0})
-            d["total"] += 1
-            if is_done:
-                d["done"] += 1
-            if is_over:
-                d["overdue"] += 1
-        exes = exec_lines.get(r["id"]) or ({r["executor"]} if r["executor"] else set())
-        for ex in exes:
-            e = exec_stats.setdefault(ex, {"total": 0, "done": 0, "overdue": 0})
-            e["total"] += 1
-            if is_done:
-                e["done"] += 1
-            if is_over:
-                e["overdue"] += 1
-    dept_names = {
-        d["id"]: d["name"] for d in _org_map()["departments"]
-    }
-    pdir = _platform_directory() or {}
-    real_names = {
-        u["username"]: (u.get("real_name") or u["username"])
-        for u in (pdir.get("users") or []) if u.get("username")
-    }
-    cat_names = {c["id"]: c["name"] for c in cats}
-    # 两级驾驶舱作用域：公司级(主要负责人/督办专责) / 分管级(分管领导) / 部门中心级(部门负责人/管理员)
-    is_comp_level = (name in inspectors) or _is_principal(name)
-    my_leader_depts = _my_leader_depts(name)
-    my_head_depts = _my_head_depts(name)
-    if is_comp_level:
-        scope_level = "company"
-        scope_dept_names = []
-    elif my_leader_depts:
-        scope_level = "leader"
-        scope_dept_names = [dept_names[d] for d in sorted(my_leader_depts) if d in dept_names]
-    else:
-        scope_level = "dept"
-        d_scope = sorted(my_head_depts or dept_admin_of)
-        scope_dept_names = [dept_names[d] for d in d_scope if d in dept_names]
-    # 近 12 周趋势：deadline 落在该周 = 应办结；销项最后一批
-    # acted_at 落在该周且 <= deadline = 按时办结
-    monday = today - datetime.timedelta(days=today.weekday())
-    done_at = {}
-    for ds in list(done_steps) + list(last_sub):
-        if ds["task_id"] not in vis or not ds["at"]:
-            continue
-        prev = done_at.get(ds["task_id"])
-        done_at[ds["task_id"]] = (
-            max(prev, ds["at"]) if prev else ds["at"])
-    trend = []
-    for i in range(11, -1, -1):
-        ws = monday - datetime.timedelta(days=7 * i)
-        we = ws + datetime.timedelta(days=6)
-        due = done = 0
-        for tid, r in vis.items():
-            dl = _safe_date(r["deadline"])
-            if dl and ws <= dl <= we:
-                due += 1
-            last = done_at.get(tid)
-            # 按时办结只认已归档任务：评分退回的任务虽有已批
-            # 销项步但未办结；空销项链的归档取最后事件时刻
-            if r["stage"] == "archived" and last and dl:
-                try:
-                    at_d = datetime.date.fromisoformat(
-                        str(last)[:10])
-                except ValueError:
-                    continue
-                if ws <= at_d <= we and at_d <= dl:
-                    done += 1
-        trend.append({
-            "week": ws.isoformat(), "due": due, "done": done})
-    # 本月到期日历
-    due_days = {}
-    for tid, r in vis.items():
-        dl = _safe_date(r["deadline"])
-        if dl and month_start <= dl <= month_end:
-            due_days.setdefault(dl.isoformat(), []).append(tid)
+            st["total"] += 1
+            if b["done"]:
+                st["done"] += 1
+            if b["overdue"]:
+                st["overdue"] += 1
+
+    def _finalize(agg_map: dict) -> list[dict]:
+        items = []
+        for v in agg_map.values():
+            rate = round(v["done"] * 100.0 / v["total"], 1) if v["total"] else 0.0
+            items.append({**v, "rate": rate})
+        return sorted(items, key=lambda x: (-x["rate"], -x["total"], x["dept_id"]))
+
+    cat_names = {c["id"]: c["name"] for c in ds["categories"]}
     return {
-        "scope_level": scope_level,
-        "scope_dept_names": scope_dept_names,
-        "departments": [
-            {"dept_id": k, "name": dept_names.get(k, str(k)),
-             "total": v["total"], "done": v["done"], "overdue": v["overdue"],
-             "rate": round(v["done"] / v["total"] * 100, 1)
-             if v["total"] else 0}
-            for k, v in sorted(dept_stats.items())
-        ],
-        "executors": [
-            {"username": u, "name": real_names.get(u, u),
-             "total": v["total"], "done": v["done"], "overdue": v["overdue"],
-             "rate": round(v["done"] / v["total"] * 100, 1)
-             if v["total"] else 0}
-            for u, v in sorted(exec_stats.items(), key=lambda kv: (-kv[1]["total"], kv[0]))
-        ],
+        "scope_level": ds["scope_type"],
+        "scope_dept_names": ds["my_dept_names"] or ds["my_leader_dept_names"],
+        "departments": _finalize(resp_dept_agg),
+        "resp_departments": _finalize(resp_dept_agg),
+        "coop_departments": _finalize(coop_dept_agg),
         "categories": [
-            {"category_id": k, "name": cat_names.get(k, str(k)),
-             "total": v}
-            for k, v in sorted(cat_stats.items())
-        ],
-        "trend": trend,
-        "due_days": [
-            {"date": d, "task_ids": ids}
-            for d, ids in sorted(due_days.items())
+            {"category_id": cid, "name": cat_names.get(cid, str(cid)), "total": cnt}
+            for cid, cnt in sorted(cat_agg.items())
         ],
     }
 
 
 async def sup_cockpit_qa(request: Request):
-    """驾驶舱原位督办智能问答：严格按当前登录人权限范围汇总实时台账、超期、
-    临期、部门办结率及待办审批，优先经模型网关自然语言提炼，网关为 mock 或异常时
-    自动给出精准数据驱动结论，并返回可点击直开侧抽屉的相关任务胶囊。"""
+    """驾驶舱底栏内嵌督办智能问答（结合 Ⅰ/Ⅱ/Ⅲ级分类与实时台账精准问数，严守 Fail-Loud 零兜底铁律）。"""
     name, err = _require_user(request)
     if err:
         return err
@@ -349,311 +626,281 @@ async def sup_cockpit_qa(request: Request):
         body = await request.json()
     except Exception:
         body = {}
-    question = (body.get("question") or "").strip()
+    question = str((body or {}).get("question") or "").strip()
     if not question:
-        return JSONResponse({"error": "question required"}, 400)
+        return JSONResponse({"error": "请输入提问内容"}, status_code=400)
 
-    today = datetime.date.today()
-    week_end = today + datetime.timedelta(days=(6 - today.weekday()))
-    month_end = today.replace(day=_cal.monthrange(today.year, today.month)[1])
-    inspectors = _inspectors()
-    dept_admin_of = _my_dept_roles(name)
-    dept_names = {d["id"]: d["name"] for d in _org_map()["departments"]}
-    pdir = _platform_directory() or {}
-    real_names = {
-        u["username"]: (u.get("real_name") or u["username"])
-        for u in (pdir.get("users") or []) if u.get("username")
-    }
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE included ORDER BY id DESC")
-        ).mappings().all()
-        line_rows = conn.execute(
-            text(
-                "SELECT task_id, dept_id, kind, executor, dept_admin,"
-                " dept_head, lead_leader FROM sup_task_depts"
-            )
-        ).mappings().all()
-        cats = {
-            r.id: r.name for r in conn.execute(
-                text("SELECT id, name FROM sup_categories")
-            ).all()
-        }
-        latest_reps = {}
-        for rp in conn.execute(
-            text(
-                "SELECT task_id, progress_pct, progress_note, report_status, delay_note"
-                " FROM sup_reports WHERE submitted_at IS NOT NULL ORDER BY id DESC"
-            )
-        ).mappings().all():
-            latest_reps.setdefault(rp["task_id"], rp)
+    view_filter = (body or {}).get("filter") if isinstance((body or {}).get("filter"), dict) else {}
+    req_scope = str((body or {}).get("scope") or "").strip()
+    want_dept = (body or {}).get("dept_id")
+    leader_mode = str(
+        (body or {}).get("view_mode") or (body or {}).get("leader_mode") or ""
+    ).strip()
+    top_role_mode = str((body or {}).get("role_mode") or "").strip()
 
-    involved, resp_involved, line_ppl = {}, {}, {}
-    for lr in line_rows:
-        involved.setdefault(lr["task_id"], set()).add(lr["dept_id"])
-        if lr["kind"] == "resp":
-            resp_involved.setdefault(lr["task_id"], set()).add(lr["dept_id"])
-        line_ppl.setdefault(lr["task_id"], set()).update(_line_people(lr))
+    ds = _collect_cockpit_slice(name)
+    tasks = ds["tasks"]
+    if (ds["scope_type"] == "leader" and leader_mode != "all") or (
+        leader_mode == "mine" and ds["scope_type"] in ("leader", "company")
+    ):
+        tasks = [t for t in tasks if t["is_my_lead"]]
+    if req_scope == "dept" and want_dept:
+        did_sc = int(want_dept)
+        tasks = [t for t in tasks if did_sc in t["resp_dept_ids"] or did_sc in t["coop_dept_ids"]]
 
-    vis_tasks = [
-        r for r in rows
-        if _task_visible(r, name, inspectors, dept_admin_of,
-                         involved.get(r["id"]), line_ppl.get(r["id"]))
-    ]
-    todos = [td for td in _my_todos(name) if any(t["id"] == td["task_id"] for t in vis_tasks)]
-
-    def _t_card(r):
-        dl = _safe_date(r["deadline"])
-        is_done = r["stage"] == "archived" or r["status"] == "已完成"
-        is_over = bool(not is_done and dl and dl < today)
-        dids = sorted(resp_involved.get(r["id"]) or {r["dept_id"]})
-        dname = "、".join(dept_names.get(d, str(d)) for d in dids if d)
-        rep = latest_reps.get(r["id"])
-        return {
-            "id": r["id"],
-            "code": r["code"] or f"#{r['id']}",
-            "title": r["title"],
-            "category": cats.get(r["category_id"], ""),
-            "dept_name": dname,
-            "executor": real_names.get(r["executor"] or "", r["executor"] or ""),
-            "status": r["status"],
-            "stage": r["stage"],
-            "deadline": str(r["deadline"] or ""),
-            "overdue": is_over,
-            "due_week": bool(not is_done and dl and today <= dl <= week_end),
-            "due_month": bool(not is_done and dl and today <= dl <= month_end),
-            "progress_pct": rep["progress_pct"] if rep else None,
-            "progress_note": (rep["progress_note"] or "") if rep else "",
-            "delay_note": (rep["delay_note"] or "") if rep else "",
-        }
-
-    cards = [_t_card(r) for r in vis_tasks]
-    active = [c for c in cards if c["stage"] != "archived" and c["status"] != "已完成"]
-    done = [c for c in cards if c["stage"] == "archived" or c["status"] == "已完成"]
-    overdue = [c for c in active if c["overdue"]]
-    due_month = [c for c in active if c["due_month"]]
-    due_week = [c for c in active if c["due_week"]]
-
-    # 部门聚合
-    d_agg = {}
-    for c in cards:
-        dn = c["dept_name"] or "未分部门"
-        st = d_agg.setdefault(dn, {"total": 0, "done": 0, "overdue": 0})
-        st["total"] += 1
-        if c["stage"] == "archived" or c["status"] == "已完成":
-            st["done"] += 1
-        if c["overdue"]:
-            st["overdue"] += 1
-    dept_rank = sorted(
-        [{"name": k, **v, "rate": round(v["done"] * 100 / v["total"], 1) if v["total"] else 0}
-         for k, v in d_agg.items()],
-        key=lambda x: (-x["overdue"], x["rate"], -x["total"]),
-    )
-
-    # 按问题关键词挑选最相关的任务胶囊
-    q = question
-    if any(k in q for k in ("超期", "滞后", "延期", "风险", "落后")):
-        picked = overdue or active[:6]
-    elif any(k in q for k in ("本月", "到期", "临期", "本周", "近期")):
-        picked = sorted(overdue + due_month, key=lambda x: x["deadline"] or "9999")[:8]
-    elif any(k in q for k in ("审批", "待办", "关注", "待阅", "我要")):
-        todo_ids = {td["task_id"] for td in todos}
-        picked = [c for c in cards if c["id"] in todo_ids][:8] or overdue[:6]
-    else:
-        # 按部门名/类别名/标题关键词匹配
-        matched = [
-            c for c in cards
-            if (c["dept_name"] and any(part in q for part in c["dept_name"].split("、") if len(part) >= 2))
-            or (c["category"] and c["category"][:2] in q)
-            or any(tok in c["title"] for tok in re.findall(r"[\u4e00-\u9fffA-Za-z0-9]{2,}", q) if tok not in ("哪些", "什么", "情况", "任务", "进展", "汇总", "统计", "部门", "公司", "督办"))
+    # 尊重当前交叉联动视角（类别显隐、扇区、部门/执行人柱条、主配模式、到期日历、顶部预警卡）
+    vis_cats = view_filter.get("visibleCatIds")
+    if isinstance(vis_cats, list) and vis_cats:
+        vis_set = {int(x) for x in vis_cats if str(x).isdigit()}
+        if vis_set:
+            tasks = [t for t in tasks if t["category_id"] in vis_set]
+    if view_filter.get("categoryId"):
+        tasks = [t for t in tasks if str(t["category_id"]) == str(view_filter["categoryId"])]
+    rmode = view_filter.get("roleMode") or top_role_mode or "resp"
+    if view_filter.get("deptId"):
+        did = int(view_filter["deptId"])
+        tasks = [
+            t
+            for t in tasks
+            if did in (t["coop_dept_ids"] if rmode == "coop" else t["resp_dept_ids"])
         ]
-        picked = (matched or overdue or active)[:8]
+    if view_filter.get("executor"):
+        ex = str(view_filter["executor"])
+        tasks = [
+            t
+            for t in tasks
+            if any(
+                (b["executor"] or "__unassigned__") == ex
+                for b in (t["coop_branches"] if rmode == "coop" else t["resp_branches"])
+            )
+        ]
+    if view_filter.get("dueDate"):
+        tasks = [t for t in tasks if t["deadline"] == view_filter["dueDate"]]
+    kpi_mode = view_filter.get("kpiMode")
+    if kpi_mode == "overdue":
+        tasks = [t for t in tasks if len(t["overdue_resp_depts"]) > 0]
+    elif kpi_mode == "coop_lag":
+        tasks = [t for t in tasks if len(t["coop_lag_depts"]) > 0]
+    elif kpi_mode == "due_month":
+        tasks = [
+            t
+            for t in tasks
+            if not t["done"]
+            and t["deadline"]
+            and ds["bounds"]["today"] <= t["deadline"] <= ds["bounds"]["month_end"]
+        ]
 
-    # 构造数据驱动的结构化回答（既可作底座事实也可在 mock-llm 时直出）
-    def _build_local_answer() -> str:
-        lines_out = []
-        rate = round(len(done) * 100 / len(cards), 1) if cards else 0
-        if any(k in q for k in ("审批", "待办", "待阅", "我要")):
-            if todos:
-                lines_out.append(f"当前您共有 **{len(todos)} 项** 待处理事项（含审批/批示/待阅）：")
-                for td in todos[:6]:
-                    lines_out.append(f"- **[{td.get('code') or '#' + str(td['task_id'])}]** {td.get('title') or ''}（{td.get('kind')}）")
-            else:
-                lines_out.append(f"您当前没有积压的待审批件。您管辖范围内共有在办任务 **{len(active)} 项**，其中超期 **{len(overdue)} 项**、本月到期 **{len(due_month)} 项**。")
-        elif any(k in q for k in ("部门", "排行", "排名", "办结率")):
-            lines_out.append(f"当前管辖范围累计任务 **{len(cards)} 项**（在办 {len(active)} 项、已办结 {len(done)} 项，整体办结率 **{rate}%**）。各责任部门情况如下：")
-            for dr in dept_rank[:8]:
-                warn = f"（⚠ 超期 {dr['overdue']} 项）" if dr["overdue"] else ""
-                lines_out.append(f"- **{dr['name']}**：承办 {dr['total']} 项，办结 {dr['done']} 项（办结率 {dr['rate']}%）{warn}")
-        elif any(k in q for k in ("超期", "滞后", "延期", "风险")):
-            if overdue:
-                lines_out.append(f"当前共有 **{len(overdue)} 项** 超期未办结任务，建议重点督办：")
-                for c in overdue[:6]:
-                    note = f"；最新进展：{c['progress_note']}" if c["progress_note"] else ""
-                    lines_out.append(f"- **[{c['code']}] {c['title']}**（{c['dept_name']}，原定 {c['deadline']}，状态：{c['status']}{note}）")
-            else:
-                lines_out.append(f"当前管辖范围内**无超期任务**，在办 {len(active)} 项中本周到期 {len(due_week)} 项、本月到期 {len(due_month)} 项，整体推进正常。")
-        elif any(k in q for k in ("本月", "到期", "临期", "本周")):
-            urgent = sorted(overdue + due_month, key=lambda x: x["deadline"] or "9999")
-            lines_out.append(f"截至 {today.isoformat()}，共有 **超期 {len(overdue)} 项**、**本周到期 {len(due_week)} 项**、**本月到期 {len(due_month)} 项**（合计需重点盯办 {len(urgent)} 项）：")
-            for c in urgent[:6]:
-                tag = "⚠ 已超期" if c["overdue"] else f"截止 {c['deadline']}"
-                lines_out.append(f"- **[{c['code']}] {c['title']}**（{c['dept_name']} · {c['category']} · {tag}）")
-            if not urgent:
-                lines_out.append("- 本月暂无临期未办结事项。")
-        else:
-            lines_out.append(f"当前管辖范围共有督办任务 **{len(cards)} 项**（在办 {len(active)}、已办结 {len(done)}、办结率 **{rate}%**；超期 {len(overdue)} 项、本月到期 {len(due_month)} 项、您的待办 {len(todos)} 项）。")
-            if picked:
-                lines_out.append("重点相关事项：")
-                for c in picked[:5]:
-                    tag = "超期" if c["overdue"] else c["status"]
-                    pct = f"（进度 {c['progress_pct']}%）" if c["progress_pct"] is not None else ""
-                    lines_out.append(f"- **[{c['code']}] {c['title']}** — {c['dept_name']} · {tag}{pct} · 时限 {c['deadline'] or '未设'}")
-        lines_out.append("\n提示：点击下方任一任务胶囊，可直接从右侧滑出详情并追加领导最新要求。")
-        return "\n".join(lines_out)
-
-    answer = None
-    model_used = "grounded-stats"
-    ctx_obj = {
-        "today": today.isoformat(),
-        "summary": {
-            "total": len(cards), "active": len(active), "done": len(done),
-            "overdue": len(overdue), "due_week": len(due_week),
-            "due_month": len(due_month), "my_todos": len(todos),
-        },
-        "dept_rank": dept_rank[:10],
-        "tasks": [
-            {k: c[k] for k in ("code", "title", "category", "dept_name", "status", "deadline", "overdue", "progress_pct", "progress_note")}
-            for c in (picked[:12] if picked else cards[:12])
-        ],
+    # 构建完整准确的台账快照送入底座模型网关（严禁编造或本地正则假答兜底）
+    compact_tasks = [
+        {
+            "code": t["code"],
+            "title": t["title"],
+            "category": t["category_name"],
+            "l1": t["l1_name"],
+            "l2": t["l2_name"],
+            "l3": t["l3_name"],
+            "resp_depts": t["resp_dept_label"],
+            "coop_depts": t["coop_dept_label"],
+            "deadline": t["deadline"],
+            "status": "已归档" if t["done"] else ("超期" if t["overdue"] else t["status"]),
+            "resp_progress_pct": t["progress_pct"],
+            "coop_progress_pct": t["coop_progress_pct"],
+            "coop_lag_depts": t["coop_lag_depts"],
+            "latest_progress": t["progress"][:180],
+        }
+        for t in tasks[:120]
+    ]
+    summary = {
+        "today": ds["bounds"]["today"],
+        "total_unique_tasks": len(tasks),
+        "active_tasks": sum(1 for t in tasks if not t["done"]),
+        "archived_tasks": sum(1 for t in tasks if t["done"]),
+        "overdue_tasks": sum(1 for t in tasks if t["overdue"]),
+        "due_this_month": sum(
+            1
+            for t in tasks
+            if not t["done"]
+            and t["deadline"]
+            and ds["bounds"]["today"] <= t["deadline"] <= ds["bounds"]["month_end"]
+        ),
     }
-    txt = _call_gateway_chat(
-        "你是国网信通公司「信通千问」督办驾驶舱的领导决策助手。"
-        "只能严格依据给定 JSON 实时台账数据回答，严禁编造任务或数字。"
-        "用简洁、专业的管理汇报口吻，分点给出核心数字、风险点与行动建议（200字以内）。",
-        f"领导提问：{question}\n实时督办台账数据：{json.dumps(ctx_obj, ensure_ascii=False)}",
-        timeout=20,
-    )
-    if txt and len(txt) >= 12 and not txt.startswith("领导提问："):
-        answer = txt
-        model_used = os.environ.get("DSH_PLATFORM_MODEL", "dsh-std")
+
+    try:
+        parsed = call_gateway_json(
+            "你是国网信通公司督办驾驶舱的「督办智能问答」决策参谋。请严格依据给定的实时督办台账 JSON（含唯一任务编号 code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）回答问题：\n"
+            "1. 严禁编造任何不在台账中的任务编号或虚假数字；\n"
+            "2. 提及具体任务时，必须在正文中用方括号引用其固定任务编号，例如 `[G0S78Q2KQPKW]`；\n"
+            "3. 统计口径严守：全盘按唯一任务编号去重，部门主办与配合分账表述；\n"
+            "4. 严格只返回合法 JSON 对象：\n"
+            '{"answer":"简练专业的 Markdown 分析结论（250字以内，含 [任务编号] 引用）","cited_codes":["命中的任务编号1","命中的任务编号2"]}',
+            json.dumps(
+                {"question": question, "summary": summary, "ledger_tasks": compact_tasks},
+                ensure_ascii=False,
+            ),
+            expect_type=dict,
+            timeout=60,
+        )
+    except LLMServiceError as exc:
+        return JSONResponse(
+            {"error": exc.message, "retryable": True}, status_code=exc.status_code
+        )
+
+    answer = str(parsed.get("answer") or "").strip()
     if not answer:
-        answer = _build_local_answer()
+        return JSONResponse(
+            {"error": "大模型未生成有效问答结论，请点击「重试」。", "retryable": True},
+            status_code=422,
+        )
+
+    raw_codes = parsed.get("cited_codes") if isinstance(parsed.get("cited_codes"), list) else []
+    inline_codes = re.findall(r"\[([A-Z0-9_-]{6,24})\]", answer)
+    wanted_codes = list(dict.fromkeys([str(c).strip() for c in raw_codes + inline_codes if str(c).strip()]))
+
+    by_code = {t["code"]: t for t in tasks}
+    matched_tasks = [by_code[c] for c in wanted_codes if c in by_code]
+    if not matched_tasks:
+        # 若回答为宏观汇总未点单号，右侧卡片默认呈现当前口径下最需关注的超期/临期任务
+        matched_tasks = sorted(
+            [t for t in tasks if not t["done"]],
+            key=lambda x: (0 if x["overdue"] else 1, x["deadline"] or "9999"),
+        )[:4]
 
     return {
+        "ok": True,
         "answer": answer,
-        "model_used": model_used,
-        "related_tasks": [
-            {k: c[k] for k in ("id", "code", "title", "status", "deadline", "dept_name", "category", "overdue")}
-            for c in picked[:6]
-        ],
+        "cited_codes": [t["code"] for t in matched_tasks[:4]],
+        "related_tasks": matched_tasks[:4],
+        "tasks": matched_tasks[:4],
     }
 
 
 def sup_export_tasks(request: Request):
-    """专责导某类别台账 Excel（列含分类层级；汇总行直算）。"""
-    name, err = _require_inspector(request)
+    """督办专责导出标准台账 Excel：
+    第 1 列恒为唯一不可变「任务编号」，带完整一二三级分类及主办/配合分区状态，支持原文件修改后直接幂等回导！
+    """
+    _, err = _require_inspector(request)
     if err:
         return err
     cat_id = request.query_params.get("category_id")
-    if not cat_id:
-        return JSONResponse({"error": "category_id required"}, 400)
+    org = _org_map()
+    dept_names = {d["id"]: d["name"] for d in org["departments"]}
+
     with engine.connect() as conn:
-        cat = conn.execute(
-            text("SELECT * FROM sup_categories WHERE id = :i"),
-            {"i": int(cat_id)},
-        ).mappings().first()
-        if not cat:
-            return JSONResponse({"error": "not found"}, 404)
-        cfg = json.loads(cat["config"])
-        tasks = conn.execute(
-            text(
-                "SELECT * FROM sup_tasks WHERE category_id = :c"
-                " AND included ORDER BY id"
-            ),
-            {"c": int(cat_id)},
-        ).mappings().all()
-        recent = conn.execute(
-            text(
-                "SELECT DISTINCT task_id FROM sup_reports"
-                " WHERE submitted_at IS NOT NULL"
-                " AND submitted_at::date"
-                " >= CURRENT_DATE - INTERVAL '7 days'"
-            ),
-        ).scalars().all()
-        # 责任/配合部门取任务全部部门线（责任线可多部门、
-        # 配合线单列）
+        if cat_id:
+            cat = conn.execute(
+                text("SELECT * FROM sup_categories WHERE id = :i"),
+                {"i": int(cat_id)},
+            ).mappings().first()
+            if not cat:
+                return JSONResponse({"error": "任务类别不存在"}, status_code=404)
+            cat_title = cat["name"]
+            cfg = normalize_category_config(_jload_dict(cat["config"]), bool(cat["in_cockpit_chart"]))
+            custom_fields = cfg.get("custom_fields") or []
+            tasks = conn.execute(
+                text("SELECT * FROM sup_tasks WHERE category_id = :c ORDER BY id"),
+                {"c": int(cat_id)},
+            ).mappings().all()
+        else:
+            cat_title = "全类别汇总"
+            custom_fields = []
+            tasks = conn.execute(
+                text("SELECT * FROM sup_tasks ORDER BY category_id, id")
+            ).mappings().all()
+
+        t_ids = [t["id"] for t in tasks] or [-1]
         line_rows = conn.execute(
             text(
-                "SELECT task_id, dept_id, kind FROM sup_task_depts"
-                " WHERE task_id = ANY(:ids) ORDER BY id"
+                "SELECT * FROM sup_task_depts WHERE task_id = ANY(:ids)"
+                " ORDER BY CASE WHEN kind = 'resp' THEN 0 ELSE 1 END, id"
             ),
-            {"ids": [t["id"] for t in tasks] or [-1]},
+            {"ids": t_ids},
         ).mappings().all()
-    recent = set(recent)
-    dept_names = {d["id"]: d["name"]
-                  for d in _org_map()["departments"]}
-    line_map = {}
+
+    lines_by_task: dict[int, list] = {}
     for lr in line_rows:
-        line_map.setdefault(lr["task_id"], {"resp": [],
-                                            "assist": []})
-        line_map[lr["task_id"]][lr["kind"]].append(
-            dept_names.get(lr["dept_id"], ""))
-    colmap = {
-        "交办时间": "assign_date", "任务内容": "title",
-        "完成标准": "accept_criteria", "牵头领导": "lead_leader",
-        "完成时限": "deadline", "完成情况": "progress",
-        "完成状态": "status", "备注": "remark",
-        "下达领导": "issue_leader", "主要负责人": "principal",
-        "编号": "code",
-    }
-    levels = cfg.get("levels") or []
-    level_names = [
-        lv["name"] if isinstance(lv, dict) else str(lv)
-        for lv in levels
+        lines_by_task.setdefault(lr["task_id"], []).append(lr)
+
+    base_headers = [
+        "任务编号",
+        "Ⅰ级分类",
+        "Ⅱ级分类",
+        "Ⅲ级分类",
+        "任务内容",
+        "交办时间",
+        "责任部门",
+        "主办进展与状态",
+        "配合部门",
+        "配合进展与状态",
+        "完成时限",
+        "完成状态",
+        "是否纳入督办",
+        "备注",
     ]
-    columns = list(cfg.get("columns") or [])
-    custom_fields = cfg.get("custom_fields") or []
-    export_cols = columns + [cf["name"] for cf in custom_fields if cf.get("name")]
+    cf_headers = [cf["label"] for cf in custom_fields if cf.get("label")]
+    headers = base_headers + cf_headers
+
     rows = []
-    doing = 0
+    active_cnt = overdue_cnt = 0
+    today_iso = datetime.date.today().isoformat()
+
     for t in tasks:
-        classify = json.loads(t["classify"] or "[]")
-        extra_map = json.loads(t["extra"] or "{}")
-        cvals = [
-            str(classify[i]) if i < len(classify) else ""
-            for i in range(len(level_names))
+        t_lines = lines_by_task.get(t["id"], [])
+        resp_l = [l for l in t_lines if l["kind"] == "resp"]
+        coop_l = [l for l in t_lines if l["kind"] == "coop"]
+
+        resp_names = "、".join(dept_names.get(l["dept_id"], "") for l in resp_l)
+        coop_names = "、".join(dept_names.get(l["dept_id"], "") for l in coop_l)
+
+        def _fmt_branch_prog(blist):
+            parts = []
+            for l in blist:
+                dnm = dept_names.get(l["dept_id"], "")
+                pct_s = f"{int(round(l['progress_pct']))}%" if l.get("progress_pct") is not None else ""
+                st_s = "已结项" if l["line_status"] in ("line_completed", "archived") else (l.get("report_status") or "推进中")
+                note_s = (l.get("progress_note") or "").strip()
+                seg = f"{dnm}({st_s}{' ' + pct_s if pct_s else ''})"
+                if note_s:
+                    seg += f"：{note_s}"
+                parts.append(seg)
+            return "；".join(parts)
+
+        if t["stage"] != "archived":
+            active_cnt += 1
+            if t["deadline"] and t["deadline"] < today_iso:
+                overdue_cnt += 1
+
+        extra_map = _jload_dict(t.get("extra"))
+        row = [
+            t["code"],
+            t.get("l1_name") or "",
+            t.get("l2_name") or "",
+            t.get("l3_name") or "",
+            t["title"],
+            t["assign_date"] or "",
+            resp_names,
+            _fmt_branch_prog(resp_l),
+            coop_names,
+            _fmt_branch_prog(coop_l),
+            t["deadline"] or "",
+            "已完成" if t["stage"] == "archived" else (t["status"] or "推进中"),
+            "是" if t["included"] else "否",
+            t["remark"] or "",
         ]
-        dept = dept_names.get(t["dept_id"], "")
-        lm = line_map.get(t["id"], {"resp": [], "assist": []})
-        row = list(cvals)
-        for c in columns:
-            if c == "责任部门":
-                row.append("、".join(lm["resp"]) or dept)
-            elif c == "配合部门":
-                row.append("、".join(lm["assist"]))
-            else:
-                row.append(t[colmap.get(c, "title")] or "")
         for cf in custom_fields:
-            if cf.get("name"):
-                row.append(extra_map.get(cf["key"], "") or "")
+            if cf.get("label"):
+                row.append(str(extra_map.get(cf["key"], "") or ""))
         rows.append(row)
-        if t["status"] == "推进中":
-            doing += 1
-    updated = sum(1 for t in tasks if t["id"] in recent)
+
     summary = (
-        f"{cat['name']}督办任务有 {doing} 项推进中，"
-        f"本周更新进度 {updated} 项"
+        f"{cat_title}共导出 {len(tasks)} 项唯一任务（在办 {active_cnt} 项、超期 {overdue_cnt} 项）。"
+        "提示：首列「任务编号」为终身唯一主键，修改其余列后重新导入即可原地幂等更新。"
     )
     from app.xexport import export_tasks_xlsx
 
-    data = export_tasks_xlsx(
-        cat["name"], export_cols, level_names, rows, summary)
+    xlsx_bytes = export_tasks_xlsx(cat_title, headers, rows, summary)
+    fn_suffix = f"cat-{cat_id}" if cat_id else "all"
     return Response(
-        data,
-        media_type="application/vnd.openxmlformats-officedocument"
-                   ".spreadsheetml.sheet",
-        headers={"content-disposition":
-                 f"attachment; filename=tasks-{cat_id}.xlsx"},
+        xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"content-disposition": f"attachment; filename=supervision-ledger-{fn_suffix}.xlsx"},
     )
-

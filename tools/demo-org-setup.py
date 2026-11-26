@@ -1,87 +1,81 @@
-"""演示栈组织配置：建 8 部门、13 人分部门、部门三角色、主要负责人
-与督办专责。ISC 名录经 mock-isc 启动推送只落 isc_* 原始表；平台
-`departments`/`dept_roles` 是管理员手工投影（管理视图或本脚本）——
-fresh 栈必须跑一遍，否则督办四视角拿不到任何身份。
+"""智慧督办 2.0 演示组织初始化：锚定 ISC「信通分公司 (org_xt_01)」、同步 10 个部门/中心并配置三权角色。
 
-用法：uv run --with requests python tools/demo-org-setup.py [ORIGIN]
-ORIGIN 缺省为试用笔记本的 funnel 地址；管理员 admin/wsad8246。
-幂等性：fresh 库按序建并校验 id；重跑撞 409 会响亮报错（防静默错位）。
+用法：python3 tools/demo-org-setup.py [ORIGIN]
 """
+import os
 import re
 import sys
+import urllib3
 
 import requests
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1
-          else "https://djl-lenovo-xiaoxinair-15itl-2021.tailc74bfe.ts.net:8443")
-API = f"{ORIGIN}/services/supervision/api/admin"
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# departments 快照（id 顺序即创建顺序，种子脚本按 id 引用部门）
-DEPTS = ["办公室", "信息运维班", "发展策划部", "财务资产部",
-         "人力资源部", "安全监察部", "信息通信分公司", "调度自动化班"]
-USER_DEPT = {"lim": 1, "zhangwg": 1, "huy": 2, "zhengj": 2, "liuy": 3,
-             "maj": 3, "chenmh": 4, "xuf": 4, "wangyy": 5, "zhaop": 6,
-             "sunl": 7, "wux": 8, "zhout": 8}
-# dept_roles 快照（平台表：每部门 admin/head/leader 三行折成一组 PUT）
-DEPT_ROLES = {
-    1: {"admin": "lim", "head": "zhangwg", "leader": "sunl"},
-    2: {"admin": "zhengj", "head": "zhengj", "leader": "sunl"},
-    3: {"admin": "maj", "head": "liuy", "leader": "sunl"},
-    4: {"admin": "xuf", "head": "chenmh", "leader": "sunl"},
-    5: {"admin": "wangyy", "head": "wangyy", "leader": "sunl"},
-    6: {"admin": "zhaop", "head": "zhaop", "leader": "sunl"},
-    7: {"admin": "sunl", "head": "sunl"},
-    8: {"admin": "zhout", "head": "zhout", "leader": "sunl"},
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
+API = f"{ORIGIN}/services/supervision/api"
+
+# 按部门名称配置部门管理员 / 部门负责人 / 分管领导（幂等）
+DEPT_ROLES_BY_NAME = {
+    "综合管理部": {"admin": "lim", "head": "daic", "leader": "zhangwg"},
+    "技术发展部": {"admin": "liuy", "head": "liuy", "leader": "daic"},
+    "安全监察部": {"admin": "zhaop", "head": "zhaop", "leader": "zhangwg"},
+    "党委党建部": {"admin": "xielj", "head": "xielj", "leader": "zhangwg"},
+    "财务资产部": {"admin": "chenmh", "head": "chenmh", "leader": "daic"},
+    "调控中心": {"admin": "zhout", "head": "zhout", "leader": "zhangwg"},
+    "数字业务服务中心": {"admin": "pengyz", "head": "pengyz", "leader": "daic"},
+    "数字平台架构中心": {"admin": "wangss", "head": "wangss", "leader": "daic"},
+    "数据资产运营中心": {"admin": "liumc", "head": "liumc", "leader": "daic"},
+    "通信建设运维中心": {"admin": "wux", "head": "wux", "leader": "zhangwg"},
 }
 
 
 def login(username, password):
-    """ISC 登录 → 平台 OAuth 会话 cookie（与业务 API 同源可用）。"""
     s = requests.Session()
-    # 宿主 shell 常带 HTTP_PROXY 会劫持本机请求
     s.trust_env = False
+    s.verify = False
     r = s.get(f"{ORIGIN}/hub/login", timeout=30)
     assert "isc_sso/oauth2.0/authorize" in r.url, r.url
-    hidden = dict(re.findall(
-        r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
+    hidden = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
     r = s.post(r.url, data={
-        "login_name": username, "password": password, **hidden,
+        "login_name": username,
+        "password": password,
+        **hidden,
     }, timeout=30, allow_redirects=True)
-    assert "账号或口令错误" not in r.text and "已停用" not in r.text, \
-        f"ISC 登录失败: {username}"
-    r = s.get(f"{ORIGIN}/services/platform/oauth_login",
-              timeout=30, allow_redirects=True)
-    assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code} {r.url}"
+    assert "账号或口令错误" not in r.text, f"ISC 登录失败: {username}"
+    r = s.get(f"{ORIGIN}/services/supervision/oauth_login", timeout=30, allow_redirects=True)
+    assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code}"
     return s
 
 
-sa = login("admin", "wsad8246")
+if __name__ == "__main__":
+    sa = login(
+        os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430"),
+        os.environ.get("DSH_ADMIN_PASS", "wsad8246"),
+    )
+    tree = sa.get(f"{API}/admin/org/scope", timeout=20).json().get("orgs", [])
+    xt = next(
+        (o for o in tree if "信息通信分公司" in (o.get("bizorg_name") or "") or o.get("bizorg_id") == "o1"),
+        None,
+    )
+    target_org_id = os.environ.get("DSH_SCOPE_ORG_ID") or (xt["bizorg_id"] if xt else "o1")
+    r = sa.put(f"{API}/admin/org/scope", json={
+        "scope_org_id": target_org_id,
+        "sync": True,
+        "disable_outside": True,
+    }, timeout=30)
+    assert r.status_code == 200, f"scope sync failed: {r.status_code} {r.text}"
+    print("[scope]", r.json().get("scope"), r.json().get("sync"))
 
-# ① 部门：fresh 库按序建（重跑撞 409 会响亮报错，不静默错位）
-for i, name in enumerate(DEPTS, start=1):
-    r = sa.post(f"{API}/departments", json={"name": name}, timeout=15)
-    assert r.status_code == 201, f"建部门 {name}: {r.status_code} {r.text}"
-    did = r.json()["id"]
-    assert did == i, f"部门 id 错位: {name} 期望 {i} 实得 {did}"
-    print(f"[dept] #{did} {name}")
+    org = sa.get(f"{API}/org", timeout=15).json()
+    for dp in org.get("departments", []):
+        roles = DEPT_ROLES_BY_NAME.get(dp["name"])
+        if roles:
+            rr = sa.put(f"{API}/admin/departments/{dp['id']}/roles", json=roles, timeout=15)
+            assert rr.status_code == 200, f"roles {dp['name']}: {rr.text}"
+            print(f"[roles] {dp['name']} -> {roles}")
 
-# ② 分部门（13 人）
-for u, d in USER_DEPT.items():
-    r = sa.put(f"{API}/users/{u}/department", json={"dept_id": d},
-               timeout=15)
-    assert r.status_code == 200, f"分部门 {u}: {r.status_code} {r.text}"
-print("[users] 13 人分部门完成")
-
-# ③ 部门三角色（8 组 PUT，各自全量覆盖）
-for d, roles in DEPT_ROLES.items():
-    r = sa.put(f"{API}/departments/{d}/roles", json=roles, timeout=15)
-    assert r.status_code == 200, f"三角色 dept{d}: {r.status_code} {r.text}"
-print("[roles] 8 部门三角色完成")
-
-# ④ 主要负责人 + 督办专责
-r = sa.put(f"{API}/org/principal", json={"username": "sunl"}, timeout=15)
-assert r.status_code == 200, f"principal: {r.status_code} {r.text}"
-r = sa.put(f"{API}/org/inspectors", json={"usernames": ["zhangwg"]},
-           timeout=15)
-assert r.status_code == 200, f"inspectors: {r.status_code} {r.text}"
-print("[org] principal=sunl inspectors=[zhangwg] 完成")
+    r = sa.put(f"{API}/admin/org/principal", json={"username": "zhangwg"}, timeout=15)
+    assert r.status_code == 200, r.text
+    r = sa.put(f"{API}/admin/org/inspectors", json={"usernames": ["lim"]}, timeout=15)
+    assert r.status_code == 200, r.text
+    print("[org] principal=zhangwg, inspectors=['lim'] DONE")

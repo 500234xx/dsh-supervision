@@ -1,341 +1,306 @@
-// 督办类别配置抽屉（字段、层级、自定义字段、审批链与填报周期）
-import React, { useState } from 'react';
+// 智慧督办 2.0：5大预置+自定义任务类别字段矩阵配置抽屉 & 一二级分类标准词库维护抽屉
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-    BUILTIN_FIELDS,
+    API,
     CUSTOM_TYPES,
     CUSTOM_TYPE_NAMES,
-    FLOW_REQUIRED,
-    PERIOD_NAMES,
-    SOURCE_NAMES,
-    STAGE_SECTIONS,
-    STEP_ROLE_NAMES,
+    FIELD_META,
+    FREQ_NAMES,
 } from '../constants.js';
 import { Button, Drawer, Field, Pill } from '../components/primitives.jsx';
 
-function StepsEditor({ steps, onChange, t }) {
-    const move = (i, d) => {
-        const j = i + d;
-        if (j < 0 || j >= steps.length) return;
-        const next = [...steps];
-        [next[i], next[j]] = [next[j], next[i]];
-        onChange(next);
-    };
-    const setField = (i, k, v) =>
-        onChange(steps.map((s, x) => (x === i ? { ...s, [k]: v } : s)));
-    return (
-        <div data-testid="sup-steps-editor">
-            {steps.map((s, i) => (
-                <div key={i} className="dws-todo" style={{ cursor: 'default' }}>
-                    <select className="dws-in auto" style={{ width: 130 }} value={s.role}
-                        onChange={(e) => setField(i, 'role', e.target.value)}>
-                        {Object.entries(STEP_ROLE_NAMES).map(([k, v]) =>
-                            <option key={k} value={k}>{v}</option>)}
-                    </select>
-                    <select className="dws-in auto" style={{ width: 90 }} value={s.kind || 'approve'}
-                        onChange={(e) => setField(i, 'kind', e.target.value)}>
-                        <option value="approve">{t('kindApprove')}</option>
-                        <option value="read">{t('kindRead')}</option>
-                    </select>
-                    <span style={{ flex: 1 }} />
-                    <button className="dws-mini" onClick={() => move(i, -1)}>↑</button>
-                    <button className="dws-mini" onClick={() => move(i, 1)}>↓</button>
-                    <button className="dws-mini"
-                        onClick={() => onChange(steps.filter((_, x) => x !== i))}>✕</button>
-                </div>
-            ))}
-            <Button variant="outline" data-testid="sup-add-step"
-                onClick={() => onChange([...steps, { role: 'dept_head', kind: 'approve' }])}>
-                {t('addStep')}
-            </Button>
-        </div>
-    );
-}
-
-function PeriodsEditor({ periods, onChange, t }) {
-    const setP = (i, k, v) =>
-        onChange(periods.map((p, x) => (x === i ? { ...p, [k]: v } : p)));
-    const num = (v) => (v === '' ? 1 : Math.max(1, Math.min(31, Number(v) || 1)));
-    return (
-        <div data-testid="sup-periods-editor">
-            {periods.map((p, i) => (
-                <div key={i} className="dws-subcard">
-                    <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <select className="dws-in auto" style={{ width: 70 }} value={p.period}
-                            onChange={(e) => setP(i, 'period', e.target.value)}>
-                            {Object.entries(PERIOD_NAMES).map(([k, v]) =>
-                                <option key={k} value={k}>{v}</option>)}
-                        </select>
-                        <label style={{ fontSize: 12 }}>{t('genDay')}
-                            <input type="number" className="dws-in auto" style={{ width: 56, marginLeft: 4 }}
-                                value={p.gen_day} onChange={(e) => setP(i, 'gen_day', num(e.target.value))} /></label>
-                        <label style={{ fontSize: 12 }}>{t('dueDay')}
-                            <input type="number" className="dws-in auto" style={{ width: 56, marginLeft: 4 }}
-                                value={p.due_day} onChange={(e) => setP(i, 'due_day', num(e.target.value))} /></label>
-                        <span style={{ flex: 1 }} />
-                        <button className="dws-mini"
-                            onClick={() => onChange(periods.filter((_, x) => x !== i))}>✕</button>
-                    </div>
-                    <StepsEditor steps={p.steps || []}
-                        onChange={(s) => setP(i, 'steps', s)} t={t} />
-                </div>
-            ))}
-            <Button variant="outline" data-testid="sup-add-period"
-                onClick={() => onChange([...periods, {
-                    period: 'weekly', gen_day: 1, due_day: 5, steps: [],
-                }])}>
-                {t('addPeriod')}
-            </Button>
-        </div>
-    );
-}
-
-// 分类层级编辑器：0-3 级，每级名字 + 取值方式（自填分类值 / 按责任部门）
-function LevelsEditor({ levels, onChange, t }) {
-    const setLv = (i, k, v) =>
-        onChange(levels.map((lv, x) => (x === i ? { ...lv, [k]: v } : lv)));
-    return (
-        <div data-testid="sup-levels-editor">
-            {levels.map((lv, i) => (
-                <div key={i} className="dws-todo" style={{ cursor: 'default' }}>
-                    <span className="dws-muted" style={{ fontSize: 12 }}>{i + 1}.</span>
-                    <input className="dws-in" value={lv.name || ''} placeholder={t('levelNamePh')}
-                        data-testid={`sup-lv-name-${i}`}
-                        onChange={(e) => setLv(i, 'name', e.target.value)} />
-                    <select className="dws-in auto" style={{ width: 130 }} value={lv.field || ''}
-                        data-testid={`sup-lv-field-${i}`}
-                        onChange={(e) => setLv(i, 'field', e.target.value || undefined)}>
-                        <option value="">{t('levelCustom')}</option>
-                        <option value="dept">{t('levelDept')}</option>
-                    </select>
-                    <button className="dws-mini"
-                        onClick={() => onChange(levels.filter((_, x) => x !== i))}>✕</button>
-                </div>
-            ))}
-            {levels.length < 3 && (
-                <Button variant="outline" data-testid="sup-add-level"
-                    onClick={() => onChange([...levels, { name: '' }])}>
-                    {t('addLevel')}
-                </Button>)}
-        </div>
-    );
-}
-
-// 自定义字段编辑器：key / 名称 / 类型（单选要给选项）/ 必填
-function CustomFieldsEditor({ fields, onChange, t }) {
+function CustomFieldsEditor({ fields, onChange }) {
     const nextKey = () => {
         let n = 1;
-        const used = new Set(fields.map((f) => f.key));
+        const used = new Set((fields || []).map((f) => f.key));
         while (used.has(`cf${n}`)) n += 1;
         return `cf${n}`;
     };
     const setF = (i, k, v) =>
-        onChange(fields.map((f, x) => (x === i ? { ...f, [k]: v } : f)));
+        onChange((fields || []).map((f, x) => (x === i ? { ...f, [k]: v } : f)));
     return (
         <div data-testid="sup-cf-editor">
-            {fields.map((f, i) => (
+            {(fields || []).map((f, i) => (
                 <div key={i} className="dws-subcard">
                     <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input className="dws-in auto" style={{ width: 100 }} value={f.key} placeholder="key"
+                        <input className="dws-in auto" style={{ width: 96 }} value={f.key} placeholder="字段键"
                             data-testid={`sup-cf-key-${i}`}
                             onChange={(e) => setF(i, 'key', e.target.value)} />
-                        <input className="dws-in" style={{ flex: 1, minWidth: 120 }} value={f.label} placeholder={t('cfLabelPh')}
+                        <input className="dws-in" style={{ flex: 1, minWidth: 130 }} value={f.label} placeholder="显示名称"
                             data-testid={`sup-cf-label-${i}`}
                             onChange={(e) => setF(i, 'label', e.target.value)} />
-                        <select className="dws-in auto" style={{ width: 90 }} value={f.type}
+                        <select className="dws-in auto" style={{ width: 92 }} value={f.type}
                             data-testid={`sup-cf-type-${i}`}
                             onChange={(e) => setF(i, 'type', e.target.value)}>
                             {CUSTOM_TYPES.map((ty) => (
-                                <option key={ty} value={ty}>{CUSTOM_TYPE_NAMES[ty]}</option>))}
+                                <option key={ty} value={ty}>{CUSTOM_TYPE_NAMES[ty]}</option>
+                            ))}
                         </select>
                         <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
                             <input type="checkbox" checked={Boolean(f.required)}
-                                onChange={(e) => setF(i, 'required', e.target.checked)} />
-                            {' '}{t('cfRequired')}
+                                onChange={(e) => setF(i, 'required', e.target.checked)} /> 必填
                         </label>
-                        <button className="dws-mini"
+                        <button type="button" className="dws-mini"
                             onClick={() => onChange(fields.filter((_, x) => x !== i))}>✕</button>
                     </div>
                     {f.type === 'select' && (
-                        <input className="dws-in" placeholder={t('cfOptionsPh')}
+                        <input className="dws-in" placeholder="单选候选项（逗号分隔）"
                             value={(f.options || []).join('，')}
                             data-testid={`sup-cf-opts-${i}`}
                             onChange={(e) => setF(i, 'options',
-                                e.target.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean))} />)}
+                                e.target.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean))} />
+                    )}
                 </div>
             ))}
             <Button variant="outline" data-testid="sup-add-cf"
-                onClick={() => onChange([...fields,
-                    { key: nextKey(), label: '', type: 'text' }])}>
-                {t('addCustomField')}
+                onClick={() => onChange([...(fields || []), { key: nextKey(), label: '', type: 'text' }])}>
+                + 添加自定义扩展字段
             </Button>
         </div>
     );
 }
 
-function CatForm({ cat, t, onClose, onSaved }) {
-    // cat 为 null → 新建；否则编辑
+function CatForm({ cat, onClose, onSaved }) {
     const isNew = !cat;
+    const initFields = cat?.config?.fields || {
+        standard: true,
+        progress_pct: true,
+        dept_head: true,
+        lead_leader: true,
+        issue_leader: true,
+    };
     const [form, setForm] = useState({
         name: cat?.name || '',
         code: cat?.code || '',
         enabled: cat?.enabled ?? true,
-        columns: cat?.config?.columns || [...BUILTIN_FIELDS],
-        required: cat?.config?.required || [...FLOW_REQUIRED],
-        sources: cat?.config?.sources || ['manual'],
-        levels: cat?.config?.levels || [],
+        in_cockpit_chart: cat?.in_cockpit_chart ?? (cat?.config?.in_cockpit_chart ?? true),
+        default_freq: cat?.config?.default_freq || 'monthly',
+        fields: { ...initFields },
         customFields: cat?.config?.custom_fields || [],
-        periods: cat?.config?.report?.periods || [
-            { period: 'weekly', gen_day: 1, due_day: 5, steps: [] },
-        ],
-        compSteps: cat?.config?.completion?.steps || [],
-        score: Boolean(cat?.config?.completion?.score),
-        change: cat?.config?.change?.steps || [],
-        assess: cat?.config?.assess?.steps || [],
     });
     const [err, setErr] = useState(null);
     const [busy, setBusy] = useState(false);
-    const toggle = (list, v) =>
-        list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+
+    const toggleField = (k) => {
+        setForm({
+            ...form,
+            fields: { ...form.fields, [k]: !form.fields[k] },
+        });
+    };
+
     const save = async () => {
-        setBusy(true); setErr(null);
+        if (!form.name.trim()) {
+            setErr('请填写任务类别名称');
+            return;
+        }
+        setBusy(true);
+        setErr(null);
         const config = {
-            columns: form.columns,
-            required: form.required.filter((f) => form.columns.includes(f)),
-            sources: form.sources,
-            classify: cat?.config?.classify || [],
-            levels: form.levels
-                .filter((lv) => (lv.name || '').trim())
-                .map((lv) => (lv.field ? { name: lv.name, field: lv.field } : { name: lv.name })),
-            custom_fields: form.customFields
+            ...(cat?.config || {}),
+            fields: form.fields,
+            in_cockpit_chart: Boolean(form.in_cockpit_chart),
+            default_freq: form.default_freq,
+            sources: cat?.config?.sources || ['upload', 'doc', 'sheet', 'manual'],
+            custom_fields: (form.customFields || [])
                 .filter((f) => f.key.trim() && f.label.trim())
                 .map((f) => {
-                    const out = { key: f.key, label: f.label, type: f.type };
+                    const out = { key: f.key.trim(), label: f.label.trim(), type: f.type };
                     if (f.type === 'select') out.options = f.options || [];
                     if (f.required) out.required = true;
                     return out;
                 }),
-            report: { periods: form.periods },
-            completion: { steps: form.compSteps, score: form.score },
-            change: { steps: form.change },
-            assess: { steps: form.assess },
         };
         try {
             if (isNew) {
                 await api('/categories', {
                     method: 'POST',
                     body: JSON.stringify({
-                        name: form.name, code: form.code, config,
+                        name: form.name.trim(),
+                        code: form.code.trim() || undefined,
+                        in_cockpit_chart: Boolean(form.in_cockpit_chart),
+                        config,
                     }),
                 });
             } else {
                 await api(`/categories/${cat.id}`, {
                     method: 'PATCH',
                     body: JSON.stringify({
-                        name: form.name, enabled: form.enabled, config,
+                        name: form.name.trim(),
+                        enabled: Boolean(form.enabled),
+                        in_cockpit_chart: Boolean(form.in_cockpit_chart),
+                        config,
                     }),
                 });
             }
             onSaved();
-        } catch (e) { setErr(e.message); } finally { setBusy(false); }
+        } catch (e) {
+            setErr(e.message);
+        } finally {
+            setBusy(false);
+        }
     };
+
     return (
         <div data-testid="sup-cat-form">
-            <Field label={t('catName')}>
-                <input className="dws-in" value={form.name} data-testid="sup-cat-name"
-                    onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            {isNew && (
-                <Field label={t('catCode')}>
-                    <input className="dws-in" value={form.code} data-testid="sup-cat-code"
-                        placeholder="如 ZJH" onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>)}
-            {!isNew && (
-                <label style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
-                    <input type="checkbox" checked={form.enabled} data-testid="sup-cat-enabled"
-                        onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
-                    {' '}{t('catEnabled')}
-                </label>)}
-            <Field label={t('showFields')}>
-                <div data-testid="sup-cat-columns">
-                    {BUILTIN_FIELDS.map((f) => (
-                        <label key={f} className={`dws-chip ${form.columns.includes(f) ? 'on' : ''}`}>
-                            <input type="checkbox" checked={form.columns.includes(f)}
-                                disabled={FLOW_REQUIRED.includes(f)}
-                                onChange={() => setForm({ ...form, columns: toggle(form.columns, f) })} />
-                            {f}
-                        </label>))}
-                </div></Field>
-            <Field label={t('requiredFields')}>
-                <div data-testid="sup-cat-required">
-                    {form.columns.map((f) => (
-                        <label key={f} className={`dws-chip ${form.required.includes(f) ? 'on' : ''}`}>
-                            <input type="checkbox" checked={form.required.includes(f)}
-                                onChange={() => setForm({ ...form, required: toggle(form.required, f) })} />
-                            {f}
-                        </label>))}
-                </div></Field>
-            <Field label={t('sources')}>
-                <div data-testid="sup-cat-sources">
-                    {Object.entries(SOURCE_NAMES).map(([k, v]) => (
-                        <label key={k} className={`dws-chip ${form.sources.includes(k) ? 'on' : ''}`}>
-                            <input type="checkbox" checked={form.sources.includes(k)}
-                                onChange={() => setForm({ ...form, sources: toggle(form.sources, k) })} />
-                            {v}
-                        </label>))}
-                </div></Field>
-            <Field label={t('levelsCfg')}>
-                <LevelsEditor levels={form.levels}
-                    onChange={(l) => setForm({ ...form, levels: l })} t={t} /></Field>
-            <Field label={t('customFields')}>
+            <div style={{ display: 'grid', gridTemplateColumns: isNew ? '1.4fr 1fr' : '1fr', gap: 10 }}>
+                <Field label="任务类别名称 *">
+                    <input className="dws-in" value={form.name} data-testid="sup-cat-name"
+                        placeholder="如：专项攻坚督办任务"
+                        onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                </Field>
+                {isNew && (
+                    <Field label="类别编码（可选，留空自动生成）">
+                        <input className="dws-in" value={form.code} data-testid="sup-cat-code"
+                            placeholder="如 ZXGJ"
+                            onChange={(e) => setForm({ ...form, code: e.target.value })} />
+                    </Field>
+                )}
+            </div>
+
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', margin: '4px 0 12px' }}>
+                {!isNew && (
+                    <label style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                        <input type="checkbox" checked={form.enabled} data-testid="sup-cat-enabled"
+                            onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+                        启用该任务类别
+                    </label>
+                )}
+                <label style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={form.in_cockpit_chart} data-testid="sup-cat-in-chart"
+                        onChange={(e) => setForm({ ...form, in_cockpit_chart: e.target.checked })} />
+                    计入驾驶舱「任务类别分布环图」
+                </label>
+            </div>
+
+            <Field label="默认周期填报频率（执行人在 1.2 承接时可按支线微调）">
+                <select className="dws-in" value={form.default_freq}
+                    data-testid="sup-cat-default-freq"
+                    onChange={(e) => setForm({ ...form, default_freq: e.target.value })}>
+                    {Object.entries(FREQ_NAMES).map(([k, v]) => (
+                        <option key={k} value={k}>{v}</option>
+                    ))}
+                </select>
+            </Field>
+
+            <Field label="差异化字段显隐与审批角色矩阵（√ 启用 / - 不设）">
+                <div className="dws-card" style={{ margin: 0 }}>
+                    <table className="dws-table">
+                        <thead>
+                            <tr>
+                                <th>受控字段 / 角色</th>
+                                <th>作用说明</th>
+                                <th style={{ width: 95, textAlign: 'center' }}>当前状态</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {FIELD_META.map((fm) => {
+                                const on = Boolean(form.fields[fm.key]);
+                                return (
+                                    <tr key={fm.key}>
+                                        <td style={{ fontWeight: 600 }}>{fm.label}</td>
+                                        <td className="dws-muted" style={{ fontSize: 12 }}>{fm.desc}</td>
+                                        <td style={{ textAlign: 'center' }}>
+                                            <button type="button"
+                                                data-testid={`sup-cat-fld-${fm.key}`}
+                                                className={`dws-mini ${on ? 'pri' : ''}`}
+                                                onClick={() => toggleField(fm.key)}>
+                                                {on ? '√ 启用' : '- 不设'}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+                <div className="dws-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                    注：任务编号（系统自动生成不可改）、一/二/三级分类、交办时间、任务内容、责任/配合部门、执行人、监管主任（选填）、完成时限、完成情况、完成状态、是否纳入督办、备注为全类别公共底座字段。
+                </div>
+            </Field>
+
+            <Field label="自定义扩展字段（可选）">
                 <CustomFieldsEditor fields={form.customFields}
-                    onChange={(f) => setForm({ ...form, customFields: f })} t={t} /></Field>
-            {STAGE_SECTIONS.map(([key, label]) => (
-                <Field key={key} label={`${t('stageCfg')}：${label}`}>
-                    <StepsEditor steps={form[key === 'completion' ? 'compSteps' : key]}
-                        onChange={(s) => setForm({
-                            ...form,
-                            [key === 'completion' ? 'compSteps' : key]: s,
-                        })} t={t} /></Field>))}
-            <Field label={t('reportPeriods')}>
-                <PeriodsEditor periods={form.periods}
-                    onChange={(p) => setForm({ ...form, periods: p })} t={t} /></Field>
-            <label style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>
-                <input type="checkbox" checked={form.score} data-testid="sup-cat-score"
-                    onChange={(e) => setForm({ ...form, score: e.target.checked })} />
-                {' '}{t('scoreOn')}
-            </label>
+                    onChange={(cf) => setForm({ ...form, customFields: cf })} />
+            </Field>
+
             {err && <div className="dws-err">{err}</div>}
-            <div style={{ display: 'flex', gap: 8 }}>
-                <Button variant="primary" disabled={busy} onClick={save}
-                    data-testid="sup-cat-save">{t('save')}</Button>
-                <Button variant="outline" onClick={onClose}>{t('cancel')}</Button>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                <Button variant="primary" disabled={busy} onClick={save} data-testid="sup-cat-save">
+                    {busy ? '保存中…' : '保存配置'}
+                </Button>
+                <Button variant="outline" onClick={onClose}>取消</Button>
             </div>
         </div>
     );
 }
 
-export function CatAdmin({ cats, t, onClose, onSaved }) {
-    const [editing, setEditing] = useState(undefined); // undefined 列表 / null 新建
+export function CatAdmin({ cats, onClose, onSaved }) {
+    const [editing, setEditing] = useState(undefined);
     return (
-        <Drawer testid="sup-cat-admin" kind="mid" title={t('catAdmin')}
+        <Drawer testid="sup-cat-admin" kind="wide" width={780}
+            title="任务类别与字段矩阵配置"
             onClose={onClose}>
             {editing === undefined ? (
                 <>
-                    {cats.map((c) => (
-                        <div key={c.id} className="dws-todo" style={{ justifyContent: 'space-between' }}
-                            data-testid={`sup-cat-row-${c.id}`}>
-                            <span>{c.name}{c.enabled ? '' : <Pill tone="muted" style={{ marginLeft: 6 }}>{t('disabled')}</Pill>}</span>
-                            <span style={{ display: 'flex', gap: 6 }}>
-                                <button className="dws-mini" data-testid={`sup-cat-edit-${c.id}`}
-                                    onClick={() => setEditing(c)}>{t('edit')}</button>
-                            </span>
-                        </div>
-                    ))}
-                    <Button variant="primary" data-testid="sup-cat-new"
-                        style={{ marginTop: 8 }}
-                        onClick={() => setEditing(null)}>{t('newCat')}</Button>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                        <span className="dws-muted" style={{ fontSize: 12.5 }}>
+                            系统预置 5 大标准督办类别，支持按类别精确控制字段显隐与审批层级，也可按需新增自定义任务类别。
+                        </span>
+                        <Button variant="primary" data-testid="sup-cat-new" onClick={() => setEditing(null)}>
+                            + 新建任务类别
+                        </Button>
+                    </div>
+                    <div className="dws-card" style={{ margin: 0, overflowX: 'auto' }}>
+                        <table className="dws-table">
+                            <thead>
+                                <tr>
+                                    <th>任务类别</th>
+                                    <th style={{ textAlign: 'center' }}>完成标准</th>
+                                    <th style={{ textAlign: 'center' }}>完成进度%</th>
+                                    <th style={{ textAlign: 'center' }}>部门负责人</th>
+                                    <th style={{ textAlign: 'center' }}>牵头领导</th>
+                                    <th style={{ textAlign: 'center' }}>下达领导</th>
+                                    <th style={{ textAlign: 'center' }}>驾驶舱环图</th>
+                                    <th style={{ textAlign: 'right' }}>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {(cats || []).map((c) => {
+                                    const f = c.config?.fields || {};
+                                    const cell = (v) => (v !== false
+                                        ? <span style={{ color: '#006B5B', fontWeight: 700 }}>√</span>
+                                        : <span className="dws-muted">-</span>);
+                                    return (
+                                        <tr key={c.id} data-testid={`sup-cat-row-${c.id}`}>
+                                            <td>
+                                                <span style={{ fontWeight: 600 }}>{c.name}</span>
+                                                {!c.enabled && <Pill tone="muted" style={{ marginLeft: 6 }}>已停用</Pill>}
+                                            </td>
+                                            <td style={{ textAlign: 'center' }}>{cell(f.standard)}</td>
+                                            <td style={{ textAlign: 'center' }}>{cell(f.progress_pct)}</td>
+                                            <td style={{ textAlign: 'center' }}>{cell(f.dept_head)}</td>
+                                            <td style={{ textAlign: 'center' }}>{cell(f.lead_leader)}</td>
+                                            <td style={{ textAlign: 'center' }}>{cell(f.issue_leader)}</td>
+                                            <td style={{ textAlign: 'center' }}>
+                                                {c.in_cockpit_chart !== false ? <Pill tone="info">计入</Pill> : <Pill tone="muted">隐藏</Pill>}
+                                            </td>
+                                            <td style={{ textAlign: 'right' }}>
+                                                <button type="button" className="dws-mini"
+                                                    data-testid={`sup-cat-edit-${c.id}`}
+                                                    onClick={() => setEditing(c)}>
+                                                    配置
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 </>
             ) : (
-                <CatForm cat={editing} t={t}
+                <CatForm cat={editing}
                     onClose={() => setEditing(undefined)}
                     onSaved={() => { setEditing(undefined); onSaved(); }} />
             )}
@@ -343,3 +308,210 @@ export function CatAdmin({ cats, t, onClose, onSaved }) {
     );
 }
 
+export function DictAdminDrawer({ onClose, onChanged }) {
+    const [items, setItems] = useState([]);
+    const [l1Filter, setL1Filter] = useState('');
+    const [newL1, setNewL1] = useState('');
+    const [newL2, setNewL2] = useState('');
+    const [editId, setEditId] = useState(null);
+    const [editRow, setEditRow] = useState({ l1_name: '', l2_name: '' });
+    const [busy, setBusy] = useState(false);
+    const [msg, setMsg] = useState(null);
+    const [err, setErr] = useState(null);
+
+    const load = () => {
+        api('/dict')
+            .then((b) => setItems(b.items || []))
+            .catch((e) => setErr(e.message));
+    };
+    useEffect(load, []);
+
+    const l1List = useMemo(
+        () => [...new Set(items.map((x) => x.l1_name).filter(Boolean))],
+        [items],
+    );
+    const shown = items.filter((x) => !l1Filter || x.l1_name === l1Filter);
+
+    const addItem = async () => {
+        if (!newL1.trim() || !newL2.trim()) {
+            setErr('请同时填写 Ⅰ级分类 与 Ⅱ级分类');
+            return;
+        }
+        setBusy(true); setErr(null); setMsg(null);
+        try {
+            await api('/dict', {
+                method: 'POST',
+                body: JSON.stringify({ l1_name: newL1.trim(), l2_name: newL2.trim() }),
+            });
+            setNewL2('');
+            load();
+            if (onChanged) onChanged();
+        } catch (e) {
+            setErr(e.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const saveEdit = async (id) => {
+        setBusy(true); setErr(null);
+        try {
+            await api(`/dict/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(editRow),
+            });
+            setEditId(null);
+            load();
+            if (onChanged) onChanged();
+        } catch (e) {
+            setErr(e.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const delItem = async (id) => {
+        setErr(null);
+        try {
+            await api(`/dict/${id}`, { method: 'DELETE' });
+            load();
+            if (onChanged) onChanged();
+        } catch (e) {
+            setErr(e.message);
+        }
+    };
+
+    const importXlsx = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        setBusy(true); setErr(null); setMsg(null);
+        try {
+            const fd = new FormData();
+            fd.append('file', f);
+            const r = await fetch(`${API}/dict/import`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: fd,
+            });
+            const b = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
+            setMsg(`成功批量导入/更新 ${b.imported || 0} 条分类词条（当前共 ${(b.items || []).length} 条）`);
+            setItems(b.items || []);
+            if (onChanged) onChanged();
+        } catch (e2) {
+            setErr(e2.message);
+        } finally {
+            setBusy(false);
+            e.target.value = '';
+        }
+    };
+
+    return (
+        <Drawer testid="sup-dict-admin" kind="mid" width={680}
+            title="一、二级分类标准词库维护"
+            onClose={onClose}>
+            <div className="dws-notice-bar" style={{ justifyContent: 'space-between' }}>
+                <span className="dws-muted" style={{ fontSize: 12 }}>
+                    1.1 纪要 AI 智能抽取优先从本词库匹配 Ⅰ、Ⅱ级分类；支持下载标准模板批量导入或在线增删改。
+                </span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <a href={`${API}/dict/template`} data-testid="sup-dict-template"
+                        className="dws-mini" style={{ textDecoration: 'none' }}>
+                        ⬇ 下载标准模板 (.xlsx)
+                    </a>
+                    <label className="dws-mini pri" style={{ cursor: 'pointer' }}>
+                        ⬆ 批量导入 (.xlsx)
+                        <input type="file" accept=".xlsx,.xlsm" style={{ display: 'none' }}
+                            data-testid="sup-dict-import" onChange={importXlsx} disabled={busy} />
+                    </label>
+                </div>
+            </div>
+
+            {msg && <div className="dws-info">{msg}</div>}
+            {err && <div className="dws-err">{err}</div>}
+
+            <div className="dws-subcard" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input className="dws-in sm auto" list="sup-dict-l1-datalist" style={{ width: 170 }}
+                    placeholder="Ⅰ级分类（如：安全生产）" value={newL1}
+                    data-testid="sup-dict-new-l1"
+                    onChange={(e) => setNewL1(e.target.value)} />
+                <datalist id="sup-dict-l1-datalist">
+                    {l1List.map((n) => <option key={n} value={n} />)}
+                </datalist>
+                <input className="dws-in sm" style={{ flex: 1, minWidth: 170 }}
+                    placeholder="Ⅱ级分类（如：网络安全）" value={newL2}
+                    data-testid="sup-dict-new-l2"
+                    onChange={(e) => setNewL2(e.target.value)} />
+                <Button variant="primary" disabled={busy} data-testid="sup-dict-add" onClick={addItem}>
+                    + 新增词条
+                </Button>
+            </div>
+
+            <div className="dws-cat-tabs" style={{ marginBottom: 10 }}>
+                <button type="button" className={`dws-cat-tab ${!l1Filter ? 'on' : ''}`}
+                    onClick={() => setL1Filter('')}>
+                    全部（{items.length}）
+                </button>
+                {l1List.map((n) => (
+                    <button key={n} type="button" className={`dws-cat-tab ${l1Filter === n ? 'on' : ''}`}
+                        onClick={() => setL1Filter(l1Filter === n ? '' : n)}>
+                        {n}（{items.filter((x) => x.l1_name === n).length}）
+                    </button>
+                ))}
+            </div>
+
+            <div className="dws-card" style={{ margin: 0 }}>
+                <table className="dws-table">
+                    <thead>
+                        <tr>
+                            <th style={{ width: 170 }}>Ⅰ级分类</th>
+                            <th>Ⅱ级分类</th>
+                            <th style={{ width: 130, textAlign: 'right' }}>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {shown.length === 0 && (
+                            <tr><td colSpan={3} className="dws-empty">暂无分类词条</td></tr>
+                        )}
+                        {shown.map((it) => (
+                            <tr key={it.id} data-testid={`sup-dict-row-${it.id}`}>
+                                <td>
+                                    {editId === it.id ? (
+                                        <input className="dws-in sm" value={editRow.l1_name}
+                                            onChange={(e) => setEditRow({ ...editRow, l1_name: e.target.value })} />
+                                    ) : <Pill tone="info">{it.l1_name}</Pill>}
+                                </td>
+                                <td>
+                                    {editId === it.id ? (
+                                        <input className="dws-in sm" value={editRow.l2_name}
+                                            onChange={(e) => setEditRow({ ...editRow, l2_name: e.target.value })} />
+                                    ) : <span style={{ fontWeight: 500 }}>{it.l2_name}</span>}
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                    {editId === it.id ? (
+                                        <span style={{ display: 'inline-flex', gap: 5 }}>
+                                            <button type="button" className="dws-mini pri" onClick={() => saveEdit(it.id)}>保存</button>
+                                            <button type="button" className="dws-mini" onClick={() => setEditId(null)}>取消</button>
+                                        </span>
+                                    ) : (
+                                        <span style={{ display: 'inline-flex', gap: 5 }}>
+                                            <button type="button" className="dws-mini"
+                                                onClick={() => { setEditId(it.id); setEditRow({ l1_name: it.l1_name, l2_name: it.l2_name }); }}>
+                                                编辑
+                                            </button>
+                                            <button type="button" className="dws-mini danger"
+                                                data-testid={`sup-dict-del-${it.id}`}
+                                                onClick={() => delItem(it.id)}>
+                                                删除
+                                            </button>
+                                        </span>
+                                    )}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </Drawer>
+    );
+}

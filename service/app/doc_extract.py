@@ -1,34 +1,66 @@
-"""文档转文本（S12 起步，K2 复用）
+"""文档转纯净全文模块（Fail-Loud 去噪规则）。
 
-平台内的独立文档模块：上传的 Word/PDF 用 MarkItDown 转文本，
-供智能体阅读/识别。扫描件等转不出文字的文件抛
-NoTextExtracted，调用侧给明确提示。
+上传的 Word (.docx) / PDF 文件经 MarkItDown 转为文本后：
+1. 彻底剥离内嵌 `data:image/...;base64,...`、Markdown data-URI 图片及 HTML base64 `<img>` 噪音；
+2. 严禁任何硬编码长度截断（如 `[:5000]`），保留完整干净正文送入底座模型网关；
+3. 扫描件或纯图无文字时显式抛出 NoTextExtracted，由调用侧向前端返回可读中文错误。
 """
 
 import io
+import re
 
 from markitdown import MarkItDown
 
-# Spec 只要求 Word/PDF；MarkItDown 0.1.8 无 .doc 转换器，.pptx
-# 未装 extra——收了也只会 400，故不放进接受清单。
-_DOC_EXTS = {".docx", ".pdf"}
+_DOC_EXTS = {".docx", ".pdf", ".txt", ".md"}
+
+_MD_DATA_IMAGE_RE = re.compile(
+    r"!\[[^\]]*\]\(\s*data:[^)]+\)", flags=re.IGNORECASE | re.DOTALL
+)
+_HTML_DATA_IMG_RE = re.compile(
+    r"<img\b[^>]*\bsrc\s*=\s*['\"]data:[^'\"]+['\"][^>]*>",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_RAW_DATA_URI_RE = re.compile(
+    r"data:[a-zA-Z0-9/+.-]+;base64,[A-Za-z0-9+/=\s]{24,}",
+    flags=re.IGNORECASE,
+)
+_MULTI_BLANK_RE = re.compile(r"\n{3,}")
 
 
 class NoTextExtracted(Exception):
-    """文件读得出但转不出文字（扫描件、纯图片等）。"""
+    """文件读得出但无有效可提取文字（扫描件、纯图片等）。"""
 
 
 def is_doc_name(filename: str) -> bool:
-    return any(filename.lower().endswith(e) for e in _DOC_EXTS)
+    return any(str(filename or "").lower().endswith(e) for e in _DOC_EXTS)
+
+
+def clean_extracted_text(raw: str) -> str:
+    """剥离内嵌 Base64 图像与冗余空白，保留 100% 业务正文。"""
+    if not raw:
+        return ""
+    cleaned = _MD_DATA_IMAGE_RE.sub("", raw)
+    cleaned = _HTML_DATA_IMG_RE.sub("", cleaned)
+    cleaned = _RAW_DATA_URI_RE.sub("", cleaned)
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = _MULTI_BLANK_RE.sub("\n\n", cleaned)
+    return cleaned.strip()
 
 
 def extract_text(filename: str, data: bytes) -> str:
-    """转成纯文本；转不出（扫描件等）抛 NoTextExtracted。"""
-    md = MarkItDown()
-    result = md.convert(io.BytesIO(data), file_extension=
-                        filename.rsplit(".", 1)[-1].lower()
-                        if "." in filename else None)
-    text = (result.text_content or "").strip()
+    """转成去噪纯文本；转不出文字抛 NoTextExtracted。"""
+    ext = (
+        "." + filename.rsplit(".", 1)[-1].lower()
+        if "." in (filename or "")
+        else None
+    )
+    if ext in (".txt", ".md"):
+        raw_text = data.decode("utf-8", errors="replace")
+    else:
+        md = MarkItDown()
+        result = md.convert(io.BytesIO(data), file_extension=ext)
+        raw_text = result.text_content or ""
+    text = clean_extracted_text(raw_text)
     if not text:
         raise NoTextExtracted(filename)
     return text

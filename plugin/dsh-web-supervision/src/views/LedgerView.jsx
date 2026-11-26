@@ -1,7 +1,7 @@
-// 督办台账视图：四格统计卡、AI 质检预警条、顶部分类胶囊与五列清爽总表
+// 智慧督办 2.0 督办台账总视图：四格统计卡、AI 质检「需要关注」预警条、5大+自定义类别胶囊与幂等 Excel 导出
 import React from 'react';
 import { API } from '../constants.js';
-import { CleanTaskTable, applyFilters } from '../components/primitives.jsx';
+import { CleanTaskTable, Pill, applyFilters } from '../components/primitives.jsx';
 import { TodosBlock } from './TodoView.jsx';
 
 export function LedgerView({
@@ -9,21 +9,22 @@ export function LedgerView({
     statF, setStatF, fCat, setFCat, fDept, fStatus, ledgerKw,
     renderFilterBar, todosProps, onPickTask,
 }) {
-    const enabledCats = cats.filter((c) => c.enabled);
-    const baseFiltered = applyFilters(tasks, statF, stats, fDept, fStatus).filter((tk) => {
+    const enabledCats = (cats || []).filter((c) => c.enabled);
+    const baseFiltered = applyFilters(tasks || [], statF, stats, fDept, fStatus).filter((tk) => {
         const q = ledgerKw.trim().toLowerCase();
-        return !q || `${tk.code || ''} ${tk.title || ''} ${tk.progress || ''}`.toLowerCase().includes(q);
+        return !q || `${tk.code || ''} ${tk.title || ''} ${tk.l1_cat || ''} ${tk.l2_cat || ''} ${tk.l3_cat || ''} ${tk.progress || ''}`.toLowerCase().includes(q);
     });
     const shownTasks = baseFiltered.filter((tk) => !fCat || String(tk.category_id) === String(fCat));
-    const exportHref = fCat ? `${API}/export/tasks?category_id=${fCat}` : (enabledCats[0] ? `${API}/export/tasks?category_id=${enabledCats[0].id}` : null);
+    const exportHref = fCat ? `${API}/export/tasks?category_id=${fCat}` : `${API}/export/tasks`;
+
     return (
         <div data-testid="sup-view-body-ledger">
             {stats && (
                 <div className="dws-stats" data-testid="sup-stats">
                     {[
-                        ['active', '在办事项', stats.counts.active, ''],
-                        ['overdue', '超期预警', stats.counts.overdue, stats.counts.overdue > 0 ? 'bad' : ''],
-                        ['due', '临期（周 / 月）', `${stats.counts.due_week}/${stats.counts.due_month}`, stats.counts.due_week > 0 ? 'warn' : ''],
+                        ['active', '在办事项（编号去重）', stats.counts.active, ''],
+                        ['overdue', '主办超期预警', stats.counts.overdue, stats.counts.overdue > 0 ? 'bad' : ''],
+                        ['due', '临期（本周 / 本月）', `${stats.counts.due_week} / ${stats.counts.due_month}`, stats.counts.due_week > 0 ? 'warn' : ''],
                         ['todo', '我的待办', stats.counts.todo, stats.counts.todo > 0 ? 'warn' : ''],
                     ].map(([k, label, n, tone]) => (
                         <button key={k} type="button"
@@ -39,13 +40,28 @@ export function LedgerView({
 
             <TodosBlock {...todosProps} items={todos} collapsible={true} />
 
+            {/* 督办专责专属：AI 填报三类异常质检「需要关注」提醒栏 */}
             {me?.inspector && Array.isArray(attention) && attention.length > 0 && (
-                <div data-testid="sup-attention" className="dws-attn" style={{ padding: '9px 14px' }}>
+                <div data-testid="sup-attention" className="dws-attn">
                     <div className="dws-attn-title">
-                        <span>填报质检提示（{attention.length} 项）</span>
-                        <span className="dws-muted" style={{ fontWeight: 400, fontSize: 12 }}>
-                            {attention.slice(0, 2).map((a) => `${a.title}`).join('；')}
-                        </span>
+                        <span>⚠️ 需要关注 · AI 填报质检风险提示（{attention.length} 项）</span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 }}>
+                        {attention.slice(0, 5).map((a) => (
+                            <div key={a.report_id} className="dws-row"
+                                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px', borderRadius: 6 }}
+                                onClick={() => {
+                                    const tk = (tasks || []).find((x) => x.id === a.task_id) || { id: a.task_id, code: a.code, title: a.title };
+                                    onPickTask(tk);
+                                }}>
+                                <span className="dws-code">{a.code}</span>
+                                <Pill tone={a.branch_kind === 'coop' ? 'muted' : 'info'}>
+                                    {a.branch_kind === 'coop' ? '配合' : '主办'}·{a.dept_name}
+                                </Pill>
+                                <span style={{ fontWeight: 500 }}>{a.title}</span>
+                                <span style={{ color: '#C43228', fontSize: 12 }}>— {a.note}</span>
+                            </div>
+                        ))}
                     </div>
                 </div>
             )}
@@ -74,16 +90,21 @@ export function LedgerView({
                     </div>
                     <span style={{ flex: 1 }} />
                     {renderFilterBar(true)}
-                    {me?.inspector && exportHref && (
+                    {me?.inspector && (
                         <a data-testid="sup-export-ledger"
                             href={exportHref}
                             className="dws-mini" style={{ textDecoration: 'none' }}>
-                            {t('exportLedger')}
+                            ⬇ {t('exportLedger')}
                         </a>
                     )}
                 </div>
-                <CleanTaskTable tasks={shownTasks} deptNames={deptNames} cats={cats}
-                    today={today} showCat={!fCat} onPickTask={onPickTask} />
+                <CleanTaskTable
+                    tasks={shownTasks}
+                    deptNames={deptNames}
+                    cats={cats}
+                    today={today}
+                    showCat={!fCat}
+                    onPickTask={onPickTask} />
             </div>
         </div>
     );

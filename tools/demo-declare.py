@@ -1,62 +1,65 @@
-"""演示栈安装声明：替演示账号逐个登录、逐个声明督办三件套
-（插件/技能/MCP——底座 docs/adr/0001 的「安装 = 用户声明」）。
+"""智慧督办 2.0 业务应用安装声明脚本：为信通分公司演示账号在底座能力目录启用 dsh-web-supervision（POST /api/catalog/toggle）。
 
-装载由声明驱动：声明后每个账号下次启动实例自动装齐（或演示中现场
-点「安装」即时生效——插件类可热装）。幂等：声明行 ON CONFLICT
-覆盖写，重跑无害。
-
-用法：uv run --with requests python tools/demo-declare.py [ORIGIN] [账号...]
-账号缺省 = 手册账号表里的全部演示账号。
+用法：python3 tools/demo-declare.py [ORIGIN] [账号...]
 """
+import os
 import re
 import sys
+import urllib3
 
 import requests
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1
-          else "https://djl-lenovo-xiaoxinair-15itl-2021.tailc74bfe.ts.net:8443")
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
 USERS = sys.argv[2:] or [
-    "zhangwg", "sunl", "zhout", "zhengj", "maj", "wux", "liuy", "huy",
-    "lim", "chenmh", "xuf", "wangyy", "zhaop",
+    "zhangwg", "lim", "daic", "liuy", "maj", "dengll", "zhaop",
+    "xielj", "chenmh", "xuf", "zhout", "zhengj", "pengyz", "wangss",
+    "liumc", "wux", "huy",
 ]
-ITEMS = ["dsh-web-supervision", "sup-doc-import", "sup-mcp"]
-PW = "Demo@2026"
+ITEMS = ["dsh-web-supervision"]
+PW = os.environ.get("DSH_DEMO_PASS", "Demo@2026")
 
 
 def login(username, password):
     s = requests.Session()
     s.trust_env = False
+    s.verify = False
     r = s.get(f"{ORIGIN}/hub/login", timeout=30)
     assert "isc_sso/oauth2.0/authorize" in r.url, r.url
-    hidden = dict(re.findall(
-        r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
+    hidden = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
     r = s.post(r.url, data={
-        "login_name": username, "password": password, **hidden,
+        "login_name": username,
+        "password": password,
+        **hidden,
     }, timeout=30, allow_redirects=True)
-    assert "账号或口令错误" not in r.text and "已停用" not in r.text, \
-        f"ISC 登录失败: {username}"
-    r = s.get(f"{ORIGIN}/services/platform/oauth_login",
-              timeout=30, allow_redirects=True)
+    assert "账号或口令错误" not in r.text and "已停用" not in r.text, f"ISC 登录失败: {username}"
+    r = s.get(f"{ORIGIN}/services/platform/oauth_login", timeout=30, allow_redirects=True)
     assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code}"
     return s
 
 
-for u in USERS:
-    s = login(u, PW)
-    for item in ITEMS:
-        r = s.post(f"{ORIGIN}/services/platform/api/toolbox/install",
-                   json={"name": item}, timeout=30)
-        assert r.status_code == 200, \
-            f"{u} 声明 {item}: {r.status_code} {r.text[:120]}"
-    print(f"[declare] {u} +{len(ITEMS)} 件")
+if __name__ == "__main__":
+    for u in USERS:
+        s = login(u, PW)
+        for item in ITEMS:
+            r = s.post(
+                f"{ORIGIN}/services/platform/api/catalog/toggle",
+                json={"item": item, "enabled": True},
+                timeout=30,
+            )
+            assert r.status_code == 200, f"{u} 启用 {item}: {r.status_code} {r.text[:120]}"
+        print(f"[declare] {u} -> {ITEMS}")
 
-# 平台管理员也声明：演示「访问面分层」要能走通 admin 打开督办面板 →
-# 身份空态页 → 一键进管理视图（无声明则面板入口都不出现）
-sa = login("admin", "wsad8246")
-for item in ITEMS:
-    r = sa.post(f"{ORIGIN}/services/platform/api/toolbox/install",
-                json={"name": item}, timeout=30)
-    assert r.status_code == 200, \
-        f"admin 声明 {item}: {r.status_code} {r.text[:120]}"
-print(f"[declare] admin +{len(ITEMS)} 件")
-print("DONE")
+    admin_user = os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430")
+    admin_pass = os.environ.get("DSH_ADMIN_PASS", "wsad8246")
+    sa = login(admin_user, admin_pass)
+    for item in ITEMS:
+        r = sa.post(
+            f"{ORIGIN}/services/platform/api/catalog/toggle",
+            json={"item": item, "enabled": True},
+            timeout=30,
+        )
+        assert r.status_code == 200, f"{admin_user} 启用 {item}: {r.status_code} {r.text[:120]}"
+    print(f"[declare] {admin_user} -> {ITEMS}")
+    print("DONE")

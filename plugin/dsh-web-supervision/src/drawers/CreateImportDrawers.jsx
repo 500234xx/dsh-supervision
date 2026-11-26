@@ -1,259 +1,362 @@
-// 督办任务手工立项抽屉、AI 文档/台账智能识别导入抽屉与穿透清单抽屉
-import React, { useEffect, useState } from 'react';
-import { api, fetchOrg } from '../api.js';
-import { _dirUsersMap, API, BUILTIN_FIELDS, FLOW_REQUIRED, REPORT_STATUS_OPTIONS, SOURCE_NAMES, uName } from '../constants.js';
-import { Button, CleanTaskTable, CustomInput, Drawer, Field, Pill, ScopedUserSelect, Section } from '../components/primitives.jsx';
+// 智慧督办 2.0：1.1 手工交办立项抽屉、Fail-Loud 文档智能抽取 / Excel 幂等导入抽屉与穿透清单抽屉
+import React, { useEffect, useMemo, useState } from 'react';
+import { api } from '../api.js';
+import { _dirUsersMap, API } from '../constants.js';
+import {
+    Button,
+    CleanTaskTable,
+    CustomInput,
+    Drawer,
+    FailLoudBanner,
+    Field,
+    MultiUserSelect,
+    Pill,
+    Section,
+} from '../components/primitives.jsx';
 
-export function CreateDrawer({ t, categories, onClose, onCreated, me, deptNames: deptNamesProp }) {
-    const declaring = !me?.inspector;
-    const [depts, setDepts] = useState(null);
+function DeptMultiPicker({ depts, valueNames, onChangeNames, excludeNames = [], placeholder = '+ 选择部门' }) {
+    const selected = Array.isArray(valueNames) ? valueNames.filter(Boolean) : [];
+    const avail = (depts || []).filter(
+        (d) => d.enabled && !selected.includes(d.name) && !(excludeNames || []).includes(d.name),
+    );
+    return (
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+            {selected.map((nm) => (
+                <span key={nm} className="dws-pill info" style={{ gap: 3 }}>
+                    <span>{nm}</span>
+                    <button type="button" className="dws-chip-rm"
+                        onClick={() => onChangeNames(selected.filter((x) => x !== nm))}>×</button>
+                </span>
+            ))}
+            {avail.length > 0 && (
+                <select className="dws-in sm auto" style={{ width: 112 }} value=""
+                    onChange={(e) => {
+                        if (e.target.value) onChangeNames([...selected, e.target.value]);
+                    }}>
+                    <option value="">{placeholder}</option>
+                    {avail.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
+                </select>
+            )}
+        </div>
+    );
+}
+
+export function CreateDrawer({ t, categories, onClose, onCreated, me }) {
+    const [deptsData, setDeptsData] = useState(null);
+    const [dictItems, setDictItems] = useState([]);
+    const [org, setOrg] = useState(null);
     const [form, setForm] = useState({
-        category_id: categories[0]?.id, assign_date: '', title: '',
-        dept_id: '', lead_leader: '', dept_admin: '', dept_head: '',
-        issue_leader: '', principal: '', executor: '',
-        deadline: '', progress: '', status: '推进中', remark: '',
+        category_id: categories[0]?.id || '',
+        l1_cat: '',
+        l2_cat: '',
+        l3_cat: '',
+        assign_date: '',
+        title: '',
+        deadline: '',
+        included: true,
+        remark: '',
     });
-    // S7 多责任部门：resp 勾选集 / "各部门" / 配合部门勾选集
-    const [resp, setResp] = useState([]);
+    const [respIds, setRespIds] = useState([]);
     const [allDepts, setAllDepts] = useState(false);
-    const [assist, setAssist] = useState([]);
+    const [coopIds, setCoopIds] = useState([]);
+    const [branchLeads, setBranchLeads] = useState({}); // { [deptId]: [username, ...] }
+    const [issueLeaders, setIssueLeaders] = useState([]);
+    const [extra, setExtra] = useState({});
     const [err, setErr] = useState(null);
     const [busy, setBusy] = useState(false);
-    const [classify, setClassify] = useState({});
-    const [extra, setExtra] = useState({});
-    const [org, setOrg] = useState(null);
-    const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-    // 字段显隐/必填随所选类别配置（角色字段属流程不受限）
-    const curCat = categories.find((c) => c.id === Number(form.category_id));
-    const cols = curCat?.config?.columns || BUILTIN_FIELDS;
-    const req = curCat?.config?.required || [];
-    const levels = curCat?.config?.levels || [];
-    const cfields = curCat?.config?.custom_fields || [];
-    const show = (label) => cols.includes(label);
-    const star = (label) => (req.includes(label) ? ' *' : '');
 
     useEffect(() => {
-        // 申报模式：部门管理员只能申报本部门，名单由 me+面板部门名凑
-        if (declaring) {
-            setDepts({
-                departments: (me?.dept_admin_of || []).map(
-                    (id) => ({ id, name: deptNamesProp?.[id] || `#${id}`, enabled: true })),
-            });
-        } else {
-            api('/depts').then((b) => setDepts(b)).catch((e) => setErr(e.message));
-        }
-        // 人员型自定义字段的候选名单（登录即可查组织）
+        api('/depts').then((b) => {
+            setDeptsData(b);
+            if (b?.principal) setIssueLeaders((prev) => (prev.length ? prev : [b.principal]));
+        }).catch((e) => setErr(e.message));
+        api('/dict').then((b) => setDictItems(b.items || [])).catch(() => {});
         fetch('/services/supervision/api/org', { credentials: 'same-origin' })
             .then((r) => (r.ok ? r.json() : null))
-            .then((b) => b && setOrg(b)).catch(() => {});
+            .then((b) => b && setOrg(b))
+            .catch(() => {});
     }, []);
-    const deptNames = Object.fromEntries(
-        (depts?.departments || []).map((d) => [d.id, d.name]));
-    const orgUsers = (() => {
+
+    const curCat = useMemo(
+        () => (categories || []).find((c) => Number(c.id) === Number(form.category_id)) || categories[0],
+        [categories, form.category_id],
+    );
+    const flds = curCat?.config?.fields || {};
+    const cfields = curCat?.config?.custom_fields || [];
+    const enabledDepts = (deptsData?.departments || []).filter((d) => d.enabled);
+    const deptById = useMemo(
+        () => Object.fromEntries(enabledDepts.map((d) => [d.id, d])),
+        [enabledDepts],
+    );
+    const deptNames = useMemo(
+        () => Object.fromEntries(enabledDepts.map((d) => [d.id, d.name])),
+        [enabledDepts],
+    );
+    const dirUsers = useMemo(() => Object.values(_dirUsersMap), [org, deptsData]);
+    const orgUsers = useMemo(() => {
         const s = new Set();
         for (const d of org?.departments || []) {
             for (const u of d.members || []) s.add(u);
             for (const u of Object.values(d.roles || {})) if (u) s.add(u);
         }
         if (org?.principal) s.add(org.principal);
-        for (const u of org?.inspectors || []) s.add(u);
         return [...s].sort();
-    })();
-    const toggleId = (list, setList, id) =>
-        setList(list.includes(id)
-            ? list.filter((x) => x !== id) : [...list, id]);
-    // 只选一个责任部门时角色字段仍可手改（与旧行为一致）；多选
-    // 时各部门角色由后端按 dept_roles 带出
-    const effResp = allDepts
-        ? (depts?.departments || []).filter((d) => d.enabled).map((d) => d.id)
-        : resp;
-    const single = !allDepts && resp.length === 1;
-    useEffect(() => {
-        if (declaring && resp.length === 0 && (me?.dept_admin_of || []).length > 0) {
-            setResp([me.dept_admin_of[0]]);
+    }, [org]);
+
+    const l1Options = useMemo(
+        () => [...new Set(dictItems.map((x) => x.l1_name).filter(Boolean))],
+        [dictItems],
+    );
+    const l2Options = useMemo(
+        () => [...new Set(
+            dictItems
+                .filter((x) => !form.l1_cat || x.l1_name === form.l1_cat)
+                .map((x) => x.l2_name)
+                .filter(Boolean),
+        )],
+        [dictItems, form.l1_cat],
+    );
+
+    const effRespIds = allDepts ? enabledDepts.map((d) => d.id) : respIds;
+    const effCoopIds = coopIds.filter((id) => !effRespIds.includes(id));
+
+    const ensureDefaultLead = (did, nextMap) => {
+        if (!nextMap[did]) {
+            const ldr = deptById[did]?.roles?.leader;
+            nextMap[did] = ldr ? [ldr] : [];
         }
-    }, [declaring, me, resp.length]);
+    };
+
+    const toggleResp = (id) => {
+        const next = respIds.includes(id) ? respIds.filter((x) => x !== id) : [...respIds, id];
+        setRespIds(next);
+        setCoopIds((prev) => prev.filter((x) => x !== id));
+        const bm = { ...branchLeads };
+        if (next.includes(id)) ensureDefaultLead(id, bm);
+        setBranchLeads(bm);
+    };
+
+    const toggleCoop = (id) => {
+        const next = coopIds.includes(id) ? coopIds.filter((x) => x !== id) : [...coopIds, id];
+        setCoopIds(next);
+        const bm = { ...branchLeads };
+        if (next.includes(id)) ensureDefaultLead(id, bm);
+        setBranchLeads(bm);
+    };
+
     const submit = async () => {
+        if (!form.title.trim()) {
+            setErr('请填写任务内容');
+            return;
+        }
+        if (!effRespIds.length) {
+            setErr('请至少选择一个责任部门（主办）');
+            return;
+        }
         setBusy(true); setErr(null);
         try {
-            if (declaring && resp.length !== 1) {
-                throw new Error(t('declOneDept'));
-            }
-            const body = { ...form };
-            if (allDepts) {
-                body.all_depts = true;
-            } else {
-                body.dept_ids = resp;
-            }
-            delete body.dept_id;
-            if (!single) {
-                // 多部门：各线角色由部门自带，不带主部门角色覆盖
-                delete body.lead_leader;
-                delete body.dept_admin;
-                delete body.dept_head;
-            }
-            if (assist.length) body.assist_dept_ids = assist;
-            if (levels.length) {
-                // classify 与 levels 位置对齐；field:"dept" 级由后端
-                // 按责任部门带出，这里只收自填级
-                body.classify = levels.map(
-                    (lv, i) => (lv.field ? '' : (classify[i] || '')));
-            }
+            const buildBranches = (ids) => ids.map((did) => {
+                const dp = deptById[did] || {};
+                const defaultLead = dp.roles?.leader ? [dp.roles.leader] : [];
+                return {
+                    dept_id: did,
+                    lead_leaders: flds.lead_leader !== false
+                        ? (branchLeads[did] ?? defaultLead)
+                        : [],
+                };
+            });
             const ex = {};
             for (const fd of cfields) {
-                if (extra[fd.key] !== '' && extra[fd.key] != null) {
-                    ex[fd.key] = extra[fd.key];
-                }
+                if (extra[fd.key] !== '' && extra[fd.key] != null) ex[fd.key] = extra[fd.key];
             }
-            if (Object.keys(ex).length) body.extra = ex;
+            const body = {
+                category_id: Number(form.category_id),
+                l1_cat: form.l1_cat.trim(),
+                l2_cat: form.l2_cat.trim(),
+                l3_cat: form.l3_cat.trim(),
+                assign_date: form.assign_date || null,
+                title: form.title.trim(),
+                deadline: form.deadline || null,
+                included: me?.inspector ? Boolean(form.included) : true,
+                remark: form.remark.trim(),
+                resp_branches: buildBranches(effRespIds),
+                coop_branches: buildBranches(effCoopIds),
+                issue_leaders: flds.issue_leader !== false ? issueLeaders : [],
+                ...(Object.keys(ex).length ? { extra: ex } : {}),
+            };
             await api('/tasks', { method: 'POST', body: JSON.stringify(body) });
             onCreated();
-        } catch (e) { setErr(e.message); } finally { setBusy(false); }
+        } catch (e) {
+            setErr(e.message);
+        } finally {
+            setBusy(false);
+        }
     };
+
+    const allBranchIds = [...effRespIds, ...effCoopIds];
+
     return (
-        <Drawer testid="sup-drawer"
-            title={declaring ? t('declareTask') : t('createTask')}
+        <Drawer testid="sup-drawer" kind="mid" width={660}
+            title="1.1 新建督办交办任务"
             onClose={onClose}
             foot={<>
-                <Button variant="primary" disabled={busy} onClick={submit}>{t('submit')}</Button>
+                <Button variant="primary" disabled={busy} data-testid="sup-create-submit" onClick={submit}>
+                    {busy ? '发布中…' : '发布并推送承接 (1.2)'}
+                </Button>
                 <Button variant="outline" onClick={onClose}>{t('cancel')}</Button>
             </>}>
-            <Field label={t('category')}>
-                <select className="dws-in" value={form.category_id} onChange={set('category_id')}>
-                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 10 }}>
+                <Field label="任务类别 *">
+                    <select className="dws-in" data-testid="sup-create-cat" value={form.category_id}
+                        onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
+                        {(categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                </Field>
+                <Field label="交办时间（选填）">
+                    <input type="date" className="dws-in" data-testid="sup-create-assign-date"
+                        value={form.assign_date}
+                        onChange={(e) => setForm({ ...form, assign_date: e.target.value })} />
+                </Field>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <Field label="Ⅰ级分类（标准词库 / 可自填）">
+                    <input className="dws-in" list="sup-create-l1-list" data-testid="sup-create-l1"
+                        placeholder="选择或输入Ⅰ级分类" value={form.l1_cat}
+                        onChange={(e) => setForm({ ...form, l1_cat: e.target.value })} />
+                    <datalist id="sup-create-l1-list">
+                        {l1Options.map((n) => <option key={n} value={n} />)}
+                    </datalist>
+                </Field>
+                <Field label="Ⅱ级分类（标准词库联动）">
+                    <input className="dws-in" list="sup-create-l2-list" data-testid="sup-create-l2"
+                        placeholder="选择或输入Ⅱ级分类" value={form.l2_cat}
+                        onChange={(e) => setForm({ ...form, l2_cat: e.target.value })} />
+                    <datalist id="sup-create-l2-list">
+                        {l2Options.map((n) => <option key={n} value={n} />)}
+                    </datalist>
+                </Field>
+                <Field label="Ⅲ级分类（专责手填细项）">
+                    <input className="dws-in" data-testid="sup-create-l3"
+                        placeholder="选填Ⅲ级专项分类" value={form.l3_cat}
+                        onChange={(e) => setForm({ ...form, l3_cat: e.target.value })} />
+                </Field>
+            </div>
+
+            <Field label="任务内容 *（唯一任务编号将在创建时自动生成且全周期锁定）">
+                <textarea className="dws-in" style={{ minHeight: 72 }} data-testid="sup-create-title"
+                    placeholder="填写原子化督办事项要求…"
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </Field>
-            {show('交办时间') && <Field label={t('assignDate') + star('交办时间')}><input type="date" className="dws-in" value={form.assign_date} onChange={set('assign_date')} /></Field>}
-            <Field label={t('title')}><textarea className="dws-in" style={{ minHeight: 64 }} value={form.title} onChange={set('title')} /></Field>
-            <Field label={t('dept')}>
+
+            <Field label="责任部门（主办，可多选）*">
                 <div data-testid="sup-resp-depts">
-                    {!declaring && (
-                        <label className={`dws-chip ${allDepts ? 'on' : ''}`}>
-                            <input type="checkbox" checked={allDepts}
-                                data-testid="sup-all-depts"
-                                onChange={(e) => setAllDepts(e.target.checked)} />
-                            {t('allDepts')}
-                        </label>
-                    )}
-                    {!allDepts && (depts?.departments || []).map((d) => (
-                        <label key={d.id}
-                            className={`dws-chip ${resp.includes(d.id) ? 'on' : ''}`}>
-                            <input type="checkbox" checked={resp.includes(d.id)}
+                    <label className={`dws-chip ${allDepts ? 'on' : ''}`}>
+                        <input type="checkbox" checked={allDepts} data-testid="sup-all-depts"
+                            onChange={(e) => setAllDepts(e.target.checked)} />
+                        各部门全选
+                    </label>
+                    {!allDepts && enabledDepts.map((d) => (
+                        <label key={d.id} className={`dws-chip ${respIds.includes(d.id) ? 'on' : ''}`}>
+                            <input type="checkbox" checked={respIds.includes(d.id)}
                                 data-testid={`sup-resp-${d.id}`}
-                                onChange={() => {
-                                    const next = resp.includes(d.id)
-                                        ? resp.filter((x) => x !== d.id)
-                                        : [...resp, d.id];
-                                    setResp(next);
-                                    // 恰好一个时带出该部门角色供修改
-                                    if (next.length === 1) {
-                                        const dd = (depts?.departments || [])
-                                            .find((x) => x.id === next[0]);
-                                        setForm({
-                                            ...form,
-                                            dept_admin: dd?.roles?.admin || '',
-                                            dept_head: dd?.roles?.head || '',
-                                            lead_leader: dd?.roles?.leader || '',
-                                            principal: depts?.principal || '',
-                                        });
-                                    }
-                                }} />
+                                onChange={() => toggleResp(d.id)} />
                             {d.name}
                         </label>
                     ))}
                 </div>
             </Field>
-            {single && !declaring && (() => {
-                const dirList = Object.values(_dirUsersMap);
-                return dirList.length > 0 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: '0 10px' }}>
-                        <Field label={t('deptAdmin')}>
-                            <ScopedUserSelect value={form.dept_admin} onChange={(v) => setForm({ ...form, dept_admin: v })} users={dirList} includeOutOfScope placeholder={t('mUnset')} />
-                        </Field>
-                        <Field label={t('deptHead')}>
-                            <ScopedUserSelect value={form.dept_head} onChange={(v) => setForm({ ...form, dept_head: v })} users={dirList} includeOutOfScope placeholder={t('mUnset')} />
-                        </Field>
-                        <Field label={t('leadLeader')}>
-                            <ScopedUserSelect value={form.lead_leader} onChange={(v) => setForm({ ...form, lead_leader: v })} users={dirList} includeOutOfScope placeholder={t('mUnset')} />
-                        </Field>
-                    </div>
-                ) : (
-                    <>
-                        <Field label={t('deptAdmin')}><input className="dws-in" value={form.dept_admin} onChange={set('dept_admin')} /></Field>
-                        <Field label={t('deptHead')}><input className="dws-in" value={form.dept_head} onChange={set('dept_head')} /></Field>
-                        <Field label={t('leadLeader')}><input className="dws-in" value={form.lead_leader} onChange={set('lead_leader')} /></Field>
-                    </>
-                );
-            })()}
-            {!single && effResp.length > 0 && (
-                <div className="dws-info" data-testid="sup-resp-roles">
-                    {effResp.map((id) => {
-                        const d = (depts?.departments || []).find((x) => x.id === id);
-                        return d ? (
-                            <div key={id}>
-                                <b>{d.name}</b>：{uName(d.roles?.admin)} / {uName(d.roles?.head)} / {uName(d.roles?.leader)}
-                            </div>
-                        ) : null;
-                    })}
-                </div>
-            )}
-            {!declaring && (
-                <Field label={t('assistDepts')}>
+
+            {!allDepts && (
+                <Field label="配合部门（协办，可多选，与主办走对称承接与独立进度流转）">
                     <div data-testid="sup-assist-depts">
-                        {(depts?.departments || []).filter((d) => !effResp.includes(d.id)).map((d) => (
-                            <label key={d.id}
-                                className={`dws-chip ${assist.includes(d.id) ? 'on' : ''}`}>
-                                <input type="checkbox" checked={assist.includes(d.id)}
+                        {enabledDepts.filter((d) => !effRespIds.includes(d.id)).map((d) => (
+                            <label key={d.id} className={`dws-chip ${coopIds.includes(d.id) ? 'on' : ''}`}>
+                                <input type="checkbox" checked={coopIds.includes(d.id)}
                                     data-testid={`sup-assist-${d.id}`}
-                                    onChange={() => toggleId(assist, setAssist, d.id)} />
+                                    onChange={() => toggleCoop(d.id)} />
                                 {d.name}
                             </label>
                         ))}
                     </div>
                 </Field>
             )}
-            {!declaring && (() => {
-                const dirList = Object.values(_dirUsersMap);
-                return dirList.length > 0 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
-                        <Field label={t('issueLeader')}>
-                            <ScopedUserSelect value={form.issue_leader} onChange={(v) => setForm({ ...form, issue_leader: v })} users={dirList} includeOutOfScope placeholder={t('mUnset')} />
-                        </Field>
-                        <Field label={t('principal')}>
-                            <ScopedUserSelect value={form.principal} onChange={(v) => setForm({ ...form, principal: v })} users={dirList} includeOutOfScope placeholder={t('mUnset')} />
-                        </Field>
+
+            {flds.lead_leader !== false && allBranchIds.length > 0 && !allDepts && (
+                <Field label="各支线牵头领导（支持多人按序串行审批；同人跨级自动后置合并）">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {allBranchIds.map((did) => {
+                            const dp = deptById[did];
+                            if (!dp) return null;
+                            const isResp = effRespIds.includes(did);
+                            const curLeads = branchLeads[did] ?? (dp.roles?.leader ? [dp.roles.leader] : []);
+                            return (
+                                <div key={did} className="dws-subcard" style={{ marginBottom: 0 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                                        <Pill tone={isResp ? 'info' : 'muted'}>{isResp ? '主办' : '配合'}</Pill>
+                                        <b>{dp.name}</b>
+                                    </div>
+                                    <MultiUserSelect
+                                        values={curLeads}
+                                        users={dirUsers}
+                                        testid={`sup-branch-leads-${did}`}
+                                        placeholder="添加该支线牵头领导…"
+                                        onChange={(vals) => setBranchLeads({ ...branchLeads, [did]: vals })} />
+                                </div>
+                            );
+                        })}
                     </div>
-                ) : (
-                    <>
-                        <Field label={t('issueLeader')}><input className="dws-in" value={form.issue_leader} onChange={set('issue_leader')} /></Field>
-                        <Field label={t('principal')}><input className="dws-in" value={form.principal} onChange={set('principal')} /></Field>
-                    </>
-                );
-            })()}
-            <Field label={t('deadline')}><input type="date" className="dws-in" value={form.deadline} onChange={set('deadline')} /></Field>
-            {show('完成情况') && <Field label={t('progress') + star('完成情况')}><input className="dws-in" value={form.progress} onChange={set('progress')} data-testid="sup-create-progress" /></Field>}
-            {show('备注') && <Field label={t('remark') + star('备注')}><input className="dws-in" value={form.remark} onChange={set('remark')} /></Field>}
-            {levels.map((lv, i) => !lv.field && (
-                <Field key={i} label={lv.name}>
-                    <input className="dws-in" value={classify[i] || ''}
-                        data-testid={`sup-cl-${i}`}
-                        onChange={(e) => setClassify({ ...classify, [i]: e.target.value })} />
                 </Field>
-            ))}
+            )}
+
+            {flds.issue_leader !== false && (
+                <Field label="任务下达领导（全单收口终审与四档办结打分，支持多人串行）">
+                    <MultiUserSelect
+                        values={issueLeaders}
+                        users={dirUsers}
+                        testid="sup-create-issue-leaders"
+                        placeholder="添加任务下达领导…"
+                        onChange={setIssueLeaders} />
+                </Field>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
+                <Field label="要求完成时限（选填，也可由执行人在 1.2 承接拟定）">
+                    <input type="date" className="dws-in" data-testid="sup-create-deadline"
+                        value={form.deadline}
+                        onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
+                </Field>
+                {me?.inspector && (
+                    <div className="dws-fld" style={{ paddingBottom: 6 }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, cursor: 'pointer', fontWeight: 600, color: '#005447' }}>
+                            <input type="checkbox" checked={form.included} data-testid="sup-create-included"
+                                onChange={(e) => setForm({ ...form, included: e.target.checked })} />
+                            纳入正式督办统计（仅督办专责可设定）
+                        </label>
+                    </div>
+                )}
+            </div>
+
+            <Field label="备注">
+                <input className="dws-in" data-testid="sup-create-remark"
+                    placeholder="选填交办背景、纪要文号等说明…"
+                    value={form.remark}
+                    onChange={(e) => setForm({ ...form, remark: e.target.value })} />
+            </Field>
+
             {cfields.map((fd) => (
-                <Field key={fd.key} label={fd.label + (fd.required ? ' *' : '')}>
+                <Field key={fd.key} label={`${fd.label}${fd.required ? ' *' : ''}`}>
                     <CustomInput fd={fd} value={extra[fd.key] || ''} deptNames={deptNames}
                         orgUsers={orgUsers} testid={`sup-x-${fd.key}`}
                         onChange={(v) => setExtra({ ...extra, [fd.key]: v })} />
                 </Field>
             ))}
+
             {err && <div className="dws-err">{err}</div>}
         </Drawer>
     );
 }
-
-// 落实表单：部门管理员填执行人/完成标准/完成时限/反馈频率后提交，
-
 
 export function TaskListDrawer({ modal, deptNames, cats, today, onClose, onPickTask }) {
     const [kw, setKw] = useState('');
@@ -262,26 +365,29 @@ export function TaskListDrawer({ modal, deptNames, cats, today, onClose, onPickT
     const baseTasks = Array.isArray(modal.tasks) ? modal.tasks : [];
     const q = kw.trim().toLowerCase();
     const shown = baseTasks.filter((tk) => {
-        if (deptF && !(tk.dept_ids || [tk.dept_id]).map(String).includes(deptF)) return false;
+        if (deptF) {
+            const allD = [...(tk.dept_ids || []), ...(tk.assist_ids || []), tk.dept_id].filter(Boolean).map(String);
+            if (!allD.includes(String(deptF))) return false;
+        }
         if (q) {
-            const hay = `${tk.code || ''} ${tk.title || ''} ${tk.progress || ''}`.toLowerCase();
+            const hay = `${tk.code || ''} ${tk.title || ''} ${tk.l1_cat || ''} ${tk.l2_cat || ''} ${tk.progress || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
         return true;
     });
     return (
-        <Drawer testid="sup-list-drawer" kind="wide" width={880}
+        <Drawer testid="sup-list-drawer" kind="wide" width={900}
             title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span>{modal.title || '督办事项明细'}</span>
+                <span>{modal.title || '督办事项穿透清单'}</span>
                 <span className="dws-count">{shown.length} 项</span>
             </span>}
             onClose={onClose}>
             <div className="dws-toolbar" style={{ marginBottom: 12 }}>
                 <input className="dws-in auto" style={{ width: 240 }}
-                    placeholder="搜索事项名称 / 编号 / 进展…"
+                    placeholder="搜索任务编号 / 事项内容 / 分类…"
                     value={kw} onChange={(e) => setKw(e.target.value)} />
                 <select className="dws-in auto" value={deptF} onChange={(e) => setDeptF(e.target.value)}>
-                    <option value="">全部责任部门</option>
+                    <option value="">全部关联部门</option>
                     {Object.entries(deptNames || {}).map(([id, nm]) => (
                         <option key={id} value={id}>{nm}</option>
                     ))}
@@ -301,300 +407,398 @@ export function TaskListDrawer({ modal, deptNames, cats, today, onClose, onPickT
     );
 }
 
-// S11 台账导入抽屉：上传 Excel → 平台规整 → 智能体经实例
-// 导入立项（纪要 Word/PDF 或 Excel 台账）：选类别 → 上传规整 →
-// 一键拉起智能体识别条目（或手动补录）→ 页面核对入库。
-export function ImportDrawer({ t, cat: initialCat, cats, onClose, onDone }) {
-    const selectableCats = (cats || []).filter(
-        (c) => c.enabled && ((c.config?.sources || []).includes('upload') || (c.config?.sources || []).includes('doc') || (c.config?.sources || []).includes('sheet')),
-    );
-    const fallbackCats = (cats || []).filter((c) => c.enabled);
-    const catList = selectableCats.length ? selectableCats : fallbackCats;
-    const [catId, setCatId] = useState(
-        initialCat ? String(initialCat.id) : (catList[0] ? String(catList[0].id) : ''),
-    );
-    const cat = initialCat || catList.find((c) => String(c.id) === String(catId)) || catList[0] || { id: 0, name: '', config: {} };
-    const sources = cat.config?.sources || [];
-    const allowDoc = sources.includes('upload') || sources.includes('doc') || !sources.includes('sheet');
-    const allowSheet = sources.includes('sheet');
-    const [imp, setImp] = useState(null);   // {id,status,normalized,candidates,...}
+function normalizeCandidateRow(c) {
+    return {
+        ...c,
+        code: c.code || '',
+        title: c.title || '',
+        l1_cat: c.l1_name || c.l1_cat || (c.classify && c.classify[0]) || '',
+        l2_cat: c.l2_name || c.l2_cat || (c.classify && c.classify[1]) || '',
+        l3_cat: c.l3_name ?? c.l3_cat ?? (c.classify && c.classify[2]) ?? '',
+        dept_names: Array.isArray(c.dept_names) ? c.dept_names : [],
+        assist_names: Array.isArray(c.assist_names) ? c.assist_names : [],
+        assign_date: c.assign_date || '',
+        deadline: c.deadline || '',
+        included: c.included !== false,
+        remark: c.remark || '',
+    };
+}
+
+export function ImportDrawer({ t, cats, onClose, onDone }) {
+    const catList = (cats || []).filter((c) => c.enabled);
+    const [catId, setCatId] = useState(catList[0] ? String(catList[0].id) : '');
+    const [depts, setDepts] = useState([]);
+    const [dictItems, setDictItems] = useState([]);
+    const [issueLeaders, setIssueLeaders] = useState([]);
+    const [imp, setImp] = useState(null);
     const [cands, setCands] = useState(null);
+    const [aiErr, setAiErr] = useState(null);
     const [err, setErr] = useState(null);
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(null);
+
+    const curCat = useMemo(
+        () => catList.find((c) => String(c.id) === String(catId)) || catList[0],
+        [catList, catId],
+    );
+    const showIssueLeader = curCat?.config?.fields?.issue_leader !== false;
+    const dirUsers = useMemo(() => Object.values(_dirUsersMap), [depts]);
+
+    useEffect(() => {
+        api('/depts').then((b) => {
+            setDepts(b.departments || []);
+            if (b?.principal) {
+                setIssueLeaders((prev) => (prev.length ? prev : [b.principal]));
+            }
+        }).catch(() => {});
+        api('/dict').then((b) => setDictItems(b.items || [])).catch(() => {});
+    }, []);
+
+    const l1Options = useMemo(
+        () => [...new Set(dictItems.map((x) => x.l1_name).filter(Boolean))],
+        [dictItems],
+    );
+    const allL2ByL1 = useMemo(() => {
+        const m = new Map();
+        for (const it of dictItems) {
+            if (!m.has(it.l1_name)) m.set(it.l1_name, []);
+            if (!m.get(it.l1_name).includes(it.l2_name)) m.get(it.l1_name).push(it.l2_name);
+        }
+        return m;
+    }, [dictItems]);
+
     const upload = async (e) => {
         const f = e.target.files && e.target.files[0];
-        if (!f || !cat.id) return;
-        setBusy(true); setErr(null);
+        if (!f || !catId) return;
+        setBusy(true); setErr(null); setAiErr(null);
         try {
             const fd = new FormData();
             fd.append('file', f);
-            fd.append('category_id', String(cat.id));
+            fd.append('category_id', String(catId));
             const r = await fetch(`${API}/imports`, {
                 method: 'POST', credentials: 'same-origin', body: fd,
             });
             const b = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
+            const preCands = Array.isArray(b.candidates) && b.candidates.length
+                ? b.candidates.map(normalizeCandidateRow)
+                : null;
             setImp({
-                ...b, status: 'pending',
-                normalized: b.kind === 'doc'
-                    ? { kind: 'doc', text: b.text } : b.sheets,
+                ...b,
+                status: preCands ? 'candidates' : 'pending',
+                normalized: b.kind === 'doc' ? { kind: 'doc', text: b.text } : b.sheets,
             });
-            setCands(null);
-        } catch (e2) { setErr(e2.message); }
-        setBusy(false);
+            setCands(preCands);
+        } catch (e2) {
+            setErr(e2.message);
+        } finally {
+            setBusy(false);
+            e.target.value = '';
+        }
     };
+
+    // Fail-Loud AI 抽取：严禁任何正则/硬编码静默兜底，失败直接暴露红底错误条与 [重试] 按钮
     const triggerAgentExtract = async () => {
         if (!imp) return;
-        setBusy(true); setErr(null);
+        setBusy(true); setAiErr(null); setErr(null);
         try {
             const b = await api(`/imports/${imp.id}/ai-extract`, { method: 'POST', body: '{}' });
-            const list = b.candidates || [];
+            const list = (b.candidates || []).map(normalizeCandidateRow);
             setImp((prev) => ({ ...prev, status: 'candidates', candidates: list }));
-            setCands(list.map((c) => ({
-                ...c,
-                title: c.title || '',
-                dept_names: (c.dept_names || []).join('/'),
-                assist_names: (c.assist_names || []).join('/'),
-                assign_date: c.assign_date || '',
-                classify: (c.classify || []).join('/'),
-                deadline: c.deadline || '',
-                status: c.status || '推进中',
-                progress_pct: c.progress?.progress_pct ?? '',
-                progress_note: c.progress?.progress_note || '',
-                report_status: c.progress?.report_status || '',
-                delay_note: c.progress?.delay_note || '',
-            })));
+            setCands(list);
         } catch (e2) {
-            setErr(e2.message || '自动识别失败');
+            setAiErr(e2.message || 'AI 智能抽取任务失败，请检查模型服务后点击重试');
         } finally {
             setBusy(false);
         }
     };
-    const refresh = async () => {
-        if (!imp) return;
-        try {
-            const b = await api(`/imports/${imp.id}`);
-            setImp(b);
-            if (b.status === 'candidates' && cands === null) {
-                // ...c 保留 classify/extra 等未编辑字段，
-                // 确认时原样回传，不丢层级和自定义列
-                setCands(b.candidates.map((c) => ({
-                    ...c,
-                    title: c.title || '',
-                    dept_names: (c.dept_names || []).join('/'),
-                    assist_names: (c.assist_names || []).join('/'),
-                    assign_date: c.assign_date || '',
-                    classify: (c.classify || []).join('/'),
-                    deadline: c.deadline || '',
-                    status: c.status || '推进中',
-                    progress_pct: c.progress?.progress_pct ?? '',
-                    progress_note: c.progress?.progress_note || '',
-                    report_status: c.progress?.report_status || '',
-                    delay_note: c.progress?.delay_note || '',
-                })));
-            }
-        } catch (e2) { setErr(e2.message); }
+
+    const updateRow = (idx, patch) => {
+        setCands((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
     };
-    const edit = (i, k) => (e) => {
-        const next = cands.slice();
-        next[i] = { ...next[i], [k]: e.target.value };
-        setCands(next);
-    };
+
     const confirm = async () => {
+        if (!cands || !cands.length) return;
+        for (let i = 0; i < cands.length; i += 1) {
+            if (!cands[i].title.trim()) {
+                setErr(`第 ${i + 1} 行任务内容不能为空`);
+                return;
+            }
+            if (!cands[i].dept_names.length) {
+                setErr(`第 ${i + 1} 行请至少选择一个责任部门（主办）`);
+                return;
+            }
+        }
         setBusy(true); setErr(null);
         try {
-            const body = cands.map((c) => {
-                const {
-                    dept_names, assist_names, classify,
-                    progress_pct, progress_note,
-                    report_status, delay_note,
-                    progress: origProgress, ...rest
-                } = c;
-                const hasProgress = progress_pct !== '' || progress_note
-                    || report_status || delay_note;
-                const names = (v) => String(v || '')
-                    .split(/[/,，、]/).map((x) => x.trim())
-                    .filter(Boolean);
-                return {
-                    ...rest,
-                    dept_names: names(dept_names),
-                    assist_names: names(assist_names),
-                    classify: names(classify),
-                    progress: hasProgress
-                        ? {
-                            ...(origProgress || {}),
-                            progress_pct: progress_pct === ''
-                                ? null : Number(progress_pct),
-                            progress_note,
-                            report_status: report_status
-                                || origProgress?.report_status || null,
-                            delay_note,
-                        }
-                        : null,
-                };
-            });
+            const payload = cands.map((c) => ({
+                ...c,
+                code: c.code || undefined,
+                title: c.title.trim(),
+                l1_cat: c.l1_cat.trim(),
+                l2_cat: c.l2_cat.trim(),
+                l3_cat: c.l3_cat.trim(),
+                classify: [c.l1_cat.trim(), c.l2_cat.trim(), c.l3_cat.trim()],
+                assign_date: c.assign_date || null,
+                deadline: c.deadline || null,
+                issue_leaders: showIssueLeader ? (c.issue_leaders?.length ? c.issue_leaders : issueLeaders) : [],
+                included: Boolean(c.included),
+                remark: (c.remark || '').trim(),
+            }));
             await api(`/imports/${imp.id}`, {
-                method: 'POST', body: JSON.stringify({ candidates: body }),
+                method: 'POST',
+                body: JSON.stringify({ candidates: payload }),
             });
-            const b = await api(`/imports/${imp.id}/confirm`, { method: 'POST' });
-            setDone(b.created || []);
-        } catch (e2) { setErr(e2.message); }
-        setBusy(false);
+            const b = await api(`/imports/${imp.id}/confirm`, {
+                method: 'POST',
+                body: JSON.stringify({ issue_leaders: showIssueLeader ? issueLeaders : [] }),
+            });
+            setDone(b.items || b.created || []);
+        } catch (e2) {
+            setErr(e2.message);
+        } finally {
+            setBusy(false);
+        }
     };
+
     const discard = async () => {
-        await api(`/imports/${imp.id}/discard`, { method: 'POST' })
-            .catch(() => {});
+        if (imp?.id) {
+            await api(`/imports/${imp.id}/discard`, { method: 'POST' }).catch(() => {});
+        }
         onClose();
     };
+
     const stepNum = done ? 3 : cands ? 3 : imp ? 2 : 1;
+
     return (
-        <Drawer testid="sup-import" kind="wide"
-            title={initialCat ? `导入立项 · ${cat.name}` : '导入立项（纪要 / Excel / 批示件）'}
+        <Drawer testid="sup-import" kind="wide" width={1040}
+            title="1.1 纪要文档 AI 智能抽取 / Excel 台账幂等导入"
             onClose={onClose}>
             <div className="dws-steps-bar">
-                <span className={stepNum === 1 ? 'cur' : 'dws-muted'}>1. 选择类别并上传文件</span>
+                <span className={stepNum === 1 ? 'cur' : 'dws-muted'}>1. 选择任务类别并上传文件</span>
                 <span className="dws-muted">/</span>
-                <span className={stepNum === 2 ? 'cur' : 'dws-muted'}>2. 智能识别条目</span>
+                <span className={stepNum === 2 ? 'cur' : 'dws-muted'}>2. AI 原文精准拆解（6条硬规则）</span>
                 <span className="dws-muted">/</span>
-                <span className={stepNum === 3 ? 'cur' : 'dws-muted'}>3. 核对并确认入库</span>
+                <span className={stepNum === 3 ? 'cur' : 'dws-muted'}>3. 专责核对（部门多选 · 纳入督办）并发布</span>
             </div>
+
             {!imp && (
                 <>
-                    {!initialCat && (
-                        <Field label="导入目标类别">
-                            <select className="dws-in" data-testid="sup-import-cat" value={catId}
-                                onChange={(e) => setCatId(e.target.value)}>
-                                {catList.map((c) => {
-                                    const srcs = (c.config?.sources || []).map((s) => SOURCE_NAMES[s] || s).join(' / ');
-                                    return <option key={c.id} value={c.id}>{c.name}（{srcs || '文档/台账'}）</option>;
-                                })}
-                            </select>
-                        </Field>
-                    )}
-                    <Field label={allowDoc && allowSheet ? '上传会议纪要（Word / PDF）或 Excel 台账'
-                        : allowSheet ? t('pickXlsx') : t('pickDoc')}>
-                        <input type="file" accept=".xlsx,.xlsm,.docx,.pdf" className="dws-in"
+                    <Field label="导入目标任务类别 *">
+                        <select className="dws-in" data-testid="sup-import-cat" value={catId}
+                            onChange={(e) => setCatId(e.target.value)}>
+                            {catList.map((c) => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field label="上传会议纪要（.docx / .pdf / .txt / .md）或督办台账（.xlsx，带任务编号自动原位更新）">
+                        <input type="file" accept=".xlsx,.xlsm,.docx,.pdf,.txt,.md" className="dws-in"
                             data-testid="sup-import-file" onChange={upload} disabled={busy} />
                     </Field>
                 </>
             )}
+
             {imp && !done && (
                 <>
-                    <div className="dws-muted" style={{ fontSize: 12, margin: '8px 0' }}>
-                        {imp.kind === 'doc' ? t('normText') : t('normPreview')}
-                        {imp.kind !== 'doc' && `（${(imp.normalized || []).length} ${t('sheetCount')}）`}
-                    </div>
                     {imp.kind === 'doc' && (
-                        <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12.5, lineHeight: 1.6, maxHeight: 220,
-                            overflowY: 'auto', margin: 0, background: '#F8FAFA',
-                            border: '1px solid #E5EBE9', borderRadius: 8,
-                            padding: '10px 12px' }}
-                            data-testid="sup-import-text">
-                            {(imp.normalized || {}).text}
-                        </pre>
-                    )}
-                    {imp.kind !== 'doc' && (imp.normalized || []).map((sh, si) => (
-                        <div key={si} style={{ marginBottom: 10, fontSize: 12 }}>
-                            <b>{sh.sheet}</b>
-                            <div style={{ overflowX: 'auto' }}>
-                                <table className="dws-table">
-                                    <thead><tr>{sh.headers.map((h, hi) => (
-                                        <th key={hi}>{h}</th>))}</tr></thead>
-                                    <tbody>{sh.rows.slice(0, 3).map((r, ri) => (
-                                        <tr key={ri}>{r.map((c, ci) => (
-                                            <td key={ci}>{String(c ?? '')}</td>))}
-                                        </tr>))}</tbody>
-                                </table>
+                        <div style={{ marginBottom: 10 }}>
+                            <div className="dws-muted" style={{ fontSize: 12, marginBottom: 4 }}>
+                                已清洗提取全文（已自动剥离内嵌图片 Base64 噪点，共 {((imp.normalized || {}).text || '').length} 字）：
                             </div>
-                        </div>
-                    ))}
-                    {imp.status === 'pending' && (
-                        <div style={{ margin: '10px 0', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="sup-import-wait">
-                            <Button variant="primary" disabled={busy} onClick={triggerAgentExtract}
-                                data-testid="sup-import-agent">{busy ? '识别中…' : '自动识别条目'}</Button>
-                            <Button variant="outline" disabled={busy} onClick={refresh}
-                                data-testid="sup-import-refresh">刷新候选表</Button>
-                            <span className="dws-muted" style={{ fontSize: 12 }}>批次 #{imp.id} · 原位识别后可直接核对入库</span>
+                            <pre style={{
+                                whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.55, maxHeight: 165,
+                                overflowY: 'auto', margin: 0, background: '#F8FAFA',
+                                border: '1px solid #E5EBE9', borderRadius: 8, padding: '9px 12px',
+                            }} data-testid="sup-import-text">
+                                {(imp.normalized || {}).text}
+                            </pre>
                         </div>
                     )}
-                    {imp.status === 'candidates' && (
-                        <Button variant="outline" onClick={refresh}
-                            data-testid="sup-import-refresh2">{t('refresh')}</Button>
+
+                    <FailLoudBanner error={aiErr} onRetry={triggerAgentExtract} busy={busy} testid="sup-import-ai-err" />
+
+                    {!cands && (
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '10px 0', flexWrap: 'wrap' }} data-testid="sup-import-wait">
+                            {imp.kind === 'doc' && (
+                                <Button variant="primary" disabled={busy} onClick={triggerAgentExtract}
+                                    data-testid="sup-import-agent">
+                                    {busy ? '正在调用大模型抽取…' : '✦ AI 智能抽取任务条目'}
+                                </Button>
+                            )}
+                            <Button variant="outline" disabled={busy} data-testid="sup-import-add"
+                                onClick={() => setCands([normalizeCandidateRow({})])}>
+                                + 手工补录一行
+                            </Button>
+                            <Button variant="outline" disabled={busy} onClick={discard}>取消</Button>
+                        </div>
                     )}
+
                     {cands && (
                         <>
-                            <Section>{t('candidates')}</Section>
+                            {showIssueLeader && (
+                                <div style={{ marginTop: 8, marginBottom: 6 }}>
+                                    <Field label="本批任务下达领导（全单收口终审与四档办结打分，支持多人串行）">
+                                        <MultiUserSelect
+                                            values={issueLeaders}
+                                            users={dirUsers}
+                                            testid="sup-import-issue-leaders"
+                                            placeholder="添加任务下达领导…"
+                                            onChange={setIssueLeaders} />
+                                    </Field>
+                                </div>
+                            )}
+                            <Section>
+                                <span>待发布任务预览表（共 {cands.length} 条）</span>
+                                {imp.kind === 'doc' && (
+                                    <button type="button" className="dws-mini" disabled={busy} onClick={triggerAgentExtract}>
+                                        重新 AI 抽取
+                                    </button>
+                                )}
+                            </Section>
                             <div style={{ overflowX: 'auto' }}>
                                 <table className="dws-table" data-testid="sup-import-cands">
-                                    <thead><tr>
-                                        <th>{t('colTitle')}</th>
-                                        <th>{t('colDept')}</th>
-                                        <th>{t('colAssist')}</th>
-                                        <th>{t('colAssign')}</th>
-                                        <th>{t('colClassify')}</th>
-                                        <th>{t('colDeadline')}</th>
-                                        <th>{t('colStatus')}</th>
-                                        <th>{t('colPct')}</th>
-                                        <th>{t('colNote')}</th>
-                                        <th></th>
-                                    </tr></thead>
+                                    <thead>
+                                        <tr>
+                                            <th style={{ width: 92 }}>编号动作</th>
+                                            <th style={{ minWidth: 210 }}>任务内容 *</th>
+                                            <th style={{ minWidth: 112 }}>Ⅰ级分类</th>
+                                            <th style={{ minWidth: 112 }}>Ⅱ级分类</th>
+                                            <th style={{ minWidth: 105 }}>Ⅲ级分类(手填)</th>
+                                            <th style={{ minWidth: 150 }}>责任部门(主办) *</th>
+                                            <th style={{ minWidth: 140 }}>配合部门(协办)</th>
+                                            <th style={{ width: 122 }}>交办时间</th>
+                                            <th style={{ width: 122 }}>完成时限</th>
+                                            <th style={{ minWidth: 130 }}>备注</th>
+                                            <th style={{ width: 72, textAlign: 'center' }}>纳入督办</th>
+                                            <th style={{ width: 42 }} />
+                                        </tr>
+                                    </thead>
                                     <tbody>
-                                        {cands.map((c, i) => (
-                                            <tr key={i}>
-                                                <td style={{ minWidth: 200 }}><input className="dws-in sm" value={c.title} onChange={edit(i, 'title')} /></td>
-                                                <td style={{ minWidth: 120 }}><input className="dws-in sm" value={c.dept_names} onChange={edit(i, 'dept_names')} /></td>
-                                                <td style={{ minWidth: 100 }}><input className="dws-in sm" value={c.assist_names} onChange={edit(i, 'assist_names')} /></td>
-                                                <td style={{ minWidth: 105 }}><input className="dws-in sm" value={c.assign_date} onChange={edit(i, 'assign_date')} /></td>
-                                                <td style={{ minWidth: 90 }}><input className="dws-in sm" value={c.classify} onChange={edit(i, 'classify')} /></td>
-                                                <td style={{ minWidth: 105 }}><input className="dws-in sm" value={c.deadline} onChange={edit(i, 'deadline')} /></td>
-                                                <td style={{ minWidth: 92 }}>
-                                                    <select className="dws-in sm" value={c.status} onChange={edit(i, 'status')}>
-                                                        {REPORT_STATUS_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                                                    </select>
-                                                </td>
-                                                <td style={{ width: 72 }}><input className="dws-in sm" value={c.progress_pct} onChange={edit(i, 'progress_pct')} /></td>
-                                                <td style={{ minWidth: 140 }}><input className="dws-in sm" value={c.progress_note} onChange={edit(i, 'progress_note')} /></td>
-                                                <td>
-                                                    <button className="dws-mini" data-testid={`sup-import-del-${i}`}
-                                                        onClick={() => setCands(cands.filter((_, j) => j !== i))}>×</button>
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {cands.map((c, i) => {
+                                            const rowL2s = allL2ByL1.get(c.l1_cat) || [...new Set(dictItems.map((x) => x.l2_name))];
+                                            return (
+                                                <tr key={i} data-testid={`sup-cand-row-${i}`}>
+                                                    <td>
+                                                        {c.code
+                                                            ? <span className="dws-code" title="匹配已有唯一任务编号，确认后原位幂等更新">{c.code}</span>
+                                                            : <Pill tone="info">新建生成</Pill>}
+                                                    </td>
+                                                    <td>
+                                                        <textarea className="dws-in sm" style={{ minHeight: 46 }}
+                                                            data-testid={`sup-cand-title-${i}`}
+                                                            value={c.title}
+                                                            onChange={(e) => updateRow(i, { title: e.target.value })} />
+                                                    </td>
+                                                    <td>
+                                                        <input className="dws-in sm" list={`sup-l1-dl-${i}`}
+                                                            data-testid={`sup-cand-l1-${i}`}
+                                                            placeholder="Ⅰ级分类" value={c.l1_cat}
+                                                            onChange={(e) => updateRow(i, { l1_cat: e.target.value })} />
+                                                        <datalist id={`sup-l1-dl-${i}`}>
+                                                            {l1Options.map((n) => <option key={n} value={n} />)}
+                                                        </datalist>
+                                                    </td>
+                                                    <td>
+                                                        <input className="dws-in sm" list={`sup-l2-dl-${i}`}
+                                                            data-testid={`sup-cand-l2-${i}`}
+                                                            placeholder="Ⅱ级分类" value={c.l2_cat}
+                                                            onChange={(e) => updateRow(i, { l2_cat: e.target.value })} />
+                                                        <datalist id={`sup-l2-dl-${i}`}>
+                                                            {rowL2s.map((n) => <option key={n} value={n} />)}
+                                                        </datalist>
+                                                    </td>
+                                                    <td>
+                                                        <input className="dws-in sm"
+                                                            data-testid={`sup-cand-l3-${i}`}
+                                                            placeholder="专责手填…" value={c.l3_cat}
+                                                            onChange={(e) => updateRow(i, { l3_cat: e.target.value })} />
+                                                    </td>
+                                                    <td>
+                                                        <DeptMultiPicker
+                                                            depts={depts}
+                                                            valueNames={c.dept_names}
+                                                            excludeNames={c.assist_names}
+                                                            placeholder="+ 主办部门"
+                                                            onChangeNames={(nms) => updateRow(i, { dept_names: nms })} />
+                                                    </td>
+                                                    <td>
+                                                        <DeptMultiPicker
+                                                            depts={depts}
+                                                            valueNames={c.assist_names}
+                                                            excludeNames={c.dept_names}
+                                                            placeholder="+ 配合部门"
+                                                            onChangeNames={(nms) => updateRow(i, { assist_names: nms })} />
+                                                    </td>
+                                                    <td>
+                                                        <input type="date" className="dws-in sm"
+                                                            value={c.assign_date || ''}
+                                                            onChange={(e) => updateRow(i, { assign_date: e.target.value })} />
+                                                    </td>
+                                                    <td>
+                                                        <input type="date" className="dws-in sm"
+                                                            value={c.deadline || ''}
+                                                            onChange={(e) => updateRow(i, { deadline: e.target.value })} />
+                                                    </td>
+                                                    <td>
+                                                        <input className="dws-in sm"
+                                                            data-testid={`sup-cand-remark-${i}`}
+                                                            placeholder="备注…" value={c.remark || ''}
+                                                            onChange={(e) => updateRow(i, { remark: e.target.value })} />
+                                                    </td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <input type="checkbox" checked={Boolean(c.included)}
+                                                            data-testid={`sup-cand-inc-${i}`}
+                                                            onChange={(e) => updateRow(i, { included: e.target.checked })} />
+                                                    </td>
+                                                    <td>
+                                                        <button type="button" className="dws-mini"
+                                                            data-testid={`sup-import-del-${i}`}
+                                                            onClick={() => setCands(cands.filter((_, j) => j !== i))}>×</button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
-                            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                                 <Button variant="outline" data-testid="sup-import-add"
-                                    onClick={() => setCands([...cands, {
-                                        title: '', dept_names: '', assist_names: '',
-                                        assign_date: '', classify: '', deadline: '',
-                                        status: '推进中', progress_pct: '',
-                                        progress_note: '',
-                                    }])}>{t('addRow')}</Button>
+                                    onClick={() => setCands([...cands, normalizeCandidateRow({})])}>
+                                    + 手工补录一行
+                                </Button>
                                 <Button variant="primary" disabled={busy || !cands.length}
-                                    data-testid="sup-import-confirm"
-                                    onClick={confirm}>{t('confirmImport')}</Button>
-                                <Button variant="outline" onClick={discard}
-                                    data-testid="sup-import-discard">{t('discardImport')}</Button>
+                                    data-testid="sup-import-confirm" onClick={confirm}>
+                                    {busy ? '正在入库…' : '确认发布立项'}
+                                </Button>
+                                <Button variant="outline" data-testid="sup-import-discard" onClick={discard}>
+                                    放弃批次
+                                </Button>
                             </div>
                         </>
                     )}
                 </>
             )}
+
             {done && (
                 <div data-testid="sup-import-done" style={{ marginTop: 12 }}>
                     <div className="dws-info">
-                        {t('importDone')}{done.length}：<span className="dws-code">{done.map((d) => d.code).join('、')}</span>
+                        已完成导入发布（共 {done.length} 项）：
+                        <span style={{ marginLeft: 6 }}>
+                            {done.map((d) => (
+                                <span key={d.code} className="dws-code" style={{ marginRight: 6 }}>
+                                    {d.code}{d.updated ? ' (已更新)' : ''}
+                                </span>
+                            ))}
+                        </span>
                     </div>
                     <div style={{ marginTop: 10 }}>
-                        <Button variant="primary" onClick={() => { onDone(); }}>{t('close')}</Button>
+                        <Button variant="primary" onClick={onDone}>{t('close')}</Button>
                     </div>
                 </div>
             )}
+
             {err && <div data-testid="sup-import-err" className="dws-err">{err}</div>}
         </Drawer>
     );
 }
-
-

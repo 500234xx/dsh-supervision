@@ -58,11 +58,19 @@ def whoami(request: Request):
         name = _user_for_token(auth.split(None, 1)[1])
         if not name:
             return JSONResponse({"error": "invalid token"}, status_code=401)
-        return {"username": name, "source": "instance"}
+        return {"username": name, "source": "instance", "authenticated": True}
+    is_probe = request.query_params.get("probe") == "1"
     name = _browser_user(request)
     if name:
-        _check_enabled(name)
-        return {"username": name, "source": "browser"}
+        try:
+            _check_enabled(name)
+            return {"username": name, "source": "browser", "authenticated": True}
+        except Exception:
+            if is_probe:
+                return {"username": None, "authenticated": False}
+            raise
+    if is_probe:
+        return {"username": None, "authenticated": False}
     return JSONResponse(
         {
             "error": "login required",
@@ -98,7 +106,7 @@ def root_page(request: Request):
 def _check_enabled(username: str):
     """停用账号的浏览器会话立即失效；查不到状态时按平台故障拒绝
     （不能把 hub 抖动误判成"全员停用"）。"""
-    directory = _users_directory()
+    directory = _users_directory(force=True)
     if directory is None:
         raise _AuthDenied("cannot verify account status", 503)
     if not directory.get(username, False):
@@ -208,11 +216,11 @@ def _is_admin(username: str) -> bool:
     return is_adm
 
 
-def _users_directory() -> dict | None:
+def _users_directory(force: bool = False) -> dict | None:
     """账号是否还能用：统一消费底座标准 /api/idp/directory 启停状态 + Hub 名录，
     严禁越界调用 Hub 内部 /api-ext/users。"""
     native: dict[str, bool] = {}
-    pdir = _platform_directory()
+    pdir = _platform_directory(force=force)
     if pdir and isinstance(pdir.get("users"), list):
         for u in pdir["users"]:
             un = u.get("username")
@@ -275,7 +283,7 @@ def _require_admin(request: Request):
 
 def _check_selectable(username: str):
     """被选为角色的人：必须在 hub 账号表里、且没被停用。"""
-    directory = _users_directory()
+    directory = _users_directory(force=True)
     if directory is None:
         return JSONResponse(
             {"error": "cannot verify account status"}, status_code=503
@@ -1105,12 +1113,25 @@ def _my_admin_depts(username: str) -> set[int]:
 
 
 def _my_leader_depts(username: str) -> set[int]:
-    """我是哪些部门的分管领导（S22 默认审批收件视角的依据）。"""
+    """我是哪些部门的分管领导（驾驶舱默认分管范围与待办视角依据）。"""
     with engine.connect() as conn:
         rows = conn.execute(
             text(
                 "SELECT dept_id FROM dept_roles WHERE username = :u"
                 " AND role = 'leader'"
+            ),
+            {"u": username},
+        ).all()
+    return {r.dept_id for r in rows}
+
+
+def _my_supervisor_depts(username: str) -> set[int]:
+    """我被指派为任务监管主任（supervisor_head）的部门集合。"""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT DISTINCT dept_id FROM sup_task_depts"
+                " WHERE supervisor_head = :u"
             ),
             {"u": username},
         ).all()

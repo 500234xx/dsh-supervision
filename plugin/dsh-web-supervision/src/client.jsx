@@ -1,13 +1,13 @@
-// 督办插件浏览器侧主装配（模块化入口，由 build.mjs 经 esbuild 打包为 lib/client.js）
+// 智慧督办 2.0 业务应用浏览器侧主装配（由 build.mjs 经 esbuild 打包为 lib/client.js）
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { aapi, api, fetchOrg, warmPlatformSession } from './api.js';
 import { CSS, LOCALE_MESSAGES, NS, PANEL_ID, STAGE_NAMES, uName, updateDirUsersMap } from './constants.js';
 import { Button, Pill, SafeBoundary } from './components/primitives.jsx';
-import { CatAdmin } from './drawers/CatAdminDrawers.jsx';
+import { CatAdmin, DictAdminDrawer } from './drawers/CatAdminDrawers.jsx';
 import { CreateDrawer, ImportDrawer, TaskListDrawer } from './drawers/CreateImportDrawers.jsx';
 import { TaskDetailDrawer } from './drawers/TaskDetailDrawer.jsx';
-import { CockpitView, FloatingQA } from './views/CockpitView.jsx';
+import { CockpitView } from './views/CockpitView.jsx';
 import { LedgerView } from './views/LedgerView.jsx';
 import { MReportDrawer, MReportPanel } from './views/MonthlyReportView.jsx';
 import { ManageView } from './views/OrgAdminView.jsx';
@@ -28,26 +28,27 @@ function Panel({ t }) {
     const [ledgerKw, setLedgerKw] = useState('');
     const [todosExpanded, setTodosExpanded] = useState(false);
     const [catAdmin, setCatAdmin] = useState(false);
+    const [dictAdmin, setDictAdmin] = useState(false);
     const [login, setLogin] = useState(null);
     const [stats, setStats] = useState(null);
     const [statF, setStatF] = useState(null);
     const [fCat, setFCat] = useState('');
     const [fDept, setFDept] = useState('');
     const [fStatus, setFStatus] = useState('');
-    const [picked, setPicked] = useState([]);
     const [attention, setAttention] = useState(null);
     const [mrOpen, setMrOpen] = useState(null);
-    const [cockpitMeta, setCockpitMeta] = useState(null);
-    const [err, setErr] = useState(null);
 
-    const isAnyAdmin = !!(me && (me.platform_admin || me.sup_admin));
-    const isLeader = !!(me && (me.principal || (me.dept_leader_of || []).length));
-    const isDeptHead = !!((me?.dept_head_of || []).length);
-    const isDeptAdmin = !!((me?.dept_admin_of || []).length);
-    const hasBizRole = !!(me && (me.inspector || isLeader || isDeptHead || isDeptAdmin));
+    const isAnyAdmin = Boolean(me && (me.platform_admin || me.sup_admin));
+    const isLeader = Boolean(me && (me.principal || (me.dept_leader_of || []).length));
+    const isDeptHead = Boolean((me?.dept_head_of || []).length);
+    const isDeptAdmin = Boolean((me?.dept_admin_of || []).length);
+    const isSupervisorHead = Boolean((me?.supervisor_dept_ids || []).length);
+    const hasBizRole = Boolean(me && (me.inspector || isLeader || isDeptHead || isDeptAdmin || isSupervisorHead));
     const pureAdmin = isAnyAdmin && !hasBizRole;
+
     const todoCount = Array.isArray(todos) ? todos.length : 0;
     const todoTabLabel = todoCount > 0 ? `我的待办 (${todoCount})` : '我的待办';
+
     const defaultView = me
         ? (pureAdmin
             ? 'manage'
@@ -55,32 +56,39 @@ function Panel({ t }) {
                 : isLeader ? 'cockpit'
                     : 'todo')
         : null;
+
     const myViews = me
         ? (pureAdmin
             ? [['manage', '组织与权限']]
             : me.inspector
                 ? [
                     ['ledger', '督办台账'],
-                    ['mreport', '周月报'],
+                    ['todo', todoTabLabel],
                     ['cockpit', '驾驶舱'],
+                    ['mreport', '周月报'],
                     ...(isAnyAdmin ? [['manage', '组织与权限']] : []),
                 ]
                 : isLeader
                     ? [
                         ['cockpit', '驾驶舱'],
                         ['todo', todoTabLabel],
+                        ['ledger', '督办台账'],
                         ...(isDeptHead || isDeptAdmin ? [['mreport', '周月报']] : []),
                         ...(isAnyAdmin ? [['manage', '组织与权限']] : []),
                     ]
-                    : (isDeptHead || isDeptAdmin)
+                    : (isDeptHead || isDeptAdmin || isSupervisorHead)
                         ? [
                             ['todo', todoTabLabel],
-                            ['mreport', '周月报'],
                             ['cockpit', '驾驶舱'],
+                            ['mreport', '周月报'],
+                            ['ledger', '督办台账'],
                             ...(isAnyAdmin ? [['manage', '组织与权限']] : []),
                         ]
-                        : [['todo', '我的待办']])
+                        : [
+                            ['todo', todoTabLabel],
+                        ])
         : [['todo', '我的待办']];
+
     const [view, setView] = useState(null);
     const validViewKeys = new Set(myViews.map(([k]) => k));
     const effectiveView = (view && validViewKeys.has(view)) ? view : (defaultView || myViews[0]?.[0] || 'todo');
@@ -102,7 +110,6 @@ function Panel({ t }) {
             updateDirUsersMap(d.users);
             if (d.scope?.scope_org_name) setScopeName(d.scope.scope_org_name);
         }).catch(() => {});
-        setPicked([]);
     };
 
     useEffect(() => {
@@ -132,8 +139,9 @@ function Panel({ t }) {
                 : me.inspector ? t('meRoleInsp')
                     : (me.dept_leader_of || []).length ? '分管领导'
                         : isDeptHead ? t('meRoleHead')
-                            : isDeptAdmin ? t('meRoleDept')
-                                : t('meRoleMember'))
+                            : isSupervisorHead ? '任务监管主任'
+                                : isDeptAdmin ? t('meRoleDept')
+                                    : t('meRoleMember'))
         : '';
 
     const openTaskFromAny = (tk) => {
@@ -143,8 +151,9 @@ function Panel({ t }) {
     const renderFilterBar = (withSearch = false) => (
         <div className="dws-toolbar" data-testid="sup-filters" style={{ margin: 0 }}>
             {withSearch && (
-                <input className="dws-in sm auto" style={{ width: 200 }}
-                    placeholder="搜索事项名称 / 编号…"
+                <input className="dws-in sm auto" style={{ width: 205 }}
+                    data-testid="sup-f-kw"
+                    placeholder="检索唯一编号 / 事项 / 分类…"
                     value={ledgerKw}
                     onChange={(e) => setLedgerKw(e.target.value)} />
             )}
@@ -152,70 +161,85 @@ function Panel({ t }) {
                 onChange={(e) => setFDept(e.target.value)}>
                 <option value="">{t('allDepts')}</option>
                 {Object.entries(deptNames).map(([id, n]) => (
-                    <option key={id} value={id}>{n}</option>))}
+                    <option key={id} value={id}>{n}</option>
+                ))}
             </select>
             <select className="dws-in sm auto" data-testid="sup-f-status" value={fStatus}
                 onChange={(e) => setFStatus(e.target.value)}>
                 <option value="">{t('allStatus')}</option>
                 {Object.entries(STAGE_NAMES).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>))}
+                    <option key={k} value={k}>{v}</option>
+                ))}
             </select>
             {(statF || fCat || fDept || fStatus || ledgerKw) && (
-                <button className="dws-mini" onClick={() => { setStatF(null); setFCat(''); setFDept(''); setFStatus(''); setLedgerKw(''); }}>
-                    重置
+                <button type="button" className="dws-mini"
+                    onClick={() => { setStatF(null); setFCat(''); setFDept(''); setFStatus(''); setLedgerKw(''); }}>
+                    重置筛选
                 </button>
             )}
         </div>
     );
 
-    const canImport = !!(me?.inspector && cats.some(
-        (c) => c.enabled && ((c.config?.sources || []).includes('upload') || (c.config?.sources || []).includes('doc') || (c.config?.sources || []).includes('sheet')),
-    ));
     const myDeptLabel = [
         ...new Set([
             ...(me?.dept_head_of || []),
             ...(me?.dept_admin_of || []),
+            ...(me?.supervisor_dept_ids || []),
             ...(me?.member_dept_ids || []),
         ]),
     ].map((id) => deptNames[id]).filter(Boolean).join('、');
+
     const singleViewMode = myViews.length <= 1;
 
     const todosProps = {
-        todosExpanded, setTodosExpanded, picked, setPicked,
-        setErr, setMrOpen, setDetailTask, tasks, t, load,
+        todosExpanded,
+        setTodosExpanded,
+        setMrOpen,
+        setDetailTask,
+        tasks,
+        load,
     };
 
     return (
-        <div className="dws-root" style={{ padding: '22px 28px 36px' }} data-testid="sup-panel">
+        <div className="dws-root" style={{ padding: '18px 26px 30px' }} data-testid="sup-panel">
             <div className="dws-shell">
-                <div className="dws-pagehead" style={singleViewMode ? { marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid #E6ECEA' } : undefined}>
+                <div className="dws-pagehead" style={singleViewMode ? { marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid #E6ECEA' } : undefined}>
                     <div className="dws-title">
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                             <h2>{t('panel')}</h2>
                             {scopeName && <Pill tone="info">{scopeName}</Pill>}
-                            {me && <span className="dws-sub">
-                                <span>{uName(me.username)}</span>
-                                {myDeptLabel && !me.inspector && !me.principal && <><span>·</span><span>{myDeptLabel}</span></>}
-                                <span>·</span>
-                                <span>{myRole}</span>
-                            </span>}
+                            {me && (
+                                <span className="dws-sub">
+                                    <span>{uName(me.username)}</span>
+                                    {myDeptLabel && !me.inspector && !me.principal && (
+                                        <><span>·</span><span>{myDeptLabel}</span></>
+                                    )}
+                                    <span>·</span>
+                                    <span>{myRole}</span>
+                                </span>
+                            )}
                         </div>
                     </div>
                     <div className="dws-actions">
                         {(me?.inspector || isAnyAdmin) && (
-                            <Button variant="outline" onClick={() => setCatAdmin(true)} data-testid="sup-cat-admin-btn">
-                                {t('catAdmin')}
-                            </Button>
+                            <>
+                                <Button variant="outline" onClick={() => setDictAdmin(true)} data-testid="sup-dict-admin-btn">
+                                    {t('dictAdmin')}
+                                </Button>
+                                <Button variant="outline" onClick={() => setCatAdmin(true)} data-testid="sup-cat-admin-btn">
+                                    {t('catAdmin')}
+                                </Button>
+                            </>
                         )}
-                        {canImport && (
-                            <Button variant="primary" onClick={() => setImportOpen(true)} data-testid="sup-import-open">
-                                导入立项（纪要 / Excel）
-                            </Button>
-                        )}
-                        {(me?.inspector || (me?.dept_admin_of?.length > 0 && cats.some((c) => c.enabled && (c.config?.sources || []).includes('dept')))) && (
-                            <Button variant={canImport ? 'outline' : 'primary'} onClick={() => setDrawer(true)} data-testid="sup-create">
-                                {me?.inspector ? t('createTask') : t('declareTask')}
-                            </Button>
+                        {me?.inspector && (
+                            <>
+                                <Button variant="primary" onClick={() => setImportOpen(true)} data-testid="sup-import-open">
+                                    导入立项（纪要 / Excel）
+                                </Button>
+                                <Button variant="outline" onClick={() => setDrawer(true)} data-testid="sup-create">
+                                    {t('createTask')}
+                                </Button>
+                            </>
                         )}
                     </div>
                 </div>
@@ -226,36 +250,64 @@ function Panel({ t }) {
                             <button key={k} type="button"
                                 data-testid={`sup-view-${k}`}
                                 className={`dws-view ${effectiveView === k ? 'on' : ''}`}
-                                onClick={() => setView(k)}>{label}</button>
+                                onClick={() => setView(k)}>
+                                {label}
+                            </button>
                         ))}
                     </div>
                 )}
 
-                {err && <div data-testid="sup-batch-err" className="dws-err">{err}</div>}
-
                 <SafeBoundary onRetry={load}>
                     {effectiveView === 'cockpit' && (
                         <CockpitView
-                            t={t} me={me} tasks={tasks} cats={cats} stats={stats}
-                            deptNames={deptNames} today={today} scopeName={scopeName}
-                            myViews={myViews} cockpitMeta={cockpitMeta} setCockpitMeta={setCockpitMeta}
-                            setListModal={setListModal} setView={setView} onPickTask={openTaskFromAny} />
+                            me={me}
+                            cats={cats}
+                            stats={stats}
+                            deptNames={deptNames}
+                            scopeName={scopeName}
+                            setListModal={setListModal}
+                            onPickTask={openTaskFromAny}
+                            onRefreshGlobal={load} />
                     )}
                     {effectiveView === 'todo' && (
                         <TodoView
-                            todos={todos} tasks={tasks} cats={cats} stats={stats}
-                            deptNames={deptNames} me={me} today={today} t={t} isLeader={isLeader}
-                            statF={statF} fDept={fDept} fStatus={fStatus} ledgerKw={ledgerKw}
-                            renderFilterBar={renderFilterBar} todosProps={todosProps}
-                            onActed={load} onPickTask={openTaskFromAny} />
+                            todos={todos}
+                            tasks={tasks}
+                            cats={cats}
+                            stats={stats}
+                            deptNames={deptNames}
+                            me={me}
+                            today={today}
+                            isLeader={isLeader}
+                            statF={statF}
+                            fDept={fDept}
+                            fStatus={fStatus}
+                            ledgerKw={ledgerKw}
+                            renderFilterBar={renderFilterBar}
+                            todosProps={todosProps}
+                            onActed={load}
+                            onPickTask={openTaskFromAny} />
                     )}
                     {effectiveView === 'ledger' && (
                         <LedgerView
-                            t={t} me={me} cats={cats} tasks={tasks} todos={todos}
-                            stats={stats} attention={attention} deptNames={deptNames} today={today}
-                            statF={statF} setStatF={setStatF} fCat={fCat} setFCat={setFCat}
-                            fDept={fDept} fStatus={fStatus} ledgerKw={ledgerKw}
-                            renderFilterBar={renderFilterBar} todosProps={todosProps}
+                            t={t}
+                            me={me}
+                            cats={cats}
+                            tasks={tasks}
+                            todos={todos}
+                            stats={stats}
+                            attention={attention}
+                            deptNames={deptNames}
+                            today={today}
+                            statF={statF}
+                            setStatF={setStatF}
+                            fCat={fCat}
+                            setFCat={setFCat}
+                            fDept={fDept}
+                            fStatus={fStatus}
+                            ledgerKw={ledgerKw}
+                            renderFilterBar={renderFilterBar}
+                            todosProps={todosProps}
                             onPickTask={openTaskFromAny} />
                     )}
                     {effectiveView === 'mreport' && (
@@ -268,42 +320,54 @@ function Panel({ t }) {
                     )}
                 </SafeBoundary>
 
-                {!pureAdmin && effectiveView !== 'manage' && (
-                    <FloatingQA
-                        tasks={tasks}
-                        scopeLabel={scopeName ? `${scopeName} · ${uName(me?.username || '')}` : '按当前可见范围实时查数'}
-                        onPickTask={openTaskFromAny} />
+                {mrOpen && (
+                    <MReportDrawer rid={mrOpen} me={me} t={t}
+                        onClose={() => setMrOpen(null)}
+                        onSaved={load} />
                 )}
-
-                {mrOpen && <MReportDrawer rid={mrOpen} me={me} t={t} onClose={() => setMrOpen(null)} onSaved={load} />}
                 {importOpen && (
                     <ImportDrawer t={t} cats={cats}
                         onClose={() => setImportOpen(false)}
                         onDone={() => { setImportOpen(false); load(); }} />
                 )}
                 {listModal && !detailTask && (
-                    <TaskListDrawer modal={listModal} deptNames={deptNames} cats={cats} today={today}
+                    <TaskListDrawer
+                        modal={listModal}
+                        deptNames={deptNames}
+                        cats={cats}
+                        today={today}
                         onClose={() => setListModal(null)}
                         onPickTask={(tk) => setDetailTask(tk)} />
                 )}
                 {detailTask && (
-                    <TaskDetailDrawer task={detailTask} me={me} t={t} cats={cats} today={today}
+                    <TaskDetailDrawer
+                        task={detailTask}
+                        me={me}
+                        t={t}
+                        cats={cats}
+                        today={today}
                         onBack={listModal ? () => setDetailTask(null) : null}
                         onClose={() => { setDetailTask(null); setListModal(null); }}
                         onChanged={load} />
                 )}
                 {drawer && (
-                    <CreateDrawer t={t} me={me} deptNames={deptNames}
-                        categories={cats.filter(
-                            (c) => c.enabled && (c.config?.sources || [])
-                                .includes(me?.inspector ? 'manual' : 'dept'))}
+                    <CreateDrawer
+                        t={t}
+                        me={me}
+                        categories={cats.filter((c) => c.enabled)}
                         onClose={() => setDrawer(false)}
                         onCreated={() => { setDrawer(false); load(); }} />
                 )}
                 {catAdmin && (
-                    <CatAdmin cats={cats} t={t}
+                    <CatAdmin
+                        cats={cats}
                         onClose={() => setCatAdmin(false)}
                         onSaved={() => { setCatAdmin(false); load(); }} />
+                )}
+                {dictAdmin && (
+                    <DictAdminDrawer
+                        onClose={() => setDictAdmin(false)}
+                        onChanged={load} />
                 )}
             </div>
         </div>
@@ -347,7 +411,6 @@ function SideBadge({ anchorRef, compact }) {
     return <span data-testid="sup-badge" className="dws-nav-dot" title={`${n} 项待办`} />;
 }
 
-// S13 侧边栏角标：展开态经 Portal 挂在「督办」行右侧末端（紧凑微胶囊），收起窄栏时退化为右上角小圆点。
 function PanelIcon({ size = 16 }) {
     const ref = useRef(null);
     return (
@@ -360,7 +423,6 @@ function PanelIcon({ size = 16 }) {
         </span>
     );
 }
-
 
 export const inject = ['slots', 'locale'];
 
@@ -380,8 +442,11 @@ export function apply(ctx) {
     ctx.slots.inject('sidebar.panellist', () =>
         ctx.slots.register(
             {
-                name: 'sidebar.panellist', id: PANEL_ID, order: 80,
-                locale: NS, label: () => t('panel'),
+                name: 'sidebar.panellist',
+                id: PANEL_ID,
+                order: 80,
+                locale: NS,
+                label: () => t('panel'),
             },
             PanelIcon,
         ),

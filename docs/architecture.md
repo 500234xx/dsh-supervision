@@ -86,15 +86,15 @@ flowchart TB
         end
         subgraph SUP_T["督办核心业务域（唯一固定 code 贯穿关联）"]
             T1[("sup_tasks（唯一不可变 code + seq_no）<br/>公共属性、一二三级分类、纳入督办标记、主办合并主状态/主进度")]
-            T2[("sup_task_lines（kind='resp'|'coop' 同构支线）<br/>各主办/配合部门的执行人、监管主任、完成标准、时限、频率与本线结项态")]
+            T2[("sup_task_depts（kind='resp'|'coop' 同构支线）<br/>各主办/配合部门的执行人、监管主任、完成标准、时限、频率与本线结项态")]
             T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / completion / change / assess 串行与同人后置合并步")]
             T4[("sup_reports / sup_report_checks / sup_attachments<br/>定时周期填报、异步三类 AI 质检诊断、完成/变更/考核佐证附件")]
-            T5[("sup_task_links / sup_changes / sup_directives / sup_assessments<br/>相似任务双向编号绑定、执行人变更单、双推最新要求、专项考核档案")]
+            T5[("sup_task_links / sup_changes / sup_directives / sup_directive_targets / sup_assessments<br/>相似任务双向编号绑定、执行人变更单、双推最新要求与签收、专项考核档案")]
             T6[("sup_imports / sup_mreport_templates / sup_mreport_issues / sup_mreports<br/>文档台账导入批次与免锁部门周月报（主配分章附表）")]
             V[("sup_alembic_version<br/>独立迁移版本表")]
         end
         subgraph BASE_T["平台底座域（严禁场景 SQL 直查）"]
-            B1[("isc_users / isc_bizorgs / isc_user_orgs / market_installs / action_log")]
+            B1[("isc_users / isc_bizorgs / isc_user_orgs / catalog_items / user_enables / action_log")]
         end
     end
     ORG_T -->|"仅经标准 HTTP：/api/idp/directory & /api/idp/user_groups"| BASE_T

@@ -1,8 +1,14 @@
 {
   "name": "dsh-web-supervision",
-  "version": "0.5.2",
+  "version": "1.0.0",
   "type": "module",
   "main": "host.js",
+  "files": [
+    "host.js",
+    "cordis.patch.yml",
+    "lib/",
+    "locale/"
+  ],
   "exports": {
     ".": "./host.js",
     "./client": "./lib/client.js",
@@ -20,6 +26,9 @@
     "react-dom": "^19.0.0"
   },
   "dsh": {
+    "kind": "plugin",
+    "appKind": "business-app",
+    "title": "督办",
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -31,8 +40,7 @@
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-primitives"
       ]
-    },
-    "title": "督办任务"
+    }
   },
-  "description": "督办任务的看板、起草、文档识别与技能"
+  "description": "智慧督办 2.0：两级高交互驾驶舱、五类台账全周期闭环与免锁周月报业务应用"
 }

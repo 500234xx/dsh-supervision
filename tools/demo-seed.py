@@ -1,141 +1,110 @@
-"""演示栈业务数据种子：按真实组织走完整链路造四视角走查数据。
+"""智慧督办 2.0 演示业务数据种子：真实走完 1.1 交办 → 1.2 三步承接审批(含同人后置合并) → 2.1 定时拨期与填报。
 
-全程真实 API 会话（登录表单 → 平台 OAuth → 督办接口）：
-zhangwg(专责) 建任务 → 部门管理员落实 → sunl 审批生效 →
-周期已拨（调度器启动补跑/每日 00:05）→ wux 提交一期 → 产生 zhout
-的待审批。幂等：任务按标题复用、周期唯一约束防重，可反复重跑。
-
-用法：uv run --with requests python tools/demo-seed.py [ORIGIN]
-前置：tools/demo-org-setup.py 已跑（组织/角色就位）；supervision
-容器在任务建好后重启过一次或跨过 00:05（启动补跑拨期）。
+用法：python3 tools/demo-seed.py [ORIGIN]
 """
 import datetime
+import os
 import re
 import sys
+import urllib3
 
 import requests
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1
-          else "https://djl-lenovo-xiaoxinair-15itl-2021.tailc74bfe.ts.net:8443")
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
 SUP = f"{ORIGIN}/services/supervision/api/supervision"
-PW = "Demo@2026"
+PW = os.environ.get("DSH_DEMO_PASS", "Demo@2026")
 TODAY = datetime.date.today()
-
-
-def _get(s, url, tries=5):
-    """GET 带 502/503/504 重试（CHP 在容器 churn 下偶发抖动）。"""
-    for i in range(tries):
-        r = s.get(url, timeout=30)
-        if r.status_code not in (502, 503, 504):
-            return r
-    return r
 
 
 def login(username, password):
     s = requests.Session()
     s.trust_env = False
-    r = _get(s, f"{ORIGIN}/hub/login")
+    s.verify = False
+    r = s.get(f"{ORIGIN}/hub/login", timeout=30)
     assert "isc_sso/oauth2.0/authorize" in r.url, r.url
-    hidden = dict(re.findall(
-        r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
+    hidden = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
     r = s.post(r.url, data={
-        "login_name": username, "password": password, **hidden,
+        "login_name": username,
+        "password": password,
+        **hidden,
     }, timeout=30, allow_redirects=True)
-    assert "账号或口令错误" not in r.text and "已停用" not in r.text, \
-        f"ISC 登录失败: {username}"
-    r = s.get(f"{ORIGIN}/services/platform/oauth_login",
-              timeout=30, allow_redirects=True)
-    assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code} {r.url}"
+    assert "账号或口令错误" not in r.text, f"ISC 登录失败: {username}"
+    r = s.get(f"{ORIGIN}/services/supervision/oauth_login", timeout=30, allow_redirects=True)
+    assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code}"
     return s
 
 
-def detail(s, tid):
-    r = s.get(f"{SUP}/tasks/{tid}", timeout=15)
-    r.raise_for_status()
-    return r.json()
+if __name__ == "__main__":
+    s_insp = login("lim", PW)       # 督办专责
+    s_prin = login("zhangwg", PW)   # 主要负责人 / 下达领导
+    s_liuy = login("liuy", PW)      # 技术发展部负责人
+    s_maj = login("maj", PW)        # 技术发展部执行人
+    s_daic = login("daic", PW)      # 分管领导
+    s_wux = login("wux", PW)        # 通信建设运维中心负责人
+    s_huy = login("huy", PW)        # 通信建设运维中心执行人
 
+    cats = {c["name"]: c["id"] for c in s_insp.get(f"{SUP}/categories", timeout=15).json()["categories"]}
+    depts = {d["name"]: d["id"] for d in s_insp.get(f"{SUP}/depts", timeout=15).json()["departments"]}
 
-def make_task(si, _accept_s, cat, dept, title, executor, extra=None):
-    # 幂等：标题已存在直接复用（脚本重跑不重复造单）
-    for t in si.get(f"{SUP}/tasks", timeout=15).json()["tasks"]:
-        if t["title"] == title:
-            print(f"[task] 复用 #{t['id']} {t['code']} {title}")
-            return t["id"]
-    body = {
-        "category_id": cat,
-        "assign_date": TODAY.isoformat(),
-        "title": title,
-        "dept_id": dept,
-        "executor": executor,
-        "accept_criteria": "按期完成并通过部门复核",
-        "feedback_freq": "每周五",
-        "issue_leader": "sunl",
-        "deadline": "2026-12-31",
-    }
-    body.update(extra or {})
-    r = si.post(f"{SUP}/tasks", json=body, timeout=15)
-    assert r.status_code == 200, f"建任务: {r.status_code} {r.text}"
-    code = r.json()["code"]
-    tid = next(t["id"] for t in si.get(f"{SUP}/tasks", timeout=15)
-               .json()["tasks"] if t["code"] == code)
-    assert detail(si, tid)["stage"] == "active"
-    print(f"[task] {code} #{tid} {title} -> active")
-    return tid
+    existing = {t["title"]: t for t in s_insp.get(f"{SUP}/tasks", timeout=15).json()["tasks"]}
+    title1 = "完成信通人工智能平台底座智能督办2.0双节点灰度上线与验收"
+    if title1 not in existing:
+        r = s_insp.post(f"{SUP}/tasks", json={
+            "category_id": cats["周月会部署任务"],
+            "l1_cat": "数智赋能",
+            "l2_cat": "人工智能",
+            "l3_cat": "场景建设",
+            "assign_date": TODAY.isoformat(),
+            "title": title1,
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["通信建设运维中心"]],
+            "issue_leaders": ["zhangwg"],
+            "included": True,
+        }, timeout=15)
+        assert r.status_code == 200, r.text
+        t1_id = r.json()["id"]
+        t1_code = r.json()["code"]
+        print(f"[1.1 created] {t1_code} #{t1_id}")
 
+        # 1.2 Step 1: 主办与协办分别指派执行人
+        s_liuy.post(f"{SUP}/tasks/{t1_id}/branches/{depts['技术发展部']}/assign", json={
+            "executor": "maj",
+        }, timeout=15).raise_for_status()
+        s_wux.post(f"{SUP}/tasks/{t1_id}/branches/{depts['通信建设运维中心']}/assign", json={
+            "executor": "huy",
+        }, timeout=15).raise_for_status()
 
-print(f"today={TODAY} weekday={TODAY.weekday()}（0=周一）")
-sa = login("admin", "wsad8246")
-si = login("zhangwg", PW)      # 督办专责
-s8 = login("zhout", PW)        # 调度自动化班 管理员/负责人
-s3 = login("maj", PW)          # 发展策划部 管理员
-s2 = login("zhengj", PW)       # 信息运维班 管理员/负责人
-sw = login("wux", PW)          # 执行人（调度自动化班）
-sunl = login("sunl", PW)       # 主要负责人 + 全部门分管领导
+        # 1.2 Step 2: 主办与协办执行人分别拟定标准、时限、频率
+        ddl = (TODAY + datetime.timedelta(days=14)).isoformat()
+        s_maj.post(f"{SUP}/tasks/{t1_id}/branches/{depts['技术发展部']}/plan", json={
+            "standard": "完成全部五类台账闭环与驾驶舱压测，平均响应<200ms",
+            "deadline": ddl,
+            "freq": "weekly",
+        }, timeout=15).raise_for_status()
+        s_huy.post(f"{SUP}/tasks/{t1_id}/branches/{depts['通信建设运维中心']}/plan", json={
+            "standard": "完成双机内网专线与负载均衡策略联调",
+            "deadline": ddl,
+            "freq": "weekly",
+        }, timeout=15).raise_for_status()
 
-# 部署验证：sup_me 身份字段
-me = sunl.get(f"{SUP}/me", timeout=15).json()
-print("[me.sunl]", {k: me[k] for k in
-                    ("principal", "dept_leader_of", "inspector")})
-assert me["principal"] and me["dept_leader_of"] == [1, 2, 3, 4, 5, 6, 8]
-me = s8.get(f"{SUP}/me", timeout=15).json()
-print("[me.zhout]", {k: me[k] for k in
-                     ("dept_admin_of", "dept_head_of", "dept_leader_of")})
-me = sw.get(f"{SUP}/me", timeout=15).json()
-assert not me["principal"] and not me["dept_leader_of"] \
-    and not me["dept_admin_of"], me
-print("[me.wux] 纯执行人 ✓")
+        # 1.2 Step 3: 支线审核 -> 汇总终审 (zhangwg 同人后置合并一次拍板生效!)
+        for sess in (s_liuy, s_daic, s_wux, s_prin):
+            det = sess.get(f"{SUP}/tasks/{t1_id}", timeout=15).json()
+            me_u = sess.get(f"{SUP}/me", timeout=15).json()["username"]
+            for st in det["accept_steps"]:
+                if st["status"] == "active" and st["approver"] == me_u:
+                    sess.post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
 
-# 三条任务：周例会(周报) / 1388 举措(季报，审批收缩框) / 领导指示(周报)
-t1 = make_task(si, s8, 1, 8, "完成调度自动化主站系统四季度巡检消缺"
-               "并归档台账", "wux")
-t2 = make_task(si, s3, 3, 3, "编制1388重点落地举措四季度推进台账"
-               "并完成对口部门会签", "liuy")
-t3 = make_task(si, s2, 6, 2, "落实数字化转型专题会批示：编制信息"
-               "运维隐患整改清单", "huy")
+        det_final = s_insp.get(f"{SUP}/tasks/{t1_id}", timeout=15).json()
+        assert det_final["stage"] == "active", det_final
+        print(f"[1.2 activated] {t1_code} -> active")
 
-# 拨周期：测试钩子拨本周周一；正式部署钩子关闭（404 容忍）——
-# 周期由调度器启动补跑/每日 00:05 拍生成，唯一约束防重
-mon = TODAY - datetime.timedelta(days=TODAY.weekday())
-r = sa.post(f"{SUP}/_cycle", json={"date": mon.isoformat()}, timeout=15)
-if r.status_code == 200:
-    print(f"[cycle {mon.isoformat()}]", r.json())
-else:
-    print(f"[cycle] 测试钩子关闭({r.status_code})，依赖调度器补跑")
-
-# wux 提交一期 → 审批链第一步轮到 zhout（部门负责人）
-d = detail(sw, t1)
-rep = d["current_report"]
-assert rep and rep["status"] == "open", d
-r = sw.post(f"{SUP}/reports/{rep['id']}/submit", json={
-    "report_status": "推进中",
-    "progress_note": "已完成主站系统巡检点位 36 处中的 27 处，"
-                     "消除缺陷 9 项；剩余点位计划本周五前完成。",
-    "progress_pct": 75,
-}, timeout=15)
-assert r.status_code == 200, f"提交: {r.status_code} {r.text}"
-print(f"[report] #{rep['id']} wux 已提交 -> {r.json()}")
-
-# 走查预期快照
-for u, s in (("wux", sw), ("zhout", s8), ("sunl", sunl), ("zhangwg", si)):
-    td = s.get(f"{SUP}/todos", timeout=15).json()["todos"]
-    print(f"[todos {u}]", [(t["kind"], t["code"]) for t in td])
+    # 触发本周一定时推送钩子（若开启 DSH_SUPERVISION_TEST_HOOKS）
+    mon = TODAY - datetime.timedelta(days=TODAY.weekday())
+    sa = login(os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430"), os.environ.get("DSH_ADMIN_PASS", "wsad8246"))
+    rc = sa.post(f"{SUP}/_cycle", json={"date": mon.isoformat()}, timeout=15)
+    if rc.status_code == 200:
+        print("[2.1 _cycle]", rc.json())
+    print("SEED DONE")
