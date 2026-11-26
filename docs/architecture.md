@@ -22,9 +22,9 @@ flowchart TB
         CTRL["2.2 执行人变更走审批 · 督办专责全字段/节点人免审直改<br/>领导追加「最新要求」双推专责+执行人 · 2.3 专责发起「任务考核」带佐证审批"]
     end
 
-    subgraph 指挥与汇编["两级高交互驾驶舱 & 免锁周月报"]
-        CKP["一屏六区两级驾驶舱（工作台浅色 / 大屏深蓝双主题）<br/>五类环图·部门主配分账柱图·趋势线·到期日历全局交叉变盘<br/>本周应办收缩框批量审批 + 底部内嵌督办问答与重点任务一键发令卡"]
-        MR["周月报统一协同工具（按固定任务编号拉取附表、主配自动分章）<br/>AI 按 Ⅰ/Ⅱ/Ⅲ级分类自动归集生成正文 + 免锁直编 + 公文 Word 导出"]
+    subgraph 指挥与汇编["两级青衡驾驶舱 & 创作态周月报"]
+        CKP["无框指标条 + 2×2 无框面板两级驾驶舱（light / dark / command 纯深底三主题）<br/>类别环图·部门主配分账排行·趋势与日历·重点关注全局交叉联动<br/>本周应办 Portal 抽屉批量审批 + 底部通栏问督办"]
+        MR["周月报创作工作台（左 240 目录 + 右 760 版心 + 满宽双附表）<br/>按章节 version 乐观锁保存 + 智能汇编预览采纳 + 公文 Word 导出"]
     end
 
     ORG & DICT --> INIT --> ACCEPT --> CYCLE
@@ -32,7 +32,7 @@ flowchart TB
     SCORE & CTRL --> CKP & MR
 ```
 
-角色与五大正交视图分工：**纯督办/平台管理员**直达唯一「组织与权限」；**督办专责**默认「督办台账」（含词库与类别配置、需要关注质检预警），可切「周月报 / 驾驶舱」；**主要负责人/分管领导**默认「驾驶舱」，次页签「我的待办」；**部门负责人/监管主任/管理员**默认「我的待办」，可切「周月报 / 驾驶舱」；**普通执行人**免标签栏直达唯一「我的待办」（明确区分 `[主办]` / `[配合]` 标识与筛选）。
+角色与视图矩阵分工：**督办/平台管理员**默认「组织与权限」，可切「驾驶舱 / 台账」全盘巡检；**督办专责**默认「台账」（首屏满宽任务表 + 行内计数筛选 + 单行 `AttentionStrip`），可切「我的待办 / 驾驶舱 / 周月报 / 配置（类别·词库·模板）」；**主要负责人/分管领导**默认「驾驶舱」，可切「我的待办 / 台账」；**部门负责人/监管主任**默认「我的待办」，可切「台账 / 驾驶舱 / 周月报」；**一线执行人**免页签栏直达唯一「我的待办」。
 
 ## 二、应用与模块化架构
 
@@ -41,22 +41,22 @@ flowchart LR
     UI["员工浏览器<br/>DSH 工作台左侧一级业务应用「督办」"]
 
     subgraph Inst["个人实例容器（按 ISC 组织授权启动履约）"]
-        subgraph WebApp["dsh-web-supervision 前端插件（领域模块化 src/）"]
-            VIEWS["views/ 五大正交视图<br/>TodoView / LedgerView / MonthlyReportView / CockpitView / OrgAdminView"]
-            CKP_UI["cockpit/ 六区交叉联动引擎 + 双主题切换<br/>KPI 穿透抽屉 / 收缩框批量审 / 内嵌问答与指令卡"]
-            DRAWERS["drawers/ 业务抽屉群<br/>TaskDetail(主配上下分区) / CreateImport / CategoryDictAdmin / AssessDrawer"]
-            PRIM["components/ + api.js + constants.js<br/>warmPlatformSession 共用会话预热"]
+        subgraph WebApp["dsh-web-supervision 前端插件（青衡 DS + 领域模块化 src/）"]
+            SHELL["app/ + vendor/ui-kit (@dsh-web/ui)<br/>QinghengRoot / Panel 角色自适应顶栏 / DataProvider / warmPlatformSession"]
+            FEAT_CORE["features/{ledger,todo,task,create-import}<br/>首屏满宽台账 + 单行关注条 / 三组待办合并 / HoldBar + MyActionCard 统一抽屉"]
+            CKP_UI["features/cockpit/<br/>无框 MetricStrip + 2×2 联动面板 + data-theme=command 大屏 + 通栏问督办"]
+            CFG_MR["features/{mreport,admin}<br/>960px 宽屏周月报创作抽屉(预览采纳+乐观锁) / 第5页签配置(类别·词库·模板) / 组织与权限"]
         end
     end
 
     subgraph Sup["supervision 服务 :8000（领域模块化 service/app/）"]
         MAIN["main.py 路由装配与 APScheduler 定时周期引擎"]
-        AUTH_M["auth_org.py<br/>共用会话验签 + ISC 单根锚点名录同步 + 角色鉴权"]
-        CAT_M["categories.py<br/>一二级分类词库 Excel 导入导出 + 5 类预置与自定义类别字段矩阵"]
-        TASK_M["tasks_flow.py<br/>固定任务编号索引 / 1.1 文档与台账幂等回导 / 1.2 主配同构落实与后置合并审批 / 专责直改 / 变更与考核"]
-        REP_M["reports.py<br/>周·月·季定时生单 / 相似同步填报 / 先完结项与上下分区汇总打分"]
-        CKP_M["cockpit.py<br/>轻量统计切片（按单号去重 & 主配分账） / 原位智能问答 / 标准台账 Excel 导出"]
-        MR_M["mreports.py<br/>一部门一模板（主配分章） / 三级分类 AI 汇编 / 免锁直编与公文 Word 导出"]
+        AUTH_M["auth_org.py<br/>共用会话验签 + ISC 单根锚点名录同步 + 角色鉴权(含管理员全局巡检)"]
+        CAT_M["categories.py<br/>一二级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵"]
+        TASK_M["tasks_flow.py + task_actions.py<br/>固定任务编号 / 零损台账导入导出 / held_info 与 my_actions 动作单点收口 / 专责可改时限直改"]
+        REP_M["reports.py<br/>周·月(1日)·季(季初)定时生单 / 多期合并待办 / 退回草稿自动带入与四档打分"]
+        CKP_M["cockpit.py + xexport.py<br/>统一指标算法(on_time_rate_nullable) / 关键词预筛问督办 / 全字段零损台账导出"]
+        MR_M["mreports.py<br/>一部门一模板 / base_version 乐观并发锁 / preview_only 智能汇编预览与公文导出"]
         AI_M["ai_assist.py + doc_extract.py + llm.py<br/>去 base64 全文解析 + Fail-Loud 纪要抽取 / 相似推荐 / 填报质检"]
     end
 
@@ -67,8 +67,8 @@ flowchart LR
         DBX[("platform-db")]
     end
 
-    UI --> VIEWS & CKP_UI & DRAWERS
-    VIEWS & CKP_UI & DRAWERS -->|"浏览器同源 Cookie 直连"| HUB --> MAIN
+    UI --> SHELL --> FEAT_CORE & CKP_UI & CFG_MR
+    FEAT_CORE & CKP_UI & CFG_MR -->|"浏览器同源 Cookie 直连"| HUB --> MAIN
     MAIN --> AUTH_M & CAT_M & TASK_M & REP_M & CKP_M & MR_M & AI_M
     AUTH_M -->|"100% 标准 HTTP 只读消费"| PLAT
     AI_M & CKP_M & MR_M --> GW
@@ -90,7 +90,7 @@ flowchart TB
             T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / completion / change / assess 串行与同人后置合并步")]
             T4[("sup_reports / sup_report_checks / sup_attachments<br/>定时周期填报、异步三类 AI 质检诊断、完成/变更/考核佐证附件")]
             T5[("sup_task_links / sup_changes / sup_directives / sup_directive_targets / sup_assessments<br/>相似任务双向编号绑定、执行人变更单、双推最新要求与签收、专项考核档案")]
-            T6[("sup_imports / sup_mreport_templates / sup_mreport_issues / sup_mreports<br/>文档台账导入批次与免锁部门周月报（主配分章附表）")]
+            T6[("sup_imports / sup_mreport_templates / sup_mreport_issues / sup_mreports<br/>文档台账导入批次与 version 乐观锁部门周月报（主配分章附表）")]
             V[("sup_alembic_version<br/>独立迁移版本表")]
         end
         subgraph BASE_T["平台底座域（严禁场景 SQL 直查）"]

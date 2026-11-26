@@ -343,10 +343,16 @@ async def sup_report_ai_draft(report_id: int, request: Request):
 
 
 async def sup_mreport_ai_draft(report_id: int, request: Request):
-    """周月报正文按 Ⅰ、Ⅱ、Ⅲ级分类与主办/配合分账 AI 自动汇编（严格 Fail-Loud，零模板兜底）。"""
-    _, err = _require_browser(request)
+    """周月报正文按 Ⅰ、Ⅱ、Ⅲ级分类与主办/配合分账 AI 自动汇编（严格 Fail-Loud，支持 preview_only 预览不覆盖已存草稿）。"""
+    actor, err = _require_browser(request)
     if err:
         return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    preview_only = bool((body or {}).get("preview_only", False))
+
     with engine.connect() as conn:
         mr = conn.execute(
             text(
@@ -434,13 +440,46 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
     sections = _mr_guard_stats(
         sections, stats_line, sec_names[0] if sec_names else None
     )
+    if preview_only:
+        return {
+            "ok": True,
+            "preview_only": True,
+            "sections": sections,
+            "stats": stats_line,
+            "version": int(mr.get("version") or 1),
+        }
+
+    import sqlalchemy as sa
+    from app.db import _now_iso
+
+    new_ver = int(mr.get("version") or 1) + 1
+    now_iso = _now_iso()
     with engine.begin() as conn:
+        mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
+        extra_sets = []
+        params = {"s": json.dumps(sections, ensure_ascii=False), "i": report_id}
+        if "version" in mr_cols:
+            extra_sets.append("version = :ver")
+            params["ver"] = new_ver
+        if "updated_by" in mr_cols:
+            extra_sets.append("updated_by = :uby")
+            params["uby"] = actor
+        if "updated_at" in mr_cols:
+            extra_sets.append("updated_at = :uat")
+            params["uat"] = now_iso
+        extra_sql = (", " + ", ".join(extra_sets)) if extra_sets else ""
         conn.execute(
             text(
-                "UPDATE sup_mreports SET sections = :s, urged_at = NULL,"
+                f"UPDATE sup_mreports SET sections = :s, urged_at = NULL{extra_sql},"
                 " status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END"
                 " WHERE id = :i"
             ),
-            {"s": json.dumps(sections, ensure_ascii=False), "i": report_id},
+            params,
         )
-    return {"ok": True, "sections": sections, "stats": stats_line}
+    return {
+        "ok": True,
+        "preview_only": False,
+        "sections": sections,
+        "stats": stats_line,
+        "version": new_ver,
+    }

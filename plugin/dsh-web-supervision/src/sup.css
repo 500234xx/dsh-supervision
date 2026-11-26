@@ -1,0 +1,241 @@
+/* 督办业务布局与语义样式（100% 消费青衡 @dsh-web/ui 令牌，零硬编码色值、零虚线） */
+
+.sup-shell {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--q-bg);
+  color: var(--q-text-1);
+}
+
+.sup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 28px 0;
+  border-bottom: 1px solid var(--q-line);
+  flex-wrap: wrap;
+}
+
+.sup-head__left {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sup-head__title {
+  margin: 0;
+  font-size: var(--q-fs-title-lg);
+  line-height: var(--q-lh-title-lg);
+  font-weight: 600;
+  padding-bottom: 12px;
+}
+
+.sup-head__scope {
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-3);
+  padding-bottom: 12px;
+}
+
+.sup-head .q-tabs {
+  border-bottom: none;
+  margin-bottom: -1px;
+}
+
+.sup-body {
+  flex: 1;
+  padding: 20px 28px 32px;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sup-body--full {
+  max-width: none;
+}
+
+.sup-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-toolbar__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.sup-cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--q-bg);
+  color: var(--q-text-1);
+  border-radius: var(--q-r-lg);
+}
+
+.sup-cockpit[data-theme="command"] {
+  padding: 20px 24px 24px;
+  margin: -8px -12px 0;
+}
+
+.sup-ck-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .sup-ck-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sup-panel {
+  background: var(--q-surface-1);
+  border-radius: var(--q-r-lg);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sup-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-panel__title {
+  font-size: var(--q-fs-title-sm);
+  line-height: var(--q-lh-title-sm);
+  font-weight: 600;
+  color: var(--q-text-1);
+}
+
+.sup-todo-list,
+.sup-flat-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--q-line);
+}
+
+.sup-todo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--q-line);
+  cursor: pointer;
+  transition: background var(--q-dur-fast) var(--q-ease);
+}
+
+.sup-todo-row:hover {
+  background: var(--q-surface-1);
+}
+
+.sup-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 20px;
+}
+
+.sup-kv__label {
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-3);
+  margin-bottom: 2px;
+}
+
+.sup-kv__val {
+  font-size: var(--q-fs-body);
+  color: var(--q-text-1);
+  word-break: break-word;
+}
+
+.sup-action-card {
+  background: var(--q-brand-subtle);
+  border-radius: var(--q-r-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sup-branch-card {
+  background: var(--q-surface-1);
+  border-radius: var(--q-r-md);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sup-qa-bar {
+  background: var(--q-surface-1);
+  border-radius: var(--q-r-lg);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sup-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.sup-cal-cell {
+  min-height: 40px;
+  padding: 4px 6px;
+  border-radius: var(--q-r-sm);
+  background: var(--q-surface-2);
+  border: none;
+  color: var(--q-text-2);
+  font-size: var(--q-fs-caption);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.sup-cal-cell[data-active="true"] {
+  background: var(--q-brand-subtle);
+  color: var(--q-brand-text);
+  font-weight: 600;
+}
+
+.sup-nav-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--q-r-pill);
+  background: var(--q-brand);
+  position: absolute;
+  top: -2px;
+  right: -3px;
+}

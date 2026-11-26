@@ -1,0 +1,134 @@
+import React, { useMemo, useState } from 'react';
+import { Button, Field, Segmented, StatusDot, Tag, Textarea, useToast } from '@dsh-web/ui';
+import { supApi } from '../../../app/api.js';
+import { SCORE_TIERS } from '../../../lib/status.js';
+
+export function ScoreForm({ action, lines = [], onDone }) {
+    const toast = useToast();
+    const scoreRequired = Boolean(action.score_required);
+
+    const initialScores = useMemo(() => {
+        const init = {};
+        for (const ln of lines) {
+            if (!ln.score_locked) {
+                init[String(ln.dept_id)] = '优秀';
+            }
+        }
+        return init;
+    }, [lines]);
+
+    const [branchScores, setBranchScores] = useState(initialScores);
+    const [comment, setComment] = useState('');
+    const [busy, setBusy] = useState('');
+
+    const hasIncomplete = Object.values(branchScores).some((v) => v === '未完成');
+
+    const handleSubmit = async (decision) => {
+        if ((decision === 'reject' || hasIncomplete) && !comment.trim()) {
+            toast?.('评定含「未完成」或退回时必须填写具体整改要求', 'danger');
+            return;
+        }
+        setBusy(decision);
+        try {
+            const payload =
+                decision === 'approve'
+                    ? {
+                          action: 'approve',
+                          score: hasIncomplete ? '未完成' : Object.values(branchScores)[0] || '优秀',
+                          branch_scores: branchScores,
+                          comment: comment.trim(),
+                      }
+                    : {
+                          action: 'reject',
+                          comment: comment.trim(),
+                      };
+            await supApi(`/steps/${action.step_id}`, {
+                method: 'POST',
+                body: payload,
+            });
+            toast?.(decision === 'approve' ? (hasIncomplete ? '已退回未达标部门继续整改' : '已完成销项评定并归档') : '已退回重报');
+            await onDone();
+        } catch (err) {
+            toast?.(err.message || '评定提交失败', 'danger');
+        } finally {
+            setBusy('');
+        }
+    };
+
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {scoreRequired ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="q-subtle">
+                        请对各承办支线独立评定四档结果（评为「未完成」仅退回对应支线继续整改，已达标支线自动锁定不连坐）：
+                    </div>
+                    {lines.map((ln) => (
+                        <div
+                            key={ln.dept_id}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 12,
+                                padding: '8px 12px',
+                                background: 'var(--q-bg)',
+                                borderRadius: 'var(--q-r-md)',
+                                flexWrap: 'wrap',
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <Tag>{ln.kind === 'resp' ? '主办' : '配合'}</Tag>
+                                <span style={{ fontWeight: 500 }}>{ln.dept_name}</span>
+                            </div>
+                            {ln.score_locked ? (
+                                <StatusDot tone="done" label={`前轮已锁定 · ${ln.score}`} />
+                            ) : (
+                                <Segmented
+                                    items={SCORE_TIERS.map((s) => ({ value: s, label: s }))}
+                                    value={branchScores[String(ln.dept_id)] || '优秀'}
+                                    onChange={(v) =>
+                                        setBranchScores((prev) => ({ ...prev, [String(ln.dept_id)]: v }))
+                                    }
+                                    testId={`sup-score-${ln.dept_id}`}
+                                />
+                            )}
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+
+            <Field label={hasIncomplete ? '局部退回整改意见（必填）' : '销项评语（可选）'} required={hasIncomplete}>
+                <Textarea
+                    rows={2}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="请填写评定说明或针对未完成部门的具体整改要求…"
+                    data-testid="sup-score-comment"
+                />
+            </Field>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                {!scoreRequired ? (
+                    <Button
+                        variant="danger"
+                        busy={busy === 'reject'}
+                        disabled={Boolean(busy)}
+                        onClick={() => handleSubmit('reject')}
+                    >
+                        退回修改
+                    </Button>
+                ) : null}
+                <Button
+                    variant="primary"
+                    icon="check"
+                    busy={busy === 'approve'}
+                    disabled={Boolean(busy)}
+                    onClick={() => handleSubmit('approve')}
+                    data-testid="sup-score-submit"
+                >
+                    {scoreRequired ? (hasIncomplete ? '确认评定并局部退回' : '确认评定并归档') : '签批通过'}
+                </Button>
+            </div>
+        </div>
+    );
+}

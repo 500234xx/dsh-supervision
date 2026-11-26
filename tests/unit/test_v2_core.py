@@ -172,7 +172,7 @@ def test_item1_report_ai_draft_rough_note_and_flat_plus_nested_response():
     assert res["draft"]["progress_note"] == res["progress_note"]
 
     # 前端解包契约检查
-    parts_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/drawers/TaskDetailParts.jsx").read_text(encoding="utf-8")
+    parts_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx").read_text(encoding="utf-8")
     assert "const d = b?.draft || b" in parts_jsx
 
 
@@ -208,14 +208,14 @@ def test_item2_llm_reasoning_effort_minimal_and_400_retry(monkeypatch):
 
 
 def test_item3_and_4_cockpit_invariants_and_qa_filters():
-    ck_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/views/CockpitView.jsx").read_text(encoding="utf-8")
-    dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/cockpit/CockpitDock.jsx").read_text(encoding="utf-8")
+    ck_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx").read_text(encoding="utf-8")
+    dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/WeeklyDueDrawer.jsx").read_text(encoding="utf-8")
 
     # 1) 顶部第1格总数 === 五类环图之和（均基于 visibleCatIds 过滤后的同一批 filteredTasks 去重）
     assert "!visibleCatIds.has(tk.category_id)" in ck_jsx
     assert "督办事项总数" in ck_jsx
-    assert "{kpi.total}" in ck_jsx
-    assert "{kpi.weeklyDone}/{kpi.weeklyTotal}" in ck_jsx
+    assert "value: kpi.total" in ck_jsx
+    assert "${kpi.weeklyDone}/${kpi.weeklyTotal}" in ck_jsx
     assert "const dynamicTrend = useMemo" in ck_jsx
     assert "本期已审结" in dock_jsx
 
@@ -321,14 +321,14 @@ def test_item6_mreport_batch_urge_both_keys():
 
 
 def test_item7_and_8_labels_roles_single_view_and_catalog_endpoints():
-    consts = (REPO_ROOT / "plugin/dsh-web-supervision/src/constants.js").read_text(encoding="utf-8")
+    consts = (REPO_ROOT / "plugin/dsh-web-supervision/src/lib/status.js").read_text(encoding="utf-8")
     assert "branch_approved: '待汇总终审'" in consts
 
-    client_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/client.jsx").read_text(encoding="utf-8")
-    assert "(isDeptHead || isDeptAdmin || isSupervisorHead)" in client_jsx
-    # 纯一线员工仅单视图 todo，不渲染台账页签
-    tail_branch = client_jsx.split("(isDeptHead || isDeptAdmin || isSupervisorHead)")[1].split("const [view")[0]
-    assert ":\n                        [\n                            ['todo', todoTabLabel],\n                        ]" in tail_branch or "[\n                            ['todo', todoTabLabel],\n                        ])" in tail_branch
+    roles_js = (REPO_ROOT / "plugin/dsh-web-supervision/src/app/useRoles.js").read_text(encoding="utf-8")
+    assert "(isDeptHead || isDeptAdmin || isSupervisorHead)" in roles_js
+    assert "tabs = [todoTab];" in roles_js
+    assert "tabs = [manageTab, cockpitTab, ledgerTab];" in roles_js
+    assert "configTab" in roles_js
 
     org_setup = (REPO_ROOT / "tools/demo-org-setup.py").read_text(encoding="utf-8")
     assert '"技术发展部": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"}' in org_setup

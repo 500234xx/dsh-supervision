@@ -1,0 +1,215 @@
+// 督办全局数据与全局抽屉调度上下文
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { rootApi, supApi, warmSupSession } from './api.js';
+import { setDirectoryUsers } from '../lib/helpers.js';
+
+const SupDataContext = createContext(null);
+
+export function DataProvider({ children }) {
+    const [me, setMe] = useState(null);
+    const [cats, setCats] = useState([]);
+    const [dictItems, setDictItems] = useState([]);
+    const [tasks, setTasks] = useState([]);
+    const [todos, setTodos] = useState([]);
+    const [stats, setStats] = useState(null);
+    const [depts, setDepts] = useState([]);
+    const [dirUsers, setDirUsers] = useState([]);
+    const [scopeName, setScopeName] = useState('');
+    const [attention, setAttention] = useState([]);
+    const [pendingImports, setPendingImports] = useState([]);
+
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
+    const [scopeDenied, setScopeDenied] = useState(false);
+    const [unauthorized, setUnauthorized] = useState(false);
+    const [refreshTick, setRefreshTick] = useState(0);
+
+    // 全局抽屉状态（任何页面点击任务/导入/新建均可原位唤起）
+    const [activeTaskId, setActiveTaskId] = useState(null);
+    const [createState, setCreateState] = useState(null); // null | { categoryId?: number }
+    const [importState, setImportState] = useState(null); // null | { importId?: number, categoryId?: number }
+    const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
+    const [jumpMReportId, setJumpMReportId] = useState(null);
+
+    const reload = useCallback(async () => {
+        setLoading(true);
+        setLoadError(null);
+        setScopeDenied(false);
+        setUnauthorized(false);
+        setRefreshTick((n) => n + 1);
+
+        try {
+            await warmSupSession();
+            const [rMe, rCats, rDict, rTasks, rTodos, rStats, rDepts, rDir] = await Promise.allSettled([
+                supApi('/me'),
+                supApi('/categories'),
+                supApi('/dict'),
+                supApi('/tasks'),
+                supApi('/todos'),
+                supApi('/stats'),
+                supApi('/depts'),
+                rootApi('/directory'),
+            ]);
+
+            const all = [rMe, rCats, rTasks, rTodos, rDir];
+            const unauth = all.find((r) => r.status === 'rejected' && r.reason?.status === 401);
+            if (unauth) {
+                setUnauthorized(true);
+                return;
+            }
+            const denied = all.find(
+                (r) =>
+                    r.status === 'rejected' &&
+                    (r.reason?.code === 'forbidden_scope' ||
+                        (r.reason?.status === 403 && String(r.reason?.message || '').includes('接入组织'))),
+            );
+            if (denied) {
+                setScopeDenied(true);
+                return;
+            }
+
+            if (rMe.status === 'rejected') {
+                setLoadError(rMe.reason?.message || '加载当前登录身份失败');
+                return;
+            }
+            const meVal = rMe.value;
+            setMe(meVal);
+
+            if (rCats.status === 'fulfilled') setCats(rCats.value.categories || []);
+            if (rDict.status === 'fulfilled') setDictItems(rDict.value.items || []);
+            if (rTasks.status === 'fulfilled') setTasks(rTasks.value.tasks || []);
+            if (rTodos.status === 'fulfilled') setTodos(rTodos.value.todos || []);
+            if (rStats.status === 'fulfilled') setStats(rStats.value || null);
+            if (rDepts.status === 'fulfilled') setDepts(rDepts.value.departments || []);
+            if (rDir.status === 'fulfilled') {
+                const uList = rDir.value.users || [];
+                setDirectoryUsers(uList);
+                setDirUsers(uList);
+                setScopeName(rDir.value.scope?.scope_org_name || '');
+            }
+
+            if (rCats.status === 'rejected' || rTasks.status === 'rejected') {
+                const errReason = rCats.status === 'rejected' ? rCats.reason : rTasks.reason;
+                setLoadError(errReason?.message || '加载督办数据失败，请重试');
+            }
+
+            if (meVal?.inspector) {
+                Promise.allSettled([supApi('/attention'), supApi('/imports')]).then(([rAtt, rImp]) => {
+                    if (rAtt.status === 'fulfilled') setAttention(rAtt.value.items || []);
+                    else setAttention([]);
+                    if (rImp.status === 'fulfilled') {
+                        const pend = (rImp.value.imports || []).filter(
+                            (x) => x.status === 'pending' || x.status === 'candidates',
+                        );
+                        setPendingImports(pend);
+                    } else {
+                        setPendingImports([]);
+                    }
+                });
+            } else {
+                setAttention([]);
+                setPendingImports([]);
+            }
+        } catch (err) {
+            setLoadError(err?.message || '加载督办数据失败，请重试');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        reload();
+    }, [reload]);
+
+    const deptNames = useMemo(() => {
+        const map = {};
+        for (const d of depts) {
+            map[d.id] = d.name;
+        }
+        return map;
+    }, [depts]);
+
+    const personList = useMemo(() => {
+        return (dirUsers || [])
+            .filter((u) => u.authorized !== false && u.in_scope !== false)
+            .map((u) => ({
+                username: u.username,
+                display_name: u.real_name || u.username,
+                dept_name: String(u.dept_path || '').split('/').pop() || '',
+                title: u.position_name || u.duty || '',
+            }));
+    }, [dirUsers]);
+
+    const value = useMemo(
+        () => ({
+            me,
+            cats,
+            dictItems,
+            tasks,
+            todos,
+            stats,
+            depts,
+            deptNames,
+            dirUsers,
+            personList,
+            scopeName,
+            attention,
+            pendingImports,
+            loading,
+            loadError,
+            scopeDenied,
+            unauthorized,
+            refreshTick,
+            reload,
+            activeTaskId,
+            openTask: (taskOrId) => {
+                const id = typeof taskOrId === 'object' ? taskOrId?.id || taskOrId?.task_id : taskOrId;
+                if (id) setActiveTaskId(Number(id));
+            },
+            closeTask: () => setActiveTaskId(null),
+            createState,
+            openCreate: (categoryId = null) => setCreateState({ categoryId }),
+            closeCreate: () => setCreateState(null),
+            importState,
+            openImport: (opts = {}) => setImportState(opts),
+            closeImport: () => setImportState(null),
+            taskListModal,
+            openTaskList: (title, list) => setTaskListModal({ title, tasks: list || [] }),
+            closeTaskList: () => setTaskListModal(null),
+            jumpMReportId,
+            setJumpMReportId,
+        }),
+        [
+            me,
+            cats,
+            dictItems,
+            tasks,
+            todos,
+            stats,
+            depts,
+            deptNames,
+            dirUsers,
+            personList,
+            scopeName,
+            attention,
+            pendingImports,
+            loading,
+            loadError,
+            scopeDenied,
+            unauthorized,
+            refreshTick,
+            reload,
+            activeTaskId,
+            createState,
+            importState,
+            taskListModal,
+            jumpMReportId,
+        ],
+    );
+
+    return <SupDataContext.Provider value={value}>{children}</SupDataContext.Provider>;
+}
+
+export function useSupData() {
+    return useContext(SupDataContext);
+}

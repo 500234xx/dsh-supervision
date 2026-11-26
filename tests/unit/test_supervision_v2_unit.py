@@ -209,13 +209,13 @@ def test_strict_scheduled_report_windows():
     d20 = datetime.date(2026, 11, 20)
     d19 = datetime.date(2026, 11, 19)
     d21 = datetime.date(2026, 11, 21)
-    assert compute_due_window("monthly", d20, activated_date=d19) == ("2026-11-20", "2026-11-30")
+    assert compute_due_window("monthly", d20, activated_date=d19) == ("2026-11-01", "2026-11-30")
     assert compute_due_window("monthly", d19, activated_date=d19) is None
     assert compute_due_window("monthly", d21, activated_date=d21) is None
 
     q_dec20 = datetime.date(2026, 12, 20)
     q_nov20 = datetime.date(2026, 11, 20)
-    assert compute_due_window("quarterly", q_dec20, activated_date=q_nov20) == ("2026-Q4", "2026-12-31")
+    assert compute_due_window("quarterly", q_dec20, activated_date=q_nov20) == ("2026-10-01", "2026-12-31")
     assert compute_due_window("quarterly", q_nov20, activated_date=q_nov20) is None
 
 

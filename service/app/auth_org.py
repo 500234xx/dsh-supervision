@@ -216,22 +216,26 @@ def _roles_of(username: str) -> set:
     return set(user.get("roles") or [])
 
 
-_DIR_CACHE: dict = {"at": 0.0, "data": None}
+_DIR_CACHE: dict = {"at": 0.0, "fail_at": 0.0, "data": None}
 _USERS_DIR_CACHE: dict = {"at": 0.0, "data": None}
 
 
 def _invalidate_dir_cache() -> None:
     _DIR_CACHE["at"] = 0.0
+    _DIR_CACHE["fail_at"] = 0.0
     _DIR_CACHE["data"] = None
     _USERS_DIR_CACHE["at"] = 0.0
     _USERS_DIR_CACHE["data"] = None
 
 
 def _platform_directory(force: bool = False) -> dict | None:
-    """从底座 GET /api/idp/directory 获取多公司组织树与真实姓名名录（15s 缓存）。"""
+    """从底座 GET /api/idp/directory 获取多公司组织树与真实姓名名录（15s 缓存，不可达时 3s 负缓存防重复阻塞）。"""
     now = time.monotonic()
-    if not force and _DIR_CACHE["data"] is not None and (now - _DIR_CACHE["at"]) < 15.0:
-        return _DIR_CACHE["data"]
+    if not force:
+        if _DIR_CACHE["data"] is not None and (now - _DIR_CACHE["at"]) < 15.0:
+            return _DIR_CACHE["data"]
+        if _DIR_CACHE["data"] is None and _DIR_CACHE["fail_at"] and (now - _DIR_CACHE["fail_at"]) < 3.0:
+            return None
     try:
         r = httpx.get(
             f"{PLATFORM_INTERNAL_URL}/api/idp/directory",
@@ -241,10 +245,11 @@ def _platform_directory(force: bool = False) -> dict | None:
         if r.status_code == 200:
             data = r.json()
             _DIR_CACHE["at"] = now
+            _DIR_CACHE["fail_at"] = 0.0
             _DIR_CACHE["data"] = data
             return data
     except httpx.HTTPError:
-        pass
+        _DIR_CACHE["fail_at"] = now
     return _DIR_CACHE["data"]
 
 
@@ -274,9 +279,13 @@ def _is_admin(username: str) -> bool:
     try:
         r = _hub_get("/users/" + u)
     except httpx.HTTPError:
-        return cached[1] if cached else False
+        res = cached[1] if cached else False
+        _ADMIN_CACHE[username] = (now - 12.0, res)
+        return res
     if r.status_code != 200:
-        return cached[1] if cached else False
+        res = cached[1] if cached else False
+        _ADMIN_CACHE[username] = (now - 12.0, res)
+        return res
     is_adm = HUB_ADMIN_ROLE in (r.json().get("roles") or [])
     _ADMIN_CACHE[username] = (now, is_adm)
     return is_adm

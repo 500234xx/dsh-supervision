@@ -250,11 +250,29 @@ def main() -> None:
         assert rcand.status_code == 200, rcand.text
         print(f"[import] seeded pending review batch #{imp_id} ({imp_filename})")
 
-    existing = {t["title"]: t for t in s_insp.get(f"{SUP}/tasks", timeout=20).json()["tasks"]}
+    raw_existing = s_insp.get(f"{SUP}/tasks", timeout=20).json()["tasks"]
+    existing = {t["title"]: t for t in raw_existing}
+    existing_by_clean = {}
+    for t in raw_existing:
+        import re as _re
+        clean_t = _re.sub(r"^【[^】]+】\s*", "", t["title"]).strip()
+        if clean_t not in existing_by_clean:
+            existing_by_clean[clean_t] = t
 
     def ensure_task(title: str, payload: dict) -> tuple[int, str, bool]:
         if title in existing:
             t = existing[title]
+            if payload.get("remark") and t.get("remark") != payload["remark"]:
+                s_insp.patch(f"{SUP}/tasks/{t['id']}", json={"remark": payload["remark"]}, timeout=15)
+            return t["id"], t["code"], False
+        if title in existing_by_clean:
+            t = existing_by_clean[title]
+            s_insp.patch(
+                f"{SUP}/tasks/{t['id']}",
+                json={"title": title, "remark": payload.get("remark", t.get("remark") or "")},
+                timeout=15,
+            ).raise_for_status()
+            print(f"[migrated-title] {t['code']} #{t['id']} -> {title}")
             return t["id"], t["code"], False
         r = s_insp.post(f"{SUP}/tasks", json={"title": title, **payload}, timeout=20)
         assert r.status_code == 200, f"create task '{title}' failed: {r.text}"
@@ -262,9 +280,9 @@ def main() -> None:
         print(f"[created] {b['code']} #{b['id']} {title}")
         return b["id"], b["code"], True
 
-    # ---------------- Task 1: 1.1 未纳入督办 (included=False) ----------------
+    # ---------------- Task 1: 立项阶段 · 未纳入督办 (included=False) ----------------
     t1_id, t1_code, t1_new = ensure_task(
-        "【1.1未纳入督办】开展技术发展部常态化科技档案数字化归档整理",
+        "开展技术发展部常态化科技档案数字化归档整理",
         {
             "category_id": cats["月度目标任务"],
             "l1_cat": "企业治理",
@@ -273,7 +291,7 @@ def main() -> None:
             "assign_date": LAST_MONDAY.isoformat(),
             "resp_dept_ids": [depts["技术发展部"]],
             "included": False,
-            "remark": "部门内部常态任务，不计入公司驾驶舱督办总数，但自动归集入部门月报附表",
+            "remark": "立项阶段 · 未纳入驾驶舱督办统计（included=False），自动归集入部门月报主办附表",
         },
     )
     if t1_new:
@@ -293,9 +311,9 @@ def main() -> None:
         ).raise_for_status()
         approve_all_active(sess, t1_id, "accept_steps")
 
-    # ---------------- Task 2: 1.2a 待部门负责人指派执行人（领导指示批示任务） ----------------
+    # ---------------- Task 2: 承接阶段 · 待部门负责人指派执行人（领导指示批示任务） ----------------
     ensure_task(
-        "【1.2待指派】迅速开展冬季极端天气通信光缆防冻融特护与隐患复查",
+        "迅速开展冬季极端天气通信光缆防冻融特护与隐患复查",
         {
             "category_id": cats["领导指示批示任务"],
             "l1_cat": "电力保供",
@@ -305,13 +323,13 @@ def main() -> None:
             "resp_dept_ids": [depts["技术发展部"]],
             "coop_dept_ids": [depts["通信建设运维中心"]],
             "included": True,
-            "remark": "主要负责人早调会口头批示件，待主办与协办主任指派具体执行人",
+            "remark": "承接阶段 · 待主办与配合部门负责人指派具体执行人（领导指示批示精简字段矩阵）",
         },
     )
 
-    # ---------------- Task 3: 1.2b 待一线执行人拟定承接方案（含任务监管主任 shenzhenghua） ----------------
+    # ---------------- Task 3: 承接阶段 · 待一线执行人拟定承接方案（含任务监管主任 shenzhenghua） ----------------
     t3_id, _, t3_new = ensure_task(
-        "【1.2待拟定】组织核心枢纽光传输网双路由倒换实测与应急预案修订",
+        "组织核心枢纽光传输网双路由倒换实测与应急预案修订",
         {
             "category_id": cats["周月会部署任务"],
             "l1_cat": "电力保供",
@@ -322,6 +340,7 @@ def main() -> None:
             "coop_dept_ids": [depts["通信建设运维中心"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "承接阶段 · 待具体执行人拟定承接方案（含跨部门任务监管主任前置跟进）",
         },
     )
     if t3_new:
@@ -336,9 +355,9 @@ def main() -> None:
             timeout=15,
         ).raise_for_status()
 
-    # ---------------- Task 4: 1.2c 多领导串行审批 + 同人跨级后置合并（待 heyingchun 汇总终审） ----------------
+    # ---------------- Task 4: 承接阶段 · 多领导串行审批 + 同人跨级后置合并（待 heyingchun 汇总终审） ----------------
     t4_id, _, t4_new = ensure_task(
-        "【1.2待终审·同人合并】构建全域数据资产目录与信通千问知识库高质量语料底座",
+        "构建全域数据资产目录与信通千问知识库高质量语料底座",
         {
             "category_id": cats["年度目标任务"],
             "l1_cat": "数智赋能",
@@ -359,7 +378,7 @@ def main() -> None:
             ],
             "issue_leaders": ["heyingchun"],
             "included": True,
-            "remark": "验证多人串行审批及牵头领导=下达领导（何迎春）自动同人后置合并",
+            "remark": "承接阶段 · 多领导串行审批及牵头领导与下达领导同人跨级后置合并终审",
         },
     )
     if t4_new:
@@ -391,9 +410,9 @@ def main() -> None:
                 if st["status"] == "active" and st["approver"] == actor_u and st["dept_id"] is not None:
                     sess[actor_u].post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
 
-    # ---------------- Task 6: 2.1 多部门「先完免催」（自定义类别 #6） ----------------
+    # ---------------- Task 6: 推进阶段 · 多部门「先完免催」（自定义类别 #6） ----------------
     t6_id, t6_code, t6_new = ensure_task(
-        "【2.1先完免催】迎峰度冬信通核心机房AI巡检联动与专线保障攻坚",
+        "迎峰度冬信通核心机房AI巡检联动与专线保障攻坚",
         {
             "category_id": cats[custom_cat_name],
             "l1_cat": "电力保供",
@@ -405,6 +424,7 @@ def main() -> None:
             "issue_leaders": ["heyingchun"],
             "included": True,
             "extra": {"cf1": "Ⅰ级特保"},
+            "remark": "推进阶段 · 多部门先完免催（配合支线已结项免催报，自定义类别不计入驾驶舱环图）",
         },
     )
     if t6_new:
@@ -438,9 +458,9 @@ def main() -> None:
         ).raise_for_status()
         approve_all_active(sess, t6_id, "accept_steps")
 
-    # ---------------- Task 5: 2.1 在办周报待填报 + 与 Task 6 双向关联 ----------------
+    # ---------------- Task 5: 推进阶段 · 在办周报待填报 + 与 Task 6 双向关联 ----------------
     t5_id, t5_code, t5_new = ensure_task(
-        "【2.1待填报·关联同步】完成信通千问大模型分档网关压测与推理时延优化",
+        "完成信通千问大模型分档网关压测与推理时延优化",
         {
             "category_id": cats["周月会部署任务"],
             "l1_cat": "数智赋能",
@@ -451,6 +471,7 @@ def main() -> None:
             "coop_dept_ids": [depts["数字平台架构中心"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "推进阶段 · 本周待周期填报，支持智能润色对比预览与同源关联任务一键同步更新",
         },
     )
     if t5_new:
@@ -488,9 +509,9 @@ def main() -> None:
     # 幂等确保 Task 5 <-> Task 6 双向关联
     sess["liwenxin"].post(f"{SUP}/tasks/{t5_id}/links", json={"other_code": t6_code}, timeout=15)
 
-    # ---------------- Task 7: 2.1 全支线已完成 -> 待 heyingchun 四档销项打分 ----------------
+    # ---------------- Task 7: 推进收口 · 全支线已完成 -> 待 heyingchun 四档销项评定 ----------------
     t7_id, _, t7_new = ensure_task(
-        "【2.1待四档打分】全面建成基层班组数字减负工具箱与公文智能核验服务",
+        "全面建成基层班组数字减负工具箱与公文智能核验服务",
         {
             "category_id": cats["“1388”“235”落地举措"],
             "l1_cat": "数智赋能",
@@ -501,6 +522,7 @@ def main() -> None:
             "coop_dept_ids": [depts["技术发展部"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "推进收口 · 主办与配合支线均已结项，待下达领导开展四档销项评定",
         },
     )
     if t7_new:
@@ -527,9 +549,9 @@ def main() -> None:
         ).raise_for_status()
         approve_all_active(sess, t7_id, "accept_steps")
 
-    # ---------------- Task 8: 2.1 四档打分局部退回边界（安监部锁定「优秀」，通信中心「未完成」退回整改） ----------------
+    # ---------------- Task 8: 推进整改 · 四档局部退回边界（安监部锁定「优秀」，通信中心「未完成」退回整改） ----------------
     t8_id, _, t8_new = ensure_task(
-        "【2.1局部退回整改】开展全公司办公终端弱口令清零与内网边界策略核查",
+        "开展全公司办公终端弱口令清零与内网边界策略核查",
         {
             "category_id": cats["周月会部署任务"],
             "l1_cat": "安全生产",
@@ -540,6 +562,7 @@ def main() -> None:
             "coop_dept_ids": [depts["通信建设运维中心"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "推进整改 · 销项四档局部退回（主办首轮评优秀已锁定，配合评未完成退回整改并预填上轮进展）",
         },
     )
     if t8_new:
@@ -568,7 +591,7 @@ def main() -> None:
 
     # ---------------- Task 9: 主办超期红灯预警（TODAY - 3d）+ 敷衍填报命中 AI 质检 ----------------
     t9_id, _, t9_new = ensure_task(
-        "【主办超期预警】完成老旧配电通信接入网隐患台账治理与光缆纤芯普查",
+        "完成老旧配电通信接入网隐患台账治理与光缆纤芯普查",
         {
             "category_id": cats["月度目标任务"],
             "l1_cat": "电力保供",
@@ -578,6 +601,7 @@ def main() -> None:
             "resp_dept_ids": [depts["通信建设运维中心"]],
             "coop_dept_ids": [depts["安全监察部"]],
             "included": True,
+            "remark": "推进预警 · 主办超期红灯预警，且周期填报触发质量诊断提醒",
         },
     )
     if t9_new:
@@ -613,7 +637,7 @@ def main() -> None:
 
     # ---------------- Task 10: 仅配合滞后黄灯预警（主办 TODAY+15d 正常，配合 TODAY-2d 滞后） ----------------
     t10_id, _, t10_new = ensure_task(
-        "【配合滞后预警】推进新一代应急通信指挥车卫星链路入网联调",
+        "推进新一代应急通信指挥车卫星链路入网联调",
         {
             "category_id": cats["周月会部署任务"],
             "l1_cat": "安全生产",
@@ -624,6 +648,7 @@ def main() -> None:
             "coop_dept_ids": [depts["通信建设运维中心"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "推进预警 · 仅配合支线超期滞后（主办正常推进，独立标记配合滞后预警）",
         },
     )
     if t10_new:
@@ -657,9 +682,9 @@ def main() -> None:
         ).raise_for_status()
         approve_all_active(sess, t10_id, "accept_steps")
 
-    # ---------------- Task 11: 2.2 在途变更申请（liwenxin -> shenzhenghua 待审）+ 双推领导最新要求 ----------------
+    # ---------------- Task 11: 变更阶段 · 在途变更申请（liwenxin -> shenzhenghua 待审）+ 双推领导最新要求 ----------------
     t11_id, _, t11_new = ensure_task(
-        "【2.2变更与双推指令】升级电力监控系统网络安全态势感知探针与告警联动",
+        "升级电力监控系统网络安全态势感知探针与告警联动",
         {
             "category_id": cats["周月会部署任务"],
             "l1_cat": "安全生产",
@@ -670,6 +695,7 @@ def main() -> None:
             "coop_dept_ids": [depts["安全监察部"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "变更阶段 · 执行人发起时限变更申请待任务监管主任签批，并含领导双推最新工作要求",
         },
     )
     if t11_new:
@@ -717,9 +743,9 @@ def main() -> None:
             timeout=15,
         ).raise_for_status()
 
-    # ---------------- Task 12: 2.3 已按期归档标杆任务（评「优秀」）+ 督办考核归档记录 ----------------
+    # ---------------- Task 12: 考核与归档 · 已按期归档标杆任务（评「优秀」）+ 任务考核归档记录 ----------------
     t12_id, _, t12_new = ensure_task(
-        "【2.3已归档标杆·含考核】建成信通分公司统一身份认证与云桌面安全接入基线",
+        "建成信通分公司统一身份认证与云桌面安全接入基线",
         {
             "category_id": cats["年度目标任务"],
             "l1_cat": "数智赋能",
@@ -730,6 +756,7 @@ def main() -> None:
             "coop_dept_ids": [depts["通信建设运维中心"]],
             "issue_leaders": ["heyingchun"],
             "included": True,
+            "remark": "考核与归档 · 按期高质量办结归档（评定优秀），并附任务考核备案记录",
         },
     )
     if t12_new:

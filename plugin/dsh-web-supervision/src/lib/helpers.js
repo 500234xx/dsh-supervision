@@ -1,0 +1,164 @@
+// 督办前端纯函数工具：人员姓名解析、附件读取、流转时间轴组装
+import { fmtTime } from '@dsh-web/ui';
+import { LINE_STATUS_LABELS, ROLE_LABELS } from './status.js';
+
+let _userMap = {};
+
+export function setDirectoryUsers(users = []) {
+    const next = {};
+    for (const u of users || []) {
+        if (u && u.username) {
+            next[u.username] = u.real_name || u.display_name || u.username;
+        }
+    }
+    _userMap = next;
+}
+
+export function uName(username) {
+    if (!username) return '—';
+    return _userMap[username] || username;
+}
+
+export function uNames(list = []) {
+    const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    if (!arr.length) return '—';
+    return arr.map((u) => uName(u)).join('、');
+}
+
+export function formatBytes(bytes) {
+    const n = Number(bytes || 0);
+    if (!n) return '';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function readFilesAsAttachments(files) {
+    const list = Array.from(files || []);
+    return Promise.all(
+        list.map(
+            (file) =>
+                new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        const raw = String(reader.result || '');
+                        const base64 = raw.includes(',') ? raw.split(',', 2)[1] : raw;
+                        resolve({
+                            file_name: file.name,
+                            mime_type: file.type || 'application/octet-stream',
+                            file_size: file.size || 0,
+                            file_data: base64,
+                        });
+                    };
+                    reader.onerror = () => reject(new Error(`读取文件失败：${file.name}`));
+                    reader.readAsDataURL(file);
+                }),
+        ),
+    );
+}
+
+export function buildTaskTimeline(detail) {
+    if (!detail) return [];
+    const events = [];
+
+    if (detail.created_at) {
+        events.push({
+            id: `create-${detail.id}`,
+            time: detail.created_at,
+            actor: uName(detail.created_by),
+            summary: '立项发布任务',
+            tone: 'done',
+        });
+    }
+
+    for (const rep of detail.reports || []) {
+        if (rep.submitted_at) {
+            events.push({
+                id: `rep-${rep.id}`,
+                time: rep.submitted_at,
+                actor: uName(rep.submitted_by),
+                summary: `提交${rep.dept_name ? `「${rep.dept_name}」` : ''}周期进展（${rep.report_status || '推进中'}${rep.progress_pct != null ? ` · ${Math.round(rep.progress_pct)}%` : ''}）`,
+                comment: rep.progress_note || '',
+                tone: 'active',
+            });
+        }
+    }
+
+    const stageZh = {
+        accept: '承接方案',
+        report: '周期进展',
+        completion: '销项评定',
+        change: '任务变更',
+        assess: '任务考核',
+    };
+
+    for (const st of detail.steps || []) {
+        if (!st.acted_at && st.status !== 'merged') continue;
+        if (st.status === 'pending' || st.status === 'active' || st.status === 'voided') continue;
+        const rLbl = ROLE_LABELS[st.role] || st.role || '';
+        const stgLbl = stageZh[st.stage] || st.stage;
+        const deptPrefix = st.dept_name ? `${st.dept_name} · ` : '';
+        if (st.status === 'merged') {
+            events.push({
+                id: `step-${st.id}`,
+                time: st.acted_at || st.created_at,
+                actor: uName(st.approver),
+                summary: `${deptPrefix}${rLbl}节点同人后置合并`,
+                comment: st.comment || '',
+                tone: 'done',
+            });
+        } else if (st.status === 'rejected') {
+            events.push({
+                id: `step-${st.id}`,
+                time: st.acted_at,
+                actor: uName(st.approver),
+                summary: `退回${deptPrefix}${stgLbl}`,
+                comment: st.comment || '',
+                tone: 'danger',
+            });
+        } else if (st.status === 'approved') {
+            events.push({
+                id: `step-${st.id}`,
+                time: st.acted_at,
+                actor: uName(st.approver),
+                summary: `签批通过${deptPrefix}${stgLbl}${st.score ? `（评定：${st.score}）` : ''}`,
+                comment: st.comment || '',
+                tone: 'done',
+            });
+        }
+    }
+
+    for (const d of detail.directives || []) {
+        events.push({
+            id: `dir-${d.id}`,
+            time: d.created_at,
+            actor: uName(d.author),
+            summary: '下达最新工作要求',
+            comment: d.text || d.note || '',
+            tone: 'active',
+        });
+    }
+
+    return events.sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+}
+
+export function formatHoldSummary(task) {
+    if (!task) return '';
+    const hi = task.held_info;
+    if (hi && hi.display_name) {
+        return `当前：${hi.display_name}${hi.action ? ` · ${hi.action}` : ''}`;
+    }
+    if (task.held_by) {
+        const names = String(task.held_by)
+            .split('、')
+            .map((u) => uName(u.trim()))
+            .join('、');
+        return `当前：${names}${task.held_label ? ` · ${task.held_label}` : ''}`;
+    }
+    if (task.stage === 'pending_accept') {
+        return LINE_STATUS_LABELS.pending_accept;
+    }
+    return task.held_label || '';
+}
+
+export { fmtTime };

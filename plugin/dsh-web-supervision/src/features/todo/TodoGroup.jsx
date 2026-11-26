@@ -1,0 +1,139 @@
+import React from 'react';
+import { Button, CountBadge, StatusDot, Tag } from '@dsh-web/ui';
+import { ROLE_LABELS } from '../../lib/status.js';
+import { uName } from '../../lib/helpers.js';
+
+function describeTodoMeta(item) {
+    const parts = [];
+    if (item.code) parts.push({ mono: true, text: item.code });
+    if (item.dept_name) parts.push({ text: item.dept_name });
+    if (item.branch_kind === 'resp') parts.push({ tag: '主办' });
+    else if (item.branch_kind === 'coop') parts.push({ tag: '配合' });
+
+    if (item.kind === 'branch_assign') {
+        parts.push({ text: '承接指派执行人' });
+    } else if (item.kind === 'branch_plan') {
+        parts.push({ text: item.deadline ? `拟定承接方案 · 时限 ${item.deadline}` : '拟定承接方案' });
+    } else if (item.kind === 'report_fill') {
+        if (item.periods_count > 1) {
+            parts.push({
+                tone: item.late ? 'danger' : 'warn',
+                text: item.late_count > 0 ? `累计待报 ${item.periods_count} 期（逾期 ${item.late_count} 期）` : `累计待报 ${item.periods_count} 期`,
+            });
+        } else if (item.late) {
+            parts.push({ tone: 'danger', text: `逾期未报 · 截止 ${item.period_end}` });
+        } else if (item.period_end) {
+            parts.push({ text: `本期截止 ${item.period_end}` });
+        }
+    } else if (item.kind === 'mr_urge') {
+        parts.push({ tone: 'warn', text: `${item.month} 期部门月报催办` });
+    } else if (item.kind === 'directive') {
+        parts.push({ text: `${uName(item.author)}下达最新要求` });
+    } else if (item.role) {
+        parts.push({ text: `${ROLE_LABELS[item.role] || ''}待签批` });
+    }
+    return parts;
+}
+
+function actionLabelFor(item) {
+    if (item.kind === 'completion_approve' && item.score_required) return '评定';
+    if (item.kind.endsWith('_approve')) return '签批';
+    if (item.kind === 'branch_assign') return '指派';
+    if (item.kind === 'branch_plan') return '拟定方案';
+    if (item.kind === 'report_fill') return '填报';
+    if (item.kind === 'mr_urge') return '去编写';
+    if (item.kind === 'directive') return '知晓';
+    return '处理';
+}
+
+export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
+    if (!items || items.length === 0) return null;
+
+    return (
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="q-section-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="q-section-title">{title}</span>
+                    <CountBadge count={items.length} />
+                </div>
+            </div>
+            <div className="sup-todo-list">
+                {items.map((item, idx) => {
+                    const meta = describeTodoMeta(item);
+                    const key = `${item.kind}-${item.task_id || 'mr'}-${item.step_id || item.report_id || item.directive_id || item.dept_id || idx}`;
+                    const mainTitle =
+                        item.kind === 'mr_urge'
+                            ? `${item.dept_name || ''} ${item.month || ''} 工作月报待提交`
+                            : item.title;
+
+                    return (
+                        <div
+                            key={key}
+                            className="sup-todo-row"
+                            role="button"
+                            tabIndex={0}
+                            data-testid={`sup-todo-row-${item.task_id || item.mreport_id || idx}`}
+                            onClick={() => onItemClick(item)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') onItemClick(item);
+                            }}
+                        >
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="q-cell-title">{mainTitle}</div>
+                                <div className="q-cell-meta" style={{ marginTop: 4 }}>
+                                    {meta.map((m, mi) => (
+                                        <React.Fragment key={mi}>
+                                            {mi > 0 ? <span>·</span> : null}
+                                            {m.tag ? (
+                                                <Tag>{m.tag}</Tag>
+                                            ) : m.tone ? (
+                                                <StatusDot tone={m.tone} label={m.text} />
+                                            ) : (
+                                                <span className={m.mono ? 'q-mono' : undefined}>{m.text}</span>
+                                            )}
+                                        </React.Fragment>
+                                    ))}
+                                </div>
+                                {item.kind === 'directive' && item.text ? (
+                                    <div className="q-subtle" style={{ marginTop: 4 }}>
+                                        最新要求：{item.text}
+                                    </div>
+                                ) : null}
+                            </div>
+                            <div onClick={(e) => e.stopPropagation()}>
+                                {item.kind === 'directive' && onQuickAck ? (
+                                    <div style={{ display: 'flex', gap: 8 }}>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onItemClick(item)}
+                                        >
+                                            查看
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            busy={ackingId === item.directive_id}
+                                            data-testid={`sup-ack-${item.directive_id}`}
+                                            onClick={() => onQuickAck(item.directive_id)}
+                                        >
+                                            知晓
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() => onItemClick(item)}
+                                    >
+                                        {actionLabelFor(item)}
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
+}

@@ -6,11 +6,16 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import sys
 import types
 import urllib.error
 import urllib.parse
 import urllib.request
+
+os.environ.setdefault("DSH_PLATFORM_INTERNAL_URL", "http://127.0.0.1:59998")
+os.environ.setdefault("NO_PROXY", "127.0.0.1,localhost,mock-gw")
+os.environ.setdefault("no_proxy", "127.0.0.1,localhost,mock-gw")
 
 
 def _ensure_itsdangerous():

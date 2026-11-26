@@ -1,0 +1,580 @@
+"""督办 2.0 任务卡点责任画像（held_info）、当前登录人可执行动作清单（my_actions）与局部退回整改结转辅助模块。"""
+
+import calendar as _cal
+import datetime
+
+import sqlalchemy as sa
+from sqlalchemy import text
+
+from app.db import _now_iso, today_cn
+
+ROLE_LABELS: dict[str, str] = {
+    "executor": "具体执行人",
+    "dept_admin": "部门管理员",
+    "supervisor_head": "任务监管主任",
+    "dept_head": "部门负责人",
+    "lead_leader": "牵头领导",
+    "issue_leader": "任务下达领导",
+    "principal": "主要负责人",
+    "inspector": "督办专责",
+}
+
+STEP_ACTION_LABELS: dict[tuple[str, str], str] = {
+    ("accept", "summary"): "终审承接方案",
+    ("accept", "branch"): "签批承接方案",
+    ("report", "branch"): "审核周期填报",
+    ("report", "summary"): "审核周期填报",
+    ("completion", "summary"): "四档销项评定",
+    ("completion", "branch"): "四档销项评定",
+    ("change", "branch"): "签批变更申请",
+    ("change", "summary"): "签批变更申请",
+    ("assess", "summary"): "签批任务考核",
+    ("assess", "branch"): "签批任务考核",
+}
+
+
+def compute_held_detail(
+    task,
+    lines: list,
+    active_steps: list,
+    open_reps: list,
+    *,
+    caller: str = "",
+    real_names: dict[str, str] | None = None,
+) -> tuple[str | None, str, dict]:
+    """统一计算任务当前卡点责任串（held_by）、环节说明（held_label）及结构化责任对象（held_info）。"""
+    rnames = real_names or {}
+
+    def _disp(usernames: list[str]) -> str:
+        return "、".join(rnames.get(u, u) for u in usernames if u)
+
+    if task["stage"] == "archived":
+        return (
+            None,
+            "已归档结项",
+            {
+                "username": "",
+                "usernames": [],
+                "display_name": "",
+                "role": "",
+                "role_label": "",
+                "action": "已归档结项",
+                "is_me": False,
+            },
+        )
+
+    if active_steps:
+        holders = list(dict.fromkeys(s["approver"] for s in active_steps if s.get("approver")))
+        my_step = next((s for s in active_steps if caller and s.get("approver") == caller), None)
+        st0 = my_step or active_steps[0]
+        stg = str(st0.get("stage") or "")
+        sg = str(st0.get("step_group") or "branch")
+        role_code = str(st0.get("role") or "")
+        lbl = (
+            "待汇总终审" if stg == "accept" and sg == "summary"
+            else "承接审批中" if stg == "accept"
+            else "待四档评定" if stg == "completion"
+            else "变更审批中" if stg == "change"
+            else "考核审批中" if stg == "assess"
+            else "填报审核中"
+        )
+        act_lbl = STEP_ACTION_LABELS.get((stg, sg), lbl)
+        primary_u = (caller if caller and caller in holders else (holders[0] if holders else ""))
+        return (
+            ("、".join(holders) if holders else None),
+            lbl,
+            {
+                "username": primary_u,
+                "usernames": holders,
+                "display_name": _disp(holders),
+                "role": role_code,
+                "role_label": ROLE_LABELS.get(role_code, ""),
+                "action": act_lbl,
+                "is_me": bool(caller and caller in holders),
+            },
+        )
+
+    if task["stage"] == "pending_accept":
+        assign_holders: list[str] = []
+        assign_roles: list[str] = []
+        plan_holders: list[str] = []
+        for l in lines:
+            if l["line_status"] == "pending_assign":
+                if l.get("dept_head"):
+                    u, r_code = l["dept_head"], "dept_head"
+                else:
+                    u, r_code = l.get("dept_admin"), "dept_admin"
+                if u and u not in assign_holders:
+                    assign_holders.append(u)
+                    assign_roles.append(r_code)
+            elif l["line_status"] in ("pending_plan", "rejected"):
+                if l.get("executor") and l["executor"] not in plan_holders:
+                    plan_holders.append(l["executor"])
+
+        if assign_holders:
+            primary_u = caller if caller and caller in assign_holders else assign_holders[0]
+            r_code = assign_roles[0] if assign_roles else "dept_head"
+            return (
+                "、".join(assign_holders),
+                "待指派执行人",
+                {
+                    "username": primary_u,
+                    "usernames": assign_holders,
+                    "display_name": _disp(assign_holders),
+                    "role": r_code,
+                    "role_label": ROLE_LABELS.get(r_code, "部门负责人"),
+                    "action": "指派执行人",
+                    "is_me": bool(caller and caller in assign_holders),
+                },
+            )
+        if plan_holders:
+            primary_u = caller if caller and caller in plan_holders else plan_holders[0]
+            return (
+                "、".join(plan_holders),
+                "待拟定方案",
+                {
+                    "username": primary_u,
+                    "usernames": plan_holders,
+                    "display_name": _disp(plan_holders),
+                    "role": "executor",
+                    "role_label": ROLE_LABELS["executor"],
+                    "action": "拟定承接方案",
+                    "is_me": bool(caller and caller in plan_holders),
+                },
+            )
+        lbl = "待汇总终审" if (lines and all(l["line_status"] == "branch_approved" for l in lines)) else "待承接"
+        return (
+            None,
+            lbl,
+            {
+                "username": "",
+                "usernames": [],
+                "display_name": "",
+                "role": "",
+                "role_label": "",
+                "action": lbl,
+                "is_me": False,
+            },
+        )
+
+    if open_reps:
+        line_map = {l["dept_id"]: l for l in lines}
+        holders: list[str] = []
+        for rp in open_reps:
+            ln = line_map.get(rp["dept_id"])
+            if ln and ln["line_status"] != "active":
+                continue
+            u = (ln["executor"] if ln else None) or task.get("executor")
+            if u and u not in holders:
+                holders.append(u)
+        if holders:
+            primary_u = caller if caller and caller in holders else holders[0]
+            return (
+                "、".join(holders),
+                "待周期填报",
+                {
+                    "username": primary_u,
+                    "usernames": holders,
+                    "display_name": _disp(holders),
+                    "role": "executor",
+                    "role_label": ROLE_LABELS["executor"],
+                    "action": "提交周期填报",
+                    "is_me": bool(caller and caller in holders),
+                },
+            )
+
+    return (
+        None,
+        "",
+        {
+            "username": "",
+            "usernames": [],
+            "display_name": "",
+            "role": "",
+            "role_label": "",
+            "action": "推进中",
+            "is_me": False,
+        },
+    )
+
+
+def period_bounds_for_date(freq: str, ref_date: datetime.date) -> tuple[str, str]:
+    """根据频率与参考日期计算标准周期起止日期（月=YYYY-MM-01..月末，季=季首..季末，周=周一..周日）。"""
+    if freq == "monthly":
+        last_day = _cal.monthrange(ref_date.year, ref_date.month)[1]
+        return (
+            datetime.date(ref_date.year, ref_date.month, 1).isoformat(),
+            datetime.date(ref_date.year, ref_date.month, last_day).isoformat(),
+        )
+    if freq == "quarterly":
+        q_idx = (ref_date.month - 1) // 3
+        start_month = q_idx * 3 + 1
+        end_month = start_month + 2
+        end_day = _cal.monthrange(ref_date.year, end_month)[1]
+        return (
+            datetime.date(ref_date.year, start_month, 1).isoformat(),
+            datetime.date(ref_date.year, end_month, end_day).isoformat(),
+        )
+    monday = ref_date - datetime.timedelta(days=ref_date.weekday())
+    sunday = monday + datetime.timedelta(days=6)
+    return monday.isoformat(), sunday.isoformat()
+
+
+def ensure_rectification_report(
+    conn,
+    task_id: int,
+    line_row,
+    today_d: datetime.date | None = None,
+) -> int | None:
+    """当支线在销项阶段被评为「未完成」或退回整改时，确保存在一条预填上期进展的 open 整改填报单。"""
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_reports"):
+        return None
+    rep_cols = {c["name"] for c in insp.get_columns("sup_reports")}
+    dept_id = line_row["dept_id"]
+
+    # 查找最近一条已提交或有内容的历史填报作为结转源
+    prior = None
+    if "dept_id" in rep_cols:
+        prior = conn.execute(
+            text(
+                "SELECT * FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status != 'voided'"
+                " ORDER BY CASE WHEN submitted_at IS NOT NULL THEN 0 ELSE 1 END, id DESC LIMIT 1"
+            ),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+
+    carry_note = (
+        (prior.get("progress_note") if prior else None)
+        or line_row.get("progress_note")
+        or ""
+    )
+    carry_status = (
+        (prior.get("report_status") if prior and prior.get("report_status") else None)
+        or line_row.get("report_status")
+        or "推进中"
+    )
+    carry_pct = (
+        prior["progress_pct"]
+        if (prior and prior.get("progress_pct") is not None)
+        else line_row.get("progress_pct")
+    )
+    if carry_pct is not None:
+        try:
+            carry_pct = int(round(float(carry_pct)))
+        except (TypeError, ValueError):
+            carry_pct = None
+
+    # 若当前已有 open 单，回填结转字段后直接复用
+    existing_open = conn.execute(
+        text(
+            "SELECT id, progress_note, report_status, progress_pct FROM sup_reports"
+            " WHERE task_id = :t AND dept_id = :d AND status = 'open'"
+            " ORDER BY id DESC LIMIT 1"
+        ),
+        {"t": task_id, "d": dept_id},
+    ).mappings().first()
+    if existing_open:
+        conn.execute(
+            text(
+                "UPDATE sup_reports SET"
+                " progress_note = COALESCE(NULLIF(progress_note, ''), :pn),"
+                " report_status = COALESCE(NULLIF(report_status, ''), :rs),"
+                " progress_pct = COALESCE(progress_pct, :pp)"
+                " WHERE id = :id"
+            ),
+            {
+                "pn": carry_note,
+                "rs": carry_status,
+                "pp": carry_pct,
+                "id": existing_open["id"],
+            },
+        )
+        return int(existing_open["id"])
+
+    # 若既无历史填报单、支线自身也无任何历史进展，仍创建标准整改待报单以便执行人立即填报
+    ref_d = today_d or today_cn()
+    freq = str(line_row.get("freq") or "weekly")
+    if freq not in ("weekly", "monthly", "quarterly"):
+        freq = "weekly"
+    base_start, p_end = period_bounds_for_date(freq, ref_d)
+
+    p_start = base_start
+    clash = conn.execute(
+        text(
+            "SELECT 1 FROM sup_reports"
+            " WHERE task_id = :t AND dept_id = :d AND period_start = :ps LIMIT 1"
+        ),
+        {"t": task_id, "d": dept_id, "ps": p_start},
+    ).first()
+    if clash:
+        suffix = 1
+        while conn.execute(
+            text(
+                "SELECT 1 FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND period_start = :ps LIMIT 1"
+            ),
+            {"t": task_id, "d": dept_id, "ps": f"{base_start}#R{suffix}"},
+        ).first():
+            suffix += 1
+        p_start = f"{base_start}#R{suffix}"
+
+    insert_cols = ["task_id", "period_start", "period_end", "status", "report_status", "progress_note", "progress_pct"]
+    params: dict = {
+        "task_id": task_id,
+        "period_start": p_start,
+        "period_end": p_end,
+        "status": "open",
+        "report_status": carry_status,
+        "progress_note": carry_note,
+        "progress_pct": carry_pct,
+    }
+    if "dept_id" in rep_cols:
+        insert_cols.append("dept_id")
+        params["dept_id"] = dept_id
+    if "period_kind" in rep_cols:
+        insert_cols.append("period_kind")
+        params["period_kind"] = freq
+    if "created_at" in rep_cols:
+        insert_cols.append("created_at")
+        params["created_at"] = _now_iso()
+
+    col_sql = ", ".join(insert_cols)
+    val_sql = ", ".join(f":{c}" for c in insert_cols)
+    new_id = conn.execute(
+        text(f"INSERT INTO sup_reports ({col_sql}) VALUES ({val_sql}) RETURNING id"),
+        params,
+    ).scalar()
+    return int(new_id) if new_id is not None else None
+
+
+def build_my_actions(
+    task,
+    dept_lines: list[dict],
+    steps_out: list[dict],
+    changes_out: list[dict],
+    assessments_out: list[dict],
+    directives_out: list[dict],
+    *,
+    caller: str,
+    dept_roles_me: set[int],
+    member_depts: set[int],
+    real_names: dict[str, str] | None = None,
+) -> list[dict]:
+    """汇总当前登录人在本任务单上可立即执行的全部动作（前端零权限猜测直接渲染动作卡）。"""
+    if not caller:
+        return []
+    rnames = real_names or {}
+    actions: list[dict] = []
+    line_by_dept = {dl["dept_id"]: dl for dl in dept_lines}
+
+    def _base_item(kind: str, **extra) -> dict:
+        bounced_by_u = extra.pop("bounced_by", "") or ""
+        return {
+            "kind": kind,
+            "step_id": None,
+            "report_id": None,
+            "directive_id": None,
+            "change_id": None,
+            "assessment_id": None,
+            "dept_id": None,
+            "dept_name": "",
+            "branch_kind": None,
+            "bounced_comment": "",
+            "bounced_by": bounced_by_u,
+            "bounced_by_name": rnames.get(bounced_by_u, bounced_by_u) if bounced_by_u else "",
+            "bounced_at": "",
+            "prefill_note": "",
+            "prefill_status": "",
+            "prefill_pct": None,
+            **extra,
+        }
+
+    # 1. 承接阶段：指派执行人（assign）与拟定承接方案（plan）
+    if task["stage"] == "pending_accept":
+        for dl in dept_lines:
+            did = dl["dept_id"]
+            if dl["line_status"] == "pending_assign" and (
+                caller in (dl.get("dept_head"), dl.get("dept_admin")) or did in dept_roles_me
+            ):
+                actions.append(
+                    _base_item(
+                        "assign",
+                        dept_id=did,
+                        dept_name=dl["dept_name"],
+                        branch_kind=dl["kind"],
+                        prefill_executor=dl.get("executor") or "",
+                        prefill_supervisor_head=dl.get("supervisor_head") or "",
+                        prefill_dept_head=dl.get("dept_head") or "",
+                    )
+                )
+            elif dl["line_status"] in ("pending_plan", "rejected") and dl.get("executor") == caller:
+                actions.append(
+                    _base_item(
+                        "plan",
+                        dept_id=did,
+                        dept_name=dl["dept_name"],
+                        branch_kind=dl["kind"],
+                        bounced_comment=dl.get("bounced_comment") or "",
+                        bounced_by=dl.get("bounced_by") or "",
+                        bounced_at=dl.get("bounced_at") or "",
+                        prefill_note=dl.get("standard") or "",
+                        prefill_deadline=dl.get("deadline") or task.get("deadline") or "",
+                        prefill_freq=dl.get("freq") or task.get("feedback_freq") or "weekly",
+                    )
+                )
+
+    # 2. 推进阶段：周期进展填报（report，同支线多期未交合并，report_id 指向最早未交期次）
+    if task["stage"] == "active":
+        for dl in dept_lines:
+            if dl["line_status"] != "active":
+                continue
+            is_exec = dl.get("executor") == caller or (
+                not dl.get("executor") and dl["dept_id"] in member_depts
+            )
+            if not is_exec:
+                continue
+            branch_open = [
+                rp for rp in (dl.get("open_reports") or []) if rp.get("status") == "open"
+            ]
+            if not branch_open:
+                continue
+            branch_open_sorted = sorted(branch_open, key=lambda r: r["id"])
+            primary_rep = branch_open_sorted[0]
+            latest_open = branch_open_sorted[-1]
+            prior_rep = dl.get("prior") or {}
+
+            prefill_note = (
+                latest_open.get("progress_note")
+                or primary_rep.get("progress_note")
+                or (prior_rep.get("progress_note") if (dl.get("bounced_comment") or latest_open.get("bounced_comment")) else "")
+                or ""
+            )
+            prefill_status = (
+                latest_open.get("report_status")
+                or primary_rep.get("report_status")
+                or (prior_rep.get("report_status") if (dl.get("bounced_comment") or latest_open.get("bounced_comment")) else "")
+                or "推进中"
+            )
+            prefill_pct = (
+                latest_open.get("progress_pct")
+                if latest_open.get("progress_pct") is not None
+                else (
+                    primary_rep.get("progress_pct")
+                    if primary_rep.get("progress_pct") is not None
+                    else (
+                        prior_rep.get("progress_pct")
+                        if prior_rep.get("progress_pct") is not None
+                        else dl.get("progress_pct")
+                    )
+                )
+            )
+            actions.append(
+                _base_item(
+                    "report",
+                    report_id=primary_rep["id"],
+                    dept_id=dl["dept_id"],
+                    dept_name=dl["dept_name"],
+                    branch_kind=dl["kind"],
+                    bounced_comment=latest_open.get("bounced_comment") or dl.get("bounced_comment") or "",
+                    bounced_by=latest_open.get("bounced_by") or dl.get("bounced_by") or "",
+                    bounced_at=latest_open.get("bounced_at") or dl.get("bounced_at") or "",
+                    prefill_note=prefill_note,
+                    prefill_status=prefill_status,
+                    prefill_pct=prefill_pct,
+                    prefill_delay_note=latest_open.get("delay_note") or "",
+                    periods_count=len(branch_open_sorted),
+                    late_count=sum(1 for rp in branch_open_sorted if rp.get("late")),
+                    open_reports=[
+                        {
+                            "id": rp["id"],
+                            "period_kind": rp["period_kind"],
+                            "period_start": rp["period_start"],
+                            "period_end": rp["period_end"],
+                            "late": rp["late"],
+                        }
+                        for rp in branch_open_sorted
+                    ],
+                )
+            )
+
+    # 3. 各阶段轮到本人签批的步骤（approve_accept / approve_report / score_completion / approve_change / approve_assess）
+    stage_action_map = {
+        "accept": "approve_accept",
+        "report": "approve_report",
+        "completion": "score_completion",
+        "change": "approve_change",
+        "assess": "approve_assess",
+    }
+    change_by_id = {c["id"]: c for c in changes_out}
+    assess_by_id = {a["id"]: a for a in assessments_out}
+    rep_by_id = {}
+    for dl in dept_lines:
+        for rp in (dl.get("open_reports") or []) + (dl.get("history_reports") or []):
+            rep_by_id[rp["id"]] = rp
+
+    for st in steps_out:
+        if st.get("status") != "active" or st.get("kind") != "approve" or st.get("approver") != caller:
+            continue
+        stg = st.get("stage") or ""
+        act_kind = stage_action_map.get(stg, "approve_report")
+        did = st.get("dept_id")
+        dl = line_by_dept.get(did) if did else None
+        has_later = any(
+            s2.get("stage") == stg
+            and s2.get("step_group") == st.get("step_group")
+            and s2.get("dept_id") == did
+            and s2.get("report_id") == st.get("report_id")
+            and s2.get("round") == st.get("round")
+            and (s2.get("step_no") or 0) > (st.get("step_no") or 0)
+            and s2.get("status") == "pending"
+            for s2 in steps_out
+        )
+        rep_obj = rep_by_id.get(st.get("report_id")) if stg == "report" else None
+        ch_obj = change_by_id.get(st.get("report_id")) if stg == "change" else None
+        as_obj = assess_by_id.get(st.get("report_id")) if stg == "assess" else None
+
+        actions.append(
+            _base_item(
+                act_kind,
+                step_id=st["id"],
+                report_id=st.get("report_id") if stg == "report" else None,
+                change_id=st.get("report_id") if stg == "change" else None,
+                assessment_id=st.get("report_id") if stg == "assess" else None,
+                dept_id=did,
+                dept_name=st.get("dept_name") or (dl["dept_name"] if dl else "全单汇总"),
+                branch_kind=dl["kind"] if dl else None,
+                role=st.get("role") or "",
+                role_label=ROLE_LABELS.get(st.get("role") or "", ""),
+                step_group=st.get("step_group") or "branch",
+                score_required=bool(stg == "completion" and not has_later),
+                prefill_note=(
+                    (rep_obj.get("progress_note") if rep_obj else "")
+                    or (ch_obj.get("reason") if ch_obj else "")
+                    or (as_obj.get("note") if as_obj else "")
+                    or (dl.get("standard") if dl and stg == "accept" else "")
+                    or ""
+                ),
+                prefill_status=rep_obj.get("report_status") if rep_obj else "",
+                prefill_pct=rep_obj.get("progress_pct") if rep_obj else None,
+            )
+        )
+
+    # 4. 领导最新要求待本人知晓（ack_directive）
+    for d in directives_out:
+        if d.get("my_unacked"):
+            author_u = d.get("author") or ""
+            actions.append(
+                _base_item(
+                    "ack_directive",
+                    directive_id=d["id"],
+                    prefill_note=d.get("text") or d.get("note") or "",
+                    directive_text=d.get("text") or d.get("note") or "",
+                    directive_author=author_u,
+                    directive_author_name=rnames.get(author_u, author_u),
+                    directive_created_at=str(d.get("created_at") or ""),
+                )
+            )
+
+    return actions

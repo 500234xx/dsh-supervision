@@ -43,17 +43,16 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             dp.open_supervision_panel(u_insp)
             page = dp.page
 
-            # 1. 验证督办专责工作台打开：词库维护抽屉 + 5类配置矩阵抽屉
-            page.locator("[data-testid='sup-dict-admin-btn']").click()
-            page.wait_for_selector("[data-testid='sup-dict-admin']", timeout=15_000)
-            page.locator("[data-testid='sup-dict-admin'] button[aria-label='close']").click()
-
-            page.locator("[data-testid='sup-cat-admin-btn']").click()
+            # 1. 验证督办专责工作台打开：第 5 顶栏「配置」视图（任务类别矩阵 + 标准分类词库）
+            page.locator("[data-testid='sup-view-config']").click()
             page.wait_for_selector("[data-testid='sup-cat-admin']", timeout=15_000)
             page.wait_for_selector("text=领导指示批示任务", timeout=15_000)
-            page.locator("[data-testid='sup-cat-admin'] button[aria-label='close']").click()
 
-            # 2. 真实浏览器手工新建含主办+配合部门的任务（自动生成不可变任务编号）
+            page.locator("[data-testid='sup-cfg-tab-dict']").click()
+            page.wait_for_selector("[data-testid='sup-dict-admin']", timeout=15_000)
+
+            # 2. 切回台账，真实浏览器手工新建含主办+配合部门的任务（自动生成不可变任务编号）
+            page.locator("[data-testid='sup-view-ledger']").click()
             page.locator("[data-testid='sup-create']").click()
             page.locator("[data-testid='sup-create-l1']").fill("数智赋能")
             page.locator("[data-testid='sup-create-l2']").fill("平台底座")
@@ -70,16 +69,16 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             assert code_txt.startswith("G") and len(code_txt) == 12
             assert page.locator(f"[data-testid='sup-branch-{d_resp}']").is_visible()
             assert page.locator(f"[data-testid='sup-branch-{d_coop}']").is_visible()
-            page.locator("button[aria-label='close']").first.click()
+            page.locator("button[aria-label='关闭']").first.click()
 
-            # 4. 切换到两级高交互驾驶舱：校验去重 KPI、大屏指挥舱深色模式切换、本周应办抽屉
+            # 4. 切换到两级高交互驾驶舱：校验去重 KPI、大屏指挥舱 command 主题切换、本周应办抽屉
             page.locator("[data-testid='sup-view-cockpit']").click()
             ck = page.locator("[data-testid='sup-view-body-cockpit']")
             ck.wait_for(timeout=20_000)
             assert page.locator("[data-testid='sup-ck-kpis']").is_visible()
 
             page.locator("[data-testid='sup-ck-dark-toggle']").click()
-            assert "dark" in (ck.get_attribute("class") or "")
+            assert ck.get_attribute("data-theme") == "command"
             page.locator("[data-testid='sup-ck-dark-toggle']").click()
 
             page.locator("[data-testid='sup-ck-weekly-due']").click()

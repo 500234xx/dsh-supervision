@@ -1,0 +1,135 @@
+// 督办业务阶段、支线状态、角色文案与状态点语义映射（零协议号 1.1–2.3，零硬编码颜色）
+
+export const STAGE_LABELS = {
+    pending_accept: '承接',
+    active: '推进',
+    archived: '已归档',
+};
+
+export const STAGE_FILTER_OPTIONS = [
+    { value: '', label: '全部阶段' },
+    { value: 'pending_accept', label: '承接中' },
+    { value: 'active', label: '推进中' },
+    { value: 'archived', label: '已归档' },
+];
+
+export const LINE_STATUS_LABELS = {
+    pending_assign: '待指派执行人',
+    pending_plan: '待拟定方案',
+    pending_accept: '方案签批中',
+    branch_approved: '待汇总终审',
+    rejected: '已退回修改',
+    active: '推进中',
+    line_completed: '本部门已结项',
+    archived: '已归档',
+};
+
+export const ROLE_LABELS = {
+    executor: '具体执行人',
+    dept_admin: '部门管理员',
+    supervisor_head: '任务监管主任',
+    dept_head: '部门负责人',
+    lead_leader: '牵头领导',
+    issue_leader: '任务下达领导',
+    principal: '主要负责人',
+    inspector: '督办专责',
+};
+
+export const FREQ_LABELS = {
+    weekly: '按周',
+    monthly: '按月',
+    quarterly: '按季',
+};
+
+export const FREQ_OPTIONS = [
+    { value: 'weekly', label: '按周（每周一推送，周日截止）' },
+    { value: 'monthly', label: '按月（每月 20 日推送，月末截止）' },
+    { value: 'quarterly', label: '按季（每季末月 20 日推送，季末截止）' },
+];
+
+export const REPORT_STATUS_OPTIONS = ['推进中', '已完成', '延期', '滞后'];
+export const SCORE_TIERS = ['优秀', '良好', '合格', '未完成'];
+
+export const MREPORT_STATUS_META = {
+    draft: { label: '待编写', tone: 'idle' },
+    editing: { label: '编写中', tone: 'active' },
+    submitted: { label: '已提交', tone: 'done' },
+    rejected: { label: '已退回', tone: 'danger' },
+};
+
+export function todayIsoCn() {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
+
+export function daysUntil(deadline, refToday = todayIsoCn()) {
+    if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(String(deadline))) return null;
+    const d1 = new Date(`${deadline}T00:00:00+08:00`);
+    const d0 = new Date(`${refToday}T00:00:00+08:00`);
+    return Math.round((d1.getTime() - d0.getTime()) / 86400000);
+}
+
+export function isTaskRespOverdue(task, refToday = todayIsoCn()) {
+    if (!task || task.stage === 'archived') return false;
+    if ((task.overdue_resp_depts || []).length > 0) return true;
+    return Boolean(task.deadline && task.deadline < refToday);
+}
+
+export function isTaskDueSoon(task, refToday = todayIsoCn()) {
+    if (!task || task.stage === 'archived' || isTaskRespOverdue(task, refToday)) return false;
+    const diff = daysUntil(task.deadline, refToday);
+    return diff != null && diff >= 0 && diff <= 7;
+}
+
+export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
+    if (!task) return { tone: 'idle', label: '—' };
+    if (task.stage === 'archived') {
+        return { tone: 'done', label: task.score ? `已归档 · ${task.score}` : '已归档' };
+    }
+    if (isTaskRespOverdue(task, refToday)) {
+        const depts = (task.overdue_resp_depts || []).join('、');
+        return { tone: 'danger', label: depts ? `超期 · ${depts}` : '主办超期' };
+    }
+    if (task.status === '延期') {
+        return { tone: 'warn', label: '延期推进' };
+    }
+    if (task.status === '滞后') {
+        return { tone: 'danger', label: '推进滞后' };
+    }
+    if (task.stage === 'pending_accept') {
+        return { tone: 'idle', label: task.held_label || '待承接' };
+    }
+    if (isTaskDueSoon(task, refToday)) {
+        return { tone: 'warn', label: '临期推进' };
+    }
+    return { tone: 'active', label: task.status || '推进中' };
+}
+
+export function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn()) {
+    if (taskStage === 'archived' || branch.line_status === 'archived') {
+        return { tone: 'done', label: branch.score ? `已归档 · ${branch.score}` : '已归档' };
+    }
+    if (branch.line_status === 'line_completed') {
+        return { tone: 'done', label: branch.score ? `已结项 · ${branch.score}` : '本部门已结项' };
+    }
+    if (branch.score === '未完成' || branch.bounced_comment) {
+        return { tone: 'danger', label: '退回整改中' };
+    }
+    if (branch.deadline && branch.deadline < refToday) {
+        return { tone: 'danger', label: branch.kind === 'coop' ? '配合滞后' : '超期未结' };
+    }
+    if (branch.report_status === '延期') {
+        return { tone: 'warn', label: '延期' };
+    }
+    if (branch.line_status === 'active') {
+        return { tone: 'active', label: branch.report_status || '推进中' };
+    }
+    return {
+        tone: 'idle',
+        label: LINE_STATUS_LABELS[branch.line_status] || branch.line_status || '待处理',
+    };
+}

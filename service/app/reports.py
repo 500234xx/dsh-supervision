@@ -62,25 +62,27 @@ def compute_due_window(
 
     if freq == "monthly":
         last_day = _cal.monthrange(today.year, today.month)[1]
+        start_date = datetime.date(today.year, today.month, 1)
         gen_date = datetime.date(today.year, today.month, 20)
         end_date = datetime.date(today.year, today.month, last_day)
         if today == gen_date:
-            return gen_date.isoformat(), end_date.isoformat()
+            return start_date.isoformat(), end_date.isoformat()
         if gen_date < today <= end_date and (activated_date is None or activated_date <= gen_date):
-            return gen_date.isoformat(), end_date.isoformat()
+            return start_date.isoformat(), end_date.isoformat()
         return None
 
     if freq == "quarterly":
         if today.month not in (3, 6, 9, 12):
             return None
-        q = today.month // 3
+        start_month = today.month - 2
         last_day = _cal.monthrange(today.year, today.month)[1]
+        start_date = datetime.date(today.year, start_month, 1)
         gen_date = datetime.date(today.year, today.month, 20)
         end_date = datetime.date(today.year, today.month, last_day)
         if today == gen_date:
-            return f"{today.year}-Q{q}", end_date.isoformat()
+            return start_date.isoformat(), end_date.isoformat()
         if gen_date < today <= end_date and (activated_date is None or activated_date <= gen_date):
-            return f"{today.year}-Q{q}", end_date.isoformat()
+            return start_date.isoformat(), end_date.isoformat()
         return None
 
     return None
@@ -95,7 +97,8 @@ def _run_report_cycle(today: datetime.date) -> dict:
     with engine.begin() as conn:
         active_branches = conn.execute(
             text(
-                "SELECT d.task_id, d.dept_id, d.freq, t.activated_at, t.created_at"
+                "SELECT d.task_id, d.dept_id, d.freq, d.score, d.progress_note,"
+                " d.report_status, d.progress_pct, t.activated_at, t.created_at"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
                 " WHERE t.stage = 'active' AND d.line_status = 'active'"
@@ -116,11 +119,29 @@ def _run_report_cycle(today: datetime.date) -> dict:
             if not win:
                 continue
             p_start, p_end = win
+            carry_rs = None
+            carry_pn = None
+            carry_pp = None
+            if str(br.get("score") or "") == "未完成":
+                prior = conn.execute(
+                    text(
+                        "SELECT report_status, progress_note, progress_pct"
+                        " FROM sup_reports"
+                        " WHERE task_id = :t AND dept_id = :d AND submitted_at IS NOT NULL"
+                        " ORDER BY id DESC LIMIT 1"
+                    ),
+                    {"t": br["task_id"], "d": br["dept_id"]},
+                ).mappings().first()
+                carry_rs = (prior["report_status"] if prior and prior.get("report_status") else None) or br.get("report_status") or "推进中"
+                carry_pn = (prior["progress_note"] if prior and prior.get("progress_note") else None) or br.get("progress_note") or ""
+                raw_pp = prior["progress_pct"] if (prior and prior.get("progress_pct") is not None) else br.get("progress_pct")
+                carry_pp = int(round(float(raw_pp))) if raw_pp is not None else None
             res = conn.execute(
                 text(
                     "INSERT INTO sup_reports"
-                    " (task_id, dept_id, period_kind, period_start, period_end, status, created_at)"
-                    " VALUES (:t, :d, :k, :s, :e, 'open', :now)"
+                    " (task_id, dept_id, period_kind, period_start, period_end, status,"
+                    "  report_status, progress_note, progress_pct, created_at)"
+                    " VALUES (:t, :d, :k, :s, :e, 'open', :rs, :pn, :pp, :now)"
                     " ON CONFLICT (task_id, dept_id, period_kind, period_start) DO NOTHING"
                 ),
                 {
@@ -129,6 +150,9 @@ def _run_report_cycle(today: datetime.date) -> dict:
                     "k": freq,
                     "s": p_start,
                     "e": p_end,
+                    "rs": carry_rs,
+                    "pn": carry_pn,
+                    "pp": carry_pp,
                     "now": now_iso,
                 },
             )

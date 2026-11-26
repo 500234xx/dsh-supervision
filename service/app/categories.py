@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+import sqlalchemy as sa
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -242,11 +243,15 @@ def validate_category_config(cfg: dict) -> str | None:
     return None
 
 
-def _seed_presets() -> int:
-    """启动幂等补齐：5 大标准任务类别 + 一、二级分类标准词库（已有不覆盖用户修改）。"""
+def _seed_presets(*, force_vocab: bool = False) -> int:
+    """启动幂等补齐：5 大标准任务类别 + 首次初始化一、二级分类标准词库（记录 vocab_seeded=1 后清空词库不再复活）。"""
     created = 0
     now_iso = _now_iso()
     with engine.begin() as conn:
+        insp = sa.inspect(conn)
+        has_settings = insp.has_table("sup_settings")
+        settings_cols = {c["name"] for c in insp.get_columns("sup_settings")} if has_settings else set()
+
         for p in PRESET_CATEGORIES:
             res = conn.execute(
                 text(
@@ -266,8 +271,16 @@ def _seed_presets() -> int:
                 },
             )
             created += res.rowcount or 0
+
+        vocab_already_seeded = False
+        if has_settings and not force_vocab:
+            flag = conn.execute(
+                text("SELECT value FROM sup_settings WHERE key = 'vocab_seeded' LIMIT 1")
+            ).scalar()
+            vocab_already_seeded = str(flag or "") == "1"
+
         dict_cnt = conn.execute(text("SELECT COUNT(*) FROM sup_l1_l2_dict")).scalar() or 0
-        if dict_cnt == 0:
+        if dict_cnt == 0 and not vocab_already_seeded:
             for l1, l2, sno in SEED_L1_L2_DICT:
                 conn.execute(
                     text(
@@ -276,6 +289,26 @@ def _seed_presets() -> int:
                         " ON CONFLICT (l1_name, l2_name) DO NOTHING"
                     ),
                     {"l1": l1, "l2": l2, "s": sno},
+                )
+            dict_cnt = len(SEED_L1_L2_DICT)
+
+        if has_settings and (dict_cnt > 0 or vocab_already_seeded):
+            if {"key", "value", "updated_by", "updated_at"} <= settings_cols:
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_settings (key, value, updated_by, updated_at)"
+                        " VALUES ('vocab_seeded', '1', 'system', :now)"
+                        " ON CONFLICT (key) DO UPDATE SET value = '1'"
+                    ),
+                    {"now": now_iso},
+                )
+            elif {"key", "value"} <= settings_cols:
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_settings (key, value)"
+                        " VALUES ('vocab_seeded', '1')"
+                        " ON CONFLICT (key) DO UPDATE SET value = '1'"
+                    )
                 )
     return created
 

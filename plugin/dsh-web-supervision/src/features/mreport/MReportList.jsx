@@ -1,0 +1,132 @@
+import React, { useMemo } from 'react';
+import { Button, DataTable, StatusDot, fmtTime } from '@dsh-web/ui';
+import { buildSupDownloadUrl } from '../../app/api.js';
+import { MREPORT_STATUS_META } from '../../lib/status.js';
+import { uName } from '../../lib/helpers.js';
+
+export function MReportList({
+    items = [],
+    loading,
+    isInspector,
+    onOpenEditor,
+    onUrgeSingle,
+    urgingId,
+}) {
+    const columns = useMemo(
+        () => [
+            {
+                key: 'dept_name',
+                title: '承办部门',
+                render: (row) => (
+                    <div>
+                        <div className="q-cell-title">{row.dept_name}</div>
+                        <div className="q-cell-meta">
+                            <span className="q-mono">{row.month}</span>
+                            {row.urged_at && row.status !== 'submitted' ? (
+                                <>
+                                    <span>·</span>
+                                    <StatusDot tone="warn" label="已催办" />
+                                </>
+                            ) : null}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                key: 'counts',
+                title: '归集事项（主办 / 配合）',
+                priority: 2,
+                render: (row) => (
+                    <span>
+                        主办 <b className="q-mono">{row.resp_count || 0}</b> 项 · 配合{' '}
+                        <b className="q-mono">{row.coop_count || 0}</b> 项
+                    </span>
+                ),
+            },
+            {
+                key: 'status',
+                title: '状态',
+                render: (row) => {
+                    const meta = MREPORT_STATUS_META[row.status] || { label: row.status, tone: 'idle' };
+                    return (
+                        <div>
+                            <StatusDot tone={meta.tone} label={meta.label} />
+                            {row.reject_reason && row.status === 'rejected' ? (
+                                <div className="q-cell-meta">退回：{row.reject_reason}</div>
+                            ) : null}
+                        </div>
+                    );
+                },
+            },
+            {
+                key: 'version',
+                title: '版本与提交信息',
+                priority: 3,
+                render: (row) => (
+                    <div className="q-cell-meta">
+                        <span className="q-mono">v{row.version || 1}</span>
+                        {row.submitted_at ? (
+                            <span>· {uName(row.submitted_by)} 提交于 {fmtTime(row.submitted_at)}</span>
+                        ) : row.updated_at ? (
+                            <span>· {uName(row.updated_by)} 保存于 {fmtTime(row.updated_at)}</span>
+                        ) : null}
+                    </div>
+                ),
+            },
+            {
+                key: 'actions',
+                title: '',
+                width: 200,
+                isActions: true,
+                alwaysShowActions: (row) => row.status !== 'submitted',
+                render: (row) => (
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                        {isInspector && row.status !== 'submitted' ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                busy={urgingId === row.id}
+                                onClick={() => onUrgeSingle(row.id)}
+                            >
+                                催办
+                            </Button>
+                        ) : null}
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            icon="download"
+                            onClick={() =>
+                                window.open(buildSupDownloadUrl(`/mreports/${row.id}/export`), '_blank', 'noopener')
+                            }
+                        >
+                            Word
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => onOpenEditor(row.id)}
+                            data-testid={`sup-mr-open-${row.id}`}
+                        >
+                            {row.status === 'submitted' ? '查阅' : '编写'}
+                        </Button>
+                    </div>
+                ),
+            },
+        ],
+        [isInspector, onOpenEditor, onUrgeSingle, urgingId],
+    );
+
+    return (
+        <DataTable
+            columns={columns}
+            rows={items}
+            rowKey="id"
+            loading={loading}
+            onRowClick={(row) => onOpenEditor(row.id)}
+            emptyTitle="当期尚未生成部门周月报"
+            emptyDesc="督办专责点击右上角「发起本期月报」即可为全体承办部门自动生成主配分章草稿。"
+            ariaLabel="部门周月报列表"
+            testId="sup-mreport-table"
+        />
+    );
+}
