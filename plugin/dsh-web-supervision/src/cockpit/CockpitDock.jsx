@@ -1,8 +1,9 @@
 // 智慧督办 2.0 驾驶舱底部行动坞（左40%内嵌智能问答 + 右60%重点任务行动卡）与「本周应办」差异化批量审批抽屉
 import React, { useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { STEP_ROLE_NAMES, uNames } from '../constants.js';
-import { Button, Drawer, FailLoudBanner, Pill } from '../components/primitives.jsx';
+import { STEP_ROLE_NAMES } from '../constants.js';
+import { CategoryStepAccordion } from '../components/CategoryStepAccordion.jsx';
+import { Drawer, FailLoudBanner, Pill } from '../components/primitives.jsx';
 
 const QA_PRESETS = [
     '哪些部门主办任务存在超期？',
@@ -10,7 +11,7 @@ const QA_PRESETS = [
     '本周有哪些重点督办事项临期？',
 ];
 
-export function CockpitQA({ scopeParams, filter, roleMode, visibleCatIds, allTasksByCode, onPickTask }) {
+export function CockpitQA({ scopeParams, filter, roleMode, visibleCatIds, tasks, allTasksByCode, onPickTask }) {
     const [q, setQ] = useState('');
     const [lastQ, setLastQ] = useState('');
     const [ans, setAns] = useState(null);
@@ -93,8 +94,10 @@ export function CockpitQA({ scopeParams, filter, roleMode, visibleCatIds, allTas
                                     style={{ height: 24, fontSize: 11 }}
                                     data-testid={`sup-ck-qa-cite-${tRef.code}`}
                                     onClick={() => {
-                                        const full = allTasksByCode.get(tRef.code) || tRef;
-                                        onPickTask(full);
+                                        const full = allTasksByCode?.get(tRef.code)
+                                            || (tasks || []).find((t) => t.code === tRef.code)
+                                            || tRef;
+                                        if (full && full.id) onPickTask(full);
                                     }}>
                                     <span className="dws-code">{tRef.code}</span>
                                     <span>{(tRef.title || '').slice(0, 14)}</span>
@@ -121,9 +124,15 @@ export function PriorityActionCards({
     const [msg, setMsg] = useState(null);
     const [err, setErr] = useState(null);
 
-    const canDirect = Boolean(
-        me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0,
-    );
+    const canDirectTask = (tk) => {
+        const u = me?.username;
+        if (!u) return false;
+        if (me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0) return true;
+        if ((tk.issue_leaders || []).includes(u) || (tk.lead_leaders || []).includes(u)) return true;
+        if ((tk.resp_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
+        if ((tk.coop_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
+        return false;
+    };
 
     const pendingTaskIds = useMemo(
         () => new Set((pendingSteps || []).map((s) => s.task_id)),
@@ -226,7 +235,7 @@ export function PriorityActionCards({
                                     </div>
                                 ) : (
                                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 2 }}>
-                                        {canDirect && (
+                                        {canDirectTask(tk) && (
                                             <button type="button" className="dws-mini"
                                                 data-testid={`sup-prio-cmd-${tk.code}`}
                                                 onClick={() => { setCmdCode(tk.code); setCmdText(''); }}>
@@ -253,12 +262,6 @@ export function WeeklyDueDrawer({
     cats, weeklyDueReports, pendingSteps, tasksByCode, rates, deptNames,
     onClose, onPickTask, onActed,
 }) {
-    const [collapsed, setCollapsed] = useState({});
-    const [busy, setBusy] = useState(false);
-    const [err, setErr] = useState(null);
-
-    const catById = useMemo(() => new Map((cats || []).map((c) => [c.id, c])), [cats]);
-
     // 按类别分组待审批步骤
     const stepsByCat = useMemo(() => {
         const m = new Map();
@@ -267,118 +270,55 @@ export function WeeklyDueDrawer({
             if (!m.has(cid)) m.set(cid, []);
             m.get(cid).push(s);
         }
-        return m;
+        return [...m.entries()];
     }, [pendingSteps]);
-
-    const batchApprove = async (rows) => {
-        setBusy(true); setErr(null);
-        const failed = [];
-        for (const s of rows) {
-            if (s.stage === 'completion') {
-                failed.push(`${s.code}: 办结销项需逐单四档打分`);
-                continue;
-            }
-            try {
-                await api(`/steps/${s.step_id}`, {
-                    method: 'POST',
-                    body: JSON.stringify({ action: 'approve' }),
-                });
-            } catch (e) {
-                failed.push(`${s.code}: ${e.message}`);
-            }
-        }
-        if (failed.length) setErr(`部分事项需单独处理：${failed.join('；')}`);
-        setBusy(false);
-        if (onActed) onActed();
-    };
-
-    const approveOne = async (stepId) => {
-        setBusy(true); setErr(null);
-        try {
-            await api(`/steps/${stepId}`, {
-                method: 'POST',
-                body: JSON.stringify({ action: 'approve' }),
-            });
-            if (onActed) onActed();
-        } catch (e) {
-            setErr(e.message);
-        } finally {
-            setBusy(false);
-        }
-    };
 
     return (
         <Drawer testid="sup-weekly-due-drawer" kind="wide" width={780}
             title="本周应办与差异化集中签批"
             onClose={onClose}>
-            {err && <div className="dws-err">{err}</div>}
-
             {/* 1. 待我签批事项（周部署逐条展示；月/年度目标折叠展示上报率 + 部门摘要 + 一键批量通过） */}
             <div style={{ marginBottom: 16 }}>
                 <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
                     一、待我集中签批事项（{(pendingSteps || []).length} 件）
                 </div>
-                {stepsByCat.size === 0 ? (
+                {stepsByCat.length === 0 ? (
                     <div className="dws-notice-bar">当前暂无待您签批的事项</div>
                 ) : (
-                    [...stepsByCat.entries()].map(([cid, rows]) => {
-                        const cat = catById.get(cid);
-                        const isWeeklyCat = cat?.config?.default_freq === 'weekly' || (cat?.name || '').includes('周月会');
-                        const isOpen = collapsed[cid] === undefined ? isWeeklyCat : !collapsed[cid];
-                        const rInfo = (rates || {})[cid] || (rates || {})[String(cid)];
-                        const rPct = rInfo && rInfo.total > 0 ? Math.round((rInfo.reported * 100) / rInfo.total) : null;
-                        const deptSummary = [...new Set(rows.map((r) => deptNames?.[r.dept_id]).filter(Boolean))].slice(0, 4).join('、');
-
-                        return (
-                            <div key={cid} className="dws-approve-group" data-testid={`sup-wk-group-${cid}`}>
-                                <div className="dws-approve-head"
-                                    onClick={() => setCollapsed({ ...collapsed, [cid]: isOpen })}>
-                                    <span className="dws-caret">{isOpen ? '▾' : '▸'}</span>
-                                    <b>{cat?.name || '督办事项'}</b>
-                                    {rPct !== null && (
-                                        <span className="dws-rate">
-                                            上报率 {rPct}%（{rInfo.reported}/{rInfo.total}）
-                                        </span>
-                                    )}
-                                    {deptSummary && (
-                                        <span className="dws-muted" style={{ fontSize: 12 }}>
-                                            涉及：{deptSummary}
-                                        </span>
-                                    )}
-                                    <span className="dws-count">{rows.length} 件待审</span>
-                                    <span style={{ flex: 1 }} />
+                    <CategoryStepAccordion
+                        cats={cats}
+                        groups={stepsByCat}
+                        rates={rates}
+                        deptNames={deptNames}
+                        alwaysShowRate
+                        defaultOpenFn={(_cat, isWeekly) => isWeekly}
+                        groupTestIdPrefix="sup-wk-group"
+                        batchTestIdPrefix="sup-wk-batch"
+                        fallbackTitle="督办事项"
+                        getStepId={(s) => s.step_id}
+                        getCode={(s) => s.code}
+                        getDeptLabel={(s) => deptNames?.[s.dept_id] || s.dept_name}
+                        needsScoring={(s) => s.stage === 'completion'}
+                        onActed={onActed}
+                        renderRow={(s, { busy, approveOne }) => (
+                            <div key={s.step_id} className="dws-todo">
+                                <span className="dws-code">{s.code}</span>
+                                <span className="dws-todo-text">
+                                    {s.title}
+                                    <span className="dws-muted"> · {STEP_ROLE_NAMES[s.role] || s.role}</span>
+                                </span>
+                                {s.stage !== 'completion' && (
                                     <button type="button" className="dws-mini pri" disabled={busy}
-                                        data-testid={`sup-wk-batch-${cid}`}
-                                        onClick={(e) => { e.stopPropagation(); batchApprove(rows); }}>
-                                        收齐一键批量通过
+                                        onClick={() => approveOne(s.step_id)}>
+                                        通过
                                     </button>
-                                </div>
-                                {isOpen && (
-                                    <div style={{ marginTop: 8 }}>
-                                        {rows.map((s) => (
-                                            <div key={s.step_id} className="dws-todo">
-                                                <span className="dws-code">{s.code}</span>
-                                                <span className="dws-todo-text">
-                                                    {s.title}
-                                                    <span className="dws-muted"> · {STEP_ROLE_NAMES[s.role] || s.role}</span>
-                                                </span>
-                                                {s.stage !== 'completion' && (
-                                                    <button type="button" className="dws-mini pri" disabled={busy}
-                                                        onClick={() => approveOne(s.step_id)}>
-                                                        通过
-                                                    </button>
-                                                )}
-                                                <button type="button" className="dws-mini"
-                                                    onClick={() => onPickTask(tasksByCode.get(s.code) || { id: s.task_id, code: s.code, title: s.title })}>
-                                                    查阅详情
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
                                 )}
+                                <button type="button" className="dws-mini"
+                                    onClick={() => onPickTask(tasksByCode.get(s.code) || { id: s.task_id, code: s.code, title: s.title })}>
+                                    查阅详情
+                                </button>
                             </div>
-                        );
-                    })
+                        )} />
                 )}
             </div>
 

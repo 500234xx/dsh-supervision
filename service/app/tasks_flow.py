@@ -10,7 +10,7 @@ import urllib.parse
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from app.auth_org import (
     _inspectors,
@@ -36,6 +36,7 @@ from app.categories import get_category_row, get_l1_l2_dict_rows
 from app.db import (
     _jload_dict,
     _jload_list,
+    _now_iso,
     _safe_date,
     engine,
     generate_task_code,
@@ -390,16 +391,16 @@ def insert_step_rows(
 ) -> int:
     """将步骤写入 sup_steps，返回需要人工审批（active/pending）的步骤数。"""
     actionable = 0
+    now_iso = _now_iso()
     for sd in step_defs:
         if sd["status"] in ("active", "pending"):
             actionable += 1
-        acted_sql = "now()" if sd["status"] == "merged" else "NULL"
         conn.execute(
             text(
                 "INSERT INTO sup_steps"
                 " (task_id, stage, report_id, dept_id, step_group, round, step_no,"
                 "  role, approver, kind, status, comment, acted_at, created_at)"
-                f" VALUES (:t, :st, :rid, :d, :sg, :r, :n, :ro, :ap, 'approve', :s, :cm, {acted_sql}, now())"
+                " VALUES (:t, :st, :rid, :d, :sg, :r, :n, :ro, :ap, 'approve', :s, :cm, :acted, :now)"
             ),
             {
                 "t": task_id,
@@ -413,6 +414,8 @@ def insert_step_rows(
                 "ap": sd["approver"],
                 "s": sd["status"],
                 "cm": sd.get("comment") or "",
+                "acted": now_iso if sd["status"] == "merged" else None,
+                "now": now_iso,
             },
         )
     return actionable
@@ -936,8 +939,8 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
     tasks = conn.execute(
         text(
             "SELECT id, code, title, category_id, status, stage, deadline, progress_pct, progress"
-            " FROM sup_tasks WHERE code = ANY(:cs)"
-        ),
+            " FROM sup_tasks WHERE code IN :cs"
+        ).bindparams(bindparam("cs", expanding=True)),
         {"cs": other_codes},
     ).mappings().all()
     out = []
@@ -1021,7 +1024,10 @@ def sup_task_detail(task_id: int, request: Request):
         steps = conn.execute(
             text(
                 "SELECT * FROM sup_steps WHERE task_id = :i"
-                " ORDER BY stage, step_group, dept_id NULLS LAST, report_id NULLS FIRST, round, step_no"
+                " ORDER BY stage, step_group,"
+                " CASE WHEN dept_id IS NULL THEN 1 ELSE 0 END, dept_id,"
+                " CASE WHEN report_id IS NULL THEN 0 ELSE 1 END, report_id,"
+                " round, step_no"
             ),
             {"i": task_id},
         ).mappings().all()
@@ -1095,6 +1101,21 @@ def sup_task_detail(task_id: int, request: Request):
             if rp["status"] == "open"
             else (active_s["approver"] if active_s else None)
         )
+        bounced_cm = ""
+        if rp["status"] == "open":
+            last_rej = next(
+                (
+                    s
+                    for s in reversed(steps)
+                    if s["stage"] == "report"
+                    and s["report_id"] == rp["id"]
+                    and s["status"] == "rejected"
+                    and s.get("comment")
+                ),
+                None,
+            )
+            if last_rej:
+                bounced_cm = str(last_rej["comment"] or "")
         return {
             "id": rp["id"],
             "task_id": rp["task_id"],
@@ -1111,6 +1132,7 @@ def sup_task_detail(task_id: int, request: Request):
             "progress_note": rp["progress_note"] or "",
             "progress_pct": rp["progress_pct"],
             "delay_note": rp["delay_note"] or "",
+            "bounced_comment": bounced_cm,
             "submitted_by": rp["submitted_by"] or "",
             "submitted_at": str(rp["submitted_at"] or ""),
             "attachments": att_map.get(("report", rp["id"]), []),
@@ -1127,6 +1149,12 @@ def sup_task_detail(task_id: int, request: Request):
         cur_rep = _serialize_rep(l_reps[-1], l) if l_reps else None
         submitted_reps = [rp for rp in l_reps if rp["submitted_at"] is not None]
         prior_rep = _serialize_rep(submitted_reps[-1], l) if submitted_reps else None
+        has_unapproved_rep = any(rp["status"] in ("open", "flow") for rp in l_reps)
+        score_locked = bool(
+            l["line_status"] == "line_completed"
+            and l.get("score") in ("优秀", "良好", "合格")
+            and not has_unapproved_rep
+        )
         lls = _clean_user_list(_jload_list(l.get("lead_leaders")))
         if not lls and l.get("lead_leader"):
             lls = [l["lead_leader"]]
@@ -1167,6 +1195,7 @@ def sup_task_detail(task_id: int, request: Request):
                 "progress_note": l.get("progress_note") or "",
                 "report_status": l.get("report_status") or "推进中",
                 "score": l.get("score") or "",
+                "score_locked": score_locked,
                 "can_assign": can_assign,
                 "can_plan": can_plan,
                 "can_report": bool(
@@ -1312,11 +1341,12 @@ def _normalize_branch_specs(
             fq = str(obj.get("freq") or default_freq).strip()
             if fq not in VALID_FREQS:
                 fq = default_freq
+            raw_sh = obj.get("supervisor_head") if "supervisor_head" in obj else None
             specs.append(
                 {
                     "dept_id": did,
                     "dept_admin": str(obj.get("dept_admin") or roles.get("admin") or "").strip() or None,
-                    "supervisor_head": str(obj.get("supervisor_head") or "").strip() or None,
+                    "supervisor_head": None if raw_sh is None else str(raw_sh).strip(),
                     "dept_head": str(obj.get("dept_head") or roles.get("head") or "").strip() or None,
                     "lead_leaders": lls,
                     "executor": str(obj.get("executor") or "").strip() or None,
@@ -1525,7 +1555,7 @@ def create_or_update_task_record(
             " :did, :da, :dh, :ll,"
             " :il, :ils, :lei, :prin, :exec,"
             " '', :fq, :dl, '', '推进中',"
-            " 'pending_accept', :inc, :rm, :cb, now()::text"
+            " 'pending_accept', :inc, :rm, :cb, :now"
             ") RETURNING id"
         ),
         {
@@ -1554,6 +1584,7 @@ def create_or_update_task_record(
             "inc": included,
             "rm": remark,
             "cb": actor,
+            "now": _now_iso(),
         },
     ).scalar()
 
@@ -1578,7 +1609,7 @@ def create_or_update_task_record(
                     "d": sp["dept_id"],
                     "k": kind,
                     "da": sp["dept_admin"],
-                    "sh": sp["supervisor_head"],
+                    "sh": sp["supervisor_head"] or None,
                     "dh": sp["dept_head"],
                     "ll": sp["lead_leaders"][0] if sp["lead_leaders"] else None,
                     "lls": json.dumps(sp["lead_leaders"], ensure_ascii=False),
@@ -1725,9 +1756,11 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
         ).mappings().first()
         if not line:
             return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
+        if line["line_status"] == "pending_assign" or not line.get("executor"):
+            return JSONResponse({"error": "请先由部门负责人指派具体执行人后再提交落实方案"}, status_code=409)
         if line["executor"] != actor and not is_insp:
             return JSONResponse({"error": "仅本支线具体执行人可提交落实方案"}, status_code=403)
-        if line["line_status"] not in ("pending_plan", "pending_assign"):
+        if line["line_status"] != "pending_plan":
             return JSONResponse({"error": "本支线方案已提交审批，请勿重复提交"}, status_code=409)
 
         cat = get_category_row(conn, task["category_id"])
@@ -1792,17 +1825,17 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
 
         conn.execute(
             text(
-                "UPDATE sup_task_depts SET executor = COALESCE(executor, :actor),"
+                "UPDATE sup_task_depts SET"
                 " standard = :std, accept_criteria = :std, deadline = :dl,"
                 " freq = :fq, feedback_freq = :fq, line_status = :ls,"
-                " plan_submitted_at = now() WHERE id = :id"
+                " plan_submitted_at = :now WHERE id = :id"
             ),
             {
-                "actor": actor,
                 "std": standard,
                 "dl": deadline,
                 "fq": freq,
                 "ls": new_line_status,
+                "now": _now_iso(),
                 "id": line["id"],
             },
         )
@@ -2142,14 +2175,28 @@ def _rebuild_unapproved_chain_steps(
             dept_id=dept_id,
             step_group=step_group,
         )
-        if actionable == 0 and stage == "accept" and step_group == "branch" and dept_id:
-            conn.execute(
-                text(
-                    "UPDATE sup_task_depts SET line_status = 'branch_approved'"
-                    " WHERE task_id = :t AND dept_id = :d AND line_status = 'pending_accept'"
-                ),
-                {"t": task_id, "d": dept_id},
-            )
+        if actionable == 0:
+            if stage == "accept" and step_group == "branch" and dept_id:
+                conn.execute(
+                    text(
+                        "UPDATE sup_task_depts SET line_status = 'branch_approved'"
+                        " WHERE task_id = :t AND dept_id = :d AND line_status = 'pending_accept'"
+                    ),
+                    {"t": task_id, "d": dept_id},
+                )
+            elif stage == "accept" and step_group == "summary":
+                _activate_task(conn, task_id)
+            elif stage == "report" and report_id:
+                _finish_report_approval(conn, report_id)
+            elif stage == "completion":
+                _finish_completion_scoring(conn, task_id, "合格", {})
+            elif stage == "change" and report_id:
+                _apply_approved_change(conn, report_id)
+            elif stage == "assess" and report_id:
+                conn.execute(
+                    text("UPDATE sup_assessments SET status = 'archived', decided_at = :now WHERE id = :i"),
+                    {"now": _now_iso(), "i": report_id},
+                )
 
 
 def _sync_task_branches_on_edit(
@@ -2192,12 +2239,15 @@ def _sync_task_branches_on_edit(
             new_ls = cur["line_status"]
             if new_ls == "pending_assign" and new_exec:
                 new_ls = "pending_plan"
+            raw_sh = sp.get("supervisor_head")
+            sh_clear = 1 if raw_sh == "" else 0
+            sh_val = raw_sh if raw_sh else None
             conn.execute(
                 text(
                     "UPDATE sup_task_depts SET"
                     " kind = :k,"
                     " dept_admin = COALESCE(:da, dept_admin),"
-                    " supervisor_head = :sh,"
+                    " supervisor_head = CASE WHEN :sh_clear = 1 THEN NULL ELSE COALESCE(:sh, supervisor_head) END,"
                     " dept_head = COALESCE(:dh, dept_head),"
                     " lead_leader = :ll,"
                     " lead_leaders = :lls,"
@@ -2213,7 +2263,8 @@ def _sync_task_branches_on_edit(
                 {
                     "k": kind,
                     "da": sp.get("dept_admin"),
-                    "sh": sp.get("supervisor_head"),
+                    "sh_clear": sh_clear,
+                    "sh": sh_val,
                     "dh": sp.get("dept_head"),
                     "ll": ll_first,
                     "lls": lls_json,
@@ -2248,7 +2299,7 @@ def _sync_task_branches_on_edit(
                     "d": did,
                     "k": kind,
                     "da": sp.get("dept_admin"),
-                    "sh": sp.get("supervisor_head"),
+                    "sh": sp.get("supervisor_head") or None,
                     "dh": sp.get("dept_head"),
                     "ll": ll_first,
                     "lls": lls_json,
@@ -2549,7 +2600,7 @@ async def sup_change_create(task_id: int, request: Request):
                 "INSERT INTO sup_changes"
                 " (task_id, dept_id, new_criteria, new_deadline, new_freq, reason,"
                 "  status, submitted_by, submitted_at)"
-                " VALUES (:t, :d, :nc, :nd, :nf, :r, 'flow', :u, now()::text) RETURNING id"
+                " VALUES (:t, :d, :nc, :nd, :nf, :r, 'flow', :u, :now) RETURNING id"
             ),
             {
                 "t": task_id,
@@ -2559,6 +2610,7 @@ async def sup_change_create(task_id: int, request: Request):
                 "nf": new_freq or None,
                 "r": reason,
                 "u": actor,
+                "now": _now_iso(),
             },
         ).scalar()
         _save_attachments(
@@ -2592,8 +2644,8 @@ def _apply_approved_change(conn, change_id: int) -> None:
     if not ch:
         return
     conn.execute(
-        text("UPDATE sup_changes SET status = 'approved', decided_at = now()::text WHERE id = :i"),
-        {"i": change_id},
+        text("UPDATE sup_changes SET status = 'approved', decided_at = :now WHERE id = :i"),
+        {"now": _now_iso(), "i": change_id},
     )
     sets, params = [], {"t": ch["task_id"], "d": ch["dept_id"]}
     if ch["new_criteria"]:
@@ -2661,9 +2713,9 @@ async def sup_directive_create(task_id: int, request: Request):
         did = conn.execute(
             text(
                 "INSERT INTO sup_directives (task_id, author, role, text, created_at)"
-                " VALUES (:t, :a, :r, :x, now()::text) RETURNING id"
+                " VALUES (:t, :a, :r, :x, :now) RETURNING id"
             ),
-            {"t": task_id, "a": actor, "r": role, "x": txt},
+            {"t": task_id, "a": actor, "r": role, "x": txt, "now": _now_iso()},
         ).scalar()
 
         # 双推目标集：① 全体督办专责；② 各主办与配合支线的具体执行人（若尚未派执行人则推该支线负责人/管理员）
@@ -2701,12 +2753,13 @@ def sup_directive_ack(directive_id: int, request: Request):
         ).mappings().first()
         if not d:
             return JSONResponse({"error": "最新要求不存在"}, status_code=404)
+        now_iso = _now_iso()
         res = conn.execute(
             text(
-                "UPDATE sup_directive_targets SET acked_at = now()"
+                "UPDATE sup_directive_targets SET acked_at = :now"
                 " WHERE directive_id = :did AND username = :u AND acked_at IS NULL"
             ),
-            {"did": directive_id, "u": actor},
+            {"now": now_iso, "did": directive_id, "u": actor},
         )
         if res.rowcount == 0:
             # 若系同部门成员代签或补充知晓，校验可见性后记录
@@ -2720,10 +2773,10 @@ def sup_directive_ack(directive_id: int, request: Request):
             conn.execute(
                 text(
                     "INSERT INTO sup_directive_targets (directive_id, task_id, username, target_role, acked_at)"
-                    " VALUES (:did, :tid, :u, 'executor', now())"
-                    " ON CONFLICT (directive_id, username) DO UPDATE SET acked_at = COALESCE(sup_directive_targets.acked_at, now())"
+                    " VALUES (:did, :tid, :u, 'executor', :now)"
+                    " ON CONFLICT (directive_id, username) DO UPDATE SET acked_at = COALESCE(sup_directive_targets.acked_at, :now)"
                 ),
-                {"did": directive_id, "tid": d["task_id"], "u": actor},
+                {"did": directive_id, "tid": d["task_id"], "u": actor, "now": now_iso},
             )
     return {"ok": True}
 
@@ -2788,13 +2841,15 @@ async def sup_assess_create(task_id: int, request: Request):
             raw_pairs.append(("issue_leader", u))
 
         step_defs = build_deduped_steps(raw_pairs)
+        now_iso = _now_iso()
+        # 佐证文件字节流统一唯一落库至 sup_attachments，避免 sup_assessments.file_data 双份冗余存储
         aid = conn.execute(
             text(
                 "INSERT INTO sup_assessments"
                 " (task_id, note, file_name, file_data, status, created_by, created_at)"
-                " VALUES (:t, :n, :fn, :fd, 'flow', :u, now()::text) RETURNING id"
+                " VALUES (:t, :n, :fn, NULL, 'flow', :u, :now) RETURNING id"
             ),
-            {"t": task_id, "n": note, "fn": file_name, "fd": file_data, "u": actor},
+            {"t": task_id, "n": note, "fn": file_name, "u": actor, "now": now_iso},
         ).scalar()
 
         att_list = (
@@ -2824,8 +2879,8 @@ async def sup_assess_create(task_id: int, request: Request):
         )
         if actionable == 0:
             conn.execute(
-                text("UPDATE sup_assessments SET status = 'archived', decided_at = now()::text WHERE id = :i"),
-                {"i": aid},
+                text("UPDATE sup_assessments SET status = 'archived', decided_at = :now WHERE id = :i"),
+                {"now": now_iso, "i": aid},
             )
     return JSONResponse({"ok": True, "id": aid, "assessment_id": aid}, status_code=201)
 
@@ -2866,7 +2921,7 @@ def sup_attachment_serve(attachment_id: int, request: Request):
 
 
 def sup_assessment_file(assessment_id: int, request: Request):
-    """兼容下载考核佐证文件。"""
+    """兼容下载考核佐证文件（优先读取 sup_attachments 唯一文件表，回退历史 file_data）。"""
     name, err = _require_user(request)
     if err:
         return err
@@ -2874,7 +2929,17 @@ def sup_assessment_file(assessment_id: int, request: Request):
         a = conn.execute(
             text("SELECT * FROM sup_assessments WHERE id = :i"), {"i": assessment_id}
         ).mappings().first()
-        if not a or not a["file_data"]:
+        if not a:
+            return JSONResponse({"error": "文件不存在"}, status_code=404)
+        att = conn.execute(
+            text(
+                "SELECT file_name, mime_type, file_data FROM sup_attachments"
+                " WHERE entity_type = 'assessment' AND entity_id = :i ORDER BY id LIMIT 1"
+            ),
+            {"i": assessment_id},
+        ).mappings().first()
+        raw_b64 = (att["file_data"] if att else None) or a.get("file_data")
+        if not raw_b64:
             return JSONResponse({"error": "文件不存在"}, status_code=404)
         task = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": a["task_id"]}
@@ -2889,10 +2954,15 @@ def sup_assessment_file(assessment_id: int, request: Request):
             _task_people(task, lines),
         ):
             return JSONResponse({"error": "文件不存在"}, status_code=404)
-    fname = urllib.parse.quote(a["file_name"] or "evidence")
-    mime = mimetypes.guess_type(a["file_name"] or "")[0] or "application/octet-stream"
+    out_name = (att["file_name"] if att else None) or a.get("file_name") or "evidence"
+    fname = urllib.parse.quote(out_name)
+    mime = (
+        (att["mime_type"] if att and att.get("mime_type") else None)
+        or mimetypes.guess_type(out_name)[0]
+        or "application/octet-stream"
+    )
     return Response(
-        base64.b64decode(a["file_data"]),
+        base64.b64decode(raw_b64),
         media_type=mime,
         headers={"content-disposition": f"inline; filename*=UTF-8''{fname}"},
     )
@@ -2908,8 +2978,8 @@ def _activate_next_step_in_chain(conn, step) -> bool:
             "SELECT id FROM sup_steps"
             " WHERE task_id = :t AND stage = :s"
             " AND step_group = :sg"
-            " AND report_id IS NOT DISTINCT FROM :rid"
-            " AND dept_id IS NOT DISTINCT FROM :d"
+            " AND (report_id = :rid OR (report_id IS NULL AND :rid IS NULL))"
+            " AND (dept_id = :d OR (dept_id IS NULL AND :d IS NULL))"
             " AND round = :r AND step_no > :n"
             " AND status = 'pending' AND kind = 'approve'"
             " ORDER BY step_no ASC LIMIT 1"
@@ -2976,18 +3046,41 @@ def _finish_completion_scoring(
     conn, task_id: int, default_score: str, branch_scores: dict | None
 ) -> None:
     """2.1 上下分区汇总四档销项打分结项：
+    - 第 2+ 轮打分时严格锁定并保护前轮已达标（line_status='line_completed' 且既有 score 为 优秀/良好/合格 且无新未审填报）的支线，
+      绝不被 default_score 覆盖或连坐退回；
     - 全部支线均评为 优秀/良好/合格 -> 整单归档（archived）；
     - 若某支线评为「未完成」 -> 仅退回该未达标支线恢复 active 下周期继续整改，不连累已达标支线重填！
     """
     lines = _task_lines(conn, task_id)
+    unapproved_depts = set(
+        conn.execute(
+            text(
+                "SELECT DISTINCT dept_id FROM sup_reports"
+                " WHERE task_id = :t AND status IN ('open', 'flow') AND dept_id IS NOT NULL"
+            ),
+            {"t": task_id},
+        )
+        .scalars()
+        .all()
+    )
     b_map = {str(k): str(v).strip() for k, v in (branch_scores or {}).items() if str(v).strip()}
     failed_depts: list[int] = []
     resp_scores: list[str] = []
 
     for l in lines:
-        sc = b_map.get(str(l["dept_id"])) or default_score
-        if sc not in SCORE_TIERS:
-            sc = default_score or "合格"
+        existing_sc = str(l.get("score") or "").strip()
+        is_locked = (
+            l["line_status"] == "line_completed"
+            and existing_sc in ("优秀", "良好", "合格")
+            and l["dept_id"] not in unapproved_depts
+        )
+        if is_locked:
+            sc = existing_sc
+        else:
+            sc = b_map.get(str(l["dept_id"])) or default_score
+            if sc not in SCORE_TIERS:
+                sc = default_score or "合格"
+
         if l["kind"] == "resp":
             resp_scores.append(sc)
         if sc == "未完成":
@@ -3012,7 +3105,7 @@ def _finish_completion_scoring(
             {"sc": main_score, "i": task_id},
         )
     else:
-        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        now_iso = _now_iso()
         conn.execute(
             text(
                 "UPDATE sup_tasks SET stage = 'archived', status = '已完成',"
@@ -3038,6 +3131,7 @@ async def sup_step_act(step_id: int, request: Request):
     if action == "reject" and not comment:
         return JSONResponse({"error": "退回时必须填写退回修改意见"}, status_code=400)
 
+    now_iso = _now_iso()
     with engine.begin() as conn:
         step = conn.execute(
             text("SELECT * FROM sup_steps WHERE id = :i"), {"i": step_id}
@@ -3059,8 +3153,8 @@ async def sup_step_act(step_id: int, request: Request):
                     text(
                         "SELECT 1 FROM sup_steps"
                         " WHERE task_id = :t AND stage = :s AND step_group = :sg"
-                        " AND report_id IS NOT DISTINCT FROM :rid"
-                        " AND dept_id IS NOT DISTINCT FROM :d"
+                        " AND (report_id = :rid OR (report_id IS NULL AND :rid IS NULL))"
+                        " AND (dept_id = :d OR (dept_id IS NULL AND :d IS NULL))"
                         " AND round = :r AND step_no > :n"
                         " AND status = 'pending' AND kind = 'approve' LIMIT 1"
                     ),
@@ -3077,8 +3171,11 @@ async def sup_step_act(step_id: int, request: Request):
             )
             if step["stage"] == "completion" and not has_later_pending:
                 if not score and branch_scores:
-                    first_val = next(iter(branch_scores.values()), "")
-                    score = str(first_val).strip()
+                    clean_vals = [str(v).strip() for v in branch_scores.values() if str(v).strip()]
+                    if "未完成" in clean_vals:
+                        score = "未完成"
+                    elif clean_vals:
+                        score = clean_vals[0]
                 if score not in SCORE_TIERS:
                     return JSONResponse(
                         {"error": "销项终审必须评定四档分（优秀 / 良好 / 合格 / 未完成）"},
@@ -3087,10 +3184,10 @@ async def sup_step_act(step_id: int, request: Request):
 
             conn.execute(
                 text(
-                    "UPDATE sup_steps SET status = 'approved', comment = :c,"
-                    " acted_at = now() WHERE id = :i"
+                    "UPDATE sup_steps SET status = 'approved', score = COALESCE(:sc, score),"
+                    " comment = :c, acted_at = :now WHERE id = :i"
                 ),
-                {"c": comment, "i": step_id},
+                {"sc": score or None, "c": comment, "now": now_iso, "i": step_id},
             )
             if _activate_next_step_in_chain(conn, step):
                 return {"ok": True, "next": "step"}
@@ -3119,9 +3216,9 @@ async def sup_step_act(step_id: int, request: Request):
                 conn.execute(
                     text(
                         "UPDATE sup_assessments SET status = 'archived',"
-                        " decided_at = now()::text WHERE id = :i"
+                        " decided_at = :now WHERE id = :i"
                     ),
-                    {"i": step["report_id"]},
+                    {"now": now_iso, "i": step["report_id"]},
                 )
             return {"ok": True}
 
@@ -3129,16 +3226,16 @@ async def sup_step_act(step_id: int, request: Request):
             conn.execute(
                 text(
                     "UPDATE sup_steps SET status = 'rejected', comment = :c,"
-                    " acted_at = now() WHERE id = :i"
+                    " acted_at = :now WHERE id = :i"
                 ),
-                {"c": comment, "i": step_id},
+                {"c": comment, "now": now_iso, "i": step_id},
             )
             conn.execute(
                 text(
                     "UPDATE sup_steps SET status = 'voided'"
                     " WHERE task_id = :t AND stage = :s AND step_group = :sg"
-                    " AND report_id IS NOT DISTINCT FROM :rid"
-                    " AND dept_id IS NOT DISTINCT FROM :d"
+                    " AND (report_id = :rid OR (report_id IS NULL AND :rid IS NULL))"
+                    " AND (dept_id = :d OR (dept_id IS NULL AND :d IS NULL))"
                     " AND round = :r AND status = 'pending'"
                 ),
                 {
@@ -3167,8 +3264,8 @@ async def sup_step_act(step_id: int, request: Request):
                         conn.execute(
                             text(
                                 "UPDATE sup_task_depts SET line_status = 'pending_plan'"
-                                " WHERE task_id = :t AND dept_id = ANY(:ds)"
-                            ),
+                                " WHERE task_id = :t AND dept_id IN :ds"
+                            ).bindparams(bindparam("ds", expanding=True)),
                             {"t": step["task_id"], "ds": [int(x) for x in reject_depts]},
                         )
                     else:
@@ -3188,15 +3285,15 @@ async def sup_step_act(step_id: int, request: Request):
                 if isinstance(reject_depts, list) and reject_depts:
                     conn.execute(
                         text(
-                            "UPDATE sup_task_depts SET line_status = 'active', report_status = '推进中'"
-                            " WHERE task_id = :t AND dept_id = ANY(:ds)"
-                        ),
+                            "UPDATE sup_task_depts SET line_status = 'active', report_status = '推进中', score = NULL"
+                            " WHERE task_id = :t AND dept_id IN :ds"
+                        ).bindparams(bindparam("ds", expanding=True)),
                         {"t": step["task_id"], "ds": [int(x) for x in reject_depts]},
                     )
                 else:
                     conn.execute(
                         text(
-                            "UPDATE sup_task_depts SET line_status = 'active', report_status = '推进中'"
+                            "UPDATE sup_task_depts SET line_status = 'active', report_status = '推进中', score = NULL"
                             " WHERE task_id = :t"
                         ),
                         {"t": step["task_id"]},
@@ -3204,13 +3301,13 @@ async def sup_step_act(step_id: int, request: Request):
                 recompute_task_aggregates(conn, step["task_id"])
             elif st == "change" and step["report_id"]:
                 conn.execute(
-                    text("UPDATE sup_changes SET status = 'rejected', decided_at = now()::text WHERE id = :i"),
-                    {"i": step["report_id"]},
+                    text("UPDATE sup_changes SET status = 'rejected', decided_at = :now WHERE id = :i"),
+                    {"now": now_iso, "i": step["report_id"]},
                 )
             elif st == "assess" and step["report_id"]:
                 conn.execute(
-                    text("UPDATE sup_assessments SET status = 'rejected', decided_at = now()::text WHERE id = :i"),
-                    {"i": step["report_id"]},
+                    text("UPDATE sup_assessments SET status = 'rejected', decided_at = :now WHERE id = :i"),
+                    {"now": now_iso, "i": step["report_id"]},
                 )
             return {"ok": True}
 
@@ -3496,11 +3593,11 @@ def _extract_structured_sheet_candidates(
             raw_resp = [x for x in re.split(r"[/,，、；;\s]+", _val(idx_resp)) if x]
             # 剔除导出时的状态后缀（如「平台中心(在办)」→「平台中心」）
             clean_resp = [re.sub(r"[（(].*?[)）]$", "", x).strip() for x in raw_resp]
-            resp_ids, _ = resolve_dept_names(clean_resp, org_depts)
+            resp_ids, bad_resp = resolve_dept_names(clean_resp, org_depts)
 
             raw_coop = [x for x in re.split(r"[/,，、；;\s]+", _val(idx_coop)) if x]
             clean_coop = [re.sub(r"[（(].*?[)）]$", "", x).strip() for x in raw_coop]
-            coop_ids, _ = resolve_dept_names(clean_coop, org_depts)
+            coop_ids, bad_coop = resolve_dept_names(clean_coop, org_depts)
 
             ad_raw = _val(idx_assign)[:10]
             dl_raw = _val(idx_dl)[:10]
@@ -3524,6 +3621,8 @@ def _extract_structured_sheet_candidates(
                     "coop_dept_ids": clean_coop_ids,
                     "dept_names": [id_to_name[d] for d in resp_ids if d in id_to_name],
                     "assist_names": [id_to_name[d] for d in clean_coop_ids if d in id_to_name],
+                    "unresolved_resp_depts": bad_resp,
+                    "unresolved_coop_depts": bad_coop,
                     "assign_date": ad_raw if _safe_date(ad_raw) else "",
                     "deadline": dl_raw if _safe_date(dl_raw) else "",
                     "included": included,
@@ -3597,7 +3696,7 @@ async def sup_import_create(request: Request):
         iid = conn.execute(
             text(
                 "INSERT INTO sup_imports (category_id, created_by, filename, normalized, candidates, status, created_at)"
-                " VALUES (:c, :u, :f, :n, :cand, :st, now()::text) RETURNING id"
+                " VALUES (:c, :u, :f, :n, :cand, :st, :now) RETURNING id"
             ),
             {
                 "c": cat_id,
@@ -3606,6 +3705,7 @@ async def sup_import_create(request: Request):
                 "n": json.dumps(normalized, ensure_ascii=False),
                 "cand": json.dumps(auto_cands, ensure_ascii=False) if auto_cands else None,
                 "st": init_status,
+                "now": _now_iso(),
             },
         ).scalar()
 

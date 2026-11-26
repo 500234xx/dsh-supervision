@@ -1,110 +1,943 @@
-"""智慧督办 2.0 演示业务数据种子：真实走完 1.1 交办 → 1.2 三步承接审批(含同人后置合并) → 2.1 定时拨期与填报。
+"""智慧督办 2.0 真实名录全边界业务数据种子（100% 幂等）：
+使用真实 14 人试用名录（统一口令 Cqep.1234），通过真实 HTTP 接口完整构造：
+- 5 大出厂预置任务类别 + 1 个自定义任务类别（含扩展字段）；
+- 1 份待督办专责（yikedeng）核定「是否纳入督办」并发布的 AI 会议纪要抽取候选批次；
+- 12 条覆盖 1.1 → 1.2 → 2.1 → 2.2 → 2.3 全阶段与全部边界条件的督办任务：
+  1) 1.1 未纳入督办（included=False，不计入驾驶舱总数但正常进入部门周月报）；
+  2) 1.2a 待部门负责人指派执行人（技术发展部 lidehui 主办 + 通信建设运维中心 liyou 配合，领导指示批示类）；
+  3) 1.2b 待一线具体执行人拟定承接方案（liwenxin 主办 + zhouhang 配合，跨部门监管主任 shenzhenghua）；
+  4) 1.2c 多领导串行审批 + 同人跨级后置合并（停在主要负责人 heyingchun 全单汇总终审）；
+  5) 2.1 在办按周推送待填报 + 与任务 6 双向绑定相似关联（供 liwenxin 测试 AI 润色、传附件与同步关联任务）；
+  6) 2.1 多部门「先完免催」（配合通信中心 zhouhang/liyou 已达「本部门已结项」，主办技发部 liwenxin 在办）；
+  7) 2.1 全支线均结项汇聚至 heyingchun「四档销项打分」待审卡；
+  8) 2.1 四档打分局部退回二审保护（主办安监部 chenyu/wangrui 已锁定「优秀」，配合通信中心 zhouhang 评「未完成」退回整改）；
+  9) 主办超期红灯预警（通信中心主办时限 TODAY-3d 触发整单超期 + 敷衍填报「正在推进中，一切正常」命中 AI 质检预警）；
+  10) 仅配合滞后黄灯预警（技发部主办时限 TODAY+15d 正常推进，通信中心配合时限 TODAY-2d 独立黄标「配合滞后」）；
+  11) 2.2 执行人变更延期申请（liwenxin 提交待监管主任 shenzhenghua 审批）+ heyingchun 双推「最新要求」（待 yikedeng 与执行人知晓）；
+  12) 2.3 已按期办结归档标杆任务（评定「优秀」）+ 督办考核归档记录（含依据附件）；
+- 当月「周月报」期次（技术发展部 lidehui 与通信建设运维中心 liyou 均自动生成非空「主办 + 配合」双附表）。
 
 用法：python3 tools/demo-seed.py [ORIGIN]
 """
+import base64
 import datetime
+import io
 import os
 import re
 import sys
 import urllib3
 
 import requests
+from docx import Document
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://dsh.500234.cn")).rstrip("/")
 SUP = f"{ORIGIN}/services/supervision/api/supervision"
-PW = os.environ.get("DSH_DEMO_PASS", "Demo@2026")
+PW = os.environ.get("DSH_DEMO_PASS", "Cqep.1234")
+ADMIN_USER = os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin")
+ADMIN_PASS = os.environ.get("DSH_ADMIN_PASS", "Cqep.1234")
 TODAY = datetime.date.today()
+MONDAY = TODAY - datetime.timedelta(days=TODAY.weekday())
+LAST_MONDAY = MONDAY - datetime.timedelta(days=7)
 
 
-def login(username, password):
+def login(username: str, password: str = PW) -> requests.Session:
     s = requests.Session()
     s.trust_env = False
     s.verify = False
     r = s.get(f"{ORIGIN}/hub/login", timeout=30)
-    assert "isc_sso/oauth2.0/authorize" in r.url, r.url
+    assert "isc_sso/oauth2.0/authorize" in r.url, f"未跳转 SSO: {r.url}"
     hidden = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
-    r = s.post(r.url, data={
-        "login_name": username,
-        "password": password,
-        **hidden,
-    }, timeout=30, allow_redirects=True)
-    assert "账号或口令错误" not in r.text, f"ISC 登录失败: {username}"
+    r = s.post(
+        r.url,
+        data={"login_name": username, "password": password, **hidden},
+        timeout=30,
+        allow_redirects=True,
+    )
+    assert "账号或口令错误" not in r.text and "已停用" not in r.text, f"ISC 登录失败: {username}"
     r = s.get(f"{ORIGIN}/services/supervision/oauth_login", timeout=30, allow_redirects=True)
-    assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code}"
+    assert r.status_code == 200, f"Supervision OAuth 回跳失败 ({username}): {r.status_code}"
     return s
 
 
-if __name__ == "__main__":
-    s_insp = login("lim", PW)       # 督办专责
-    s_prin = login("zhangwg", PW)   # 主要负责人 / 下达领导
-    s_liuy = login("liuy", PW)      # 技术发展部负责人
-    s_maj = login("maj", PW)        # 技术发展部执行人
-    s_daic = login("daic", PW)      # 分管领导
-    s_wux = login("wux", PW)        # 通信建设运维中心负责人
-    s_huy = login("huy", PW)        # 通信建设运维中心执行人
+def approve_all_active(sessions_by_user: dict[str, requests.Session], task_id: int, stage_key: str) -> None:
+    """按审批链顺序逐级签批指定阶段（accept_steps / report_steps）全部当前激活步骤。"""
+    insp = sessions_by_user["yikedeng"]
+    for _ in range(16):
+        det = insp.get(f"{SUP}/tasks/{task_id}", timeout=20).json()
+        steps = [st for st in det.get(stage_key, []) if st["status"] == "active"]
+        if not steps:
+            break
+        progressed = False
+        for st in steps:
+            approver = st["approver"]
+            sess = sessions_by_user.get(approver)
+            if not sess:
+                sess = login(approver)
+                sessions_by_user[approver] = sess
+            r = sess.post(f"{SUP}/steps/{st['id']}", json={"action": "approve", "comment": "同意按计划推进"}, timeout=20)
+            assert r.status_code == 200, f"approve step {st['id']} ({approver}) failed: {r.text}"
+            progressed = True
+        if not progressed:
+            break
 
-    cats = {c["name"]: c["id"] for c in s_insp.get(f"{SUP}/categories", timeout=15).json()["categories"]}
-    depts = {d["name"]: d["id"] for d in s_insp.get(f"{SUP}/depts", timeout=15).json()["departments"]}
 
-    existing = {t["title"]: t for t in s_insp.get(f"{SUP}/tasks", timeout=15).json()["tasks"]}
-    title1 = "完成信通人工智能平台底座智能督办2.0双节点灰度上线与验收"
-    if title1 not in existing:
-        r = s_insp.post(f"{SUP}/tasks", json={
+def build_minutes_docx_bytes() -> bytes:
+    doc = Document()
+    doc.add_heading("国网重庆信通公司2026年11月周月例会重点工作部署纪要", level=1)
+    doc.add_paragraph(
+        f"会议时间：{TODAY.isoformat()}  主持：何迎春  参会：各部门、各中心主要负责人。"
+    )
+    doc.add_paragraph(
+        "一、由技术发展部牵头，数字平台架构中心配合，于2026年12月20日前完成信通千问通用办公技能包在各中心的实操培训与效能评估。"
+    )
+    doc.add_paragraph(
+        "二、由安全监察部负责，通信建设运维中心配合，于2026年12月15日前完成核心通信枢纽站消防联动告警全量抽检。"
+    )
+    doc.add_paragraph(
+        "三、由综合管理部按例开展月度办公用品盘点与节能巡查（常规行政事务，建议不纳入公司级督办统计）。"
+    )
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def make_text_attachment(filename: str, content: str) -> dict:
+    return {
+        "filename": filename,
+        "file_name": filename,
+        "mime_type": "text/plain; charset=utf-8",
+        "file_data": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+    }
+
+
+def main() -> None:
+    users = [
+        "heyingchun",
+        "hechuang",
+        "huangzhengjie",
+        "yikedeng",
+        "lidehui",
+        "liwenxin",
+        "liyou",
+        "zhouhang",
+        "shenzhenghua",
+        "linjing",
+        "chenyu",
+        "wangrui",
+    ]
+    sess: dict[str, requests.Session] = {u: login(u, PW) for u in users}
+    sess[ADMIN_USER] = login(ADMIN_USER, ADMIN_PASS)
+
+    s_insp = sess["yikedeng"]
+    s_prin = sess["heyingchun"]
+    s_admin = sess[ADMIN_USER]
+
+    # 0. 确保 5 大预置类别 + 1 个自定义任务类别齐全
+    s_admin.post(f"{SUP}/_seed", json={}, timeout=15)
+    cats_list = s_insp.get(f"{SUP}/categories", timeout=15).json()["categories"]
+    cats = {c["name"]: c["id"] for c in cats_list}
+
+    custom_cat_name = "迎峰度冬保供专项任务"
+    if custom_cat_name not in cats:
+        rc = s_insp.post(
+            f"{SUP}/categories",
+            json={
+                "name": custom_cat_name,
+                "in_cockpit_chart": True,
+                "config": {
+                    "fields": {
+                        "standard": True,
+                        "progress_pct": True,
+                        "dept_head": True,
+                        "lead_leader": True,
+                        "issue_leader": True,
+                    },
+                    "default_freq": "weekly",
+                    "in_cockpit_chart": True,
+                    "custom_fields": [
+                        {
+                            "key": "cf1",
+                            "label": "保供风险等级",
+                            "type": "select",
+                            "options": ["Ⅰ级特保", "Ⅱ级重点", "Ⅲ级常态"],
+                        }
+                    ],
+                },
+            },
+            timeout=15,
+        )
+        assert rc.status_code in (200, 201), f"创建自定义类别失败: {rc.text}"
+        cats[custom_cat_name] = rc.json()["id"]
+        print(f"[category] created custom category '{custom_cat_name}' -> #{cats[custom_cat_name]}")
+
+    depts = {
+        d["name"]: d["id"]
+        for d in s_insp.get(f"{SUP}/depts", timeout=15).json()["departments"]
+        if d.get("enabled", True)
+    }
+    for req_d in ("技术发展部", "通信建设运维中心", "数字平台架构中心", "安全监察部", "综合管理部"):
+        assert req_d in depts, f"缺少启用部门 {req_d}，请先执行 demo-org-setup.py"
+
+    # 1. 构造 1 份待督办专责（yikedeng）核定「是否纳入督办」的 AI 纪要候选批次
+    imp_filename = "2026年11月信通公司周月例会重点工作部署纪要.docx"
+    imp_list = s_insp.get(f"{SUP}/imports", timeout=15).json().get("imports", [])
+    if not any(x["filename"] == imp_filename and x["status"] in ("pending", "candidates") for x in imp_list):
+        ri = s_insp.post(
+            f"{SUP}/imports",
+            data={"category_id": str(cats["周月会部署任务"])},
+            files={
+                "file": (
+                    imp_filename,
+                    build_minutes_docx_bytes(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+            timeout=30,
+        )
+        assert ri.status_code == 201, f"上传待核对纪要失败: {ri.text}"
+        imp_id = ri.json()["id"]
+        cands_payload = [
+            {
+                "title": "完成信通千问通用办公技能包在各中心的实操培训与效能评估",
+                "l1_name": "数智赋能",
+                "l2_name": "人工智能",
+                "l3_name": "",
+                "dept_names": ["技术发展部"],
+                "assist_names": ["数字平台架构中心"],
+                "assign_date": TODAY.isoformat(),
+                "deadline": "2026-12-20",
+                "included": True,
+                "remark": "纪要第一条重点部署",
+            },
+            {
+                "title": "完成核心通信枢纽站消防联动告警全量抽检",
+                "l1_name": "安全生产",
+                "l2_name": "安全管理",
+                "l3_name": "",
+                "dept_names": ["安全监察部"],
+                "assist_names": ["通信建设运维中心"],
+                "assign_date": TODAY.isoformat(),
+                "deadline": "2026-12-15",
+                "included": True,
+                "remark": "纪要第二条安全硬指标",
+            },
+            {
+                "title": "按例开展月度办公用品盘点与节能巡查",
+                "l1_name": "企业治理",
+                "l2_name": "综合行政",
+                "l3_name": "",
+                "dept_names": ["综合管理部"],
+                "assist_names": [],
+                "assign_date": TODAY.isoformat(),
+                "deadline": "",
+                "included": False,
+                "remark": "常规事务建议不纳入驾驶舱统计",
+            },
+        ]
+        rcand = s_insp.post(f"{SUP}/imports/{imp_id}", json={"candidates": cands_payload}, timeout=15)
+        assert rcand.status_code == 200, rcand.text
+        print(f"[import] seeded pending review batch #{imp_id} ({imp_filename})")
+
+    existing = {t["title"]: t for t in s_insp.get(f"{SUP}/tasks", timeout=20).json()["tasks"]}
+
+    def ensure_task(title: str, payload: dict) -> tuple[int, str, bool]:
+        if title in existing:
+            t = existing[title]
+            return t["id"], t["code"], False
+        r = s_insp.post(f"{SUP}/tasks", json={"title": title, **payload}, timeout=20)
+        assert r.status_code == 200, f"create task '{title}' failed: {r.text}"
+        b = r.json()
+        print(f"[created] {b['code']} #{b['id']} {title}")
+        return b["id"], b["code"], True
+
+    # ---------------- Task 1: 1.1 未纳入督办 (included=False) ----------------
+    t1_id, t1_code, t1_new = ensure_task(
+        "【1.1未纳入督办】开展技术发展部常态化科技档案数字化归档整理",
+        {
+            "category_id": cats["月度目标任务"],
+            "l1_cat": "企业治理",
+            "l2_cat": "综合行政",
+            "l3_cat": "档案整理",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "included": False,
+            "remark": "部门内部常态任务，不计入公司驾驶舱督办总数，但自动归集入部门月报附表",
+        },
+    )
+    if t1_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t1_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t1_id}/branches/{depts['技术发展部']}/plan",
+            json={
+                "standard": "完成年度立项批复及验收归档目录电子化核验",
+                "deadline": (TODAY + datetime.timedelta(days=20)).isoformat(),
+                "freq": "monthly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t1_id, "accept_steps")
+
+    # ---------------- Task 2: 1.2a 待部门负责人指派执行人（领导指示批示任务） ----------------
+    ensure_task(
+        "【1.2待指派】迅速开展冬季极端天气通信光缆防冻融特护与隐患复查",
+        {
+            "category_id": cats["领导指示批示任务"],
+            "l1_cat": "电力保供",
+            "l2_cat": "通信运维",
+            "l3_cat": "防冻融特护",
+            "assign_date": TODAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["通信建设运维中心"]],
+            "included": True,
+            "remark": "主要负责人早调会口头批示件，待主办与协办主任指派具体执行人",
+        },
+    )
+
+    # ---------------- Task 3: 1.2b 待一线执行人拟定承接方案（含任务监管主任 shenzhenghua） ----------------
+    t3_id, _, t3_new = ensure_task(
+        "【1.2待拟定】组织核心枢纽光传输网双路由倒换实测与应急预案修订",
+        {
+            "category_id": cats["周月会部署任务"],
+            "l1_cat": "电力保供",
+            "l2_cat": "应急演练",
+            "l3_cat": "双路由倒换",
+            "assign_date": TODAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["通信建设运维中心"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+        },
+    )
+    if t3_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t3_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin", "supervisor_head": "shenzhenghua"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t3_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+
+    # ---------------- Task 4: 1.2c 多领导串行审批 + 同人跨级后置合并（待 heyingchun 汇总终审） ----------------
+    t4_id, _, t4_new = ensure_task(
+        "【1.2待终审·同人合并】构建全域数据资产目录与信通千问知识库高质量语料底座",
+        {
+            "category_id": cats["年度目标任务"],
+            "l1_cat": "数智赋能",
+            "l2_cat": "数据治理",
+            "l3_cat": "语料工程",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_branches": [
+                {
+                    "dept_id": depts["数字平台架构中心"],
+                    "lead_leaders": ["hechuang", "heyingchun"],
+                }
+            ],
+            "coop_branches": [
+                {
+                    "dept_id": depts["技术发展部"],
+                    "lead_leaders": ["hechuang"],
+                }
+            ],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+            "remark": "验证多人串行审批及牵头领导=下达领导（何迎春）自动同人后置合并",
+        },
+    )
+    if t4_new:
+        sess["shenzhenghua"].post(
+            f"{SUP}/tasks/{t4_id}/branches/{depts['数字平台架构中心']}/assign",
+            json={"executor": "linjing"},
+            timeout=15,
+        ).raise_for_status()
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t4_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        ddl4 = (TODAY + datetime.timedelta(days=28)).isoformat()
+        sess["linjing"].post(
+            f"{SUP}/tasks/{t4_id}/branches/{depts['数字平台架构中心']}/plan",
+            json={"standard": "梳理不少于120份制度标准形成结构化高质量知识语料库", "deadline": ddl4, "freq": "monthly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t4_id}/branches/{depts['技术发展部']}/plan",
+            json={"standard": "输出科技标准分类映射规则与元数据质检清单", "deadline": ddl4, "freq": "monthly"},
+            timeout=15,
+        ).raise_for_status()
+        # 仅签批支线步骤（shenzhenghua, lidehui, hechuang），保留 heyingchun 全单汇总终审待办！
+        for actor_u in ("shenzhenghua", "lidehui", "hechuang"):
+            det4 = sess[actor_u].get(f"{SUP}/tasks/{t4_id}", timeout=15).json()
+            for st in det4["accept_steps"]:
+                if st["status"] == "active" and st["approver"] == actor_u and st["dept_id"] is not None:
+                    sess[actor_u].post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
+
+    # ---------------- Task 6: 2.1 多部门「先完免催」（自定义类别 #6） ----------------
+    t6_id, t6_code, t6_new = ensure_task(
+        "【2.1先完免催】迎峰度冬信通核心机房AI巡检联动与专线保障攻坚",
+        {
+            "category_id": cats[custom_cat_name],
+            "l1_cat": "电力保供",
+            "l2_cat": "迎峰度冬",
+            "l3_cat": "机房巡检",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["通信建设运维中心"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+            "extra": {"cf1": "Ⅰ级特保"},
+        },
+    )
+    if t6_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t6_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t6_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t6_id}/branches/{depts['技术发展部']}/plan",
+            json={
+                "standard": "完成核心机房温湿度与双电源AI视觉告警模型联调上线",
+                "deadline": (TODAY + datetime.timedelta(days=14)).isoformat(),
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        sess["zhouhang"].post(
+            f"{SUP}/tasks/{t6_id}/branches/{depts['通信建设运维中心']}/plan",
+            json={
+                "standard": "完成全部特保站点汇聚专线双路由测试与备纤核验",
+                "deadline": (TODAY + datetime.timedelta(days=10)).isoformat(),
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t6_id, "accept_steps")
+
+    # ---------------- Task 5: 2.1 在办周报待填报 + 与 Task 6 双向关联 ----------------
+    t5_id, t5_code, t5_new = ensure_task(
+        "【2.1待填报·关联同步】完成信通千问大模型分档网关压测与推理时延优化",
+        {
             "category_id": cats["周月会部署任务"],
             "l1_cat": "数智赋能",
             "l2_cat": "人工智能",
-            "l3_cat": "场景建设",
-            "assign_date": TODAY.isoformat(),
-            "title": title1,
+            "l3_cat": "模型网关",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["数字平台架构中心"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+        },
+    )
+    if t5_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t5_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        sess["shenzhenghua"].post(
+            f"{SUP}/tasks/{t5_id}/branches/{depts['数字平台架构中心']}/assign",
+            json={"executor": "linjing"},
+            timeout=15,
+        ).raise_for_status()
+        ddl5 = (TODAY + datetime.timedelta(days=12)).isoformat()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t5_id}/branches/{depts['技术发展部']}/plan",
+            json={
+                "standard": "完成50并发推理压测与minimal思考档位配置，P95首包响应<3秒",
+                "deadline": ddl5,
+                "freq": "weekly",
+                "similar_codes": [t6_code],
+            },
+            timeout=15,
+        ).raise_for_status()
+        sess["linjing"].post(
+            f"{SUP}/tasks/{t5_id}/branches/{depts['数字平台架构中心']}/plan",
+            json={
+                "standard": "完成容器网关连接池参数调优与监控指标接入",
+                "deadline": ddl5,
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t5_id, "accept_steps")
+    # 幂等确保 Task 5 <-> Task 6 双向关联
+    sess["liwenxin"].post(f"{SUP}/tasks/{t5_id}/links", json={"other_code": t6_code}, timeout=15)
+
+    # ---------------- Task 7: 2.1 全支线已完成 -> 待 heyingchun 四档销项打分 ----------------
+    t7_id, _, t7_new = ensure_task(
+        "【2.1待四档打分】全面建成基层班组数字减负工具箱与公文智能核验服务",
+        {
+            "category_id": cats["“1388”“235”落地举措"],
+            "l1_cat": "数智赋能",
+            "l2_cat": "基层减负",
+            "l3_cat": "办公工具箱",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["数字平台架构中心"]],
+            "coop_dept_ids": [depts["技术发展部"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+        },
+    )
+    if t7_new:
+        sess["shenzhenghua"].post(
+            f"{SUP}/tasks/{t7_id}/branches/{depts['数字平台架构中心']}/assign",
+            json={"executor": "linjing"},
+            timeout=15,
+        ).raise_for_status()
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t7_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        ddl7 = (TODAY + datetime.timedelta(days=7)).isoformat()
+        sess["linjing"].post(
+            f"{SUP}/tasks/{t7_id}/branches/{depts['数字平台架构中心']}/plan",
+            json={"standard": "上线GB/T 9704公文体检与新旧制度差异比对等4项MCP工具", "deadline": ddl7, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t7_id}/branches/{depts['技术发展部']}/plan",
+            json={"standard": "编制6套通用业务技能规程并完成准确率评测", "deadline": ddl7, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t7_id, "accept_steps")
+
+    # ---------------- Task 8: 2.1 四档打分局部退回边界（安监部锁定「优秀」，通信中心「未完成」退回整改） ----------------
+    t8_id, _, t8_new = ensure_task(
+        "【2.1局部退回整改】开展全公司办公终端弱口令清零与内网边界策略核查",
+        {
+            "category_id": cats["周月会部署任务"],
+            "l1_cat": "安全生产",
+            "l2_cat": "网络安全",
+            "l3_cat": "边界核查",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["安全监察部"]],
+            "coop_dept_ids": [depts["通信建设运维中心"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+        },
+    )
+    if t8_new:
+        sess["chenyu"].post(
+            f"{SUP}/tasks/{t8_id}/branches/{depts['安全监察部']}/assign",
+            json={"executor": "wangrui"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t8_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+        ddl8 = (TODAY + datetime.timedelta(days=9)).isoformat()
+        sess["wangrui"].post(
+            f"{SUP}/tasks/{t8_id}/branches/{depts['安全监察部']}/plan",
+            json={"standard": "完成全员终端基线扫描与弱口令100%闭环清零", "deadline": ddl8, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["zhouhang"].post(
+            f"{SUP}/tasks/{t8_id}/branches/{depts['通信建设运维中心']}/plan",
+            json={"standard": "完成各汇聚站点防火墙ACL冗余策略清理与复测报告", "deadline": ddl8, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t8_id, "accept_steps")
+
+    # ---------------- Task 9: 主办超期红灯预警（TODAY - 3d）+ 敷衍填报命中 AI 质检 ----------------
+    t9_id, _, t9_new = ensure_task(
+        "【主办超期预警】完成老旧配电通信接入网隐患台账治理与光缆纤芯普查",
+        {
+            "category_id": cats["月度目标任务"],
+            "l1_cat": "电力保供",
+            "l2_cat": "设备检修",
+            "l3_cat": "纤芯普查",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["通信建设运维中心"]],
+            "coop_dept_ids": [depts["安全监察部"]],
+            "included": True,
+        },
+    )
+    if t9_new:
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t9_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+        sess["chenyu"].post(
+            f"{SUP}/tasks/{t9_id}/branches/{depts['安全监察部']}/assign",
+            json={"executor": "wangrui"},
+            timeout=15,
+        ).raise_for_status()
+        sess["zhouhang"].post(
+            f"{SUP}/tasks/{t9_id}/branches/{depts['通信建设运维中心']}/plan",
+            json={
+                "standard": "完成38条老旧配电光缆纤芯衰耗实测与隐患整改闭环",
+                "deadline": (TODAY - datetime.timedelta(days=3)).isoformat(),
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        sess["wangrui"].post(
+            f"{SUP}/tasks/{t9_id}/branches/{depts['安全监察部']}/plan",
+            json={
+                "standard": "配合开展现场作业安全督查与高风险工序旁站",
+                "deadline": (TODAY + datetime.timedelta(days=10)).isoformat(),
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t9_id, "accept_steps")
+
+    # ---------------- Task 10: 仅配合滞后黄灯预警（主办 TODAY+15d 正常，配合 TODAY-2d 滞后） ----------------
+    t10_id, _, t10_new = ensure_task(
+        "【配合滞后预警】推进新一代应急通信指挥车卫星链路入网联调",
+        {
+            "category_id": cats["周月会部署任务"],
+            "l1_cat": "安全生产",
+            "l2_cat": "运行管理",
+            "l3_cat": "卫星通信",
+            "assign_date": LAST_MONDAY.isoformat(),
             "resp_dept_ids": [depts["技术发展部"]],
             "coop_dept_ids": [depts["通信建设运维中心"]],
-            "issue_leaders": ["zhangwg"],
+            "issue_leaders": ["heyingchun"],
             "included": True,
-        }, timeout=15)
-        assert r.status_code == 200, r.text
-        t1_id = r.json()["id"]
-        t1_code = r.json()["code"]
-        print(f"[1.1 created] {t1_code} #{t1_id}")
+        },
+    )
+    if t10_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t10_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t10_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t10_id}/branches/{depts['技术发展部']}/plan",
+            json={
+                "standard": "完成卫星车载终端协议适配与指挥调度大厅视音频联调",
+                "deadline": (TODAY + datetime.timedelta(days=15)).isoformat(),
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        sess["zhouhang"].post(
+            f"{SUP}/tasks/{t10_id}/branches/{depts['通信建设运维中心']}/plan",
+            json={
+                "standard": "完成车载天线馈线防水加固及基站频点入网核准",
+                "deadline": (TODAY - datetime.timedelta(days=2)).isoformat(),
+                "freq": "weekly",
+            },
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t10_id, "accept_steps")
 
-        # 1.2 Step 1: 主办与协办分别指派执行人
-        s_liuy.post(f"{SUP}/tasks/{t1_id}/branches/{depts['技术发展部']}/assign", json={
-            "executor": "maj",
-        }, timeout=15).raise_for_status()
-        s_wux.post(f"{SUP}/tasks/{t1_id}/branches/{depts['通信建设运维中心']}/assign", json={
-            "executor": "huy",
-        }, timeout=15).raise_for_status()
+    # ---------------- Task 11: 2.2 在途变更申请（liwenxin -> shenzhenghua 待审）+ 双推领导最新要求 ----------------
+    t11_id, _, t11_new = ensure_task(
+        "【2.2变更与双推指令】升级电力监控系统网络安全态势感知探针与告警联动",
+        {
+            "category_id": cats["周月会部署任务"],
+            "l1_cat": "安全生产",
+            "l2_cat": "网络安全",
+            "l3_cat": "态势感知",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["安全监察部"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+        },
+    )
+    if t11_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t11_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin", "supervisor_head": "shenzhenghua"},
+            timeout=15,
+        ).raise_for_status()
+        sess["chenyu"].post(
+            f"{SUP}/tasks/{t11_id}/branches/{depts['安全监察部']}/assign",
+            json={"executor": "wangrui"},
+            timeout=15,
+        ).raise_for_status()
+        ddl11 = (TODAY + datetime.timedelta(days=11)).isoformat()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t11_id}/branches/{depts['技术发展部']}/plan",
+            json={"standard": "完成12套核心节点探针特征库升级与误报率压降", "deadline": ddl11, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["wangrui"].post(
+            f"{SUP}/tasks/{t11_id}/branches/{depts['安全监察部']}/plan",
+            json={"standard": "完成告警联动处置闭环演练与合规复核", "deadline": ddl11, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t11_id, "accept_steps")
 
-        # 1.2 Step 2: 主办与协办执行人分别拟定标准、时限、频率
-        ddl = (TODAY + datetime.timedelta(days=14)).isoformat()
-        s_maj.post(f"{SUP}/tasks/{t1_id}/branches/{depts['技术发展部']}/plan", json={
-            "standard": "完成全部五类台账闭环与驾驶舱压测，平均响应<200ms",
-            "deadline": ddl,
-            "freq": "weekly",
-        }, timeout=15).raise_for_status()
-        s_huy.post(f"{SUP}/tasks/{t1_id}/branches/{depts['通信建设运维中心']}/plan", json={
-            "standard": "完成双机内网专线与负载均衡策略联调",
-            "deadline": ddl,
-            "freq": "weekly",
-        }, timeout=15).raise_for_status()
+        # 发起执行人变更申请（当前停留在任务监管主任 shenzhenghua 待审）
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t11_id}/changes",
+            json={
+                "dept_id": depts["技术发展部"],
+                "new_deadline": (TODAY + datetime.timedelta(days=21)).isoformat(),
+                "reason": "需配合省调安全Ⅲ区周末联合检修窗口实施探针热升级，申请顺延10天完成最终压测",
+                "attachments": [
+                    make_text_attachment("检修窗口排期沟通纪要.txt", "省调检修窗口批复单号：CQ-2026-1128，定于下周末凌晨01:00-05:00割接。")
+                ],
+            },
+            timeout=15,
+        ).raise_for_status()
 
-        # 1.2 Step 3: 支线审核 -> 汇总终审 (zhangwg 同人后置合并一次拍板生效!)
-        for sess in (s_liuy, s_daic, s_wux, s_prin):
-            det = sess.get(f"{SUP}/tasks/{t1_id}", timeout=15).json()
-            me_u = sess.get(f"{SUP}/me", timeout=15).json()["username"]
-            for st in det["accept_steps"]:
-                if st["status"] == "active" and st["approver"] == me_u:
-                    sess.post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
+        # 主要负责人 heyingchun 下达最新要求 -> 双推至 yikedeng + liwenxin + wangrui 待办
+        s_prin.post(
+            f"{SUP}/tasks/{t11_id}/directives",
+            json={"note": "请技发部与安监部联合开展态势感知探针漏报率实测，本周五前报送阶段实绩数据。"},
+            timeout=15,
+        ).raise_for_status()
 
-        det_final = s_insp.get(f"{SUP}/tasks/{t1_id}", timeout=15).json()
-        assert det_final["stage"] == "active", det_final
-        print(f"[1.2 activated] {t1_code} -> active")
+    # ---------------- Task 12: 2.3 已按期归档标杆任务（评「优秀」）+ 督办考核归档记录 ----------------
+    t12_id, _, t12_new = ensure_task(
+        "【2.3已归档标杆·含考核】建成信通分公司统一身份认证与云桌面安全接入基线",
+        {
+            "category_id": cats["年度目标任务"],
+            "l1_cat": "数智赋能",
+            "l2_cat": "平台建设",
+            "l3_cat": "统一认证",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"]],
+            "coop_dept_ids": [depts["通信建设运维中心"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+        },
+    )
+    if t12_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t12_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t12_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+        ddl12 = (TODAY + datetime.timedelta(days=5)).isoformat()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t12_id}/branches/{depts['技术发展部']}/plan",
+            json={"standard": "实现ISC单点登录与信通千问全栈免密贯通，切换可用率99.99%", "deadline": ddl12, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["zhouhang"].post(
+            f"{SUP}/tasks/{t12_id}/branches/{depts['通信建设运维中心']}/plan",
+            json={"standard": "完成内网反向代理与SSL证书高可用负载配置", "deadline": ddl12, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t12_id, "accept_steps")
 
-    # 触发本周一定时推送钩子（若开启 DSH_SUPERVISION_TEST_HOOKS）
-    mon = TODAY - datetime.timedelta(days=TODAY.weekday())
-    sa = login(os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430"), os.environ.get("DSH_ADMIN_PASS", "wsad8246"))
-    rc = sa.post(f"{SUP}/_cycle", json={"date": mon.isoformat()}, timeout=15)
-    if rc.status_code == 200:
-        print("[2.1 _cycle]", rc.json())
-    print("SEED DONE")
+    # ==================== 第一轮拨期（上周一）：推进历史完成、先完免催、四档打分与局部退回 ====================
+    rc_prev = s_admin.post(f"{SUP}/_cycle", json={"date": LAST_MONDAY.isoformat()}, timeout=20)
+    assert rc_prev.status_code == 200, f"_cycle LAST_MONDAY failed (需开启 DSH_SUPERVISION_TEST_HOOKS=1): {rc_prev.text}"
+
+    # Task 6（先完免催）：上周通信中心（配合）提交「已完成」并审结进入 line_completed；技发部（主办）提交阶段推进中(65%)
+    det6 = s_insp.get(f"{SUP}/tasks/{t6_id}", timeout=15).json()
+    for rp in det6.get("reports", []):
+        if rp["state"] == "open" and rp["dept_id"] == depts["通信建设运维中心"]:
+            sess["zhouhang"].post(
+                f"{SUP}/reports/{rp['id']}/submit",
+                json={
+                    "report_status": "已完成",
+                    "progress_note": "已完成18座特保站点汇聚专线双路由实测与备纤核验，误码率全优。",
+                    "progress_pct": 100,
+                    "attachments": [make_text_attachment("专线双路由实测台账.txt", "18座站点双路由自动切换耗时均<35ms，全部合格。")],
+                },
+                timeout=15,
+            ).raise_for_status()
+        elif rp["state"] == "open" and rp["dept_id"] == depts["技术发展部"]:
+            sess["liwenxin"].post(
+                f"{SUP}/reports/{rp['id']}/submit",
+                json={
+                    "report_status": "推进中",
+                    "progress_note": "已完成核心机房AI巡检模型部署与8路视频流接入联调。",
+                    "progress_pct": 65,
+                },
+                timeout=15,
+            ).raise_for_status()
+    approve_all_active(sess, t6_id, "report_steps")
+
+    # Task 7（全支线完成 -> 待 heyingchun 四档打分）
+    det7 = s_insp.get(f"{SUP}/tasks/{t7_id}", timeout=15).json()
+    for rp in det7.get("reports", []):
+        if rp["state"] == "open":
+            actor_u = "linjing" if rp["dept_id"] == depts["数字平台架构中心"] else "liwenxin"
+            sess[actor_u].post(
+                f"{SUP}/reports/{rp['id']}/submit",
+                json={
+                    "report_status": "已完成",
+                    "progress_note": "已全部完成办公MCP工具与6套标准技能上架验证并通过实测。",
+                    "progress_pct": 100,
+                },
+                timeout=15,
+            ).raise_for_status()
+    approve_all_active(sess, t7_id, "report_steps")
+
+    # Task 8（局部四档退回：安监部评「优秀」锁定，通信中心评「未完成」退回整改）
+    det8 = s_insp.get(f"{SUP}/tasks/{t8_id}", timeout=15).json()
+    if not any(ln.get("score") == "优秀" for ln in det8.get("lines", [])):
+        for rp in det8.get("reports", []):
+            if rp["state"] == "open":
+                actor_u = "wangrui" if rp["dept_id"] == depts["安全监察部"] else "zhouhang"
+                sess[actor_u].post(
+                    f"{SUP}/reports/{rp['id']}/submit",
+                    json={
+                        "report_status": "已完成",
+                        "progress_note": "已完成弱口令排查清理与策略核对。",
+                        "progress_pct": 100,
+                    },
+                    timeout=15,
+                ).raise_for_status()
+        approve_all_active(sess, t8_id, "report_steps")
+        det8_comp = s_prin.get(f"{SUP}/tasks/{t8_id}", timeout=15).json()
+        comp8 = next((st for st in det8_comp.get("completion_steps", []) if st["status"] == "active"), None)
+        if comp8:
+            s_prin.post(
+                f"{SUP}/steps/{comp8['id']}",
+                json={
+                    "action": "approve",
+                    "score": "未完成",
+                    "branch_scores": {
+                        str(depts["安全监察部"]): "优秀",
+                        str(depts["通信建设运维中心"]): "未完成",
+                    },
+                    "comment": "安全监察部终端清零扎实评定优秀；通信中心尚缺2座变电站汇聚交换机ACL复测记录，退回补充整改。",
+                },
+                timeout=15,
+            ).raise_for_status()
+
+    # Task 10（配合滞后预警）：技发部主办提交正常推进 75% 并审结
+    det10 = s_insp.get(f"{SUP}/tasks/{t10_id}", timeout=15).json()
+    for rp in det10.get("reports", []):
+        if rp["state"] == "open" and rp["dept_id"] == depts["技术发展部"]:
+            sess["liwenxin"].post(
+                f"{SUP}/reports/{rp['id']}/submit",
+                json={
+                    "report_status": "推进中",
+                    "progress_note": "已完成应急指挥车卫星调制解调器协议对接与大厅联调，进度75%。",
+                    "progress_pct": 75,
+                },
+                timeout=15,
+            ).raise_for_status()
+    approve_all_active(sess, t10_id, "report_steps")
+
+    # Task 12（已归档标杆 + 2.3 督办考核）
+    det12 = s_insp.get(f"{SUP}/tasks/{t12_id}", timeout=15).json()
+    if det12["stage"] != "archived":
+        for rp in det12.get("reports", []):
+            if rp["state"] == "open":
+                actor_u = "liwenxin" if rp["dept_id"] == depts["技术发展部"] else "zhouhang"
+                sess[actor_u].post(
+                    f"{SUP}/reports/{rp['id']}/submit",
+                    json={
+                        "report_status": "已完成",
+                        "progress_note": "统一身份认证与云桌面免密基线已全量投运，实测切换成功率100%。",
+                        "progress_pct": 100,
+                        "attachments": [make_text_attachment("统一认证投运验收单.txt", "验收结论：14个演示与生产席位全部通过SSO单点核验。")],
+                    },
+                    timeout=15,
+                ).raise_for_status()
+        approve_all_active(sess, t12_id, "report_steps")
+        det12_comp = s_prin.get(f"{SUP}/tasks/{t12_id}", timeout=15).json()
+        comp12 = next((st for st in det12_comp.get("completion_steps", []) if st["status"] == "active"), None)
+        if comp12:
+            s_prin.post(
+                f"{SUP}/steps/{comp12['id']}",
+                json={
+                    "action": "approve",
+                    "score": "优秀",
+                    "branch_scores": {
+                        str(depts["技术发展部"]): "优秀",
+                        str(depts["通信建设运维中心"]): "优秀",
+                    },
+                    "comment": "提前高标准达成全栈统一认证，评定优秀标杆。",
+                },
+                timeout=15,
+            ).raise_for_status()
+
+    det12_after = s_insp.get(f"{SUP}/tasks/{t12_id}", timeout=15).json()
+    if not det12_after.get("assessments"):
+        rass = s_insp.post(
+            f"{SUP}/tasks/{t12_id}/assess",
+            data={"note": "项目按期高质量投运，依据专项激励办法予以通报表扬考核备案"},
+            files={"file": ("督办通报表扬考核依据.txt", "渝电司信通督〔2026〕18号：予以专项正向考核激励。".encode("utf-8"), "text/plain")},
+            timeout=20,
+        )
+        assert rass.status_code == 201, rass.text
+        approve_all_active(sess, t12_id, "steps")
+
+    # ==================== 第二轮拨期（本周一 + 今日）：生成本周待填报单并刷新超期/配合滞后标记 ====================
+    s_admin.post(f"{SUP}/_cycle", json={"date": MONDAY.isoformat()}, timeout=20).raise_for_status()
+    s_admin.post(f"{SUP}/_cycle", json={"date": TODAY.isoformat()}, timeout=20).raise_for_status()
+
+    # Task 9（主办超期红灯）：zhouhang 提交敷衍填报「正在推进中，一切正常」并触发 AI 质检预警
+    det9 = s_insp.get(f"{SUP}/tasks/{t9_id}", timeout=15).json()
+    rep9_target = None
+    for rp in det9.get("reports", []):
+        if rp["dept_id"] == depts["通信建设运维中心"]:
+            if rp["state"] == "open":
+                sess["zhouhang"].post(
+                    f"{SUP}/reports/{rp['id']}/submit",
+                    json={
+                        "report_status": "推进中",
+                        "progress_note": "正在推进中，一切正常",
+                        "progress_pct": 30,
+                    },
+                    timeout=20,
+                ).raise_for_status()
+                rep9_target = rp["id"]
+                break
+            if rp.get("progress_note") == "正在推进中，一切正常":
+                rep9_target = rp["id"]
+
+    if rep9_target:
+        det9_chk = s_insp.get(f"{SUP}/tasks/{t9_id}", timeout=15).json()
+        has_qc = any(
+            r["id"] == rep9_target and r.get("check") and r["check"].get("has_issue")
+            for r in det9_chk.get("reports", [])
+        )
+        if not has_qc:
+            qc_res = s_insp.post(f"{SUP}/reports/{rep9_target}/ai-check", json={}, timeout=70)
+            print(f"[ai-check] report #{rep9_target} -> {qc_res.status_code} {qc_res.text[:140]}")
+
+    # ==================== 发起当月周月报期次并核验双附表（主办 + 配合） ====================
+    cur_month = TODAY.strftime("%Y-%m")
+    r_mr = s_insp.post(f"{SUP}/mreport/issues", json={"month": cur_month}, timeout=20)
+    assert r_mr.status_code in (200, 409), f"mreport issue failed: {r_mr.text}"
+
+    mr_items = s_insp.get(f"{SUP}/mreports?month={cur_month}", timeout=15).json().get("items", [])
+    for target_dept_name in ("技术发展部", "通信建设运维中心"):
+        mr_row = next((m for m in mr_items if m["dept_name"] == target_dept_name), None)
+        assert mr_row, f"未找到 {target_dept_name} 的 {cur_month} 期月报"
+        mr_det = s_insp.get(f"{SUP}/mreports/{mr_row['id']}", timeout=15).json()
+        tbls = mr_det.get("tables", [])
+        assert len(tbls) >= 2, f"{target_dept_name} 月报缺少主办/配合双附表"
+        print(
+            f"[mreport] {cur_month} {target_dept_name}: "
+            f"主办表 {len(tbls[0].get('rows', []))} 项, 配合表 {len(tbls[1].get('rows', []))} 项"
+        )
+
+    print("FULL 12-TASK EDGE-CASE SEED DONE")
+
+
+if __name__ == "__main__":
+    main()

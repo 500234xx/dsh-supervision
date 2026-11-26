@@ -66,6 +66,10 @@ async def _auth_denied(request: Request, exc: _AuthDenied):
     return JSONResponse({"error": exc.message}, status_code=exc.status)
 
 
+def _now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
 def _safe_date(v) -> datetime.date | None:
     if not v:
         return None

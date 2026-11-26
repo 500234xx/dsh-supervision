@@ -17,6 +17,25 @@ const MR_TONES = {
     rejected: 'danger',
 };
 
+const CORE_LOCKED_COLS = ['任务编号', '任务内容', '工作进展'];
+const OPTIONAL_COLS = ['一二级分类', '主办部门', '责任部门', '完成时限', '完成状态', '类别', 'Ⅰ级分类', 'Ⅱ级分类'];
+
+function normalizeTemplateCols(rawCols, kind = 'resp') {
+    const arr = Array.isArray(rawCols)
+        ? rawCols
+        : String(rawCols || '').split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+    const base = arr.length
+        ? arr
+        : (kind === 'coop'
+            ? ['任务编号', '主办部门', '任务内容', '完成时限', '工作进展', '完成状态']
+            : ['任务编号', '一二级分类', '任务内容', '完成时限', '工作进展', '完成状态']);
+    const merged = [...base];
+    for (const req of CORE_LOCKED_COLS) {
+        if (!merged.includes(req)) merged.push(req);
+    }
+    return merged.slice(0, 6);
+}
+
 export function MReportPanel({ me, t, cats, onOpen }) {
     const [items, setItems] = useState(null);
     const [tpls, setTpls] = useState([]);
@@ -25,6 +44,8 @@ export function MReportPanel({ me, t, cats, onOpen }) {
     const [issueBusy, setIssueBusy] = useState(false);
     const [urgeMsg, setUrgeMsg] = useState(null);
     const [panelErr, setPanelErr] = useState(null);
+    const [kw, setKw] = useState('');
+    const [statusF, setStatusF] = useState('');
     const [month, setMonth] = useState(() => {
         const d = new Date();
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -102,9 +123,8 @@ export function MReportPanel({ me, t, cats, onOpen }) {
                     <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         {me?.inspector && (
                             <>
-                                <input className="dws-in auto" style={{ width: 102 }}
+                                <input type="month" className="dws-in auto" style={{ width: 146 }}
                                     data-testid="sup-mr-month" value={month}
-                                    placeholder="YYYY-MM"
                                     onChange={(e) => setMonth(e.target.value)} />
                                 <select className="dws-in auto" style={{ width: 150 }}
                                     data-testid="sup-mr-tpl" value={tplId}
@@ -136,6 +156,27 @@ export function MReportPanel({ me, t, cats, onOpen }) {
             {urgeMsg && <div className="dws-info" style={{ margin: '10px 18px 0' }}>{urgeMsg}</div>}
             {panelErr && <div className="dws-err" style={{ margin: '10px 18px 0' }}>{panelErr}</div>}
 
+            {safeItems.length > 0 && (
+                <div className="dws-toolbar" style={{ padding: '10px 16px 2px', margin: 0 }} data-testid="sup-mr-filters">
+                    <input className="dws-in sm auto" style={{ width: 210 }}
+                        data-testid="sup-mr-kw"
+                        placeholder="搜索部门名称 / 月报期次…"
+                        value={kw}
+                        onChange={(e) => setKw(e.target.value)} />
+                    <select className="dws-in sm auto" data-testid="sup-mr-status-filter" value={statusF}
+                        onChange={(e) => setStatusF(e.target.value)}>
+                        <option value="">全部汇报状态</option>
+                        <option value="pending">待提交（未开始 / 编写中 / 已退回）</option>
+                        <option value="submitted">已提交归档</option>
+                    </select>
+                    {(kw || statusF) && (
+                        <button type="button" className="dws-mini" onClick={() => { setKw(''); setStatusF(''); }}>
+                            清空筛选
+                        </button>
+                    )}
+                </div>
+            )}
+
             {safeItems.length === 0 ? (
                 <div className="dws-empty">
                     暂无已发起的月报期次{me?.inspector ? '，可选择月份点击上方「发起本期月报」按部门一键建档' : ''}
@@ -153,7 +194,15 @@ export function MReportPanel({ me, t, cats, onOpen }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {safeItems.map((m) => (
+                        {safeItems
+                            .filter((m) => {
+                                if (statusF === 'submitted' && m.status !== 'submitted') return false;
+                                if (statusF === 'pending' && m.status === 'submitted') return false;
+                                const q = kw.trim().toLowerCase();
+                                if (q && !`${m.month || ''} ${m.dept_name || ''}`.toLowerCase().includes(q)) return false;
+                                return true;
+                            })
+                            .map((m) => (
                             <tr key={m.id} data-testid={`sup-mr-${m.id}`} className="dws-row"
                                 onClick={(e) => {
                                     if (e.target.tagName === 'BUTTON') return;
@@ -181,9 +230,12 @@ export function MReportPanel({ me, t, cats, onOpen }) {
                                         {me?.inspector && m.status !== 'submitted' && (
                                             <button type="button" className="dws-mini"
                                                 data-testid={`sup-mr-urge-${m.id}`}
-                                                onClick={() => api(`/mreports/${m.id}/urge`, { method: 'POST' })
-                                                    .then(() => { setUrgeMsg(`已向 ${m.dept_name} 发送催办提醒`); load(); })
-                                                    .catch(() => {})}>
+                                                onClick={() => {
+                                                    setPanelErr(null);
+                                                    api(`/mreports/${m.id}/urge`, { method: 'POST' })
+                                                        .then(() => { setUrgeMsg(`已向「${m.dept_name}」发送月报催办提醒`); load(); })
+                                                        .catch((e2) => setPanelErr(e2.message || '催办失败'));
+                                                }}>
                                                 {t('mrUrge')}
                                             </button>
                                         )}
@@ -224,12 +276,15 @@ function MRTemplateDrawer({ t, cats, onClose }) {
         id: tp.id,
         name: tp.name,
         secs: (tp.config?.sections || []).join('\n'),
-        tbls: (tp.config?.tables || []).map((tb) => ({
-            name: tb.name || '',
-            kind: tb.role_kind || tb.kind || 'resp',
-            cols: (tb.columns || []).join(','),
-            cats: tb.categories || [],
-        })),
+        tbls: (tp.config?.tables || []).map((tb) => {
+            const kd = tb.role_kind || tb.kind || 'resp';
+            return {
+                name: tb.name || '',
+                kind: kd,
+                colList: normalizeTemplateCols(tb.columns, kd),
+                cats: tb.categories || [],
+            };
+        }),
     } : {
         name: '',
         secs: '上月工作开展情况\n本月工作计划\n工作提醒\n存在问题及建议',
@@ -237,13 +292,13 @@ function MRTemplateDrawer({ t, cats, onClose }) {
             {
                 name: '一、本部门主办重点工作开展情况表',
                 kind: 'resp',
-                cols: '任务编号,一二级分类,任务内容,完成时限,工作进展,完成状态',
+                colList: ['任务编号', '一二级分类', '任务内容', '完成时限', '工作进展', '完成状态'],
                 cats: [],
             },
             {
                 name: '二、本部门配合协同工作开展情况表',
                 kind: 'coop',
-                cols: '任务编号,主办部门,任务内容,完成时限,工作进展,完成状态',
+                colList: ['任务编号', '主办部门', '任务内容', '完成时限', '工作进展', '完成状态'],
                 cats: [],
             },
         ],
@@ -255,7 +310,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
             name: tb.name.trim(),
             role_kind: tb.kind || 'resp',
             kind: tb.kind || 'resp',
-            columns: tb.cols.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+            columns: normalizeTemplateCols(tb.colList, tb.kind || 'resp'),
             ...(tb.cats.length ? { categories: tb.cats } : {}),
         })),
     });
@@ -268,8 +323,11 @@ function MRTemplateDrawer({ t, cats, onClose }) {
         },
     ).then(() => { setEdit(null); load(); }).catch((e) => setErr(e.message));
 
-    const del = (id) => api(`/mreport/templates/${id}`, { method: 'DELETE' })
-        .then(load).catch((e) => setErr(e.message));
+    const del = (tp) => {
+        if (!window.confirm(`确认删除或停用月报模板「${tp.name}」？`)) return;
+        api(`/mreport/templates/${tp.id}`, { method: 'DELETE' })
+            .then(load).catch((e) => setErr(e.message));
+    };
 
     const toggle = (tp) => api(`/mreport/templates/${tp.id}`, {
         method: 'PUT',
@@ -297,7 +355,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
                     <button type="button" className="dws-mini" onClick={() => toggle(tp)}>
                         {tp.enabled ? t('mrTplDisable') : t('mrTplEnable')}
                     </button>
-                    <button type="button" className="dws-mini danger" onClick={() => del(tp.id)}>{t('mrTplDel')}</button>
+                    <button type="button" className="dws-mini danger" onClick={() => del(tp)}>{t('mrTplDel')}</button>
                 </div>
             ))}
             {edit && (
@@ -327,9 +385,39 @@ function MRTemplateDrawer({ t, cats, onClose }) {
                                     </select>
                                 </Field>
                             </div>
-                            <Field label={t('mrTplCols')}>
-                                <input className="dws-in sm" value={tb.cols}
-                                    onChange={(e) => setTbl(i, { cols: e.target.value })} />
+                            <Field label="附表列勾选（核心索引与进展列锁定必选，公文版式最多选 6 列）">
+                                <div>
+                                    {CORE_LOCKED_COLS.map((col) => (
+                                        <span key={col} className="dws-chip on" style={{ cursor: 'default', opacity: 0.9 }}
+                                            title="核心锚点与直编列已锁定，防止拼写错误导致失联">
+                                            🔒 {col}
+                                        </span>
+                                    ))}
+                                    {OPTIONAL_COLS.map((col) => {
+                                        const curCols = tb.colList || [];
+                                        const checked = curCols.includes(col);
+                                        return (
+                                            <label key={col} className={`dws-chip ${checked ? 'on' : ''}`}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={(e) => {
+                                                        if (e.target.checked) {
+                                                            if (curCols.length >= 6) {
+                                                                setErr('公文导出每张附表最多支持 6 列，请先取消其他可选列');
+                                                                return;
+                                                            }
+                                                            setErr(null);
+                                                            setTbl(i, { colList: [...curCols, col] });
+                                                        } else {
+                                                            setTbl(i, { colList: curCols.filter((x) => x !== col) });
+                                                        }
+                                                    }} />
+                                                {col}
+                                            </label>
+                                        );
+                                    })}
+                                </div>
                             </Field>
                             {(cats || []).length > 0 && (
                                 <Field label={t('mrTplCats')}>
@@ -355,7 +443,15 @@ function MRTemplateDrawer({ t, cats, onClose }) {
                         </div>
                     ))}
                     <Button variant="outline" style={{ marginTop: 6 }}
-                        onClick={() => setEdit({ ...edit, tbls: [...edit.tbls, { name: '', kind: 'resp', cols: '', cats: [] }] })}>
+                        onClick={() => setEdit({
+                            ...edit,
+                            tbls: [...edit.tbls, {
+                                name: '工作开展情况附表',
+                                kind: 'resp',
+                                colList: ['任务编号', '一二级分类', '任务内容', '完成时限', '工作进展', '完成状态'],
+                                cats: [],
+                            }],
+                        })}>
                         {t('mrTplAddTable')}
                     </Button>
                     <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
@@ -410,13 +506,19 @@ export function MReportDrawer({ rid, me, t, onClose, onSaved }) {
     const canEdit = mine && d.status !== 'submitted';
     const exportHref = `${API}/mreports/${rid}/export`;
 
+    // 自动刷盘保存辅助：在点击「确认提交」「导出 Word」「AI 自动汇编」前先落库当前页面未存修改，彻底杜绝丢字
+    const flushDraftIfEditable = async () => {
+        if (!canEdit) return;
+        await api(`/mreports/${rid}`, {
+            method: 'PUT',
+            body: JSON.stringify({ sections, tables }),
+        });
+    };
+
     const save = async () => {
         setSaving(true); setErr(null); setSavedMsg(false);
         try {
-            await api(`/mreports/${rid}`, {
-                method: 'PUT',
-                body: JSON.stringify({ sections, tables }),
-            });
+            await flushDraftIfEditable();
             setSavedMsg(true);
             setTimeout(() => setSavedMsg(false), 2200);
             load();
@@ -428,15 +530,44 @@ export function MReportDrawer({ rid, me, t, onClose, onSaved }) {
         }
     };
 
-    const submit = (action) => api(`/mreports/${rid}/submit`, {
-        method: 'POST',
-        body: JSON.stringify({ action }),
-    }).then(() => { load(); if (onSaved) onSaved(); }).catch((e) => setErr(e.message));
+    const submit = async (action) => {
+        setSaving(true); setErr(null);
+        try {
+            if (action === 'submit') {
+                await flushDraftIfEditable();
+            }
+            await api(`/mreports/${rid}/submit`, {
+                method: 'POST',
+                body: JSON.stringify({ action }),
+            });
+            load();
+            if (onSaved) onSaved();
+        } catch (e) {
+            setErr(e.message);
+        } finally {
+            setSaving(false);
+        }
+    };
 
-    // Fail-Loud 三级分类 + 主协办分述 AI 月报起草
+    const handleExportClick = async (e) => {
+        if (!canEdit) return;
+        e.preventDefault();
+        setSaving(true); setErr(null);
+        try {
+            await flushDraftIfEditable();
+            window.location.assign(exportHref);
+        } catch (e2) {
+            setErr(e2.message || '保存后导出失败');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // Fail-Loud 三级分类 + 主协办分述 AI 月报起草（先刷盘保存附表人工进展微调再送大模型汇编）
     const draftByAgent = async () => {
         setDrafting(true); setAiErr(null); setErr(null);
         try {
+            await flushDraftIfEditable();
             const b = await api(`/mreports/${rid}/ai-draft`, { method: 'POST', body: '{}' });
             if (b && b.sections) setSections(b.sections);
             await api(`/mreports/${rid}`).then((r) => {
@@ -486,6 +617,7 @@ export function MReportDrawer({ rid, me, t, onClose, onSaved }) {
                 {savedMsg && <span style={{ color: '#006B5B', fontSize: 12.5, fontWeight: 600 }}>✓ 已保存</span>}
                 <span style={{ flex: 1 }} />
                 <a data-testid="sup-mr-export" href={exportHref}
+                    onClick={handleExportClick}
                     className="dws-mini pri" style={{ textDecoration: 'none' }}>
                     ⬇ {t('exportWord')} (.docx)
                 </a>

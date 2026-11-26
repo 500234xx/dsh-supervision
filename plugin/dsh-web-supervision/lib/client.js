@@ -39,7 +39,7 @@ __export(client_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(client_exports);
-var import_react13 = __toESM(require("react"), 1);
+var import_react14 = __toESM(require("react"), 1);
 var import_react_dom = require("react-dom");
 
 // src/constants.js
@@ -381,9 +381,44 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-cat-tab:hover{border-color:var(--dws-brand-bd);color:#14201E;background:#fff}
 .dws-cat-tab.on{background:var(--dws-brand);border-color:var(--dws-brand);color:#fff;font-weight:600}
 .dws-cat-tab-n{font-size:11px;opacity:.85;font-variant-numeric:tabular-nums}
-.dws-task-main{font-weight:500;color:#14201E;line-height:1.45;font-size:13px}
-.dws-task-sub{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;color:#6E7D7A;flex-wrap:wrap}
-.dws-task-prog{max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5D6C69}
+.dws-task-eyebrow{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:11.5px;color:#5E6E6B;flex-wrap:wrap}
+.dws-task-main{font-weight:600;color:#111B19;line-height:1.46;font-size:13.2px}
+.dws-task-sub{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11.5px;color:#6E7D7A;flex-wrap:wrap}
+.dws-task-prog{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5A6A67}
+.dws-mini-pbar{height:4px;border-radius:999px;background:#E6EEEC;overflow:hidden;width:100%;max-width:128px;margin-top:5px}
+.dws-mini-pbar-fill{height:100%;border-radius:999px;background:var(--dws-brand);transition:width .25s ease}
+.dws-mini-pbar-fill.bad{background:#C43228}
+.dws-mini-pbar-fill.ok{background:#16794C}
+
+/* \u641C\u7D22\u4E0B\u62C9\u9009\u62E9\u5668\uFF08\u66FF\u4EE3\u539F\u751F\u7C97\u7CD9 datalist\uFF09 */
+.dws-combo{position:relative;width:100%}
+.dws-combo-caret{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;color:#788783;font-size:10px}
+.dws-combo-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:190px;overflow-y:auto;
+    background:#FFFFFF;border:1px solid #CFE0DC;border-radius:8px;box-shadow:0 8px 22px rgba(17,27,25,.12);
+    z-index:1060;padding:4px}
+.dws-combo-item{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;
+    border:0;background:transparent;padding:5.5px 9px;border-radius:6px;font-size:12px;font-family:inherit;
+    color:#1D2B28;cursor:pointer;transition:background .1s}
+.dws-combo-item:hover,.dws-combo-item.on{background:var(--dws-brand-soft);color:var(--dws-brand);font-weight:600}
+
+/* \u73B0\u4EE3\u62D6\u62FD\u4E0A\u4F20\u533A\uFF08\u66FF\u4EE3\u88F8 input[type=file]\uFF09 */
+.dws-dropzone{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;
+    border:1.5px dashed #BDD3CE;border-radius:9px;background:#F8FBF9;cursor:pointer;
+    transition:border-color .15s,background .15s,box-shadow .15s;flex-wrap:wrap}
+.dws-dropzone:hover,.dws-dropzone.drag{border-color:var(--dws-brand);background:#EEF6F4;box-shadow:0 0 0 3px rgba(0,107,91,.08)}
+.dws-dropzone.sm{padding:6px 11px;border-radius:7px}
+.dws-dropzone-main{display:flex;align-items:center;gap:8px;min-width:0}
+.dws-dropzone-icon{width:26px;height:26px;border-radius:7px;background:#E2F0EC;color:var(--dws-brand);
+    display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.dws-dropzone.sm .dws-dropzone-icon{width:21px;height:21px;font-size:11.5px}
+
+/* \u8BE6\u60C5\u62BD\u5C49\u9876\u90E8\u5438\u9876\u5FEB\u901F\u951A\u70B9\u680F */
+.dws-jump-bar{position:sticky;top:-16px;z-index:12;margin:-10px -4px 10px;padding:7px 8px;
+    background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border-bottom:1px solid #E6EEEC;
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dws-jump-pill{height:24px;padding:0 10px;border-radius:999px;border:1px solid #DCE6E3;background:#F6FAF8;
+    color:#3A4B48;font-size:11.5px;font-weight:500;font-family:inherit;cursor:pointer;transition:all .12s}
+.dws-jump-pill:hover{border-color:var(--dws-brand);color:var(--dws-brand);background:var(--dws-brand-soft)}
 .dws-notice-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;margin:0 0 12px;
     border:1px solid #DCEAE5;border-radius:9px;background:#F7FBF9;font-size:12.5px;flex-wrap:wrap}
 .dws-role-grid{display:grid;grid-template-columns:136px 1fr;gap:12px 16px;align-items:center;padding:14px 18px}
@@ -410,15 +445,25 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-tabs-sm button{border:0;background:transparent;padding:3px 10px;border-radius:5px;font-size:12px;cursor:pointer;color:#556562;font-weight:500;font-family:inherit}
 .dws-tabs-sm button.on{background:#fff;color:var(--dws-brand);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 
-/* ==================== 2.0 \u4E24\u7EA7\u9AD8\u4EA4\u4E92\u9A7E\u9A76\u8231\uFF08\u4E00\u5C4F 6 \u533A + \u6DF1\u84DD\u9752\u5927\u5C4F\u6A21\u5F0F\uFF09 ==================== */
-.dws-cockpit{display:flex;flex-direction:column;gap:10px;border-radius:12px;transition:background .2s,color .2s}
+/* ==================== 2.0 \u4E24\u7EA7\u9AD8\u4EA4\u4E92\u9A7E\u9A76\u8231\uFF08\u4E00\u5C4F 6 \u533A + \u6D45\u8272\u666F\u6DF1\u753B\u5E03 + \u6DF1\u84DD\u9752\u5927\u5C4F\u6A21\u5F0F\uFF09 ==================== */
+.dws-cockpit{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;
+    background:#F4F7F6;border:1px solid #E1ECE9;transition:background .2s,color .2s}
 .dws-ck-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
-    padding:8px 12px;border:1px solid #E3ECE9;border-radius:10px;background:#F8FBF9}
-.dws-ck-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+    padding:9px 14px;border:1px solid #E3ECE9;border-radius:10px;background:#FFFFFF;
+    box-shadow:0 2px 8px rgba(17,27,25,.04)}
+.dws-ck-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
 @media (max-width:1024px){.dws-ck-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.dws-ck-kpi{padding:10px 13px;border:1px solid #E3ECE9;border-radius:9px;background:#FFFFFF;
+.dws-ck-kpi{padding:10px 13px;border:1px solid #E3ECE9;border-top:3px solid var(--dws-brand);border-radius:9px;
+    background:#FFFFFF;box-shadow:0 2px 8px rgba(17,27,25,.04);
     cursor:pointer;text-align:left;font:inherit;display:flex;flex-direction:column;gap:2px;transition:all .14s}
-.dws-ck-kpi:hover{border-color:var(--dws-brand);transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,107,91,.06)}
+.dws-ck-kpi.acc-brand{border-top-color:#006B5B}
+.dws-ck-kpi.acc-bad{border-top-color:#C43228}
+.dws-ck-kpi.acc-warn{border-top-color:#D9822B}
+.dws-ck-kpi.acc-blue{border-top-color:#2B7A9B}
+.dws-ck-kpi.acc-teal{border-top-color:#0E8A75}
+.dws-ck-kpi.acc-ok{border-top-color:#16794C}
+.dws-ck-kpi.acc-idle{border-top-color:#B8C9C5}
+.dws-ck-kpi:hover{border-color:var(--dws-brand);transform:translateY(-1px);box-shadow:0 5px 14px rgba(0,107,91,.09)}
 .dws-ck-kpi.on{border-color:var(--dws-brand);background:#EEF6F4;box-shadow:inset 0 -2px 0 var(--dws-brand)}
 .dws-ck-kpi-lbl{font-size:11.5px;color:#62726E;font-weight:500}
 .dws-ck-kpi-val{font-size:22px;font-weight:700;line-height:1.18;font-variant-numeric:tabular-nums;color:#111B19}
@@ -433,6 +478,7 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 @media (max-width:1024px){.dws-ck-dock{grid-template-columns:1fr}}
 
 .dws-ck-box{border:1px solid #E3ECE9;border-radius:10px;padding:11px 14px;background:#FFFFFF;
+    box-shadow:0 2px 8px rgba(17,27,25,.04);
     display:flex;flex-direction:column;min-width:0;position:relative}
 .dws-ck-box-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap}
 .dws-ck-box-t{font-size:13px;font-weight:600;color:#14201E;display:inline-flex;align-items:center;gap:6px}
@@ -461,12 +507,19 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-ck-qa-ans{padding:9px 11px;background:#F6FBF9;border:1px solid #D5E8E3;border-left:3px solid var(--dws-brand);
     border-radius:7px;font-size:12px;line-height:1.6;color:#182220;max-height:145px;overflow-y:auto}
 
-/* \u6DF1\u84DD/\u9752\u79D1\u6280\u5927\u5C4F\u6307\u6325\u8231\u6A21\u5F0F\uFF08[\u{1F5A5}\uFE0F \u5927\u5C4F\u6307\u6325\u8231\u6A21\u5F0F]\uFF09 */
+/* \u6DF1\u84DD/\u9752\u79D1\u6280\u5927\u5C4F\u6307\u6325\u8231\u6A21\u5F0F\uFF08[\u{1F5A5}\uFE0F \u5927\u5C4F\u6307\u6325\u8231\u6A21\u5F0F]\uFF0C\u5168\u7EC4\u4EF6\u534A\u900F\u660E\u6697\u8272\u6BDB\u73BB\u7483\u96F6\u767D\u5757\uFF09 */
 .dws-cockpit.dark{padding:14px;background:linear-gradient(180deg,#07131E 0%,#0A1929 100%);
     border:1px solid #16334D;color:#E2F1F8;--dws-brand:#00E5C3;--dws-brand-dark:#00BFA5;
     box-shadow:0 12px 34px rgba(4,12,22,.42)}
-.dws-cockpit.dark .dws-ck-topbar{background:rgba(13,31,48,.88);border-color:#193B58;color:#D8ECF6}
-.dws-cockpit.dark .dws-ck-kpi,.dws-cockpit.dark .dws-ck-box{background:rgba(13,31,48,.88);border-color:#193B58;color:#E2F1F8}
+.dws-cockpit.dark .dws-ck-topbar{background:rgba(13,31,48,.88);border-color:#193B58;color:#D8ECF6;box-shadow:0 2px 10px rgba(0,0,0,.24)}
+.dws-cockpit.dark .dws-ck-kpi,.dws-cockpit.dark .dws-ck-box{background:rgba(13,31,48,.88);border-color:#193B58;color:#E2F1F8;box-shadow:0 3px 12px rgba(0,0,0,.26)}
+.dws-cockpit.dark .dws-ck-kpi.acc-brand{border-top-color:#00E5C3}
+.dws-cockpit.dark .dws-ck-kpi.acc-bad{border-top-color:#FF6B6B}
+.dws-cockpit.dark .dws-ck-kpi.acc-warn{border-top-color:#FFB74D}
+.dws-cockpit.dark .dws-ck-kpi.acc-blue{border-top-color:#29B6F6}
+.dws-cockpit.dark .dws-ck-kpi.acc-teal{border-top-color:#1DE9B6}
+.dws-cockpit.dark .dws-ck-kpi.acc-ok{border-top-color:#69F0AE}
+.dws-cockpit.dark .dws-ck-kpi.acc-idle{border-top-color:#2C4F6E}
 .dws-cockpit.dark .dws-ck-kpi:hover{border-color:#00E5C3;background:rgba(0,229,195,.08)}
 .dws-cockpit.dark .dws-ck-kpi.on{background:rgba(0,229,195,.14);border-color:#00E5C3}
 .dws-cockpit.dark .dws-ck-kpi-lbl,.dws-cockpit.dark .dws-ck-kpi-sub,.dws-cockpit.dark .dws-muted{color:#8AB0C6}
@@ -482,11 +535,24 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-cockpit.dark .dws-mini{background:#0F273D;border-color:#234B6E;color:#D8ECF6}
 .dws-cockpit.dark .dws-mini:hover:not(:disabled){border-color:#00E5C3;color:#00E5C3;background:rgba(0,229,195,.1)}
 .dws-cockpit.dark .dws-mini.pri{background:#00BFA5;border-color:#00E5C3;color:#04151F;font-weight:600}
+.dws-cockpit.dark .dws-mini.danger{background:rgba(255,107,107,.15);border-color:rgba(255,107,107,.42);color:#FF9E9E}
 .dws-cockpit.dark .dws-in{background:#091724;border-color:#214666;color:#E8F4FA}
 .dws-cockpit.dark .dws-ck-qa-ans{background:#091826;border-color:#1D4463;border-left-color:#00E5C3;color:#E2F1F8}
-.dws-cockpit.dark .dws-code{background:#102940;color:#7CEEE0}
+.dws-cockpit.dark .dws-code{background:rgba(16,41,64,.9);color:#7CEEE0;border:1px solid rgba(0,229,195,.2)}
+.dws-cockpit.dark .dws-pill.muted{background:rgba(138,176,198,.14);color:#B8D4E6;border-color:rgba(138,176,198,.28)}
+.dws-cockpit.dark .dws-pill.info{background:rgba(0,229,195,.14);color:#4FF5DA;border-color:rgba(0,229,195,.34)}
+.dws-cockpit.dark .dws-pill.ok{background:rgba(46,213,115,.15);color:#6BE89B;border-color:rgba(46,213,115,.34)}
+.dws-cockpit.dark .dws-pill.warn{background:rgba(255,183,77,.16);color:#FFD180;border-color:rgba(255,183,77,.38)}
+.dws-cockpit.dark .dws-pill.danger{background:rgba(255,107,107,.16);color:#FF9E9E;border-color:rgba(255,107,107,.42)}
+.dws-cockpit.dark .dws-err{background:rgba(255,82,82,.14);border-color:rgba(255,107,107,.38);color:#FFABAB}
+.dws-cockpit.dark .dws-info{background:rgba(0,229,195,.12);border-color:rgba(0,229,195,.32);color:#7CEEE0}
+.dws-cockpit.dark .dws-empty{color:#7FA6BE;background:rgba(9,23,36,.45);border-radius:8px}
+.dws-cockpit.dark .dws-count{background:rgba(138,176,198,.15);color:#B8D4E6}
+.dws-cockpit.dark .dws-rate{background:rgba(0,229,195,.13);border-color:rgba(0,229,195,.32);color:#4FF5DA}
+.dws-cockpit.dark .dws-cal-h{color:#7FA6BE}
 .dws-cockpit.dark .dws-cal-d.has{background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.42);color:#FF9B9B}
 .dws-cockpit.dark .dws-cal-d.today{border-color:#00E5C3;color:#00E5C3}
+.dws-cockpit.dark .dws-cal-n{color:#FF8A8A}
 `;
 var LOCALE_MESSAGES = {
   zh: {
@@ -39884,6 +39950,133 @@ function AttachmentList({ items, onPreview }) {
     ] }, a.id);
   }) });
 }
+function ComboSelect({
+  value,
+  onChange,
+  options = [],
+  placeholder = "",
+  testid,
+  compact = false,
+  style
+}) {
+  const [open, setOpen] = (0, import_react.useState)(false);
+  const wrapRef = (0, import_react.useRef)(null);
+  (0, import_react.useEffect)(() => {
+    if (!open) return void 0;
+    const onDoc = (e2) => {
+      if (wrapRef.current && !wrapRef.current.contains(e2.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+  const valStr = String(value || "");
+  const kw = valStr.trim().toLowerCase();
+  const filtered = (0, import_react.useMemo)(() => {
+    const uniq = [...new Set((options || []).filter(Boolean))];
+    if (!kw) return uniq;
+    const hits = uniq.filter((o) => String(o).toLowerCase().includes(kw));
+    return hits.length ? hits : uniq;
+  }, [options, kw]);
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-combo", ref: wrapRef, style, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      "input",
+      {
+        className: `dws-in ${compact ? "sm" : ""}`,
+        style: { paddingRight: 22 },
+        "data-testid": testid,
+        placeholder,
+        value: valStr,
+        onFocus: () => setOpen(true),
+        onClick: () => setOpen(true),
+        onKeyDown: (e2) => {
+          if (e2.key === "Escape" || e2.key === "Enter") setOpen(false);
+        },
+        onChange: (e2) => {
+          onChange(e2.target.value);
+          setOpen(true);
+        }
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-combo-caret", children: "\u25BE" }),
+    open && filtered.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-combo-menu", children: filtered.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "button",
+      {
+        type: "button",
+        className: `dws-combo-item ${opt === valStr ? "on" : ""}`,
+        onMouseDown: (e2) => {
+          e2.preventDefault();
+          onChange(opt);
+          setOpen(false);
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: opt }),
+          opt === valStr && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u2713" })
+        ]
+      },
+      opt
+    )) })
+  ] });
+}
+function FileDropField({
+  accept,
+  multiple = false,
+  disabled = false,
+  label = "\u62D6\u62FD\u6587\u4EF6\u81F3\u6B64\u5904\uFF0C\u6216\u70B9\u51FB\u9009\u62E9\u4E0A\u4F20",
+  hint = "",
+  testid,
+  compact = false,
+  onFiles
+}) {
+  const [drag, setDrag] = (0, import_react.useState)(false);
+  const emitFiles = (fileList) => {
+    const arr = Array.from(fileList || []);
+    if (arr.length && onFiles) onFiles(arr);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "label",
+    {
+      className: `dws-dropzone ${compact ? "sm" : ""} ${drag ? "drag" : ""}`,
+      style: disabled ? { opacity: 0.55, pointerEvents: "none" } : void 0,
+      onDragOver: (e2) => {
+        e2.preventDefault();
+        if (!disabled) setDrag(true);
+      },
+      onDragLeave: () => setDrag(false),
+      onDrop: (e2) => {
+        e2.preventDefault();
+        setDrag(false);
+        if (!disabled) emitFiles(e2.dataTransfer?.files);
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-dropzone-main", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-dropzone-icon", children: "\u2B06" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { minWidth: 0 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600, fontSize: compact ? 12 : 12.5, color: "#14201E" }, children: label }),
+            hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-muted", style: { fontSize: 11.5 }, children: hint })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-mini", style: { pointerEvents: "none" }, children: "\u6D4F\u89C8\u6587\u4EF6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "input",
+          {
+            type: "file",
+            accept,
+            multiple,
+            disabled,
+            "data-testid": testid,
+            style: { display: "none" },
+            onChange: (e2) => {
+              emitFiles(e2.target.files);
+              e2.target.value = "";
+            }
+          }
+        )
+      ]
+    }
+  );
+}
 function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, showCat = true }) {
   const catMap = (0, import_react.useMemo)(
     () => Object.fromEntries((cats || []).map((c) => [c.id, c])),
@@ -39892,11 +40085,11 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
   const list = Array.isArray(tasks) ? tasks : [];
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "dws-table", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u7763\u529E\u4E8B\u9879\uFF08\u552F\u4E00\u7F16\u53F7 \xB7 \u5206\u7C7B\uFF09" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u7763\u529E\u4E8B\u9879\uFF08\u552F\u4E00\u7F16\u53F7 \xB7 \u7C7B\u522B \xB7 \u5206\u7C7B\uFF09" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 185 }, children: "\u4E3B\u529E / \u914D\u5408\u90E8\u95E8" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 125 }, children: "\u7275\u5934 / \u4E0B\u8FBE\u9886\u5BFC" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 135 }, children: "\u4E3B\u529E\u5B8C\u6210\u65F6\u9650" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 155 }, children: "\u6574\u5355\u72B6\u6001\u4E0E\u53CC\u8F68\u8FDB\u5EA6" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 165 }, children: "\u6574\u5355\u72B6\u6001\u4E0E\u53CC\u8F68\u8FDB\u5EA6" })
     ] }) }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tbody", { children: [
       list.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 5, className: "dws-empty", children: emptyText || "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6682\u65E0\u7763\u529E\u4E8B\u9879" }) }),
@@ -39907,11 +40100,12 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
         const extraResp = rNames.length > 1 ? ` \u7B49${rNames.length}\u4E2A\u4E3B\u529E` : "";
         const assistNames = (tk.assist_ids || []).map((id) => deptNames?.[id] || `#${id}`);
         const catObj = catMap[tk.category_id];
-        const catName = catObj?.name || "";
+        const catName = catObj?.name || tk.category_name || "";
         const showPct = catObj?.config?.fields?.progress_pct !== false;
         const respOverdue = Array.isArray(tk.overdue_resp_depts) && tk.overdue_resp_depts.length > 0;
         const coopLag = Array.isArray(tk.lagging_coop_depts) && tk.lagging_coop_depts.length > 0;
         const clsTags = [tk.l1_cat, tk.l2_cat, tk.l3_cat].filter(Boolean);
+        const respPct = Math.max(0, Math.min(100, Number(tk.resp_progress_pct ?? (tk.stage === "archived" ? 100 : 0)) || 0));
         return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "tr",
           {
@@ -39920,19 +40114,23 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
             onClick: () => onPickTask && onPickTask(tk),
             children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-task-main", children: [
-                  tk.title,
-                  tk.included === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "data-testid": `sup-notinc-${tk.id}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "warn", style: { marginLeft: 6 }, children: "\u672A\u7EB3\u5165\u7763\u529E" }) })
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-task-sub", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-task-eyebrow", children: [
                   /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-code", "data-testid": `sup-code-${tk.id}`, children: tk.code }),
-                  showCat && catName && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", children: catName }),
-                  clsTags.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: "#006B5B", fontWeight: 500 }, children: clsTags.join(" / ") }),
-                  tk.progress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\xB7" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dws-task-prog", title: tk.progress, children: tk.progress })
-                  ] })
-                ] })
+                  showCat && catName && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { opacity: 0.45 }, children: "\xB7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "muted", children: catName })
+                  ] }),
+                  clsTags.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { opacity: 0.45 }, children: "\xB7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: "#006B5B", fontWeight: 600 }, children: clsTags.join(" / ") })
+                  ] }),
+                  tk.included === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "data-testid": `sup-notinc-${tk.id}`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: "warn", children: "\u672A\u7EB3\u5165\u7763\u529E" }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-task-main", children: tk.title }),
+                tk.progress && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-task-sub", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "dws-task-prog", title: tk.progress, children: [
+                  "\u8FDB\u5C55\uFF1A",
+                  tk.progress
+                ] }) })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontWeight: 600, color: "#14201E" }, children: [
@@ -39970,11 +40168,20 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
                     tk.lagging_coop_depts.join("\u3001")
                   ] })
                 ] }),
-                showPct && tk.stage !== "pending_accept" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 3, fontVariantNumeric: "tabular-nums" }, children: [
-                  "\u4E3B\u529E ",
-                  tk.resp_progress_pct ?? 0,
-                  "%",
-                  tk.coop_progress_pct != null ? ` \xB7 \u914D\u5408 ${tk.coop_progress_pct}%` : ""
+                showPct && tk.stage !== "pending_accept" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 4 }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 11, fontVariantNumeric: "tabular-nums" }, children: [
+                    "\u4E3B\u529E ",
+                    respPct,
+                    "%",
+                    tk.coop_progress_pct != null ? ` \xB7 \u914D\u5408 ${Math.round(Number(tk.coop_progress_pct) || 0)}%` : ""
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-mini-pbar", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                    "div",
+                    {
+                      className: `dws-mini-pbar-fill ${respOverdue ? "bad" : tk.stage === "archived" ? "ok" : ""}`,
+                      style: { width: `${respPct}%` }
+                    }
+                  ) })
                 ] })
               ] })
             ]
@@ -40046,25 +40253,18 @@ function CustomFieldsEditor({ fields, onChange }) {
   const setF = (i, k, v) => onChange((fields || []).map((f, x) => x === i ? { ...f, [k]: v } : f));
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-cf-editor", children: [
     (fields || []).map((f, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dws-subcard", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 6, marginBottom: 6, alignItems: "center", flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-          "input",
-          {
-            className: "dws-in auto",
-            style: { width: 96 },
-            value: f.key,
-            placeholder: "\u5B57\u6BB5\u952E",
-            "data-testid": `sup-cf-key-${i}`,
-            onChange: (e2) => setF(i, "key", e2.target.value)
-          }
-        ),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 6, marginBottom: f.type === "select" ? 6 : 0, alignItems: "center", flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dws-count", title: "\u5185\u90E8\u5B57\u6BB5\u6807\u8BC6\u81EA\u52A8\u751F\u6210", children: [
+          "\u6269\u5C55\u9879 #",
+          i + 1
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
           "input",
           {
             className: "dws-in",
-            style: { flex: 1, minWidth: 130 },
+            style: { flex: 1, minWidth: 150 },
             value: f.label,
-            placeholder: "\u663E\u793A\u540D\u79F0",
+            placeholder: "\u586B\u5199\u6269\u5C55\u5B57\u6BB5\u663E\u793A\u540D\u79F0\uFF08\u5982\uFF1A\u4E13\u9879\u6587\u53F7\uFF09",
             "data-testid": `sup-cf-label-${i}`,
             onChange: (e2) => setF(i, "label", e2.target.value)
           }
@@ -40073,14 +40273,14 @@ function CustomFieldsEditor({ fields, onChange }) {
           "select",
           {
             className: "dws-in auto",
-            style: { width: 92 },
+            style: { width: 96 },
             value: f.type,
             "data-testid": `sup-cf-type-${i}`,
             onChange: (e2) => setF(i, "type", e2.target.value),
             children: CUSTOM_TYPES.map((ty) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: ty, children: CUSTOM_TYPE_NAMES[ty] }, ty))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 12, whiteSpace: "nowrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 12, whiteSpace: "nowrap", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "input",
             {
@@ -40095,9 +40295,13 @@ function CustomFieldsEditor({ fields, onChange }) {
           "button",
           {
             type: "button",
-            className: "dws-mini",
-            onClick: () => onChange(fields.filter((_, x) => x !== i)),
-            children: "\u2715"
+            className: "dws-mini danger",
+            onClick: () => {
+              if (!f.label || window.confirm(`\u786E\u8BA4\u79FB\u9664\u6269\u5C55\u5B57\u6BB5\u300C${f.label}\u300D\uFF1F`)) {
+                onChange(fields.filter((_, x) => x !== i));
+              }
+            },
+            children: "\u79FB\u9664"
           }
         )
       ] }),
@@ -40115,7 +40319,7 @@ function CustomFieldsEditor({ fields, onChange }) {
           )
         }
       )
-    ] }, i)),
+    ] }, f.key || i)),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
       Button,
       {
@@ -40166,8 +40370,9 @@ function CatForm({ cat, onClose, onSaved }) {
       in_cockpit_chart: Boolean(form.in_cockpit_chart),
       default_freq: form.default_freq,
       sources: cat?.config?.sources || ["upload", "doc", "sheet", "manual"],
-      custom_fields: (form.customFields || []).filter((f) => f.key.trim() && f.label.trim()).map((f) => {
-        const out2 = { key: f.key.trim(), label: f.label.trim(), type: f.type };
+      custom_fields: (form.customFields || []).filter((f) => (f.label || "").trim()).map((f, idx) => {
+        const autoKey = (f.key || "").trim() || `cf${idx + 1}`;
+        const out2 = { key: autoKey, label: f.label.trim(), type: f.type };
         if (f.type === "select") out2.options = f.options || [];
         if (f.required) out2.required = true;
         return out2;
@@ -40179,7 +40384,6 @@ function CatForm({ cat, onClose, onSaved }) {
           method: "POST",
           body: JSON.stringify({
             name: form.name.trim(),
-            code: form.code.trim() || void 0,
             in_cockpit_chart: Boolean(form.in_cockpit_chart),
             config
           })
@@ -40203,28 +40407,16 @@ function CatForm({ cat, onClose, onSaved }) {
     }
   };
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-testid": "sup-cat-form", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "grid", gridTemplateColumns: isNew ? "1.4fr 1fr" : "1fr", gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: "\u4EFB\u52A1\u7C7B\u522B\u540D\u79F0 *", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          value: form.name,
-          "data-testid": "sup-cat-name",
-          placeholder: "\u5982\uFF1A\u4E13\u9879\u653B\u575A\u7763\u529E\u4EFB\u52A1",
-          onChange: (e2) => setForm({ ...form, name: e2.target.value })
-        }
-      ) }),
-      isNew && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: "\u7C7B\u522B\u7F16\u7801\uFF08\u53EF\u9009\uFF0C\u7559\u7A7A\u81EA\u52A8\u751F\u6210\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        "input",
-        {
-          className: "dws-in",
-          value: form.code,
-          "data-testid": "sup-cat-code",
-          placeholder: "\u5982 ZXGJ",
-          onChange: (e2) => setForm({ ...form, code: e2.target.value })
-        }
-      ) })
-    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Field, { label: "\u4EFB\u52A1\u7C7B\u522B\u540D\u79F0 *\uFF08\u7C7B\u522B\u5185\u90E8\u6807\u8BC6\u7CFB\u7EDF\u81EA\u52A8\u5206\u914D\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      "input",
+      {
+        className: "dws-in",
+        value: form.name,
+        "data-testid": "sup-cat-name",
+        placeholder: "\u5982\uFF1A\u4E13\u9879\u653B\u575A\u7763\u529E\u4EFB\u52A1",
+        onChange: (e2) => setForm({ ...form, name: e2.target.value })
+      }
+    ) }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", gap: 18, flexWrap: "wrap", margin: "4px 0 12px" }, children: [
       !isNew && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { style: { fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
@@ -40427,10 +40619,11 @@ function DictAdminDrawer({ onClose, onChanged }) {
       setBusy(false);
     }
   };
-  const delItem = async (id) => {
+  const delItem = async (it) => {
+    if (!window.confirm(`\u786E\u8BA4\u4ECE\u6807\u51C6\u8BCD\u5E93\u5220\u9664\u300C${it.l1_name} / ${it.l2_name}\u300D\uFF1F`)) return;
     setErr(null);
     try {
-      await api(`/dict/${id}`, { method: "DELETE" });
+      await api(`/dict/${it.id}`, { method: "DELETE" });
       load();
       if (onChanged) onChanged();
     } catch (e2) {
@@ -40505,18 +40698,17 @@ function DictAdminDrawer({ onClose, onChanged }) {
         err && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dws-err", children: err }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dws-subcard", style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "input",
+            ComboSelect,
             {
-              className: "dws-in sm auto",
-              list: "sup-dict-l1-datalist",
-              style: { width: 170 },
+              compact: true,
+              style: { width: 185 },
+              options: l1List,
               placeholder: "\u2160\u7EA7\u5206\u7C7B\uFF08\u5982\uFF1A\u5B89\u5168\u751F\u4EA7\uFF09",
               value: newL1,
-              "data-testid": "sup-dict-new-l1",
-              onChange: (e2) => setNewL1(e2.target.value)
+              testid: "sup-dict-new-l1",
+              onChange: setNewL1
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("datalist", { id: "sup-dict-l1-datalist", children: l1List.map((n) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: n }, n)) }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "input",
             {
@@ -40607,7 +40799,7 @@ function DictAdminDrawer({ onClose, onChanged }) {
                     type: "button",
                     className: "dws-mini danger",
                     "data-testid": `sup-dict-del-${it.id}`,
-                    onClick: () => delItem(it.id),
+                    onClick: () => delItem(it),
                     children: "\u5220\u9664"
                   }
                 )
@@ -40623,24 +40815,75 @@ function DictAdminDrawer({ onClose, onChanged }) {
 // src/drawers/CreateImportDrawers.jsx
 var import_react3 = __toESM(require("react"), 1);
 var import_jsx_runtime3 = require("react/jsx-runtime");
-function DeptMultiPicker({ depts, valueNames, onChangeNames, excludeNames = [], placeholder = "+ \u9009\u62E9\u90E8\u95E8" }) {
+function DeptMultiPicker({
+  depts,
+  valueNames,
+  onChangeNames,
+  unresolvedNames = [],
+  onChangeUnresolved,
+  excludeNames = [],
+  required = false,
+  placeholder = "+ \u9009\u62E9\u90E8\u95E8"
+}) {
+  const enabledNameSet = (0, import_react3.useMemo)(
+    () => new Set((depts || []).filter((d) => d.enabled).map((d) => d.name)),
+    [depts]
+  );
   const selected = Array.isArray(valueNames) ? valueNames.filter(Boolean) : [];
+  const unresolved = Array.isArray(unresolvedNames) ? unresolvedNames.filter(Boolean) : [];
   const avail = (depts || []).filter(
     (d) => d.enabled && !selected.includes(d.name) && !(excludeNames || []).includes(d.name)
   );
   return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }, children: [
-    selected.map((nm) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dws-pill info", style: { gap: 3 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: nm }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-        "button",
+    selected.map((nm) => {
+      const known = enabledNameSet.size === 0 || enabledNameSet.has(nm);
+      return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        "span",
         {
-          type: "button",
-          className: "dws-chip-rm",
-          onClick: () => onChangeNames(selected.filter((x) => x !== nm)),
-          children: "\xD7"
-        }
-      )
-    ] }, nm)),
+          className: `dws-pill ${known ? "info" : "danger"}`,
+          style: { gap: 3 },
+          title: known ? void 0 : "\u8BE5\u90E8\u95E8\u540D\u79F0\u672A\u5728\u5F53\u524D\u63A5\u5165\u7EC4\u7EC7\u540D\u5F55\u4E2D\u5339\u914D\uFF0C\u8BF7\u79FB\u9664\u5E76\u91CD\u65B0\u9009\u62E9\u6807\u51C6\u90E8\u95E8",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: known ? nm : `\u26A0\uFE0F \u672A\u8BC6\u522B\uFF1A${nm}` }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dws-chip-rm",
+                onClick: () => onChangeNames(selected.filter((x) => x !== nm)),
+                children: "\xD7"
+              }
+            )
+          ]
+        },
+        nm
+      );
+    }),
+    unresolved.map((bad) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+      "span",
+      {
+        className: "dws-pill danger",
+        style: { gap: 3 },
+        title: "\u5BFC\u5165\u539F\u6587\u4E2D\u7684\u90E8\u95E8\u7B80\u79F0\u672A\u80FD\u81EA\u52A8\u8BC6\u522B\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u5BF9\u5E94\u6807\u51C6\u90E8\u95E8",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { children: [
+            "\u26A0\uFE0F \u672A\u5339\u914D\uFF1A",
+            bad
+          ] }),
+          onChangeUnresolved && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dws-chip-rm",
+              onClick: () => onChangeUnresolved(unresolved.filter((x) => x !== bad)),
+              children: "\xD7"
+            }
+          )
+        ]
+      },
+      `bad-${bad}`
+    )),
+    required && selected.length === 0 && unresolved.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Pill, { tone: "warn", children: "\u5F85\u6307\u5B9A\u4E3B\u529E\u90E8\u95E8" }),
     avail.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "select",
       {
@@ -40833,34 +41076,26 @@ function CreateDrawer({ t, categories, onClose, onCreated, me }) {
           ) })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(Field, { label: "\u2160\u7EA7\u5206\u7C7B\uFF08\u6807\u51C6\u8BCD\u5E93 / \u53EF\u81EA\u586B\uFF09", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "input",
-              {
-                className: "dws-in",
-                list: "sup-create-l1-list",
-                "data-testid": "sup-create-l1",
-                placeholder: "\u9009\u62E9\u6216\u8F93\u5165\u2160\u7EA7\u5206\u7C7B",
-                value: form.l1_cat,
-                onChange: (e2) => setForm({ ...form, l1_cat: e2.target.value })
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("datalist", { id: "sup-create-l1-list", children: l1Options.map((n) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: n }, n)) })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B\uFF08\u6807\u51C6\u8BCD\u5E93\u8054\u52A8\uFF09", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-              "input",
-              {
-                className: "dws-in",
-                list: "sup-create-l2-list",
-                "data-testid": "sup-create-l2",
-                placeholder: "\u9009\u62E9\u6216\u8F93\u5165\u2161\u7EA7\u5206\u7C7B",
-                value: form.l2_cat,
-                onChange: (e2) => setForm({ ...form, l2_cat: e2.target.value })
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("datalist", { id: "sup-create-l2-list", children: l2Options.map((n) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: n }, n)) })
-          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: "\u2160\u7EA7\u5206\u7C7B\uFF08\u6807\u51C6\u8BCD\u5E93 / \u53EF\u81EA\u586B\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            ComboSelect,
+            {
+              testid: "sup-create-l1",
+              options: l1Options,
+              placeholder: "\u9009\u62E9\u6216\u8F93\u5165\u2160\u7EA7\u5206\u7C7B",
+              value: form.l1_cat,
+              onChange: (v) => setForm({ ...form, l1_cat: v })
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: "\u2161\u7EA7\u5206\u7C7B\uFF08\u6807\u51C6\u8BCD\u5E93\u8054\u52A8\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            ComboSelect,
+            {
+              testid: "sup-create-l2",
+              options: l2Options,
+              placeholder: "\u9009\u62E9\u6216\u8F93\u5165\u2161\u7EA7\u5206\u7C7B",
+              value: form.l2_cat,
+              onChange: (v) => setForm({ ...form, l2_cat: v })
+            }
+          ) }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B\uFF08\u4E13\u8D23\u624B\u586B\u7EC6\u9879\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "input",
             {
@@ -41080,17 +41315,20 @@ function normalizeCandidateRow(c) {
     l3_cat: c.l3_name ?? c.l3_cat ?? (c.classify && c.classify[2]) ?? "",
     dept_names: Array.isArray(c.dept_names) ? c.dept_names : [],
     assist_names: Array.isArray(c.assist_names) ? c.assist_names : [],
+    unresolved_resp_depts: Array.isArray(c.unresolved_resp_depts) ? c.unresolved_resp_depts : [],
+    unresolved_coop_depts: Array.isArray(c.unresolved_coop_depts) ? c.unresolved_coop_depts : [],
     assign_date: c.assign_date || "",
     deadline: c.deadline || "",
     included: c.included !== false,
     remark: c.remark || ""
   };
 }
-function ImportDrawer({ t, cats, onClose, onDone }) {
+function ImportDrawer({ t, cats, initialImportId = null, onClose, onDone }) {
   const catList = (cats || []).filter((c) => c.enabled);
   const [catId, setCatId] = (0, import_react3.useState)(catList[0] ? String(catList[0].id) : "");
   const [depts, setDepts] = (0, import_react3.useState)([]);
   const [dictItems, setDictItems] = (0, import_react3.useState)([]);
+  const [savedBatches, setSavedBatches] = (0, import_react3.useState)([]);
   const [issueLeaders, setIssueLeaders] = (0, import_react3.useState)([]);
   const [imp, setImp] = (0, import_react3.useState)(null);
   const [cands, setCands] = (0, import_react3.useState)(null);
@@ -41104,6 +41342,23 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
   );
   const showIssueLeader = curCat?.config?.fields?.issue_leader !== false;
   const dirUsers = (0, import_react3.useMemo)(() => Object.values(_dirUsersMap), [depts]);
+  const openSavedBatch = async (batchId) => {
+    if (!batchId) return;
+    setBusy(true);
+    setErr(null);
+    setAiErr(null);
+    try {
+      const b = await api(`/imports/${batchId}`);
+      if (b?.category_id) setCatId(String(b.category_id));
+      const preCands = Array.isArray(b.candidates) && b.candidates.length ? b.candidates.map(normalizeCandidateRow) : null;
+      setImp(b);
+      setCands(preCands);
+    } catch (e2) {
+      setErr(e2.message || "\u8BFB\u53D6\u5BFC\u5165\u6279\u6B21\u5931\u8D25");
+    } finally {
+      setBusy(false);
+    }
+  };
   (0, import_react3.useEffect)(() => {
     api("/depts").then((b) => {
       setDepts(b.departments || []);
@@ -41114,7 +41369,15 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
     });
     api("/dict").then((b) => setDictItems(b.items || [])).catch(() => {
     });
-  }, []);
+    api("/imports").then((b) => {
+      const pend = (b?.imports || []).filter((x) => x.status === "pending" || x.status === "candidates");
+      setSavedBatches(pend);
+    }).catch(() => {
+    });
+    if (initialImportId) {
+      openSavedBatch(initialImportId);
+    }
+  }, [initialImportId]);
   const l1Options = (0, import_react3.useMemo)(
     () => [...new Set(dictItems.map((x) => x.l1_name).filter(Boolean))],
     [dictItems]
@@ -41127,8 +41390,7 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
     }
     return m2;
   }, [dictItems]);
-  const upload = async (e2) => {
-    const f = e2.target.files && e2.target.files[0];
+  const uploadFile = async (f) => {
     if (!f || !catId) return;
     setBusy(true);
     setErr(null);
@@ -41151,11 +41413,10 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
         normalized: b.kind === "doc" ? { kind: "doc", text: b.text } : b.sheets
       });
       setCands(preCands);
-    } catch (e22) {
-      setErr(e22.message);
+    } catch (e2) {
+      setErr(e2.message);
     } finally {
       setBusy(false);
-      e2.target.value = "";
     }
   };
   const triggerAgentExtract = async () => {
@@ -41222,6 +41483,7 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
     }
   };
   const discard = async () => {
+    if (!window.confirm("\u786E\u8BA4\u653E\u5F03\u5F53\u524D\u5BFC\u5165\u5019\u9009\u6279\u6B21\uFF1F\u653E\u5F03\u540E\u8BE5\u6279\u6B21\u5C06\u6807\u8BB0\u4E3A\u5DF2\u4F5C\u5E9F\u3002")) return;
     if (imp?.id) {
       await api(`/imports/${imp.id}/discard`, { method: "POST" }).catch(() => {
       });
@@ -41246,6 +41508,44 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: stepNum === 3 ? "cur" : "dws-muted", children: "3. \u4E13\u8D23\u6838\u5BF9\uFF08\u90E8\u95E8\u591A\u9009 \xB7 \u7EB3\u5165\u7763\u529E\uFF09\u5E76\u53D1\u5E03" })
         ] }),
         !imp && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
+          savedBatches.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+            "div",
+            {
+              className: "dws-subcard",
+              style: { background: "#F7FBF9", borderColor: "#BDDAD4", marginBottom: 12 },
+              "data-testid": "sup-saved-imports",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { fontWeight: 600, color: "#005447", marginBottom: 6 }, children: "\u{1F4E5} \u5F85\u786E\u8BA4\u5165\u5E93\u7684\u5BFC\u5165\u7ACB\u9879\u5019\u9009\u6279\u6B21\uFF08\u70B9\u51FB\u7EE7\u7EED\u6838\u5BF9\u300C\u662F\u5426\u7EB3\u5165\u7763\u529E\u300D\u5E76\u53D1\u5E03\uFF09\uFF1A" }),
+                /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: savedBatches.map((sb) => {
+                  const catNm = catList.find((c) => c.id === sb.category_id)?.name || "";
+                  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+                    "div",
+                    {
+                      className: "dws-todo",
+                      style: { marginTop: 0 },
+                      "data-testid": `sup-saved-imp-${sb.id}`,
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Pill, { tone: "info", children: sb.status === "candidates" ? "\u5DF2\u62BD\u53D6\u5F85\u6838\u5B9A" : "\u5F85\u62BD\u53D6" }),
+                        catNm && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Pill, { tone: "muted", children: catNm }),
+                        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dws-todo-text", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("b", { children: sb.filename }) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                          "button",
+                          {
+                            type: "button",
+                            className: "dws-mini pri",
+                            disabled: busy,
+                            onClick: () => openSavedBatch(sb.id),
+                            children: "\u7EE7\u7EED\u6838\u5BF9"
+                          }
+                        )
+                      ]
+                    },
+                    sb.id
+                  );
+                }) })
+              ]
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B *", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "select",
             {
@@ -41257,14 +41557,14 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
             }
           ) }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Field, { label: "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08.docx / .pdf / .txt / .md\uFF09\u6216\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF0C\u5E26\u4EFB\u52A1\u7F16\u53F7\u81EA\u52A8\u539F\u4F4D\u66F4\u65B0\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-            "input",
+            FileDropField,
             {
-              type: "file",
               accept: ".xlsx,.xlsm,.docx,.pdf,.txt,.md",
-              className: "dws-in",
-              "data-testid": "sup-import-file",
-              onChange: upload,
-              disabled: busy
+              disabled: busy,
+              testid: "sup-import-file",
+              label: "\u62D6\u62FD\u7EAA\u8981\u6279\u793A\u6587\u6863\uFF08.docx/.pdf\uFF09\u6216\u6807\u51C6\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF09\u81F3\u6B64\u5904\uFF0C\u6216\u70B9\u51FB\u4E0A\u4F20",
+              hint: "\u9996\u5217\u5E26\u300C\u4EFB\u52A1\u7F16\u53F7\u300D\u7684 Excel \u53F0\u8D26\u5C06\u6309\u7F16\u53F7\u539F\u4F4D\u5E42\u7B49\u66F4\u65B0\uFF0C\u4E0D\u91CD\u590D\u5EFA\u5355",
+              onFiles: (fs) => uploadFile(fs[0])
             }
           ) })
         ] }),
@@ -41360,34 +41660,28 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
                       onChange: (e2) => updateRow(i, { title: e2.target.value })
                     }
                   ) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("td", { children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                      "input",
-                      {
-                        className: "dws-in sm",
-                        list: `sup-l1-dl-${i}`,
-                        "data-testid": `sup-cand-l1-${i}`,
-                        placeholder: "\u2160\u7EA7\u5206\u7C7B",
-                        value: c.l1_cat,
-                        onChange: (e2) => updateRow(i, { l1_cat: e2.target.value })
-                      }
-                    ),
-                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("datalist", { id: `sup-l1-dl-${i}`, children: l1Options.map((n) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: n }, n)) })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("td", { children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                      "input",
-                      {
-                        className: "dws-in sm",
-                        list: `sup-l2-dl-${i}`,
-                        "data-testid": `sup-cand-l2-${i}`,
-                        placeholder: "\u2161\u7EA7\u5206\u7C7B",
-                        value: c.l2_cat,
-                        onChange: (e2) => updateRow(i, { l2_cat: e2.target.value })
-                      }
-                    ),
-                    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("datalist", { id: `sup-l2-dl-${i}`, children: rowL2s.map((n) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("option", { value: n }, n)) })
-                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                    ComboSelect,
+                    {
+                      compact: true,
+                      testid: `sup-cand-l1-${i}`,
+                      options: l1Options,
+                      placeholder: "\u2160\u7EA7\u5206\u7C7B",
+                      value: c.l1_cat,
+                      onChange: (v) => updateRow(i, { l1_cat: v })
+                    }
+                  ) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                    ComboSelect,
+                    {
+                      compact: true,
+                      testid: `sup-cand-l2-${i}`,
+                      options: rowL2s,
+                      placeholder: "\u2161\u7EA7\u5206\u7C7B",
+                      value: c.l2_cat,
+                      onChange: (v) => updateRow(i, { l2_cat: v })
+                    }
+                  ) }),
                   /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                     "input",
                     {
@@ -41402,7 +41696,10 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
                     DeptMultiPicker,
                     {
                       depts,
+                      required: true,
                       valueNames: c.dept_names,
+                      unresolvedNames: c.unresolved_resp_depts,
+                      onChangeUnresolved: (urs) => updateRow(i, { unresolved_resp_depts: urs }),
                       excludeNames: c.assist_names,
                       placeholder: "+ \u4E3B\u529E\u90E8\u95E8",
                       onChangeNames: (nms) => updateRow(i, { dept_names: nms })
@@ -41413,6 +41710,8 @@ function ImportDrawer({ t, cats, onClose, onDone }) {
                     {
                       depts,
                       valueNames: c.assist_names,
+                      unresolvedNames: c.unresolved_coop_depts,
+                      onChangeUnresolved: (urs) => updateRow(i, { unresolved_coop_depts: urs }),
                       excludeNames: c.dept_names,
                       placeholder: "+ \u914D\u5408\u90E8\u95E8",
                       onChangeNames: (nms) => updateRow(i, { assist_names: nms })
@@ -41617,17 +41916,19 @@ function BranchPartitionCard({
   const [simBusy, setSimBusy] = (0, import_react4.useState)(false);
   const [simErr, setSimErr] = (0, import_react4.useState)(null);
   const [moreModal, setMoreModal] = (0, import_react4.useState)(false);
-  const [stepComment, setStepComment] = (0, import_react4.useState)("");
+  const [stepComments, setStepComments] = (0, import_react4.useState)({});
+  const getStepCm = (sid) => stepComments[sid] || "";
+  const setStepCm = (sid, val) => setStepComments((prev) => ({ ...prev, [sid]: val }));
   const branchReports = (detail.reports || []).filter((r) => r.dept_id === ln.dept_id);
   const openRep = branchReports.find((r) => r.state === "open");
   const flowRep = branchReports.find((r) => r.state === "flow");
   const doneReps = branchReports.filter((r) => r.state === "done");
   const priorRep = doneReps[0] || null;
   const [repForm, setRepForm] = (0, import_react4.useState)({
-    report_status: "\u63A8\u8FDB\u4E2D",
-    progress_note: "",
-    progress_pct: ln.progress_pct ?? "",
-    delay_note: "",
+    report_status: openRep?.report_status || "\u63A8\u8FDB\u4E2D",
+    progress_note: openRep?.progress_note || "",
+    progress_pct: openRep?.progress_pct ?? ln.progress_pct ?? "",
+    delay_note: openRep?.delay_note || "",
     sync_linked: false
   });
   const [repFiles, setRepFiles] = (0, import_react4.useState)([]);
@@ -41649,12 +41950,25 @@ function BranchPartitionCard({
       freq: ln.freq || "monthly"
     });
   }, [ln.dept_id, ln.executor, ln.supervisor_head, ln.dept_head, ln.standard, ln.deadline, ln.freq, detail.deadline]);
+  (0, import_react4.useEffect)(() => {
+    if (!openRep) return;
+    setRepForm((prev) => ({
+      ...prev,
+      report_status: openRep.report_status || "\u63A8\u8FDB\u4E2D",
+      progress_note: openRep.progress_note || "",
+      progress_pct: openRep.progress_pct ?? ln.progress_pct ?? "",
+      delay_note: openRep.delay_note || ""
+    }));
+  }, [openRep?.id, openRep?.status]);
   const linkedTasks = detail.linked_tasks || [];
   const linkedCodes = new Set(linkedTasks.map((x) => x.code));
   const branchAcceptSteps = (detail.accept_steps || []).filter((s) => s.dept_id === ln.dept_id);
   const myAcceptStep = branchAcceptSteps.find((s) => s.status === "active" && s.approver === me?.username);
   const flowRepSteps = flowRep ? (detail.report_steps || []).filter((s) => s.report_id === flowRep.id) : [];
   const myRepStep = flowRepSteps.find((s) => s.status === "active" && s.approver === me?.username);
+  const canSeeQc = Boolean(
+    me?.inspector || myRepStep || isDeptMgr || ln.supervisor_head === me?.username || (ln.lead_leaders || []).includes(me?.username) || (detail.issue_leaders || []).includes(me?.username) || me?.principal
+  );
   const submitAssign = async () => {
     if (!assignForm.executor) {
       setErr("\u8BF7\u6307\u6D3E\u5177\u4F53\u6267\u884C\u4EBA");
@@ -41703,6 +42017,7 @@ function BranchPartitionCard({
     }
   };
   const unbindLink = async (code) => {
+    if (!window.confirm(`\u786E\u8BA4\u89E3\u9664\u4E0E\u4EFB\u52A1\u300C${code}\u300D\u7684\u53CC\u5411\u5173\u8054\uFF1F`)) return;
     setErr(null);
     try {
       await api(`/tasks/${detail.id}/links/${encodeURIComponent(code)}`, {
@@ -41737,7 +42052,8 @@ function BranchPartitionCard({
     }
   };
   const actStep = async (stepId, action) => {
-    if (action === "reject" && !stepComment.trim()) {
+    const cm = getStepCm(stepId);
+    if (action === "reject" && !cm.trim()) {
       setErr("\u9000\u56DE\u4FEE\u6539\u987B\u586B\u5199\u9000\u56DE\u610F\u89C1");
       return;
     }
@@ -41746,9 +42062,9 @@ function BranchPartitionCard({
     try {
       await api(`/steps/${stepId}`, {
         method: "POST",
-        body: JSON.stringify({ action, comment: stepComment })
+        body: JSON.stringify({ action, comment: cm })
       });
-      setStepComment("");
+      setStepCm(stepId, "");
       onReload();
     } catch (e2) {
       setErr(e2.message);
@@ -41756,16 +42072,14 @@ function BranchPartitionCard({
       setBusy(false);
     }
   };
-  const handleRepFiles = async (e2) => {
-    const files = Array.from(e2.target.files || []);
-    if (!files.length) return;
+  const handleRepFileList = async (files) => {
+    if (!files?.length) return;
     try {
       const converted = await Promise.all(files.map(fileToAttachmentPayload));
       setRepFiles((prev) => [...prev, ...converted]);
-    } catch (e22) {
-      setErr(e22.message);
+    } catch (e2) {
+      setErr(e2.message);
     }
-    e2.target.value = "";
   };
   const runReportAiDraft = async () => {
     if (!openRep) return;
@@ -42076,8 +42390,8 @@ function BranchPartitionCard({
                 className: "dws-in sm",
                 placeholder: "\u586B\u5199\u5BA1\u6838\u610F\u89C1\uFF08\u9000\u56DE\u65F6\u5FC5\u586B\uFF09\u2026",
                 "data-testid": `sup-step-cm-${myAcceptStep.id}`,
-                value: stepComment,
-                onChange: (e2) => setStepComment(e2.target.value)
+                value: getStepCm(myAcceptStep.id),
+                onChange: (e2) => setStepCm(myAcceptStep.id, e2.target.value)
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: [
@@ -42178,6 +42492,20 @@ function BranchPartitionCard({
               )
             ] })
           ] }),
+          openRep.bounced_comment && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+            "div",
+            {
+              className: "dws-attn",
+              style: { margin: "0 0 8px", padding: "7px 10px" },
+              "data-testid": `sup-rep-bounced-${openRep.id}`,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "\u26A0\uFE0F \u4E0A\u6B21\u63D0\u62A5\u88AB\u9000\u56DE\u91CD\u586B\uFF1A" }),
+                "\u300C",
+                openRep.bounced_comment,
+                "\u300D\uFF08\u5DF2\u4E3A\u60A8\u4FDD\u7559\u539F\u586B\u62A5\u8349\u7A3F\uFF0C\u8BF7\u8865\u5145\u4FEE\u6539\u540E\u91CD\u65B0\u63D0\u4EA4\uFF09"
+              ]
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FailLoudBanner, { error: aiDraftErr, onRetry: runReportAiDraft, busy: aiDraftBusy, testid: `sup-rep-ai-err-${openRep.id}` }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "grid", gridTemplateColumns: catFields.progress_pct !== false ? "1fr 1fr" : "1fr", gap: 10 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: "\u672C\u671F\u5B8C\u6210\u72B6\u6001 *\uFF08\u9009\u300C\u5DF2\u5B8C\u6210\u300D\u5BA1\u6838\u901A\u8FC7\u540E\u5373\u6807\u8BB0\u672C\u90E8\u95E8\u5DF2\u7ED3\u9879\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
@@ -42225,20 +42553,17 @@ function BranchPartitionCard({
             }
           ) }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("label", { className: "dws-mini", style: { cursor: "pointer" }, children: [
-                "\u{1F4CE} \u4E0A\u4F20\u4F50\u8BC1\u9644\u4EF6",
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-                  "input",
-                  {
-                    type: "file",
-                    multiple: true,
-                    style: { display: "none" },
-                    "data-testid": `sup-rep-file-${openRep.id}`,
-                    onChange: handleRepFiles
-                  }
-                )
-              ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1, minWidth: 220 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { minWidth: 230 }, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                FileDropField,
+                {
+                  compact: true,
+                  multiple: true,
+                  testid: `sup-rep-file-${openRep.id}`,
+                  label: "\u62D6\u62FD\u6216\u70B9\u51FB\u4E0A\u4F20\u4F50\u8BC1\u9644\u4EF6",
+                  onFiles: handleRepFileList
+                }
+              ) }),
               repFiles.map((f, idx) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "dws-pill muted", children: [
                 f.filename,
                 /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
@@ -42313,8 +42638,8 @@ function BranchPartitionCard({
         flowRep.delay_note
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AttachmentList, { items: flowRep.attachments, onPreview: onPreviewAtt }),
-      me?.inspector && flowRep.check && !flowRep.check.passed && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-attn", style: { margin: "8px 0 0", padding: "7px 10px" }, "data-testid": `sup-rep-qc-warn-${flowRep.id}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "AI \u8D28\u68C0\u63D0\u793A\uFF1A" }),
+      canSeeQc && flowRep.check && !flowRep.check.passed && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-attn", style: { margin: "8px 0 0", padding: "7px 10px" }, "data-testid": `sup-rep-qc-warn-${flowRep.id}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "\u26A0\uFE0F AI \u8FDB\u5C55\u8D28\u91CF\u68C0\u6D4B\u98CE\u9669\u63D0\u793A\uFF1A" }),
         flowRep.check.note
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FailLoudBanner, { error: qcErr, onRetry: () => triggerManualQc(flowRep.id), busy: qcBusy }),
@@ -42325,8 +42650,9 @@ function BranchPartitionCard({
           {
             className: "dws-in sm",
             placeholder: "\u5BA1\u6838\u610F\u89C1\uFF08\u9000\u56DE\u91CD\u586B\u65F6\u5FC5\u586B\uFF09\u2026",
-            value: stepComment,
-            onChange: (e2) => setStepComment(e2.target.value)
+            "data-testid": `sup-step-cm-${myRepStep.id}`,
+            value: getStepCm(myRepStep.id),
+            onChange: (e2) => setStepCm(myRepStep.id, e2.target.value)
           }
         ),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: [
@@ -42371,8 +42697,8 @@ function BranchPartitionCard({
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { marginTop: 3 }, children: r.progress_note }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AttachmentList, { items: r.attachments, onPreview: onPreviewAtt }),
-        me?.inspector && r.check && !r.check.passed && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { color: "#C43228", marginTop: 3 }, children: [
-          "AI \u8D28\u68C0\u63D0\u793A\uFF1A",
+        canSeeQc && r.check && !r.check.passed && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { color: "#C43228", marginTop: 3 }, children: [
+          "\u26A0\uFE0F AI \u8D28\u68C0\u63D0\u793A\uFF1A",
           r.check.note
         ] })
       ] }, r.id)) })
@@ -42396,7 +42722,7 @@ function BranchPartitionCard({
 
 // src/drawers/TaskDetailDrawer.jsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
-function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictItems, onSaved, onCancel }) {
+function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, dirUsers, dictItems, onSaved, onCancel }) {
   const [form, setForm] = (0, import_react5.useState)({
     title: detail.title || "",
     l1_cat: detail.l1_cat || "",
@@ -42405,7 +42731,8 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
     assign_date: detail.assign_date || "",
     included: detail.included !== false,
     remark: detail.remark || "",
-    issue_leaders: detail.issue_leaders || []
+    issue_leaders: detail.issue_leaders || [],
+    extra: { ...detail.extra || {} }
   });
   const [branches, setBranches] = (0, import_react5.useState)(
     () => (detail.lines || []).map((ln) => ({
@@ -42471,6 +42798,7 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
           included: Boolean(form.included),
           remark: form.remark.trim(),
           issue_leaders: form.issue_leaders,
+          extra: form.extra || {},
           resp_branches: respBrs,
           coop_branches: coopBrs
         })
@@ -42508,30 +42836,26 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
           }
         ) }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-              "input",
-              {
-                className: "dws-in sm",
-                list: "sup-ed-l1",
-                value: form.l1_cat,
-                onChange: (e2) => setForm({ ...form, l1_cat: e2.target.value })
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("datalist", { id: "sup-ed-l1", children: l1Opts.map((n) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: n }, n)) })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-              "input",
-              {
-                className: "dws-in sm",
-                list: "sup-ed-l2",
-                value: form.l2_cat,
-                onChange: (e2) => setForm({ ...form, l2_cat: e2.target.value })
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("datalist", { id: "sup-ed-l2", children: l2Opts.map((n) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: n }, n)) })
-          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            ComboSelect,
+            {
+              compact: true,
+              options: l1Opts,
+              value: form.l1_cat,
+              placeholder: "\u9009\u62E9\u6216\u8F93\u5165\u2160\u7EA7\u5206\u7C7B",
+              onChange: (v) => setForm({ ...form, l1_cat: v })
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            ComboSelect,
+            {
+              compact: true,
+              options: l2Opts,
+              value: form.l2_cat,
+              placeholder: "\u9009\u62E9\u6216\u8F93\u5165\u2161\u7EA7\u5206\u7C7B",
+              onChange: (v) => setForm({ ...form, l2_cat: v })
+            }
+          ) }),
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             "input",
             {
@@ -42581,6 +42905,17 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
             onChange: (vals) => setForm({ ...form, issue_leaders: vals })
           }
         ) }),
+        Array.isArray(catCustomFields) && catCustomFields.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 8 }, children: catCustomFields.map((fd) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: `${fd.label}${fd.required ? " *" : ""}`, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          CustomInput,
+          {
+            fd,
+            value: (form.extra || {})[fd.key] || "",
+            deptNames: Object.fromEntries((allDepts || []).map((d) => [d.id, d.name])),
+            orgUsers: (dirUsers || []).map((u) => u.username),
+            testid: `sup-edit-extra-${fd.key}`,
+            onChange: (v) => setForm({ ...form, extra: { ...form.extra || {}, [fd.key]: v } })
+          }
+        ) }, fd.key)) }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-lab", style: { marginTop: 6 }, children: "\u5404\u4E3B\u529E/\u914D\u5408\u652F\u7EBF\u89D2\u8272\u4E0E\u53E3\u5F84\uFF08\u4FEE\u6539\u4EBA\u5458\u5C06\u5B9E\u65F6\u540C\u6B65\u5728\u9014\u5F85\u5BA1\u8282\u70B9\uFF09\uFF1A" }),
         branches.map((b, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", children: [
           /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }, children: [
@@ -42604,7 +42939,11 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
               {
                 type: "button",
                 className: "dws-mini danger",
-                onClick: () => setBranches(branches.filter((_, j) => j !== idx)),
+                onClick: () => {
+                  if (window.confirm(`\u786E\u8BA4\u4ECE\u5F53\u524D\u4EFB\u52A1\u79FB\u9664\u300C${b.dept_name}\u300D\u652F\u7EBF\uFF1F`)) {
+                    setBranches(branches.filter((_, j) => j !== idx));
+                  }
+                },
                 children: "\u79FB\u9664\u652F\u7EBF"
               }
             )
@@ -42659,6 +42998,16 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
               }
             ) })
           ] }),
+          catFields.standard !== false && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u672C\u652F\u7EBF\u5B8C\u6210\u6807\u51C6", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            "input",
+            {
+              className: "dws-in sm",
+              value: b.standard || "",
+              "data-testid": `sup-edit-std-${b.dept_id}`,
+              placeholder: "\u9009\u586B\u6216\u4FEE\u8BA2\u672C\u652F\u7EBF\u91CF\u5316\u5B8C\u6210\u6807\u51C6\u2026",
+              onChange: (e2) => setBr(idx, { standard: e2.target.value })
+            }
+          ) }),
           catFields.lead_leader !== false && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u672C\u652F\u7EBF\u7275\u5934\u9886\u5BFC\uFF08\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             MultiUserSelect,
             {
@@ -42698,8 +43047,11 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
   const [assessOpen, setAssessOpen] = (0, import_react5.useState)(false);
   const [busy, setBusy] = (0, import_react5.useState)(false);
   const [err, setErr] = (0, import_react5.useState)(null);
-  const [sumComment, setSumComment] = (0, import_react5.useState)("");
+  const [stepComments, setStepComments] = (0, import_react5.useState)({});
+  const getStepCm = (sid) => stepComments[sid] || "";
+  const setStepCm = (sid, val) => setStepComments((prev) => ({ ...prev, [sid]: val }));
   const [branchScores, setBranchScores] = (0, import_react5.useState)({});
+  const [ackToast, setAckToast] = (0, import_react5.useState)(null);
   const [chgForm, setChgForm] = (0, import_react5.useState)({
     dept_id: "",
     new_criteria: "",
@@ -42708,23 +43060,35 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
     reason: ""
   });
   const [chgFiles, setChgFiles] = (0, import_react5.useState)([]);
-  const [chgStepComment, setChgStepComment] = (0, import_react5.useState)("");
   const [dirNote, setDirNote] = (0, import_react5.useState)("");
   const [assNote, setAssNote] = (0, import_react5.useState)("");
   const [assFile, setAssFile] = (0, import_react5.useState)(null);
-  const [assStepComment, setAssStepComment] = (0, import_react5.useState)("");
+  const isBranchLocked = (ln) => Boolean(
+    ln?.score_locked || ln?.line_status === "line_completed" && ["\u4F18\u79C0", "\u826F\u597D", "\u5408\u683C"].includes(ln?.score)
+  );
   const load = () => {
     setErr(null);
     api(`/tasks/${task.id}`).then((d) => {
       setDetail(d);
       const initScores = {};
       for (const ln of d.lines || []) {
-        initScores[ln.dept_id] = ln.score && ln.score !== "\u672A\u5B8C\u6210" ? ln.score : "\u4F18\u79C0";
+        if (isBranchLocked(ln)) {
+          initScores[ln.dept_id] = ln.score;
+        } else {
+          initScores[ln.dept_id] = ln.score && ln.score !== "\u672A\u5B8C\u6210" ? ln.score : "\u4F18\u79C0";
+        }
       }
       setBranchScores(initScores);
-      if (!chgForm.dept_id && d.lines?.length) {
-        const myLn = d.lines.find((l) => l.executor === me?.username) || d.lines[0];
-        setChgForm((p) => ({ ...p, dept_id: String(myLn.dept_id) }));
+      if (d.lines?.length) {
+        const editable = d.lines.filter(
+          (ln) => me?.inspector || ln.executor === me?.username || (me?.dept_admin_of || []).includes(ln.dept_id) || (me?.dept_head_of || []).includes(ln.dept_id)
+        );
+        const defDept = editable[0]?.dept_id || d.lines[0]?.dept_id;
+        setChgForm((p) => {
+          const validIds = new Set((editable.length ? editable : d.lines).map((x) => String(x.dept_id)));
+          if (p.dept_id && validIds.has(String(p.dept_id))) return p;
+          return { ...p, dept_id: defDept ? String(defDept) : "" };
+        });
       }
     }).catch((e2) => setErr(e2.message));
   };
@@ -42759,7 +43123,8 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
   );
   const actSummaryAccept = async (action) => {
     if (!mySummaryAcceptStep) return;
-    if (action === "reject" && !sumComment.trim()) {
+    const cm = getStepCm(mySummaryAcceptStep.id);
+    if (action === "reject" && !cm.trim()) {
       setErr("\u9000\u56DE\u91CD\u62DF\u987B\u586B\u5199\u9000\u56DE\u610F\u89C1");
       return;
     }
@@ -42768,9 +43133,9 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
     try {
       await api(`/steps/${mySummaryAcceptStep.id}`, {
         method: "POST",
-        body: JSON.stringify({ action, comment: sumComment })
+        body: JSON.stringify({ action, comment: cm })
       });
-      setSumComment("");
+      setStepCm(mySummaryAcceptStep.id, "");
       reloadAll();
     } catch (e2) {
       setErr(e2.message);
@@ -42778,26 +43143,34 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
       setBusy(false);
     }
   };
-  const actCompletionScore = async (action) => {
+  const actCompletionScore = async () => {
     if (!myCompStep) return;
-    if (action === "reject" && !sumComment.trim()) {
-      setErr("\u9000\u56DE\u6574\u6539\u987B\u586B\u5199\u9000\u56DE\u610F\u89C1");
+    const cm = getStepCm(myCompStep.id);
+    const unlockedFailed = (detail.lines || []).some(
+      (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === "\u672A\u5B8C\u6210"
+    );
+    if (unlockedFailed && !cm.trim()) {
+      setErr("\u5B58\u5728\u8BC4\u4E3A\u300C\u672A\u5B8C\u6210\u300D\u9000\u56DE\u6574\u6539\u7684\u652F\u7EBF\u65F6\uFF0C\u8BF7\u586B\u5199\u6574\u6539\u610F\u89C1");
       return;
     }
     setBusy(true);
     setErr(null);
     try {
-      const firstScore = Object.values(branchScores)[0] || "\u5408\u683C";
+      const effectiveScores = {};
+      for (const ln of detail.lines || []) {
+        effectiveScores[ln.dept_id] = isBranchLocked(ln) ? ln.score : branchScores[ln.dept_id] || "\u4F18\u79C0";
+      }
+      const topScore = unlockedFailed ? "\u672A\u5B8C\u6210" : Object.values(effectiveScores)[0] || "\u5408\u683C";
       await api(`/steps/${myCompStep.id}`, {
         method: "POST",
         body: JSON.stringify({
-          action,
-          comment: sumComment,
-          score: firstScore,
-          branch_scores: branchScores
+          action: "approve",
+          comment: cm,
+          score: topScore,
+          branch_scores: effectiveScores
         })
       });
-      setSumComment("");
+      setStepCm(myCompStep.id, "");
       reloadAll();
     } catch (e2) {
       setErr(e2.message);
@@ -42856,8 +43229,11 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
     }
   };
   const ackDirective = async (did) => {
+    setErr(null);
     try {
       await api(`/directives/${did}/ack`, { method: "POST" });
+      setAckToast("\u5DF2\u786E\u8BA4\u77E5\u6653\u9886\u5BFC\u6700\u65B0\u8981\u6C42");
+      setTimeout(() => setAckToast(null), 2400);
       reloadAll();
     } catch (e2) {
       setErr(e2.message);
@@ -42895,8 +43271,9 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
       setBusy(false);
     }
   };
-  const actGenericStep = async (stepId, action, comment) => {
-    if (action === "reject" && !(comment || "").trim()) {
+  const actGenericStep = async (stepId, action) => {
+    const comment = getStepCm(stepId);
+    if (action === "reject" && !comment.trim()) {
       setErr("\u9000\u56DE\u987B\u586B\u5199\u610F\u89C1");
       return;
     }
@@ -42907,6 +43284,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         method: "POST",
         body: JSON.stringify({ action, comment })
       });
+      setStepCm(stepId, "");
       reloadAll();
     } catch (e2) {
       setErr(e2.message);
@@ -42914,11 +43292,51 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
       setBusy(false);
     }
   };
+  const jumpTo = (secId) => {
+    const el = document.getElementById(secId);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const clsTags = [detail.l1_cat, detail.l2_cat, detail.l3_cat].filter(Boolean);
   const respOverdue = Array.isArray(detail.overdue_resp_depts) && detail.overdue_resp_depts.length > 0;
   const coopLag = Array.isArray(detail.lagging_coop_depts) && detail.lagging_coop_depts.length > 0;
+  const catCustomFields = catObj?.config?.custom_fields || [];
+  const hasFailedBranch = (detail.lines || []).some(
+    (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === "\u672A\u5B8C\u6210"
+  );
+  const activeChanges = (detail.changes || []).filter((c) => c.state === "flow");
+  const historyChanges = (detail.changes || []).filter((c) => c.state !== "flow");
+  const activeAssess = (detail.assessments || []).filter((a) => a.state === "flow");
+  const historyAssess = (detail.assessments || []).filter((a) => a.state !== "flow");
   return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-testid": "sup-task-detail", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", style: { background: "#F8FBF9", borderColor: "#D6E5E0" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-jump-bar", "data-testid": "sup-detail-jumpbar", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-overview"), children: "\u5168\u5355\u6982\u89C8" }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-resp"), children: [
+        "\u4E3B\u529E\u652F\u7EBF (",
+        respLines.length,
+        ")"
+      ] }),
+      coopLines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-coop"), children: [
+        "\u534F\u529E\u652F\u7EBF (",
+        coopLines.length,
+        ")"
+      ] }),
+      (canPostDirective || (detail.directives || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-directives"), children: [
+        "\u9886\u5BFC\u8981\u6C42 (",
+        (detail.directives || []).length,
+        ")"
+      ] }),
+      (changeOpen || (detail.changes || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-changes"), children: [
+        "\u4EFB\u52A1\u53D8\u66F4 (",
+        (detail.changes || []).length,
+        ")"
+      ] }),
+      (assessOpen || (detail.assessments || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-assess"), children: [
+        "\u7763\u529E\u8003\u6838 (",
+        (detail.assessments || []).length,
+        ")"
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-overview", className: "dws-subcard", style: { background: "#F8FBF9", borderColor: "#D6E5E0" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 6 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-code", "data-testid": "sup-detail-code", children: detail.code }),
@@ -43006,12 +43424,14 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         ] })
       ] })
     ] }),
+    ackToast && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-info", children: ackToast }),
     err && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-err", children: err }),
     inspEdit && me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       InspectorDirectEditBox,
       {
         detail,
         catFields,
+        catCustomFields,
         allDepts,
         dirUsers,
         dictItems,
@@ -43037,8 +43457,9 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
               {
                 className: "dws-in sm",
                 placeholder: "\u586B\u5199\u7EC8\u5BA1\u610F\u89C1\uFF08\u9000\u56DE\u65F6\u5FC5\u586B\uFF09\u2026",
-                value: sumComment,
-                onChange: (e2) => setSumComment(e2.target.value)
+                "data-testid": `sup-step-cm-${mySummaryAcceptStep.id}`,
+                value: getStepCm(mySummaryAcceptStep.id),
+                onChange: (e2) => setStepCm(mySummaryAcceptStep.id, e2.target.value)
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: [
@@ -43077,59 +43498,70 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { fontWeight: 700, color: "#005447", marginBottom: 6 }, children: "2.1 \u5168\u5355\u529E\u7ED3\u6536\u53E3\u56DB\u6863\u8BC4\u5B9A\uFF08\u82E5\u67D0\u90E8\u95E8\u8BC4\u4E3A\u300C\u672A\u5B8C\u6210\u300D\uFF0C\u4EC5\u9000\u56DE\u8BE5\u90E8\u95E8\u7EE7\u7EED\u6574\u6539\uFF0C\u5DF2\u8FBE\u6807\u90E8\u95E8\u4FDD\u6301\u7ED3\u9879\uFF09" }),
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StepChain, { steps: compSteps, t }),
           myCompStep && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 10 }, "data-testid": `sup-my-comp-step-${myCompStep.id}`, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 8, marginBottom: 10 }, children: (detail.lines || []).map((ln) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", style: { marginBottom: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: ln.kind === "coop" ? "muted" : "info", children: ln.kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
-                " ",
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("b", { children: ln.dept_name })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-                "select",
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 8, marginBottom: 10 }, children: (detail.lines || []).map((ln) => {
+              const locked = isBranchLocked(ln);
+              return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                "div",
                 {
-                  className: "dws-in sm auto",
-                  "data-testid": `sup-score-sel-${ln.dept_id}`,
-                  value: branchScores[ln.dept_id] || "\u4F18\u79C0",
-                  onChange: (e2) => setBranchScores({ ...branchScores, [ln.dept_id]: e2.target.value }),
-                  children: SCORE_OPTIONS.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: sc, children: sc }, sc))
-                }
-              )
-            ] }, ln.dept_id)) }),
+                  className: "dws-subcard",
+                  style: {
+                    marginBottom: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    background: locked ? "#EEF6F4" : "#FFFFFF"
+                  },
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: ln.kind === "coop" ? "muted" : "info", children: ln.kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
+                      " ",
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("b", { children: ln.dept_name })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 }, children: [
+                      locked && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: "ok", testid: `sup-score-locked-${ln.dept_id}`, children: "\u524D\u8F6E\u5DF2\u8FBE\u6807\u9501\u5B9A" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                        "select",
+                        {
+                          className: "dws-in sm auto",
+                          disabled: locked,
+                          "data-testid": `sup-score-sel-${ln.dept_id}`,
+                          value: locked ? ln.score : branchScores[ln.dept_id] || "\u4F18\u79C0",
+                          onChange: (e2) => setBranchScores({ ...branchScores, [ln.dept_id]: e2.target.value }),
+                          children: SCORE_OPTIONS.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: sc, children: sc }, sc))
+                        }
+                      )
+                    ] })
+                  ]
+                },
+                ln.dept_id
+              );
+            }) }),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               "input",
               {
                 className: "dws-in sm",
-                placeholder: "\u586B\u5199\u529E\u7ED3\u8BC4\u5B9A\u610F\u89C1\u2026",
-                value: sumComment,
-                onChange: (e2) => setSumComment(e2.target.value)
+                placeholder: hasFailedBranch ? "\u586B\u5199\u5BF9\u672A\u5B8C\u6210\u652F\u7EBF\u7684\u6574\u6539\u8981\u6C42 *\uFF08\u5FC5\u586B\uFF09\u2026" : "\u586B\u5199\u529E\u7ED3\u8BC4\u5B9A\u610F\u89C1\uFF08\u9009\u586B\uFF09\u2026",
+                "data-testid": `sup-step-cm-${myCompStep.id}`,
+                value: getStepCm(myCompStep.id),
+                onChange: (e2) => setStepCm(myCompStep.id, e2.target.value)
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-                Button,
-                {
-                  variant: "primary",
-                  disabled: busy,
-                  "data-testid": `sup-step-approve-${myCompStep.id}`,
-                  onClick: () => actCompletionScore("approve"),
-                  children: "\u786E\u8BA4\u56DB\u6863\u8BC4\u5B9A\u5E76\u751F\u6548"
-                }
-              ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-                Button,
-                {
-                  variant: "danger",
-                  disabled: busy,
-                  "data-testid": `sup-step-reject-${myCompStep.id}`,
-                  onClick: () => actCompletionScore("reject"),
-                  children: "\u6574\u5355\u9000\u56DE\u7EE7\u7EED\u63A8\u8FDB"
-                }
-              )
-            ] })
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              Button,
+              {
+                variant: "primary",
+                disabled: busy,
+                "data-testid": `sup-step-approve-${myCompStep.id}`,
+                onClick: actCompletionScore,
+                children: hasFailedBranch ? "\u786E\u8BA4\u8BC4\u5B9A\uFF08\u672A\u5B8C\u6210\u652F\u7EBF\u5355\u72EC\u9000\u56DE\u6574\u6539\uFF0C\u5176\u4F59\u7ED3\u9879\uFF09" : "\u786E\u8BA4\u56DB\u6863\u8BC4\u5B9A\u5E76\u5F52\u6863\u7ED3\u9879"
+              }
+            ) })
           ] })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-partition", "data-testid": "sup-partition-resp", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-resp", className: "dws-partition", "data-testid": "sup-partition-resp", children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-partition-hd", children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
           "\u3010\u8D23\u4EFB\u90E8\u95E8\uFF08\u4E3B\u529E\uFF09\u3011\xB7 ",
@@ -43158,7 +43590,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         ln.dept_id
       )) })
     ] }),
-    coopLines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-partition coop", "data-testid": "sup-partition-coop", children: [
+    coopLines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-coop", className: "dws-partition coop", "data-testid": "sup-partition-coop", children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-partition-hd", children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
           "\u3010\u914D\u5408\u90E8\u95E8\uFF08\u534F\u529E\uFF09\u3011\xB7 ",
@@ -43198,7 +43630,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         ] })
       ] }, lt2.code)) })
     ] }),
-    (canPostDirective || (detail.directives || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-directives-box", children: [
+    (canPostDirective || (detail.directives || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-directives", className: "dws-subcard", "data-testid": "sup-directives-box", children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Section, { children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u9886\u5BFC\u6279\u793A\u4E0E\u6700\u65B0\u8981\u6C42\uFF08\u540C\u6B65\u53CC\u63A8\u7763\u529E\u4E13\u8D23\u4E0E\u5404\u652F\u7EBF\u5177\u4F53\u6267\u884C\u4EBA\uFF09" }) }),
       canPostDirective && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, marginBottom: 10 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
@@ -43255,7 +43687,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         ] }, dr.id);
       })
     ] }),
-    (changeOpen || (detail.changes || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-changes-box", children: [
+    (changeOpen || (detail.changes || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-changes", className: "dws-subcard", "data-testid": "sup-changes-box", children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Section, { children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "2.2 \u4EFB\u52A1\u53D8\u66F4\u7533\u8BF7\u8BB0\u5F55" }) }),
       changeOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", style: { background: "#F9FCFB" }, "data-testid": "sup-change-form", children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u53D8\u66F4\u6240\u5C5E\u652F\u7EBF", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
@@ -43315,35 +43747,43 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
             onChange: (e2) => setChgForm({ ...chgForm, reason: e2.target.value })
           }
         ) }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "dws-mini", style: { cursor: "pointer" }, children: [
-            "\u{1F4CE} \u4E0A\u4F20\u53D8\u66F4\u4F9D\u636E\u9644\u4EF6\uFF08\u9009\u586B\uFF09",
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { minWidth: 230 }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            FileDropField,
+            {
+              compact: true,
+              multiple: true,
+              label: "\u4E0A\u4F20\u53D8\u66F4\u4F9D\u636E\u9644\u4EF6\uFF08\u9009\u586B\uFF09",
+              onFiles: async (files) => {
+                const fs = await Promise.all(files.map(fileToAttachmentPayload));
+                setChgFiles((p) => [...p, ...fs]);
+              }
+            }
+          ) }),
+          chgFiles.map((f, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "dws-pill muted", children: [
+            f.filename,
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-              "input",
+              "button",
               {
-                type: "file",
-                multiple: true,
-                style: { display: "none" },
-                onChange: async (e2) => {
-                  const fs = await Promise.all(Array.from(e2.target.files || []).map(fileToAttachmentPayload));
-                  setChgFiles((p) => [...p, ...fs]);
-                  e2.target.value = "";
-                }
+                type: "button",
+                className: "dws-chip-rm",
+                onClick: () => setChgFiles(chgFiles.filter((_, j) => j !== idx)),
+                children: "\xD7"
               }
             )
-          ] }),
-          chgFiles.map((f, idx) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: "muted", children: f.filename }, idx))
+          ] }, idx))
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "primary", disabled: busy, "data-testid": "sup-change-submit", onClick: submitChange, children: "\u63D0\u4EA4\u53D8\u66F4\u9001\u5BA1" }),
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "outline", onClick: () => setChangeOpen(false), children: "\u53D6\u6D88" })
         ] })
       ] }),
-      (detail.changes || []).map((ch) => {
+      activeChanges.map((ch) => {
         const myStep = (ch.steps || []).find((s) => s.status === "active" && s.approver === me?.username);
         return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-change-item-${ch.id}`, children: [
           /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: CHANGE_TONES[ch.state] || "info", children: CHANGE_STATE_NAMES[ch.state] || ch.state }),
+            ch.dept_name && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: "muted", children: ch.dept_name }),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
               "\u7533\u8BF7\u4EBA\uFF1A",
               uName(ch.proposer)
@@ -43372,9 +43812,10 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
               "input",
               {
                 className: "dws-in sm",
-                placeholder: "\u5BA1\u6279\u610F\u89C1\u2026",
-                value: chgStepComment,
-                onChange: (e2) => setChgStepComment(e2.target.value)
+                placeholder: "\u5BA1\u6279\u610F\u89C1\uFF08\u9000\u56DE\u65F6\u5FC5\u586B\uFF09\u2026",
+                "data-testid": `sup-step-cm-${myStep.id}`,
+                value: getStepCm(myStep.id),
+                onChange: (e2) => setStepCm(myStep.id, e2.target.value)
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 6 }, children: [
@@ -43384,7 +43825,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
                   variant: "primary",
                   disabled: busy,
                   "data-testid": `sup-step-approve-${myStep.id}`,
-                  onClick: () => actGenericStep(myStep.id, "approve", chgStepComment),
+                  onClick: () => actGenericStep(myStep.id, "approve"),
                   children: "\u540C\u610F\u53D8\u66F4"
                 }
               ),
@@ -43394,16 +43835,51 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
                   variant: "danger",
                   disabled: busy,
                   "data-testid": `sup-step-reject-${myStep.id}`,
-                  onClick: () => actGenericStep(myStep.id, "reject", chgStepComment),
+                  onClick: () => actGenericStep(myStep.id, "reject"),
                   children: "\u9000\u56DE\u53D8\u66F4"
                 }
               )
             ] })
           ] })
         ] }, ch.id);
-      })
+      }),
+      historyChanges.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("details", { style: { marginTop: 6, fontSize: 12.5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("summary", { className: "dws-muted", style: { cursor: "pointer", fontWeight: 500 }, children: [
+          "\u5386\u53F2\u5DF2\u529E\u7ED3\u53D8\u66F4\u8BB0\u5F55\uFF08",
+          historyChanges.length,
+          " \u6761\uFF09"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { marginTop: 8 }, children: historyChanges.map((ch) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-change-item-${ch.id}`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: CHANGE_TONES[ch.state] || "info", children: CHANGE_STATE_NAMES[ch.state] || ch.state }),
+            ch.dept_name && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: "muted", children: ch.dept_name }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+              "\u7533\u8BF7\u4EBA\uFF1A",
+              uName(ch.proposer)
+            ] }),
+            ch.new_deadline && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+              "\xB7 \u65B0\u65F6\u9650\uFF1A",
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("b", { children: ch.new_deadline })
+            ] }),
+            ch.new_freq && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+              "\xB7 \u65B0\u9891\u7387\uFF1A",
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("b", { children: FREQ_SHORT[ch.new_freq] || ch.new_freq })
+            ] })
+          ] }),
+          ch.new_criteria && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 4 }, children: [
+            "\u65B0\u5B8C\u6210\u6807\u51C6\uFF1A",
+            ch.new_criteria
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-muted", style: { marginTop: 4 }, children: [
+            "\u7533\u8BF7\u7406\u7531\uFF1A",
+            ch.reason
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(AttachmentList, { items: ch.attachments, onPreview: setPreviewAtt }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StepChain, { steps: ch.steps || [], t })
+        ] }, ch.id)) })
+      ] })
     ] }),
-    (assessOpen || (detail.assessments || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": "sup-assessments-box", children: [
+    (assessOpen || (detail.assessments || []).length > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-assess", className: "dws-subcard", "data-testid": "sup-assessments-box", children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Section, { children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "2.3 \u7763\u529E\u8003\u6838\u8BB0\u5F55" }) }),
       assessOpen && me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", style: { background: "#FDF8F7", borderColor: "#F4CECB" }, "data-testid": "sup-assess-form", children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u8003\u6838\u539F\u56E0\u4E0E\u5904\u7406\u5EFA\u8BAE *", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
@@ -43417,12 +43893,12 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
           }
         ) }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Field, { label: "\u4E0A\u4F20\u6B63\u5F0F\u8003\u6838\u4F9D\u636E\u6587\u4EF6 *\uFF08\u5FC5\u4F20\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-          "input",
+          FileDropField,
           {
-            type: "file",
-            className: "dws-in sm",
-            "data-testid": "sup-assess-file",
-            onChange: (e2) => setAssFile(e2.target.files?.[0] || null)
+            compact: true,
+            testid: "sup-assess-file",
+            label: assFile ? `\u5DF2\u9009\u62E9\uFF1A${assFile.name}` : "\u62D6\u62FD\u6B63\u5F0F\u8003\u6838\u4F9D\u636E\u6587\u4EF6\u81F3\u6B64\u5904\uFF0C\u6216\u70B9\u51FB\u9009\u62E9\u4E0A\u4F20",
+            onFiles: (fs) => setAssFile(fs[0] || null)
           }
         ) }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
@@ -43430,14 +43906,14 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "outline", onClick: () => setAssessOpen(false), children: "\u53D6\u6D88" })
         ] })
       ] }),
-      (detail.assessments || []).map((as) => {
+      activeAssess.map((as) => {
         const myStep = (as.steps || []).find((s) => s.status === "active" && s.approver === me?.username);
-        const fileAtt = {
+        const attItems = as.attachments?.length ? as.attachments : as.filename ? [{
           id: `assess-${as.id}`,
           filename: as.filename,
           content_type: as.content_type || "",
           url: `/api/supervision/assessments/${as.id}/file`
-        };
+        }] : [];
         return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-assess-item-${as.id}`, children: [
           /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: ASSESS_TONES[as.state] || "warn", children: ASSESS_STATE_NAMES[as.state] || as.state }),
@@ -43449,16 +43925,17 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
             ] })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { marginTop: 4 }, children: as.note }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(AttachmentList, { items: [fileAtt], onPreview: setPreviewAtt }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(AttachmentList, { items: attItems, onPreview: setPreviewAtt }),
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StepChain, { steps: as.steps || [], t }),
           myStep && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { marginTop: 8 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               "input",
               {
                 className: "dws-in sm",
-                placeholder: "\u8003\u6838\u5BA1\u6279\u610F\u89C1\u2026",
-                value: assStepComment,
-                onChange: (e2) => setAssStepComment(e2.target.value)
+                placeholder: "\u8003\u6838\u5BA1\u6279\u610F\u89C1\uFF08\u9000\u56DE\u65F6\u5FC5\u586B\uFF09\u2026",
+                "data-testid": `sup-step-cm-${myStep.id}`,
+                value: getStepCm(myStep.id),
+                onChange: (e2) => setStepCm(myStep.id, e2.target.value)
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8, marginTop: 6 }, children: [
@@ -43468,7 +43945,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
                   variant: "primary",
                   disabled: busy,
                   "data-testid": `sup-step-approve-${myStep.id}`,
-                  onClick: () => actGenericStep(myStep.id, "approve", assStepComment),
+                  onClick: () => actGenericStep(myStep.id, "approve"),
                   children: "\u5BA1\u5B9A\u901A\u8FC7"
                 }
               ),
@@ -43478,14 +43955,43 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
                   variant: "danger",
                   disabled: busy,
                   "data-testid": `sup-step-reject-${myStep.id}`,
-                  onClick: () => actGenericStep(myStep.id, "reject", assStepComment),
+                  onClick: () => actGenericStep(myStep.id, "reject"),
                   children: "\u9000\u56DE\u8003\u6838"
                 }
               )
             ] })
           ] })
         ] }, as.id);
-      })
+      }),
+      historyAssess.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("details", { style: { marginTop: 6, fontSize: 12.5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("summary", { className: "dws-muted", style: { cursor: "pointer", fontWeight: 500 }, children: [
+          "\u5386\u53F2\u5DF2\u5F52\u6863\u8003\u6838\u8BB0\u5F55\uFF08",
+          historyAssess.length,
+          " \u6761\uFF09"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { marginTop: 8 }, children: historyAssess.map((as) => {
+          const attItems = as.attachments?.length ? as.attachments : as.filename ? [{
+            id: `assess-${as.id}`,
+            filename: as.filename,
+            content_type: as.content_type || "",
+            url: `/api/supervision/assessments/${as.id}/file`
+          }] : [];
+          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-assess-item-${as.id}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: ASSESS_TONES[as.state] || "warn", children: ASSESS_STATE_NAMES[as.state] || as.state }),
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                "\u53D1\u8D77\u4EBA\uFF1A",
+                uName(as.proposer),
+                " \xB7 ",
+                fmtTime(as.created_at)
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { marginTop: 4 }, children: as.note }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(AttachmentList, { items: attItems, onPreview: setPreviewAtt }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StepChain, { steps: as.steps || [], t })
+          ] }, as.id);
+        }) })
+      ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(AttachmentPreviewModal, { att: previewAtt, onClose: () => setPreviewAtt(null) })
   ] });
@@ -43509,7 +44015,7 @@ function TaskDetailDrawer({ task, me, t, cats, today, onBack, onClose, onChanged
 }
 
 // src/views/CockpitView.jsx
-var import_react8 = __toESM(require("react"), 1);
+var import_react9 = __toESM(require("react"), 1);
 
 // src/cockpit/CockpitCharts.jsx
 var import_react6 = __toESM(require("react"), 1);
@@ -43528,7 +44034,8 @@ function CockpitRankingBox({
   onToggleExecutor,
   dark
 }) {
-  const rows = (0, import_react6.useMemo)(() => {
+  const [showAll, setShowAll] = (0, import_react6.useState)(false);
+  const allRows = (0, import_react6.useMemo)(() => {
     const map3 = /* @__PURE__ */ new Map();
     for (const b of branches || []) {
       if ((b.kind || "resp") !== roleMode) continue;
@@ -43549,8 +44056,9 @@ function CockpitRankingBox({
       done: g.done.size,
       overdue: g.overdue.size,
       rate: g.codes.size ? Math.round(g.done.size * 100 / g.codes.size) : 0
-    })).sort((a, b) => b.total - a.total || b.overdue - a.overdue).slice(0, 8);
+    })).sort((a, b) => b.total - a.total || b.overdue - a.overdue);
   }, [branches, roleMode, isDeptScope, deptNames]);
+  const rows = showAll ? allRows : allRows.slice(0, 8);
   const reversed = [...rows].reverse();
   const axisColor = dark ? "#9CC0D6" : "#4E5E5B";
   const splitColor = dark ? "rgba(255,255,255,0.07)" : "#EEF2F1";
@@ -43608,37 +44116,50 @@ function CockpitRankingBox({
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "dws-ck-dot" }),
         isDeptScope ? "\u672C\u90E8\u95E8\u6267\u884C\u4EBA\u5C65\u7EA6\u6392\u884C" : "\u5404\u90E8\u95E8\u5C65\u7EA6\u6392\u884C\uFF08\u70B9\u51FB\u67F1\u6761\u8054\u52A8\u5168\u8231\uFF09"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-tabs-sm", "data-testid": "sup-ck-role-toggle", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        allRows.length > 8 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
-            className: roleMode === "resp" ? "on" : "",
-            "data-testid": "sup-ck-role-resp",
-            onClick: () => setRoleMode("resp"),
-            children: "\u4E3B\u529E\u5C65\u7EA6"
+            className: "dws-mini",
+            style: { height: 24, fontSize: 11, padding: "0 8px" },
+            "data-testid": "sup-ck-rank-expand",
+            onClick: () => setShowAll(!showAll),
+            children: showAll ? "\u6536\u8D77 Top 8" : `\u5168\u90E8 (${allRows.length})`
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
-          "button",
-          {
-            type: "button",
-            className: roleMode === "coop" ? "on" : "",
-            "data-testid": "sup-ck-role-coop",
-            onClick: () => setRoleMode("coop"),
-            children: "\u914D\u5408\u534F\u540C"
-          }
-        )
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-tabs-sm", "data-testid": "sup-ck-role-toggle", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              className: roleMode === "resp" ? "on" : "",
+              "data-testid": "sup-ck-role-resp",
+              onClick: () => setRoleMode("resp"),
+              children: "\u4E3B\u529E\u5C65\u7EA6"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              className: roleMode === "coop" ? "on" : "",
+              "data-testid": "sup-ck-role-coop",
+              onClick: () => setRoleMode("coop"),
+              children: "\u914D\u5408\u534F\u540C"
+            }
+          )
+        ] })
       ] })
     ] }),
     rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-empty", style: { padding: "42px 12px" }, children: [
       "\u5F53\u524D\u7EF4\u5EA6\u6682\u65E0",
       roleMode === "resp" ? "\u4E3B\u529E" : "\u914D\u5408",
       "\u4EFB\u52A1\u6570\u636E"
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { maxHeight: 218, overflowY: showAll ? "auto" : "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       EChart,
       {
-        height: 212,
+        height: Math.max(212, rows.length * 26),
         option,
         onChartClick: (params) => {
           const k = params?.data?.rawKey;
@@ -43647,7 +44168,7 @@ function CockpitRankingBox({
           else onToggleDept(k);
         }
       }
-    )
+    ) })
   ] });
 }
 function CockpitCategoryDonut({
@@ -43787,6 +44308,8 @@ function CockpitTrendAndCalendar({
   trend,
   today,
   tasks,
+  roleMode = "resp",
+  activeDeptId = null,
   activeDueDate,
   onToggleDueDate,
   dark
@@ -43798,21 +44321,36 @@ function CockpitTrendAndCalendar({
     const seen = /* @__PURE__ */ new Set();
     let act = 0;
     let ok = 0;
-    const dm = {};
+    const dmSets = {};
     const ym = (today || "").slice(0, 7);
     for (const tk of tasks || []) {
       if (!tk.code || seen.has(tk.code)) continue;
       seen.add(tk.code);
       if (tk.stage !== "archived") {
         act += 1;
-        if (!(tk.overdue_resp_depts || []).length) ok += 1;
-        if (tk.deadline && tk.deadline.startsWith(ym)) {
-          dm[tk.deadline] = (dm[tk.deadline] || 0) + 1;
+        if (roleMode === "coop") {
+          if (!(tk.lagging_coop_depts || []).length) ok += 1;
+          for (const b of tk.coop_branches || []) {
+            if (b.done) continue;
+            if (activeDeptId && String(b.dept_id) !== String(activeDeptId)) continue;
+            if (b.deadline && b.deadline.startsWith(ym)) {
+              if (!dmSets[b.deadline]) dmSets[b.deadline] = /* @__PURE__ */ new Set();
+              dmSets[b.deadline].add(tk.code);
+            }
+          }
+        } else {
+          if (!(tk.overdue_resp_depts || []).length) ok += 1;
+          if (tk.deadline && tk.deadline.startsWith(ym)) {
+            if (!dmSets[tk.deadline]) dmSets[tk.deadline] = /* @__PURE__ */ new Set();
+            dmSets[tk.deadline].add(tk.code);
+          }
         }
       }
     }
+    const dm = {};
+    for (const [k, s] of Object.entries(dmSets)) dm[k] = s.size;
     return { totalActive: act, healthyCount: ok, dueMap: dm };
-  }, [tasks, today]);
+  }, [tasks, today, roleMode, activeDeptId]);
   const healthPct = totalActive > 0 ? Math.round(healthyCount * 100 / totalActive) : 100;
   const trendOpt = (0, import_react6.useMemo)(() => {
     const list = Array.isArray(trend) ? trend : [];
@@ -43938,19 +44476,157 @@ function CockpitTrendAndCalendar({
 }
 
 // src/cockpit/CockpitDock.jsx
+var import_react8 = __toESM(require("react"), 1);
+
+// src/components/CategoryStepAccordion.jsx
 var import_react7 = __toESM(require("react"), 1);
 var import_jsx_runtime7 = require("react/jsx-runtime");
+function CategoryStepAccordion({
+  cats,
+  groups,
+  rates,
+  deptNames,
+  defaultOpenFn,
+  alwaysShowRate = false,
+  groupTestIdPrefix = "sup-approve-group",
+  batchTestIdPrefix = "sup-approve-batch",
+  rateTestIdPrefix,
+  fallbackTitle = "\u7763\u529E\u5BA1\u6279\u4E8B\u9879",
+  getStepId,
+  getCode,
+  getDeptLabel,
+  needsScoring,
+  renderRow,
+  onActed
+}) {
+  const [closed, setClosed] = (0, import_react7.useState)({});
+  const [busy, setBusy] = (0, import_react7.useState)(false);
+  const [err, setErr] = (0, import_react7.useState)(null);
+  const catById = (0, import_react7.useMemo)(() => new Map((cats || []).map((c) => [c.id, c])), [cats]);
+  const approveOne = async (stepId) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/steps/${stepId}`, {
+        method: "POST",
+        body: JSON.stringify({ action: "approve" })
+      });
+      if (onActed) onActed();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const batchApprove = async (rows) => {
+    setBusy(true);
+    setErr(null);
+    const failed = [];
+    for (const row of rows) {
+      const code = getCode ? getCode(row) : row.code || "";
+      if (needsScoring && needsScoring(row)) {
+        failed.push(`${code}: \u529E\u7ED3\u9500\u9879\u9700\u9010\u5355\u56DB\u6863\u6253\u5206`);
+        continue;
+      }
+      const stepId = getStepId ? getStepId(row) : row.step_id;
+      try {
+        await api(`/steps/${stepId}`, {
+          method: "POST",
+          body: JSON.stringify({ action: "approve" })
+        });
+      } catch (e2) {
+        failed.push(`${code}: ${e2.message}`);
+      }
+    }
+    if (failed.length) setErr(`\u4EE5\u4E0B\u4E8B\u9879\u9700\u9010\u6761\u5904\u7406\uFF1A${failed.join("\uFF1B")}`);
+    setBusy(false);
+    if (onActed) onActed();
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-err", children: err }),
+    (groups || []).map(([cid, rows]) => {
+      const cat = catById.get(cid);
+      const isWeekly = cat?.config?.default_freq === "weekly" || (cat?.name || "").includes("\u5468\u6708\u4F1A");
+      const defaultOpen = defaultOpenFn ? defaultOpenFn(cat, isWeekly) : true;
+      const isOpen = closed[cid] === void 0 ? defaultOpen : !closed[cid];
+      const rInfo = (rates || {})[cid] || (rates || {})[String(cid)];
+      const rPct = rInfo && rInfo.total > 0 ? Math.round(rInfo.reported * 100 / rInfo.total) : null;
+      const showRate = rPct !== null && (alwaysShowRate || !isWeekly);
+      const deptSummary = [
+        ...new Set(
+          rows.map((r) => getDeptLabel ? getDeptLabel(r) : r.dept_name || deptNames?.[r.dept_id]).filter(Boolean)
+        )
+      ].slice(0, 4).join("\u3001");
+      return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-approve-group", "data-testid": `${groupTestIdPrefix}-${cid}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+          "div",
+          {
+            className: "dws-approve-head",
+            onClick: () => setClosed({ ...closed, [cid]: isOpen }),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-caret", children: isOpen ? "\u25BE" : "\u25B8" }),
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("b", { children: cat?.name || fallbackTitle }),
+              showRate && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+                "span",
+                {
+                  className: "dws-rate",
+                  "data-testid": rateTestIdPrefix ? `${rateTestIdPrefix}-${cid}` : void 0,
+                  children: [
+                    "\u4E0A\u62A5\u7387 ",
+                    rPct,
+                    "%\uFF08",
+                    rInfo.reported,
+                    "/",
+                    rInfo.total,
+                    "\uFF09"
+                  ]
+                }
+              ),
+              deptSummary && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+                "\u6D89\u53CA\uFF1A",
+                deptSummary
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-count", children: [
+                rows.length,
+                " \u4EF6\u5F85\u5BA1"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { style: { flex: 1 } }),
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dws-mini pri",
+                  disabled: busy,
+                  "data-testid": `${batchTestIdPrefix}-${cid}`,
+                  onClick: (e2) => {
+                    e2.stopPropagation();
+                    batchApprove(rows);
+                  },
+                  children: "\u6536\u9F50\u4E00\u952E\u6279\u91CF\u901A\u8FC7"
+                }
+              )
+            ]
+          }
+        ),
+        isOpen && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { marginTop: 6 }, children: rows.map((row) => renderRow(row, { busy, approveOne })) })
+      ] }, cid);
+    })
+  ] });
+}
+
+// src/cockpit/CockpitDock.jsx
+var import_jsx_runtime8 = require("react/jsx-runtime");
 var QA_PRESETS = [
   "\u54EA\u4E9B\u90E8\u95E8\u4E3B\u529E\u4EFB\u52A1\u5B58\u5728\u8D85\u671F\uFF1F",
   "\u5404\u90E8\u95E8\u914D\u5408\u534F\u540C\u6EDE\u540E\u60C5\u51B5\u5982\u4F55\uFF1F",
   "\u672C\u5468\u6709\u54EA\u4E9B\u91CD\u70B9\u7763\u529E\u4E8B\u9879\u4E34\u671F\uFF1F"
 ];
-function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allTasksByCode, onPickTask }) {
-  const [q, setQ] = (0, import_react7.useState)("");
-  const [lastQ, setLastQ] = (0, import_react7.useState)("");
-  const [ans, setAns] = (0, import_react7.useState)(null);
-  const [busy, setBusy] = (0, import_react7.useState)(false);
-  const [err, setErr] = (0, import_react7.useState)(null);
+function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, tasks, allTasksByCode, onPickTask }) {
+  const [q, setQ] = (0, import_react8.useState)("");
+  const [lastQ, setLastQ] = (0, import_react8.useState)("");
+  const [ans, setAns] = (0, import_react8.useState)(null);
+  const [busy, setBusy] = (0, import_react8.useState)(false);
+  const [err, setErr] = (0, import_react8.useState)(null);
   const ask = async (questionText) => {
     const text = (questionText ?? q).trim();
     if (!text) return;
@@ -43981,15 +44657,15 @@ function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allT
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-ck-box", "data-testid": "sup-ck-qa", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-ck-box-hd", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-ck-box-t", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-ck-dot" }),
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-box", "data-testid": "sup-ck-qa", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-box-hd", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-ck-box-t", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-dot" }),
         "\u7763\u529E\u667A\u80FD\u95EE\u7B54\uFF08\u5B9E\u65F6\u53F0\u8D26\u7A7F\u900F\uFF09"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-muted", style: { fontSize: 11 }, children: "\u5F15\u7528\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u76F4\u8FBE\u8BE6\u60C5" })
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-muted", style: { fontSize: 11 }, children: "\u5F15\u7528\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u76F4\u8FBE\u8BE6\u60C5" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 7 }, children: QA_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 7 }, children: QA_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
       "button",
       {
         type: "button",
@@ -44004,7 +44680,7 @@ function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allT
       },
       p
     )) }),
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
       "form",
       {
         style: { display: "flex", gap: 6, marginBottom: 8 },
@@ -44013,7 +44689,7 @@ function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allT
           ask(q);
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "input",
             {
               className: "dws-in sm",
@@ -44024,7 +44700,7 @@ function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allT
               onChange: (e2) => setQ(e2.target.value)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               type: "submit",
@@ -44037,10 +44713,10 @@ function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allT
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(FailLoudBanner, { error: err, onRetry: () => ask(lastQ), busy, testid: "sup-ck-qa-err" }),
-    ans ? /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-ck-qa-ans", "data-testid": "sup-ck-qa-ans", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { whiteSpace: "pre-wrap" }, children: ans.answer }),
-      Array.isArray(ans.tasks) && ans.tasks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, paddingTop: 6, borderTop: "1px dashed rgba(128,150,145,0.35)" }, children: ans.tasks.map((tRef) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(FailLoudBanner, { error: err, onRetry: () => ask(lastQ), busy, testid: "sup-ck-qa-err" }),
+    ans ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-qa-ans", "data-testid": "sup-ck-qa-ans", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { style: { whiteSpace: "pre-wrap" }, children: ans.answer }),
+      Array.isArray(ans.tasks) && ans.tasks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7, paddingTop: 6, borderTop: "1px dashed rgba(128,150,145,0.35)" }, children: ans.tasks.map((tRef) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
         "button",
         {
           type: "button",
@@ -44048,17 +44724,17 @@ function CockpitQA({ scopeParams, filter: filter2, roleMode, visibleCatIds, allT
           style: { height: 24, fontSize: 11 },
           "data-testid": `sup-ck-qa-cite-${tRef.code}`,
           onClick: () => {
-            const full = allTasksByCode.get(tRef.code) || tRef;
-            onPickTask(full);
+            const full = allTasksByCode?.get(tRef.code) || (tasks || []).find((t) => t.code === tRef.code) || tRef;
+            if (full && full.id) onPickTask(full);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-code", children: tRef.code }),
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { children: (tRef.title || "").slice(0, 14) })
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-code", children: tRef.code }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: (tRef.title || "").slice(0, 14) })
           ]
         },
         tRef.code
       )) })
-    ] }) : !err && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-muted", style: { fontSize: 12, padding: "14px 4px" }, children: "\u70B9\u51FB\u4E0A\u65B9\u5FEB\u6377\u95EE\u9898\u6216\u8F93\u5165\u81EA\u7136\u8BED\u8A00\uFF0C\u57FA\u4E8E\u5F53\u524D\u6743\u9650\u8303\u56F4\u5B9E\u65F6\u6C47\u603B\u4E3B\u529E/\u914D\u5408\u8FDB\u5EA6\u5E76\u6807\u6CE8\u8D85\u671F\u98CE\u9669\u3002" })
+    ] }) : !err && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-muted", style: { fontSize: 12, padding: "14px 4px" }, children: "\u70B9\u51FB\u4E0A\u65B9\u5FEB\u6377\u95EE\u9898\u6216\u8F93\u5165\u81EA\u7136\u8BED\u8A00\uFF0C\u57FA\u4E8E\u5F53\u524D\u6743\u9650\u8303\u56F4\u5B9E\u65F6\u6C47\u603B\u4E3B\u529E/\u914D\u5408\u8FDB\u5EA6\u5E76\u6807\u6CE8\u8D85\u671F\u98CE\u9669\u3002" })
   ] });
 }
 function PriorityActionCards({
@@ -44069,19 +44745,25 @@ function PriorityActionCards({
   onPickTask,
   onDirectiveSent
 }) {
-  const [cmdCode, setCmdCode] = (0, import_react7.useState)(null);
-  const [cmdText, setCmdText] = (0, import_react7.useState)("");
-  const [busy, setBusy] = (0, import_react7.useState)(false);
-  const [msg, setMsg] = (0, import_react7.useState)(null);
-  const [err, setErr] = (0, import_react7.useState)(null);
-  const canDirect = Boolean(
-    me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0
-  );
-  const pendingTaskIds = (0, import_react7.useMemo)(
+  const [cmdCode, setCmdCode] = (0, import_react8.useState)(null);
+  const [cmdText, setCmdText] = (0, import_react8.useState)("");
+  const [busy, setBusy] = (0, import_react8.useState)(false);
+  const [msg, setMsg] = (0, import_react8.useState)(null);
+  const [err, setErr] = (0, import_react8.useState)(null);
+  const canDirectTask = (tk) => {
+    const u = me?.username;
+    if (!u) return false;
+    if (me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0) return true;
+    if ((tk.issue_leaders || []).includes(u) || (tk.lead_leaders || []).includes(u)) return true;
+    if ((tk.resp_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
+    if ((tk.coop_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
+    return false;
+  };
+  const pendingTaskIds = (0, import_react8.useMemo)(
     () => new Set((pendingSteps || []).map((s) => s.task_id)),
     [pendingSteps]
   );
-  const topCards = (0, import_react7.useMemo)(() => {
+  const topCards = (0, import_react8.useMemo)(() => {
     const seen = /* @__PURE__ */ new Set();
     const uniq = [];
     for (const tk of tasks || []) {
@@ -44120,49 +44802,49 @@ function PriorityActionCards({
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-ck-box", "data-testid": "sup-ck-prio-box", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-ck-box-hd", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-ck-box-t", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-ck-dot" }),
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-box", "data-testid": "sup-ck-prio-box", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-box-hd", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-ck-box-t", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-dot" }),
         "\u91CD\u70B9\u5173\u6CE8\u4E0E\u884C\u52A8\u5361\uFF08\u968F\u56FE\u8868\u7B5B\u9009\u5B9E\u65F6\u8054\u52A8\uFF09"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-muted", style: { fontSize: 11 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-muted", style: { fontSize: 11 }, children: [
         "Top ",
         topCards.length,
         " \u9879\u9AD8\u4F18\u4E8B\u9879"
       ] })
     ] }),
-    msg && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-info", style: { margin: "0 0 6px", padding: "5px 10px", fontSize: 11.5 }, children: msg }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-err", style: { margin: "0 0 6px", padding: "5px 10px", fontSize: 11.5 }, children: err }),
-    topCards.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-empty", style: { padding: "26px 10px" }, children: "\u5F53\u524D\u7B5B\u9009\u89C6\u89D2\u4E0B\u6682\u65E0\u5728\u529E\u91CD\u70B9\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-prio-grid", children: topCards.map((tk) => {
+    msg && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-info", style: { margin: "0 0 6px", padding: "5px 10px", fontSize: 11.5 }, children: msg }),
+    err && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-err", style: { margin: "0 0 6px", padding: "5px 10px", fontSize: 11.5 }, children: err }),
+    topCards.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-empty", style: { padding: "26px 10px" }, children: "\u5F53\u524D\u7B5B\u9009\u89C6\u89D2\u4E0B\u6682\u65E0\u5728\u529E\u91CD\u70B9\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-prio-grid", children: topCards.map((tk) => {
       const respOverdue = (tk.overdue_resp_depts || []).length > 0;
       const coopLag = (tk.lagging_coop_depts || []).length > 0;
       const mainDepts = (tk.dept_ids || []).map((id) => deptNames?.[id] || `#${id}`).join("\u3001");
-      return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-prio-card", "data-testid": `sup-prio-card-${tk.code}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 4 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-code", children: tk.code }),
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" }, children: [
-              pendingTaskIds.has(tk.id) && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Pill, { tone: "info", children: "\u5F85\u6211\u7B7E\u6279" }),
-              respOverdue && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Pill, { tone: "danger", children: "\u4E3B\u529E\u8D85\u671F" }),
-              !respOverdue && coopLag && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Pill, { tone: "warn", children: "\u914D\u5408\u6EDE\u540E" }),
-              !respOverdue && !coopLag && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(Pill, { tone: "ok", children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-prio-card", "data-testid": `sup-prio-card-${tk.code}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 4 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-code", children: tk.code }),
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" }, children: [
+              pendingTaskIds.has(tk.id) && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: "info", children: "\u5F85\u6211\u7B7E\u6279" }),
+              respOverdue && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: "danger", children: "\u4E3B\u529E\u8D85\u671F" }),
+              !respOverdue && coopLag && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: "warn", children: "\u914D\u5408\u6EDE\u540E" }),
+              !respOverdue && !coopLag && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(Pill, { tone: "ok", children: [
                 "\u4E3B\u529E ",
                 tk.resp_progress_pct ?? 0,
                 "%"
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-prio-title", title: tk.title, children: tk.title }),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-muted", style: { fontSize: 11, marginTop: 3 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-prio-title", title: tk.title, children: tk.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-muted", style: { fontSize: 11, marginTop: 3 }, children: [
             "\u4E3B\u529E\uFF1A",
             mainDepts || "\u2014",
             " \xB7 \u65F6\u9650\uFF1A",
             tk.deadline || "\u5F85\u5B9A"
           ] })
         ] }),
-        cmdCode === tk.code ? /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", gap: 5, marginTop: 4 }, "data-testid": `sup-prio-cmd-form-${tk.code}`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+        cmdCode === tk.code ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", gap: 5, marginTop: 4 }, "data-testid": `sup-prio-cmd-form-${tk.code}`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "input",
             {
               className: "dws-in sm",
@@ -44172,7 +44854,7 @@ function PriorityActionCards({
               onChange: (e2) => setCmdText(e2.target.value)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               type: "button",
@@ -44183,9 +44865,9 @@ function PriorityActionCards({
               children: "\u53D1\u9001"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setCmdCode(null), children: "\u2715" })
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 2 }, children: [
-          canDirect && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setCmdCode(null), children: "\u2715" })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 2 }, children: [
+          canDirectTask(tk) && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               type: "button",
@@ -44198,7 +44880,7 @@ function PriorityActionCards({
               children: "\u4E0B\u8FBE\u6307\u4EE4"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
             "button",
             {
               type: "button",
@@ -44224,57 +44906,16 @@ function WeeklyDueDrawer({
   onPickTask,
   onActed
 }) {
-  const [collapsed, setCollapsed] = (0, import_react7.useState)({});
-  const [busy, setBusy] = (0, import_react7.useState)(false);
-  const [err, setErr] = (0, import_react7.useState)(null);
-  const catById = (0, import_react7.useMemo)(() => new Map((cats || []).map((c) => [c.id, c])), [cats]);
-  const stepsByCat = (0, import_react7.useMemo)(() => {
+  const stepsByCat = (0, import_react8.useMemo)(() => {
     const m2 = /* @__PURE__ */ new Map();
     for (const s of pendingSteps || []) {
       const cid = s.category_id || 0;
       if (!m2.has(cid)) m2.set(cid, []);
       m2.get(cid).push(s);
     }
-    return m2;
+    return [...m2.entries()];
   }, [pendingSteps]);
-  const batchApprove = async (rows) => {
-    setBusy(true);
-    setErr(null);
-    const failed = [];
-    for (const s of rows) {
-      if (s.stage === "completion") {
-        failed.push(`${s.code}: \u529E\u7ED3\u9500\u9879\u9700\u9010\u5355\u56DB\u6863\u6253\u5206`);
-        continue;
-      }
-      try {
-        await api(`/steps/${s.step_id}`, {
-          method: "POST",
-          body: JSON.stringify({ action: "approve" })
-        });
-      } catch (e2) {
-        failed.push(`${s.code}: ${e2.message}`);
-      }
-    }
-    if (failed.length) setErr(`\u90E8\u5206\u4E8B\u9879\u9700\u5355\u72EC\u5904\u7406\uFF1A${failed.join("\uFF1B")}`);
-    setBusy(false);
-    if (onActed) onActed();
-  };
-  const approveOne = async (stepId) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api(`/steps/${stepId}`, {
-        method: "POST",
-        body: JSON.stringify({ action: "approve" })
-      });
-      if (onActed) onActed();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
     Drawer,
     {
       testid: "sup-weekly-due-drawer",
@@ -44283,74 +44924,39 @@ function WeeklyDueDrawer({
       title: "\u672C\u5468\u5E94\u529E\u4E0E\u5DEE\u5F02\u5316\u96C6\u4E2D\u7B7E\u6279",
       onClose,
       children: [
-        err && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-err", children: err }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { marginBottom: 16 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { fontWeight: 700, fontSize: 13.5, marginBottom: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { marginBottom: 16 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { fontWeight: 700, fontSize: 13.5, marginBottom: 8 }, children: [
             "\u4E00\u3001\u5F85\u6211\u96C6\u4E2D\u7B7E\u6279\u4E8B\u9879\uFF08",
             (pendingSteps || []).length,
             " \u4EF6\uFF09"
           ] }),
-          stepsByCat.size === 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-notice-bar", children: "\u5F53\u524D\u6682\u65E0\u5F85\u60A8\u7B7E\u6279\u7684\u4E8B\u9879" }) : [...stepsByCat.entries()].map(([cid, rows]) => {
-            const cat = catById.get(cid);
-            const isWeeklyCat = cat?.config?.default_freq === "weekly" || (cat?.name || "").includes("\u5468\u6708\u4F1A");
-            const isOpen = collapsed[cid] === void 0 ? isWeeklyCat : !collapsed[cid];
-            const rInfo = (rates || {})[cid] || (rates || {})[String(cid)];
-            const rPct = rInfo && rInfo.total > 0 ? Math.round(rInfo.reported * 100 / rInfo.total) : null;
-            const deptSummary = [...new Set(rows.map((r) => deptNames?.[r.dept_id]).filter(Boolean))].slice(0, 4).join("\u3001");
-            return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-approve-group", "data-testid": `sup-wk-group-${cid}`, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
-                "div",
-                {
-                  className: "dws-approve-head",
-                  onClick: () => setCollapsed({ ...collapsed, [cid]: isOpen }),
-                  children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-caret", children: isOpen ? "\u25BE" : "\u25B8" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("b", { children: cat?.name || "\u7763\u529E\u4E8B\u9879" }),
-                    rPct !== null && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-rate", children: [
-                      "\u4E0A\u62A5\u7387 ",
-                      rPct,
-                      "%\uFF08",
-                      rInfo.reported,
-                      "/",
-                      rInfo.total,
-                      "\uFF09"
-                    ] }),
-                    deptSummary && /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
-                      "\u6D89\u53CA\uFF1A",
-                      deptSummary
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-count", children: [
-                      rows.length,
-                      " \u4EF6\u5F85\u5BA1"
-                    ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { style: { flex: 1 } }),
-                    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
-                      "button",
-                      {
-                        type: "button",
-                        className: "dws-mini pri",
-                        disabled: busy,
-                        "data-testid": `sup-wk-batch-${cid}`,
-                        onClick: (e2) => {
-                          e2.stopPropagation();
-                          batchApprove(rows);
-                        },
-                        children: "\u6536\u9F50\u4E00\u952E\u6279\u91CF\u901A\u8FC7"
-                      }
-                    )
-                  ]
-                }
-              ),
-              isOpen && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { marginTop: 8 }, children: rows.map((s) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "dws-todo", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-code", children: s.code }),
-                /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-todo-text", children: [
+          stepsByCat.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-notice-bar", children: "\u5F53\u524D\u6682\u65E0\u5F85\u60A8\u7B7E\u6279\u7684\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+            CategoryStepAccordion,
+            {
+              cats,
+              groups: stepsByCat,
+              rates,
+              deptNames,
+              alwaysShowRate: true,
+              defaultOpenFn: (_cat, isWeekly) => isWeekly,
+              groupTestIdPrefix: "sup-wk-group",
+              batchTestIdPrefix: "sup-wk-batch",
+              fallbackTitle: "\u7763\u529E\u4E8B\u9879",
+              getStepId: (s) => s.step_id,
+              getCode: (s) => s.code,
+              getDeptLabel: (s) => deptNames?.[s.dept_id] || s.dept_name,
+              needsScoring: (s) => s.stage === "completion",
+              onActed,
+              renderRow: (s, { busy, approveOne }) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-todo", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-code", children: s.code }),
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-todo-text", children: [
                   s.title,
-                  /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "dws-muted", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-muted", children: [
                     " \xB7 ",
                     STEP_ROLE_NAMES[s.role] || s.role
                   ] })
                 ] }),
-                s.stage !== "completion" && /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+                s.stage !== "completion" && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                   "button",
                   {
                     type: "button",
@@ -44360,7 +44966,7 @@ function WeeklyDueDrawer({
                     children: "\u901A\u8FC7"
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
                   "button",
                   {
                     type: "button",
@@ -44369,39 +44975,39 @@ function WeeklyDueDrawer({
                     children: "\u67E5\u9605\u8BE6\u60C5"
                   }
                 )
-              ] }, s.step_id)) })
-            ] }, cid);
-          })
+              ] }, s.step_id)
+            }
+          )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { fontWeight: 700, fontSize: 13.5, marginBottom: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { fontWeight: 700, fontSize: 13.5, marginBottom: 8 }, children: [
             "\u4E8C\u3001\u672C\u5468\u7A97\u53E3\u5728\u9014\u586B\u62A5\u5355\uFF08",
             (weeklyDueReports || []).length,
             " \u4EFD\uFF09"
           ] }),
-          (weeklyDueReports || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "dws-empty", children: "\u672C\u5468\u6682\u65E0\u5F85\u63D0\u4EA4\u6216\u5BA1\u6838\u4E2D\u7684\u5468\u671F\u586B\u62A5\u5355" }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("table", { className: "dws-table", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("tr", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("th", { children: "\u4EFB\u52A1\u7F16\u53F7" }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("th", { children: "\u7763\u529E\u4E8B\u9879" }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("th", { children: "\u627F\u529E\u652F\u7EBF" }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("th", { children: "\u622A\u6B62\u65E5" }),
-              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("th", { children: "\u72B6\u6001" })
+          (weeklyDueReports || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-empty", children: "\u672C\u5468\u6682\u65E0\u5F85\u63D0\u4EA4\u6216\u5BA1\u6838\u4E2D\u7684\u5468\u671F\u586B\u62A5\u5355" }) : /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("table", { className: "dws-table", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("tr", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: "\u4EFB\u52A1\u7F16\u53F7" }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: "\u7763\u529E\u4E8B\u9879" }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: "\u627F\u529E\u652F\u7EBF" }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: "\u622A\u6B62\u65E5" }),
+              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("th", { children: "\u72B6\u6001" })
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("tbody", { children: weeklyDueReports.map((r) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("tbody", { children: weeklyDueReports.map((r) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
               "tr",
               {
                 className: "dws-row",
                 onClick: () => onPickTask(tasksByCode.get(r.code) || { id: r.task_id, code: r.code, title: r.title }),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "dws-code", children: r.code }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("td", { children: r.title }),
-                  /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("td", { children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Pill, { tone: r.branch_kind === "coop" ? "muted" : "info", children: r.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-code", children: r.code }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: r.title }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("td", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: r.branch_kind === "coop" ? "muted" : "info", children: r.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
                     " ",
                     r.dept_name
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: r.late ? "dws-late" : "", children: r.period_end }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Pill, { tone: r.state === "open" ? "warn" : r.state === "done" ? "ok" : "info", children: r.state === "open" ? "\u5F85\u6267\u884C\u4EBA\u586B\u62A5" : r.state === "done" ? "\u672C\u671F\u5DF2\u5BA1\u7ED3" : "\u5BA1\u6838\u6D41\u8F6C\u4E2D" }) })
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: r.late ? "dws-late" : "", children: r.period_end }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Pill, { tone: r.state === "open" ? "warn" : r.state === "done" ? "ok" : "info", children: r.state === "open" ? "\u5F85\u6267\u884C\u4EBA\u586B\u62A5" : r.state === "done" ? "\u672C\u671F\u5DF2\u5BA1\u7ED3" : "\u5BA1\u6838\u6D41\u8F6C\u4E2D" }) })
                 ]
               },
               r.report_id
@@ -44414,7 +45020,7 @@ function WeeklyDueDrawer({
 }
 
 // src/views/CockpitView.jsx
-var import_jsx_runtime8 = require("react/jsx-runtime");
+var import_jsx_runtime9 = require("react/jsx-runtime");
 function CockpitView({
   me,
   cats,
@@ -44428,7 +45034,7 @@ function CockpitView({
   const isTopCompany = Boolean(me?.principal || me?.inspector || me?.sup_admin || me?.platform_admin);
   const isLeadLeader = Boolean(!isTopCompany && (me?.dept_leader_of || []).length > 0);
   const isDeptOnly = !isTopCompany && !isLeadLeader;
-  const myManagedDepts = (0, import_react8.useMemo)(() => [
+  const myManagedDepts = (0, import_react9.useMemo)(() => [
     .../* @__PURE__ */ new Set([
       ...me?.dept_head_of || [],
       ...me?.dept_admin_of || [],
@@ -44436,12 +45042,12 @@ function CockpitView({
       ...me?.member_dept_ids || []
     ])
   ], [me]);
-  const [viewMode, setViewMode] = (0, import_react8.useState)(isLeadLeader ? "mine" : "all");
-  const [lockedDeptId, setLockedDeptId] = (0, import_react8.useState)(() => myManagedDepts[0] ? String(myManagedDepts[0]) : "");
-  const [dark, setDark] = (0, import_react8.useState)(false);
-  const [weeklyDrawerOpen, setWeeklyDrawerOpen] = (0, import_react8.useState)(false);
-  const [roleMode, setRoleMode] = (0, import_react8.useState)("resp");
-  const [filter2, setFilter] = (0, import_react8.useState)({
+  const [viewMode, setViewMode] = (0, import_react9.useState)(isLeadLeader ? "mine" : "all");
+  const [lockedDeptId, setLockedDeptId] = (0, import_react9.useState)(() => myManagedDepts[0] ? String(myManagedDepts[0]) : "");
+  const [dark, setDark] = (0, import_react9.useState)(false);
+  const [weeklyDrawerOpen, setWeeklyDrawerOpen] = (0, import_react9.useState)(false);
+  const [roleMode, setRoleMode] = (0, import_react9.useState)("resp");
+  const [filter2, setFilter] = (0, import_react9.useState)({
     categoryId: null,
     deptId: null,
     executor: null,
@@ -44449,16 +45055,16 @@ function CockpitView({
     kpiMode: null
     // 'overdue' | 'coop_lag' | 'due_month'
   });
-  const [visibleCatIds, setVisibleCatIds] = (0, import_react8.useState)(
+  const [visibleCatIds, setVisibleCatIds] = (0, import_react9.useState)(
     () => new Set((cats || []).filter((c) => c.enabled && c.in_cockpit_chart !== false).map((c) => c.id))
   );
-  (0, import_react8.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     setVisibleCatIds(new Set((cats || []).filter((c) => c.enabled && c.in_cockpit_chart !== false).map((c) => c.id)));
   }, [cats]);
-  const [ds, setDs] = (0, import_react8.useState)(null);
-  const [loading, setLoading] = (0, import_react8.useState)(true);
-  const [err, setErr] = (0, import_react8.useState)(null);
-  const scopeParams = (0, import_react8.useMemo)(() => {
+  const [ds, setDs] = (0, import_react9.useState)(null);
+  const [loading, setLoading] = (0, import_react9.useState)(true);
+  const [err, setErr] = (0, import_react9.useState)(null);
+  const scopeParams = (0, import_react9.useMemo)(() => {
     if (isDeptOnly) {
       return { scope: "dept", view_mode: "all", dept_id: lockedDeptId ? Number(lockedDeptId) : void 0 };
     }
@@ -44474,7 +45080,7 @@ function CockpitView({
     });
     api(`/cockpit/dataset?${qs.toString()}`).then((b) => setDs(b)).catch((e2) => setErr(e2.message || "\u52A0\u8F7D\u9A7E\u9A76\u8231\u6570\u636E\u5931\u8D25")).finally(() => setLoading(false));
   };
-  (0, import_react8.useEffect)(() => {
+  (0, import_react9.useEffect)(() => {
     loadDataset();
   }, [scopeParams.scope, scopeParams.view_mode, scopeParams.dept_id]);
   const rawTasks = ds?.tasks || [];
@@ -44483,20 +45089,29 @@ function CockpitView({
   const today = bounds.today || "";
   const weekEnd = bounds.week_end || "";
   const monthEnd = bounds.month_end || "";
-  const allTasksByCode = (0, import_react8.useMemo)(
+  const allTasksByCode = (0, import_react9.useMemo)(
     () => new Map(rawTasks.map((t) => [t.code, t])),
     [rawTasks]
   );
-  const hasEnabledCats = (0, import_react8.useMemo)(
+  const hasEnabledCats = (0, import_react9.useMemo)(
     () => (cats || []).some((c) => c.enabled),
     [cats]
   );
-  const { filteredTasks, filteredBranches, fCodes } = (0, import_react8.useMemo)(() => {
+  const { filteredTasks, filteredBranches, fCodes } = (0, import_react9.useMemo)(() => {
     const matchTask = (tk) => {
       if (tk.included === false) return false;
       if (hasEnabledCats && !visibleCatIds.has(tk.category_id)) return false;
       if (filter2.categoryId && tk.category_id !== filter2.categoryId) return false;
-      if (filter2.dueDate && tk.deadline !== filter2.dueDate) return false;
+      if (filter2.dueDate) {
+        if (roleMode === "coop") {
+          const hitCoopDue = (tk.coop_branches || []).some(
+            (b) => b.deadline === filter2.dueDate && (!filter2.deptId || String(b.dept_id) === String(filter2.deptId))
+          );
+          if (!hitCoopDue) return false;
+        } else if (tk.deadline !== filter2.dueDate) {
+          return false;
+        }
+      }
       if (filter2.kpiMode === "overdue" && !(tk.overdue_resp_depts || []).length) return false;
       if (filter2.kpiMode === "coop_lag" && !(tk.lagging_coop_depts || []).length) return false;
       if (filter2.kpiMode === "due_month" && !(tk.deadline && tk.deadline >= today && tk.deadline <= monthEnd && tk.stage !== "archived")) return false;
@@ -44521,12 +45136,22 @@ function CockpitView({
     const fBranches = rawBranches.filter((br) => codeSet.has(br.code));
     return { filteredTasks: fTasks, filteredBranches: fBranches, fCodes: codeSet };
   }, [rawTasks, rawBranches, filter2, roleMode, today, monthEnd, hasEnabledCats, visibleCatIds]);
-  const { filteredWeeklyReports, filteredPendingSteps } = (0, import_react8.useMemo)(() => {
-    const wReps = (ds?.weekly_due_reports || []).filter((r) => fCodes.has(r.code));
-    const pSteps = (ds?.pending_steps || []).filter((s) => fCodes.has(s.code));
+  const { filteredWeeklyReports, filteredPendingSteps } = (0, import_react9.useMemo)(() => {
+    const wReps = (ds?.weekly_due_reports || []).filter((r) => {
+      if (!fCodes.has(r.code)) return false;
+      if ((r.branch_kind || "resp") !== roleMode) return false;
+      if (filter2.deptId && String(r.dept_id) !== String(filter2.deptId)) return false;
+      return true;
+    });
+    const pSteps = (ds?.pending_steps || []).filter((s) => {
+      if (!fCodes.has(s.code)) return false;
+      if (s.dept_id && (s.branch_kind || "resp") !== roleMode) return false;
+      if (filter2.deptId && s.dept_id && String(s.dept_id) !== String(filter2.deptId)) return false;
+      return true;
+    });
     return { filteredWeeklyReports: wReps, filteredPendingSteps: pSteps };
-  }, [ds, fCodes]);
-  const dynamicTrend = (0, import_react8.useMemo)(() => {
+  }, [ds, fCodes, filter2.deptId, roleMode]);
+  const dynamicTrend = (0, import_react9.useMemo)(() => {
     const weeks = ds?.bounds?.weeks_12;
     if (!Array.isArray(weeks) || !weeks.length) return ds?.trend || [];
     const seen = /* @__PURE__ */ new Set();
@@ -44546,7 +45171,8 @@ function CockpitView({
         if (dl && ws <= dl && dl <= we) {
           dueCnt += 1;
           const isDone = t.stage === "archived" || Boolean(t.done);
-          if (isDone && (!t.archived_at || t.archived_at <= dl)) {
+          const archD = String(t.archived_at || "").slice(0, 10);
+          if (isDone && (!archD || archD <= dl)) {
             doneCnt += 1;
           }
         }
@@ -44554,7 +45180,7 @@ function CockpitView({
       return { week: w.label, due: dueCnt, done_on_time: doneCnt };
     });
   }, [filteredTasks, ds]);
-  const kpi = (0, import_react8.useMemo)(() => {
+  const kpi = (0, import_react9.useMemo)(() => {
     const seen = /* @__PURE__ */ new Set();
     let total = 0;
     let active = 0;
@@ -44579,7 +45205,10 @@ function CockpitView({
       } else {
         archived += 1;
         totalDoneOrDue += 1;
-        doneOnTime += 1;
+        const archDate = String(tk.archived_at || "").slice(0, 10);
+        if (!tk.deadline || !archDate || archDate <= tk.deadline) {
+          doneOnTime += 1;
+        }
       }
     }
     const onTimeRate = totalDoneOrDue > 0 ? Math.round(doneOnTime * 100 / totalDoneOrDue) : 100;
@@ -44588,7 +45217,7 @@ function CockpitView({
     ).length;
     const extraPending = filteredPendingSteps.filter((s) => s.stage !== "report").length;
     const weeklyDone = repDone;
-    const weeklyTotal = filteredWeeklyReports.length + extraPending;
+    const weeklyTotal = filteredWeeklyReports.length;
     return {
       total,
       active,
@@ -44599,10 +45228,11 @@ function CockpitView({
       dueMonth,
       weeklyDone,
       weeklyTotal,
+      extraPending,
       onTimeRate
     };
   }, [filteredTasks, filteredWeeklyReports, filteredPendingSteps, today, weekEnd, monthEnd]);
-  const activeFilterLabels = (0, import_react8.useMemo)(() => {
+  const activeFilterLabels = (0, import_react9.useMemo)(() => {
     const tags = [];
     if (filter2.categoryId) {
       const cn = (cats || []).find((c) => c.id === filter2.categoryId)?.name;
@@ -44637,12 +45267,12 @@ function CockpitView({
     kpiMode: null
   });
   const canPersistCat = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
-  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: `dws-cockpit ${dark ? "dark" : ""}`, "data-testid": "sup-view-body-cockpit", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-topbar", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { style: { fontWeight: 700, fontSize: 13.5 }, children: isDeptOnly ? `\u90E8\u95E8\u6267\u884C\u9A7E\u9A76\u8231 \xB7 ${deptNames?.[lockedDeptId] || "\u672C\u90E8\u95E8"}` : scopeName ? `${scopeName} \xB7 \u7763\u529E\u6307\u6325\u9A7E\u9A76\u8231` : "\u5168\u5C40\u7763\u529E\u6307\u6325\u9A7E\u9A76\u8231" }),
-        isLeadLeader && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-tabs-sm", "data-testid": "sup-ck-scope-toggle", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: `dws-cockpit ${dark ? "dark" : ""}`, "data-testid": "sup-view-body-cockpit", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-ck-topbar", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { fontWeight: 700, fontSize: 13.5 }, children: isDeptOnly ? `\u90E8\u95E8\u6267\u884C\u9A7E\u9A76\u8231 \xB7 ${deptNames?.[lockedDeptId] || "\u672C\u90E8\u95E8"}` : scopeName ? `${scopeName} \xB7 \u7763\u529E\u6307\u6325\u9A7E\u9A76\u8231` : "\u5168\u5C40\u7763\u529E\u6307\u6325\u9A7E\u9A76\u8231" }),
+        isLeadLeader && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-tabs-sm", "data-testid": "sup-ck-scope-toggle", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             "button",
             {
               type: "button",
@@ -44655,7 +45285,7 @@ function CockpitView({
               children: "\u6211\u5206\u7BA1/\u7275\u5934\u7684"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             "button",
             {
               type: "button",
@@ -44669,7 +45299,7 @@ function CockpitView({
             }
           )
         ] }),
-        isDeptOnly && myManagedDepts.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+        isDeptOnly && myManagedDepts.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
           "select",
           {
             className: "dws-in sm auto",
@@ -44678,21 +45308,21 @@ function CockpitView({
               setLockedDeptId(e2.target.value);
               resetFilter();
             },
-            children: myManagedDepts.map((id) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("option", { value: id, children: deptNames?.[id] || `#${id}` }, id))
+            children: myManagedDepts.map((id) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("option", { value: id, children: deptNames?.[id] || `#${id}` }, id))
           }
         ),
-        activeFilterLabels.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+        activeFilterLabels.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
           "div",
           {
             style: { display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
             "data-testid": "sup-ck-filter-bar",
             children: [
-              activeFilterLabels.map((tg) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(Pill, { tone: "info", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { children: [
+              activeFilterLabels.map((tg) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(Pill, { tone: "info", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { children: [
                   "\u5F53\u524D\u8054\u52A8\u89C6\u89D2\uFF1A",
                   tg.label
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
                   "button",
                   {
                     type: "button",
@@ -44702,7 +45332,7 @@ function CockpitView({
                   }
                 )
               ] }, tg.key)),
-              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
                 "button",
                 {
                   type: "button",
@@ -44716,9 +45346,9 @@ function CockpitView({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("button", { type: "button", className: "dws-mini", onClick: loadDataset, disabled: loading, children: loading ? "\u540C\u6B65\u4E2D\u2026" : "\u5237\u65B0\u6570\u636E" }),
-        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: loadDataset, disabled: loading, children: loading ? "\u540C\u6B65\u4E2D\u2026" : "\u5237\u65B0\u6570\u636E" }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
           "button",
           {
             type: "button",
@@ -44733,22 +45363,22 @@ function CockpitView({
         )
       ] })
     ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dws-err", children: err }),
-    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-kpis", "data-testid": "sup-ck-kpis", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+    err && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-err", children: err }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-ck-kpis", "data-testid": "sup-ck-kpis", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "button",
         {
           type: "button",
-          className: "dws-ck-kpi",
+          className: "dws-ck-kpi acc-brand",
           "data-testid": "sup-ck-kpi-active",
           onClick: () => setListModal({
             title: "\u7763\u529E\u4E8B\u9879\u660E\u7EC6\uFF08\u6309\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u4E25\u683C\u53BB\u91CD\uFF0C\u4E0E\u73AF\u56FE\u53E3\u5F84\u4E00\u81F4\uFF09",
             tasks: filteredTasks
           }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u7763\u529E\u4E8B\u9879\u603B\u6570" }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-val brand", children: kpi.total }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-ck-kpi-sub", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u7763\u529E\u4E8B\u9879\u603B\u6570" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-val brand", children: kpi.total }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-ck-kpi-sub", children: [
               "\u5728\u529E ",
               kpi.active,
               " \xB7 \u5DF2\u7ED3\u9879 ",
@@ -44757,93 +45387,99 @@ function CockpitView({
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "button",
         {
           type: "button",
           "data-testid": "sup-ck-kpi-overdue",
-          className: `dws-ck-kpi ${filter2.kpiMode === "overdue" ? "on" : ""}`,
+          className: `dws-ck-kpi ${kpi.respOverdue > 0 ? "acc-bad" : "acc-idle"} ${filter2.kpiMode === "overdue" ? "on" : ""}`,
           onClick: () => setFilter({ ...filter2, kpiMode: filter2.kpiMode === "overdue" ? null : "overdue" }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u4E3B\u529E\u8D85\u671F\u9884\u8B66" }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: `dws-ck-kpi-val ${kpi.respOverdue > 0 ? "bad" : ""}`, children: kpi.respOverdue }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u70B9\u51FB\u7B5B\u9009\u7EA2\u706F\u4E3B\u529E\u4E8B\u9879" })
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u4E3B\u529E\u8D85\u671F\u9884\u8B66" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: `dws-ck-kpi-val ${kpi.respOverdue > 0 ? "bad" : ""}`, children: kpi.respOverdue }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u70B9\u51FB\u7B5B\u9009\u7EA2\u706F\u4E3B\u529E\u4E8B\u9879" })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "button",
         {
           type: "button",
           "data-testid": "sup-ck-kpi-cooplag",
-          className: `dws-ck-kpi ${filter2.kpiMode === "coop_lag" ? "on" : ""}`,
+          className: `dws-ck-kpi ${kpi.coopLag > 0 ? "acc-warn" : "acc-idle"} ${filter2.kpiMode === "coop_lag" ? "on" : ""}`,
           onClick: () => setFilter({ ...filter2, kpiMode: filter2.kpiMode === "coop_lag" ? null : "coop_lag" }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u534F\u529E\u6EDE\u540E\u63D0\u9192" }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: `dws-ck-kpi-val ${kpi.coopLag > 0 ? "warn" : ""}`, children: kpi.coopLag }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u72EC\u7ACB\u76D1\u6D4B\u4E0D\u6C61\u67D3\u4E3B\u529E\u72B6\u6001" })
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u534F\u529E\u6EDE\u540E\u63D0\u9192" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: `dws-ck-kpi-val ${kpi.coopLag > 0 ? "warn" : ""}`, children: kpi.coopLag }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u72EC\u7ACB\u76D1\u6D4B\u4E0D\u6C61\u67D3\u4E3B\u529E\u72B6\u6001" })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "button",
         {
           type: "button",
           "data-testid": "sup-ck-kpi-due",
-          className: `dws-ck-kpi ${filter2.kpiMode === "due_month" ? "on" : ""}`,
+          className: `dws-ck-kpi acc-blue ${filter2.kpiMode === "due_month" ? "on" : ""}`,
           onClick: () => setFilter({ ...filter2, kpiMode: filter2.kpiMode === "due_month" ? null : "due_month" }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u4E34\u671F\uFF08\u672C\u5468 / \u672C\u6708\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-ck-kpi-val", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u4E34\u671F\uFF08\u672C\u5468 / \u672C\u6708\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-ck-kpi-val", children: [
               kpi.dueWeek,
               " / ",
               kpi.dueMonth
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u8FD1\u671F\u4E3B\u529E\u5230\u671F\u7A97\u53E3" })
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u8FD1\u671F\u4E3B\u529E\u5230\u671F\u7A97\u53E3" })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "button",
         {
           type: "button",
-          className: "dws-ck-kpi",
+          className: "dws-ck-kpi acc-teal",
           "data-testid": "sup-ck-weekly-due",
           onClick: () => setWeeklyDrawerOpen(true),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u672C\u5468\u5E94\u529E\uFF08\u5DF2\u529E/\u5E94\u529E\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-ck-kpi-val brand", children: [
-              kpi.weeklyDone,
-              "/",
-              kpi.weeklyTotal
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u672C\u5468\u5E94\u529E\uFF08\u5DF2\u529E/\u5E94\u529E\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-ck-kpi-val brand", children: [
+                kpi.weeklyDone,
+                "/",
+                kpi.weeklyTotal
+              ] }),
+              kpi.extraPending > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(Pill, { tone: "info", children: [
+                "\u5F85\u7B7E\u6279 ",
+                kpi.extraPending
+              ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u5468\u90E8\u7F72\u9010\u5BA1 \xB7 \u6708\u5EA6\u6298\u53E0\u6279\u5BA1" })
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-sub", children: roleMode === "coop" ? "\u914D\u5408\u534F\u540C\u5468\u671F\u5355" : "\u5468\u90E8\u7F72\u9010\u5BA1 \xB7 \u6708\u5EA6\u6298\u53E0\u6279\u5BA1" })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         "button",
         {
           type: "button",
-          className: "dws-ck-kpi",
+          className: "dws-ck-kpi acc-ok",
           "data-testid": "sup-ck-kpi-rate",
           onClick: () => setListModal({
             title: "\u5DF2\u529E\u7ED3\u5F52\u6863\u4E8B\u9879",
             tasks: filteredTasks.filter((t) => t.stage === "archived")
           }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u6309\u671F\u529E\u7ED3\u7387" }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dws-ck-kpi-val", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-lbl", children: "\u6309\u671F\u529E\u7ED3\u7387" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-ck-kpi-val", children: [
               kpi.onTimeRate,
               "%"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u5DF2\u5F52\u6863\u4E0E\u5230\u671F\u7EFC\u5408\u8FBE\u6210" })
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-ck-kpi-sub", children: "\u5DF2\u5F52\u6863\u4E0E\u5230\u671F\u7EFC\u5408\u8FBE\u6210" })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-grid-mid", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-ck-grid-mid", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         CockpitRankingBox,
         {
           isDeptScope: isDeptOnly,
@@ -44864,7 +45500,7 @@ function CockpitView({
           dark
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         CockpitCategoryDonut,
         {
           cats,
@@ -44880,12 +45516,14 @@ function CockpitView({
           dark
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         CockpitTrendAndCalendar,
         {
           trend: dynamicTrend,
           today,
           tasks: filteredTasks,
+          roleMode,
+          activeDeptId: filter2.deptId,
           activeDueDate: filter2.dueDate,
           onToggleDueDate: (dStr) => setFilter({
             ...filter2,
@@ -44895,19 +45533,20 @@ function CockpitView({
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dws-ck-dock", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-ck-dock", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         CockpitQA,
         {
           scopeParams,
           filter: filter2,
           roleMode,
           visibleCatIds,
+          tasks: filteredTasks,
           allTasksByCode,
           onPickTask
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         PriorityActionCards,
         {
           tasks: filteredTasks,
@@ -44922,7 +45561,7 @@ function CockpitView({
         }
       )
     ] }),
-    weeklyDrawerOpen && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+    weeklyDrawerOpen && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
       WeeklyDueDrawer,
       {
         cats,
@@ -44946,11 +45585,11 @@ function CockpitView({
 }
 
 // src/views/LedgerView.jsx
-var import_react10 = __toESM(require("react"), 1);
+var import_react11 = __toESM(require("react"), 1);
 
 // src/views/TodoView.jsx
-var import_react9 = __toESM(require("react"), 1);
-var import_jsx_runtime9 = require("react/jsx-runtime");
+var import_react10 = __toESM(require("react"), 1);
+var import_jsx_runtime10 = require("react/jsx-runtime");
 var APPROVE_KINDS = [
   "accept_approve",
   "report_approve",
@@ -44959,38 +45598,21 @@ var APPROVE_KINDS = [
   "assess_approve"
 ];
 function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, onPickTask }) {
-  const [closed, setClosed] = (0, import_react9.useState)({});
-  const [busy, setBusy] = (0, import_react9.useState)(false);
-  const [err, setErr] = (0, import_react9.useState)(null);
-  const taskById = (0, import_react9.useMemo)(() => new Map((tasks || []).map((x) => [x.id, x])), [tasks]);
-  const catById = (0, import_react9.useMemo)(() => new Map((cats || []).map((c) => [c.id, c])), [cats]);
+  const [busy, setBusy] = (0, import_react10.useState)(false);
+  const [err, setErr] = (0, import_react10.useState)(null);
+  const taskById = (0, import_react10.useMemo)(() => new Map((tasks || []).map((x) => [x.id, x])), [tasks]);
   const items = (todos || []).filter((td) => APPROVE_KINDS.includes(td.kind));
   const reads = (todos || []).filter((td) => td.kind === "read");
-  const byCat = (0, import_react9.useMemo)(() => {
+  const byCat = (0, import_react10.useMemo)(() => {
     const m2 = /* @__PURE__ */ new Map();
     for (const td of items) {
       const tk = taskById.get(td.task_id);
-      const cid = tk ? tk.category_id : 0;
+      const cid = tk ? tk.category_id : td.category_id || 0;
       if (!m2.has(cid)) m2.set(cid, []);
       m2.get(cid).push({ td, tk });
     }
-    return m2;
+    return [...m2.entries()];
   }, [items, taskById]);
-  const quickApprove = async (stepId) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api(`/steps/${stepId}`, {
-        method: "POST",
-        body: JSON.stringify({ action: "approve" })
-      });
-      onActed();
-    } catch (e2) {
-      setErr(e2.message);
-    } finally {
-      setBusy(false);
-    }
-  };
   const quickRead = async (stepId) => {
     setBusy(true);
     setErr(null);
@@ -45006,83 +45628,26 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, onPickTa
       setBusy(false);
     }
   };
-  const batch = async (rows) => {
-    setBusy(true);
-    setErr(null);
-    const failed = [];
-    for (const { td } of rows) {
-      if (td.score_required) {
-        failed.push(`${td.code}: \u529E\u7ED3\u9500\u9879\u9700\u8FDB\u8BE6\u60C5\u56DB\u6863\u6253\u5206`);
-        continue;
-      }
-      try {
-        await api(`/steps/${td.step_id}`, {
-          method: "POST",
-          body: JSON.stringify({ action: "approve" })
-        });
-      } catch (e2) {
-        failed.push(`${td.code}: ${e2.message}`);
-      }
-    }
-    if (failed.length) setErr(`\u4EE5\u4E0B\u4E8B\u9879\u9700\u9010\u6761\u5904\u7406\uFF1A${failed.join("\uFF1B")}`);
-    setBusy(false);
-    onActed();
-  };
   if (!items.length && !reads.length) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { "data-testid": "sup-approve-groups", style: { marginBottom: 14 }, children: [
-    err && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "dws-err", children: err }),
-    [...byCat.entries()].map(([cid, rows]) => {
-      const cat = catById.get(cid);
-      const isWeekly = cat?.config?.default_freq === "weekly" || (cat?.name || "").includes("\u5468\u6708\u4F1A");
-      const rate = (stats?.rates || {})[cid] || (stats?.rates || {})[String(cid)];
-      const pct = rate && rate.total > 0 ? Math.round(rate.reported * 100 / rate.total) : null;
-      const open = closed[cid] === void 0 ? true : !closed[cid];
-      const deptSummary = [...new Set(rows.map((x) => x.td.dept_name || deptNames?.[x.td.dept_id]).filter(Boolean))].slice(0, 4).join("\u3001");
-      return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-approve-group", "data-testid": `sup-approve-group-${cid}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-          "div",
-          {
-            className: "dws-approve-head",
-            onClick: () => setClosed({ ...closed, [cid]: open }),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-caret", children: open ? "\u25BE" : "\u25B8" }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("b", { children: cat?.name || "\u7763\u529E\u5BA1\u6279\u4E8B\u9879" }),
-              !isWeekly && pct !== null && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-rate", "data-testid": `sup-approve-rate-${cid}`, children: [
-                "\u4E0A\u62A5\u7387 ",
-                pct,
-                "%\uFF08",
-                rate.reported,
-                "/",
-                rate.total,
-                "\uFF09"
-              ] }),
-              deptSummary && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
-                "\u6D89\u53CA\uFF1A",
-                deptSummary
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-count", children: [
-                rows.length,
-                " \u4EF6\u5F85\u5BA1"
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-                "button",
-                {
-                  type: "button",
-                  className: "dws-mini pri",
-                  "data-testid": `sup-approve-batch-${cid}`,
-                  disabled: busy,
-                  onClick: (e2) => {
-                    e2.stopPropagation();
-                    batch(rows);
-                  },
-                  children: "\u6536\u9F50\u4E00\u952E\u6279\u91CF\u901A\u8FC7"
-                }
-              )
-            ]
-          }
-        ),
-        open && rows.map(({ td, tk }) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { "data-testid": "sup-approve-groups", style: { marginBottom: 14 }, children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-err", children: err }),
+    byCat.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      CategoryStepAccordion,
+      {
+        cats,
+        groups: byCat,
+        rates: stats?.rates || {},
+        deptNames,
+        groupTestIdPrefix: "sup-approve-group",
+        batchTestIdPrefix: "sup-approve-batch",
+        rateTestIdPrefix: "sup-approve-rate",
+        fallbackTitle: "\u7763\u529E\u5BA1\u6279\u4E8B\u9879",
+        getStepId: ({ td }) => td.step_id,
+        getCode: ({ td }) => td.code,
+        getDeptLabel: ({ td }) => td.dept_name || deptNames?.[td.dept_id],
+        needsScoring: ({ td }) => Boolean(td.score_required),
+        onActed,
+        renderRow: ({ td, tk }, { busy: rowBusy, approveOne }) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
           "div",
           {
             className: "dws-todo",
@@ -45093,33 +45658,33 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, onPickTa
               onPickTask(tk || { id: td.task_id, code: td.code, title: td.title });
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: TODO_TONES[td.kind] || "info", children: TODO_KIND_NAMES[td.kind] || td.kind }),
-              td.branch_label && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(Pill, { tone: td.branch_kind === "coop" ? "muted" : "info", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Pill, { tone: TODO_TONES[td.kind] || "info", children: TODO_KIND_NAMES[td.kind] || td.kind }),
+              td.branch_label && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(Pill, { tone: td.branch_kind === "coop" ? "muted" : "info", children: [
                 td.branch_label,
                 td.dept_name ? `\xB7${td.dept_name}` : ""
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-todo-text", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-code", children: td.code }),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dws-todo-text", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-code", children: td.code }),
                 " ",
                 td.title,
                 td.role ? `\uFF08${STEP_ROLE_NAMES[td.role] || td.role}\uFF09` : "",
-                td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-muted", children: [
+                td.period_end ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dws-muted", children: [
                   " \xB7 \u622A\u6B62 ",
                   td.period_end
                 ] }) : "",
-                td.late && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-late", children: " \xB7 \u672A\u6309\u65F6\u53CD\u9988" })
+                td.late && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-late", children: " \xB7 \u672A\u6309\u65F6\u53CD\u9988" })
               ] }),
-              !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              !td.score_required && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                 "button",
                 {
                   type: "button",
                   className: "dws-mini pri",
-                  disabled: busy,
-                  onClick: () => quickApprove(td.step_id),
+                  disabled: rowBusy,
+                  onClick: () => approveOne(td.step_id),
                   children: "\u901A\u8FC7"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                 "button",
                 {
                   type: "button",
@@ -45131,22 +45696,22 @@ function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, onPickTa
             ]
           },
           td.step_id
-        ))
-      ] }, cid);
-    }),
-    reads.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-approve-group", "data-testid": "sup-approve-reads", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-approve-head", style: { cursor: "default", marginBottom: 6 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("b", { children: "\u6284\u9001\u5F85\u9605" }),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-count", children: reads.length })
+        )
+      }
+    ),
+    reads.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-approve-group", "data-testid": "sup-approve-reads", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-approve-head", style: { cursor: "default", marginBottom: 6 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("b", { children: "\u6284\u9001\u5F85\u9605" }),
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-count", children: reads.length })
       ] }),
-      reads.map((td) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-todo", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "muted", children: "\u5F85\u9605" }),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-todo-text", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-code", children: td.code }),
+      reads.map((td) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-todo", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Pill, { tone: "muted", children: "\u5F85\u9605" }),
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dws-todo-text", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-code", children: td.code }),
           " ",
           td.title
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", disabled: busy, onClick: () => quickRead(td.step_id), children: "\u6807\u4E3A\u5DF2\u9605" })
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: "dws-mini", disabled: busy, onClick: () => quickRead(td.step_id), children: "\u6807\u4E3A\u5DF2\u9605" })
       ] }, td.step_id))
     ] })
   ] });
@@ -45161,106 +45726,125 @@ function TodosBlock({
   tasks,
   load
 }) {
-  if (!Array.isArray(items) || items.length === 0) return null;
+  const [ackMsg, setAckMsg] = (0, import_react10.useState)(null);
+  const [ackErr, setAckErr] = (0, import_react10.useState)(null);
+  const handleAck = async (directiveId, code) => {
+    setAckErr(null);
+    try {
+      await api(`/directives/${directiveId}/ack`, { method: "POST" });
+      setAckMsg(`\u5DF2\u786E\u8BA4\u77E5\u6653\u300C${code || ""}\u300D\u9886\u5BFC\u6700\u65B0\u8981\u6C42`);
+      setTimeout(() => setAckMsg(null), 2400);
+      if (load) load();
+    } catch (e2) {
+      setAckErr(e2.message || "\u786E\u8BA4\u77E5\u6653\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+    }
+  };
+  if (!Array.isArray(items) || items.length === 0) {
+    return ackMsg ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-info", children: ackMsg }) : null;
+  }
   if (collapsible && !todosExpanded) {
-    return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-todos", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(Pill, { tone: "warn", children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-todos", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(Pill, { tone: "warn", children: [
         "\u5F85\u529E ",
         items.length
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { style: { color: "#243330", fontWeight: 500 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { style: { color: "#243330", fontWeight: 500 }, children: [
         "\u60A8\u5F53\u524D\u6709 ",
         items.length,
         " \u9879\u5F85\u5904\u7406\u6216\u9886\u5BFC\u6700\u65B0\u8981\u6C42\u5F85\u77E5\u6653\u4E8B\u9879"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini pri", onClick: () => setTodosExpanded(true), children: "\u5C55\u5F00\u5904\u7406" })
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { flex: 1 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: "dws-mini pri", onClick: () => setTodosExpanded(true), children: "\u5C55\u5F00\u5904\u7406" })
     ] });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card", "data-testid": "sup-todos", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card-head static", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-card-title", children: "\u5F85\u6211\u7ECF\u529E\u4E0E\u77E5\u6653" }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-count", children: items.length }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
-      collapsible && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setTodosExpanded(false), children: "\u6536\u8D77" })
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-card", "data-testid": "sup-todos", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-card-head static", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-card-title", children: "\u5F85\u6211\u7ECF\u529E\u4E0E\u77E5\u6653" }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-count", children: items.length }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { flex: 1 } }),
+      collapsible && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setTodosExpanded(false), children: "\u6536\u8D77" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { padding: "4px 16px 12px" }, children: items.map((td, i) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-      "div",
-      {
-        className: "dws-todo",
-        style: { cursor: "pointer" },
-        "data-testid": `sup-todo-${td.kind}-${td.report_id || td.directive_id || td.dept_id || td.task_id}`,
-        onClick: (e2) => {
-          if (e2.target.tagName === "BUTTON") return;
-          if (td.kind === "mr_urge" && td.report_id) {
-            setMrOpen(td.report_id);
-            return;
-          }
-          if (!td.task_id) return;
-          const tk = (tasks || []).find((x) => x.id === td.task_id) || { id: td.task_id, code: td.code, title: td.title };
-          setDetailTask(tk);
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { padding: "4px 16px 12px" }, children: [
+      ackMsg && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-info", children: ackMsg }),
+      ackErr && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-err", children: ackErr }),
+      items.map((td, i) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+        "div",
+        {
+          className: "dws-todo",
+          style: { cursor: "pointer" },
+          "data-testid": `sup-todo-${td.kind}-${td.report_id || td.directive_id || td.dept_id || td.task_id}`,
+          onClick: (e2) => {
+            if (e2.target.tagName === "BUTTON") return;
+            if (td.kind === "mr_urge" && td.report_id) {
+              setMrOpen(td.report_id);
+              return;
+            }
+            if (!td.task_id) return;
+            const tk = (tasks || []).find((x) => x.id === td.task_id) || { id: td.task_id, code: td.code, title: td.title };
+            setDetailTask(tk);
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Pill, { tone: TODO_TONES[td.kind] || "info", children: TODO_KIND_NAMES[td.kind] || td.kind }),
+            td.branch_label && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(Pill, { tone: td.branch_kind === "coop" ? "muted" : "info", children: [
+              td.branch_label,
+              td.dept_name ? `\xB7${td.dept_name}` : ""
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-todo-text", children: td.kind === "mr_urge" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { children: [
+              "\u6708\u62A5\u50AC\u529E\uFF1A",
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("b", { children: td.month }),
+              " \xB7 ",
+              td.dept_name
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(import_jsx_runtime10.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-code", children: td.code }),
+              " ",
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: td.title }),
+              td.note && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { style: { color: "#8A5200" }, children: [
+                " \u2014 \u300C",
+                td.note,
+                "\u300D"
+              ] }),
+              td.period_end && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "dws-muted", children: [
+                " \xB7 \u622A\u6B62 ",
+                td.period_end
+              ] }),
+              td.late && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-late", children: " \xB7 \u672A\u6309\u65F6\u53CD\u9988" })
+            ] }) }),
+            td.kind === "directive" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dws-mini pri",
+                "data-testid": `sup-ack-${td.directive_id}`,
+                onClick: () => handleAck(td.directive_id, td.code),
+                children: "\u786E\u8BA4\u77E5\u6653"
+              }
+            ),
+            td.kind === "mr_urge" && td.report_id && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dws-mini pri",
+                onClick: () => setMrOpen(td.report_id),
+                children: "\u7F16\u5199\u6708\u62A5"
+              }
+            ),
+            td.task_id && td.kind !== "directive" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dws-mini pri",
+                onClick: () => {
+                  const tk = (tasks || []).find((x) => x.id === td.task_id) || { id: td.task_id, code: td.code, title: td.title };
+                  setDetailTask(tk);
+                },
+                children: td.kind === "branch_assign" ? "\u53BB\u6307\u6D3E" : td.kind === "branch_plan" ? "\u62DF\u5B9A\u65B9\u6848" : td.kind === "report_fill" ? "\u53BB\u586B\u62A5" : "\u67E5\u9605"
+              }
+            )
+          ]
         },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: TODO_TONES[td.kind] || "info", children: TODO_KIND_NAMES[td.kind] || td.kind }),
-          td.branch_label && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(Pill, { tone: td.branch_kind === "coop" ? "muted" : "info", children: [
-            td.branch_label,
-            td.dept_name ? `\xB7${td.dept_name}` : ""
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-todo-text", children: td.kind === "mr_urge" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { children: [
-            "\u6708\u62A5\u50AC\u529E\uFF1A",
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("b", { children: td.month }),
-            " \xB7 ",
-            td.dept_name
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-code", children: td.code }),
-            " ",
-            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: td.title }),
-            td.note && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { style: { color: "#8A5200" }, children: [
-              " \u2014 \u300C",
-              td.note,
-              "\u300D"
-            ] }),
-            td.period_end && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("span", { className: "dws-muted", children: [
-              " \xB7 \u622A\u6B62 ",
-              td.period_end
-            ] }),
-            td.late && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-late", children: " \xB7 \u672A\u6309\u65F6\u53CD\u9988" })
-          ] }) }),
-          td.kind === "directive" && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dws-mini pri",
-              "data-testid": `sup-ack-${td.directive_id}`,
-              onClick: () => api(`/directives/${td.directive_id}/ack`, { method: "POST" }).then(load),
-              children: "\u786E\u8BA4\u77E5\u6653"
-            }
-          ),
-          td.kind === "mr_urge" && td.report_id && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dws-mini pri",
-              onClick: () => setMrOpen(td.report_id),
-              children: "\u7F16\u5199\u6708\u62A5"
-            }
-          ),
-          td.task_id && td.kind !== "directive" && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-            "button",
-            {
-              type: "button",
-              className: "dws-mini pri",
-              onClick: () => {
-                const tk = (tasks || []).find((x) => x.id === td.task_id) || { id: td.task_id, code: td.code, title: td.title };
-                setDetailTask(tk);
-              },
-              children: td.kind === "branch_assign" ? "\u53BB\u6307\u6D3E" : td.kind === "branch_plan" ? "\u62DF\u5B9A\u65B9\u6848" : td.kind === "report_fill" ? "\u53BB\u586B\u62A5" : "\u67E5\u9605"
-            }
-          )
-        ]
-      },
-      i
-    )) })
+        i
+      ))
+    ] })
   ] });
 }
 function TodoView({
@@ -45281,7 +45865,7 @@ function TodoView({
   onActed,
   onPickTask
 }) {
-  const [roleTab, setRoleTab] = (0, import_react9.useState)("all");
+  const [roleTab, setRoleTab] = (0, import_react10.useState)("all");
   const allTodos = Array.isArray(todos) ? todos : [];
   const filteredTodos = allTodos.filter((td) => {
     if (roleTab === "all") return true;
@@ -45306,22 +45890,22 @@ function TodoView({
     return !q || `${tk.code || ""} ${tk.title || ""} ${tk.l1_cat || ""} ${tk.progress || ""}`.toLowerCase().includes(q);
   });
   const showDeptTasksCard = workTasks.length > 0 || mdepts.size > 0 || !isLeader;
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { "data-testid": "sup-view-body-todo", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-tabs-sm", "data-testid": "sup-todo-role-filter", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("button", { type: "button", className: roleTab === "all" ? "on" : "", onClick: () => setRoleTab("all"), children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { "data-testid": "sup-view-body-todo", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-tabs-sm", "data-testid": "sup-todo-role-filter", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("button", { type: "button", className: roleTab === "all" ? "on" : "", onClick: () => setRoleTab("all"), children: [
         "\u5168\u90E8\u5F85\u529E\uFF08",
         allTodos.length,
         "\uFF09"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: roleTab === "resp" ? "on" : "", onClick: () => setRoleTab("resp"), children: "\u4E3B\u529E\u5C65\u7EA6" }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: roleTab === "coop" ? "on" : "", onClick: () => setRoleTab("coop"), children: "\u914D\u5408\u534F\u540C" })
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: roleTab === "resp" ? "on" : "", onClick: () => setRoleTab("resp"), children: "\u4E3B\u529E\u5C65\u7EA6" }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: roleTab === "coop" ? "on" : "", onClick: () => setRoleTab("coop"), children: "\u914D\u5408\u534F\u540C" })
     ] }) }),
-    filteredTodos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-todos-empty", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Pill, { tone: "ok", children: "\u65E0\u5F85\u529E" }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { color: "#243330", fontWeight: 500 }, children: "\u5F53\u524D\u7B5B\u9009\u89C6\u89D2\u4E0B\u6CA1\u6709\u5F85\u60A8\u6307\u6D3E\u3001\u62DF\u5B9A\u3001\u586B\u62A5\u3001\u5BA1\u6838\u6216\u77E5\u6653\u7684\u4E8B\u9879" })
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-      fillItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(TodosBlock, { ...todosProps, items: fillItems, collapsible: false }),
-      approveAndReadItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+    filteredTodos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-todos-empty", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Pill, { tone: "ok", children: "\u65E0\u5F85\u529E" }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { color: "#243330", fontWeight: 500 }, children: "\u5F53\u524D\u7B5B\u9009\u89C6\u89D2\u4E0B\u6CA1\u6709\u5F85\u60A8\u6307\u6D3E\u3001\u62DF\u5B9A\u3001\u586B\u62A5\u3001\u5BA1\u6838\u6216\u77E5\u6653\u7684\u4E8B\u9879" })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(import_jsx_runtime10.Fragment, { children: [
+      fillItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(TodosBlock, { ...todosProps, items: fillItems, collapsible: false }),
+      approveAndReadItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
         ApproveGroups,
         {
           todos: approveAndReadItems,
@@ -45334,14 +45918,14 @@ function TodoView({
         }
       )
     ] }),
-    showDeptTasksCard && /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card", style: { marginTop: 12 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "dws-card-head static", style: { gap: 10 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-card-title", children: "\u6211\u627F\u529E / \u534F\u529E\u7684\u7763\u529E\u4E8B\u9879" }),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "dws-count", children: shownWork.length }),
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { style: { flex: 1 } }),
+    showDeptTasksCard && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-card", style: { marginTop: 12 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-card-head static", style: { gap: 10 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-card-title", children: "\u6211\u627F\u529E / \u534F\u529E\u7684\u7763\u529E\u4E8B\u9879" }),
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-count", children: shownWork.length }),
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { flex: 1 } }),
         renderFilterBar(true)
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
         CleanTaskTable,
         {
           tasks: shownWork,
@@ -45356,7 +45940,7 @@ function TodoView({
 }
 
 // src/views/LedgerView.jsx
-var import_jsx_runtime10 = require("react/jsx-runtime");
+var import_jsx_runtime11 = require("react/jsx-runtime");
 function LedgerView({
   t,
   me,
@@ -45365,6 +45949,8 @@ function LedgerView({
   todos,
   stats,
   attention,
+  pendingImports,
+  onResumeImport,
   deptNames,
   today,
   statF,
@@ -45385,13 +45971,13 @@ function LedgerView({
   });
   const shownTasks = baseFiltered.filter((tk) => !fCat || String(tk.category_id) === String(fCat));
   const exportHref = fCat ? `${API}/export/tasks?category_id=${fCat}` : `${API}/export/tasks`;
-  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { "data-testid": "sup-view-body-ledger", children: [
-    stats && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-stats", "data-testid": "sup-stats", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { "data-testid": "sup-view-body-ledger", children: [
+    stats && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-stats", "data-testid": "sup-stats", children: [
       ["active", "\u5728\u529E\u4E8B\u9879\uFF08\u7F16\u53F7\u53BB\u91CD\uFF09", stats.counts.active, ""],
       ["overdue", "\u4E3B\u529E\u8D85\u671F\u9884\u8B66", stats.counts.overdue, stats.counts.overdue > 0 ? "bad" : ""],
       ["due", "\u4E34\u671F\uFF08\u672C\u5468 / \u672C\u6708\uFF09", `${stats.counts.due_week} / ${stats.counts.due_month}`, stats.counts.due_week > 0 ? "warn" : ""],
       ["todo", "\u6211\u7684\u5F85\u529E", stats.counts.todo, stats.counts.todo > 0 ? "warn" : ""]
-    ].map(([k, label, n, tone]) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+    ].map(([k, label, n, tone]) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
       "button",
       {
         type: "button",
@@ -45399,20 +45985,42 @@ function LedgerView({
         onClick: () => setStatF(statF === k ? null : k),
         className: `dws-stat ${statF === k ? "on" : ""}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: `dws-stat-num ${tone}`, children: n }),
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-stat-label", children: label })
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: `dws-stat-num ${tone}`, children: n }),
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-stat-label", children: label })
         ]
       },
       k
     )) }),
-    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(TodosBlock, { ...todosProps, items: todos, collapsible: true }),
-    me?.inspector && Array.isArray(attention) && attention.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { "data-testid": "sup-attention", className: "dws-attn", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "dws-attn-title", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(TodosBlock, { ...todosProps, items: todos, collapsible: true }),
+    me?.inspector && Array.isArray(pendingImports) && pendingImports.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-notice-bar", "data-testid": "sup-pending-imports-bar", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(Pill, { tone: "info", children: [
+        "\u5F85\u6838\u5BF9\u7ACB\u9879 ",
+        pendingImports.length
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { style: { fontWeight: 500, color: "#14201E" }, children: [
+        "\u5B58\u5728\u672A\u786E\u8BA4\u53D1\u5E03\u7684\u5BFC\u5165\u7ACB\u9879\u6279\u6B21\uFF08",
+        pendingImports[0].filename,
+        " \u7B49\uFF09\uFF0C\u5F85\u6838\u5B9A\u300C\u662F\u5426\u7EB3\u5165\u7763\u529E\u300D\u540E\u6B63\u5F0F\u4E0B\u53D1"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { flex: 1 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        "button",
+        {
+          type: "button",
+          className: "dws-mini pri",
+          "data-testid": `sup-resume-import-${pendingImports[0].id}`,
+          onClick: () => onResumeImport && onResumeImport(pendingImports[0].id),
+          children: "\u6253\u5F00\u6838\u5BF9\u5E76\u53D1\u5E03"
+        }
+      )
+    ] }),
+    me?.inspector && Array.isArray(attention) && attention.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { "data-testid": "sup-attention", className: "dws-attn", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-attn-title", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { children: [
         "\u26A0\uFE0F \u9700\u8981\u5173\u6CE8 \xB7 AI \u586B\u62A5\u8D28\u68C0\u98CE\u9669\u63D0\u793A\uFF08",
         attention.length,
         " \u9879\uFF09"
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }, children: attention.slice(0, 5).map((a) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }, children: attention.slice(0, 5).map((a) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
         "div",
         {
           className: "dws-row",
@@ -45422,14 +46030,14 @@ function LedgerView({
             onPickTask(tk);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-code", children: a.code }),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(Pill, { tone: a.branch_kind === "coop" ? "muted" : "info", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-code", children: a.code }),
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(Pill, { tone: a.branch_kind === "coop" ? "muted" : "info", children: [
               a.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E",
               "\xB7",
               a.dept_name
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { fontWeight: 500 }, children: a.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { style: { color: "#C43228", fontSize: 12 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { fontWeight: 500 }, children: a.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { style: { color: "#C43228", fontSize: 12 }, children: [
               "\u2014 ",
               a.note
             ] })
@@ -45438,24 +46046,24 @@ function LedgerView({
         a.report_id
       )) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-card-head static", style: { gap: 10 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "dws-cat-tabs", "data-testid": "sup-cat-tabs", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-card-head static", style: { gap: 10 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-cat-tabs", "data-testid": "sup-cat-tabs", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
             "button",
             {
               type: "button",
               className: `dws-cat-tab ${!fCat ? "on" : ""}`,
               onClick: () => setFCat(""),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: "\u5168\u90E8\u4E8B\u9879" }),
-                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-cat-tab-n", children: baseFiltered.length })
+                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { children: "\u5168\u90E8\u4E8B\u9879" }),
+                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-cat-tab-n", children: baseFiltered.length })
               ]
             }
           ),
           enabledCats.map((c) => {
             const cnt = baseFiltered.filter((x) => x.category_id === c.id).length;
-            return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+            return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
               "button",
               {
                 type: "button",
@@ -45463,17 +46071,17 @@ function LedgerView({
                 className: `dws-cat-tab ${String(fCat) === String(c.id) ? "on" : ""}`,
                 onClick: () => setFCat(String(fCat) === String(c.id) ? "" : String(c.id)),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: c.name }),
-                  /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "dws-cat-tab-n", children: cnt })
+                  /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { children: c.name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-cat-tab-n", children: cnt })
                 ]
               },
               c.id
             );
           })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { flex: 1 } }),
         renderFilterBar(true),
-        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
           "a",
           {
             "data-testid": "sup-export-ledger",
@@ -45487,7 +46095,7 @@ function LedgerView({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
         CleanTaskTable,
         {
           tasks: shownTasks,
@@ -45503,8 +46111,8 @@ function LedgerView({
 }
 
 // src/views/MonthlyReportView.jsx
-var import_react11 = __toESM(require("react"), 1);
-var import_jsx_runtime11 = require("react/jsx-runtime");
+var import_react12 = __toESM(require("react"), 1);
+var import_jsx_runtime12 = require("react/jsx-runtime");
 var MR_STATUS = {
   draft: "\u672A\u5F00\u59CB",
   editing: "\u7F16\u5199\u4E2D",
@@ -45517,15 +46125,28 @@ var MR_TONES = {
   submitted: "ok",
   rejected: "danger"
 };
+var CORE_LOCKED_COLS = ["\u4EFB\u52A1\u7F16\u53F7", "\u4EFB\u52A1\u5185\u5BB9", "\u5DE5\u4F5C\u8FDB\u5C55"];
+var OPTIONAL_COLS = ["\u4E00\u4E8C\u7EA7\u5206\u7C7B", "\u4E3B\u529E\u90E8\u95E8", "\u8D23\u4EFB\u90E8\u95E8", "\u5B8C\u6210\u65F6\u9650", "\u5B8C\u6210\u72B6\u6001", "\u7C7B\u522B", "\u2160\u7EA7\u5206\u7C7B", "\u2161\u7EA7\u5206\u7C7B"];
+function normalizeTemplateCols(rawCols, kind = "resp") {
+  const arr = Array.isArray(rawCols) ? rawCols : String(rawCols || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+  const base2 = arr.length ? arr : kind === "coop" ? ["\u4EFB\u52A1\u7F16\u53F7", "\u4E3B\u529E\u90E8\u95E8", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"] : ["\u4EFB\u52A1\u7F16\u53F7", "\u4E00\u4E8C\u7EA7\u5206\u7C7B", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"];
+  const merged = [...base2];
+  for (const req of CORE_LOCKED_COLS) {
+    if (!merged.includes(req)) merged.push(req);
+  }
+  return merged.slice(0, 6);
+}
 function MReportPanel({ me, t, cats, onOpen }) {
-  const [items, setItems] = (0, import_react11.useState)(null);
-  const [tpls, setTpls] = (0, import_react11.useState)([]);
-  const [tplId, setTplId] = (0, import_react11.useState)("");
-  const [tplOpen, setTplOpen] = (0, import_react11.useState)(false);
-  const [issueBusy, setIssueBusy] = (0, import_react11.useState)(false);
-  const [urgeMsg, setUrgeMsg] = (0, import_react11.useState)(null);
-  const [panelErr, setPanelErr] = (0, import_react11.useState)(null);
-  const [month, setMonth] = (0, import_react11.useState)(() => {
+  const [items, setItems] = (0, import_react12.useState)(null);
+  const [tpls, setTpls] = (0, import_react12.useState)([]);
+  const [tplId, setTplId] = (0, import_react12.useState)("");
+  const [tplOpen, setTplOpen] = (0, import_react12.useState)(false);
+  const [issueBusy, setIssueBusy] = (0, import_react12.useState)(false);
+  const [urgeMsg, setUrgeMsg] = (0, import_react12.useState)(null);
+  const [panelErr, setPanelErr] = (0, import_react12.useState)(null);
+  const [kw, setKw] = (0, import_react12.useState)("");
+  const [statusF, setStatusF] = (0, import_react12.useState)("");
+  const [month, setMonth] = (0, import_react12.useState)(() => {
     const d = /* @__PURE__ */ new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   });
@@ -45540,8 +46161,8 @@ function MReportPanel({ me, t, cats, onOpen }) {
       api("/mreport/templates").then((b) => setTpls(Array.isArray(b?.templates) ? b.templates : [])).catch(() => setTpls([]));
     }
   };
-  (0, import_react11.useEffect)(load, [canTplAdmin]);
-  if (items === null) return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-empty", children: t("loading") });
+  (0, import_react12.useEffect)(load, [canTplAdmin]);
+  if (items === null) return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-empty", children: t("loading") });
   const safeItems = Array.isArray(items) ? items : [];
   const safeTpls = Array.isArray(tpls) ? tpls : [];
   const mrSubmitted = safeItems.filter((m2) => m2.status === "submitted").length;
@@ -45570,11 +46191,11 @@ function MReportPanel({ me, t, cats, onOpen }) {
       load();
     }).catch((e2) => setPanelErr(e2.message));
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-card", "data-testid": "sup-mreports", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-card-head static", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-card-title", children: "\u90E8\u95E8\u6708\u5EA6\u7763\u529E\u5DE5\u4F5C\u6C47\u62A5\uFF08\u514D\u9501\u76F4\u7F16 \xB7 \u4E3B\u534F\u529E\u5206\u8868\uFF09" }),
-      safeItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, marginLeft: 4 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: "dws-rate", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card", "data-testid": "sup-mreports", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card-head static", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-card-title", children: "\u90E8\u95E8\u6708\u5EA6\u7763\u529E\u5DE5\u4F5C\u6C47\u62A5\uFF08\u514D\u9501\u76F4\u7F16 \xB7 \u4E3B\u534F\u529E\u5206\u8868\uFF09" }),
+      safeItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, marginLeft: 4 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-rate", children: [
           "\u5DF2\u63D0\u4EA4 ",
           mrSubmitted,
           "/",
@@ -45583,27 +46204,27 @@ function MReportPanel({ me, t, cats, onOpen }) {
           mrPct,
           "%\uFF09"
         ] }),
-        mrEditing > 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: "dws-count", children: [
+        mrEditing > 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-count", children: [
           "\u7F16\u5199\u4E2D ",
           mrEditing
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-pbar", style: { width: 92 }, children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-pbar-fill", style: { width: `${mrPct}%` } }) })
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-pbar", style: { width: 92 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-pbar-fill", style: { width: `${mrPct}%` } }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { flex: 1 } }),
-      canTplAdmin && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
+      canTplAdmin && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(import_jsx_runtime12.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             "input",
             {
+              type: "month",
               className: "dws-in auto",
-              style: { width: 102 },
+              style: { width: 146 },
               "data-testid": "sup-mr-month",
               value: month,
-              placeholder: "YYYY-MM",
               onChange: (e2) => setMonth(e2.target.value)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
             "select",
             {
               className: "dws-in auto",
@@ -45612,12 +46233,12 @@ function MReportPanel({ me, t, cats, onOpen }) {
               value: tplId,
               onChange: (e2) => setTplId(e2.target.value),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("option", { value: "", children: t("mrTplDefault") }),
-                safeTpls.filter((tp) => tp && tp.enabled).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("option", { value: tp.id, children: tp.name }, tp.id))
+                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "", children: t("mrTplDefault") }),
+                safeTpls.filter((tp) => tp && tp.enabled).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: tp.id, children: tp.name }, tp.id))
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             Button,
             {
               variant: "primary",
@@ -45627,9 +46248,9 @@ function MReportPanel({ me, t, cats, onOpen }) {
               children: issueBusy ? "\u53D1\u8D77\u4E2D\u2026" : t("mrIssue")
             }
           ),
-          safeItems.some((m2) => m2.month === month && m2.status !== "submitted") && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Button, { variant: "outline", "data-testid": "sup-mr-urge-all", onClick: urgeAll, children: "\u4E00\u952E\u50AC\u529E\u672A\u4EA4\u90E8\u95E8" })
+          safeItems.some((m2) => m2.month === month && m2.status !== "submitted") && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: "outline", "data-testid": "sup-mr-urge-all", onClick: urgeAll, children: "\u4E00\u952E\u50AC\u529E\u672A\u4EA4\u90E8\u95E8" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
           Button,
           {
             variant: "outline",
@@ -45640,21 +46261,58 @@ function MReportPanel({ me, t, cats, onOpen }) {
         )
       ] })
     ] }),
-    urgeMsg && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-info", style: { margin: "10px 18px 0" }, children: urgeMsg }),
-    panelErr && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-err", style: { margin: "10px 18px 0" }, children: panelErr }),
-    safeItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-empty", children: [
+    urgeMsg && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-info", style: { margin: "10px 18px 0" }, children: urgeMsg }),
+    panelErr && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-err", style: { margin: "10px 18px 0" }, children: panelErr }),
+    safeItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-toolbar", style: { padding: "10px 16px 2px", margin: 0 }, "data-testid": "sup-mr-filters", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        "input",
+        {
+          className: "dws-in sm auto",
+          style: { width: 210 },
+          "data-testid": "sup-mr-kw",
+          placeholder: "\u641C\u7D22\u90E8\u95E8\u540D\u79F0 / \u6708\u62A5\u671F\u6B21\u2026",
+          value: kw,
+          onChange: (e2) => setKw(e2.target.value)
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+        "select",
+        {
+          className: "dws-in sm auto",
+          "data-testid": "sup-mr-status-filter",
+          value: statusF,
+          onChange: (e2) => setStatusF(e2.target.value),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "", children: "\u5168\u90E8\u6C47\u62A5\u72B6\u6001" }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "pending", children: "\u5F85\u63D0\u4EA4\uFF08\u672A\u5F00\u59CB / \u7F16\u5199\u4E2D / \u5DF2\u9000\u56DE\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "submitted", children: "\u5DF2\u63D0\u4EA4\u5F52\u6863" })
+          ]
+        }
+      ),
+      (kw || statusF) && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
+        setKw("");
+        setStatusF("");
+      }, children: "\u6E05\u7A7A\u7B5B\u9009" })
+    ] }),
+    safeItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-empty", children: [
       "\u6682\u65E0\u5DF2\u53D1\u8D77\u7684\u6708\u62A5\u671F\u6B21",
       me?.inspector ? "\uFF0C\u53EF\u9009\u62E9\u6708\u4EFD\u70B9\u51FB\u4E0A\u65B9\u300C\u53D1\u8D77\u672C\u671F\u6708\u62A5\u300D\u6309\u90E8\u95E8\u4E00\u952E\u5EFA\u6863" : ""
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("table", { className: "dws-table", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("tr", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { style: { width: 105 }, children: "\u671F\u6B21" }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { children: "\u627F\u529E\u90E8\u95E8 / \u4E2D\u5FC3" }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { style: { width: 175 }, children: "\u4E3B\u529E / \u914D\u5408\u53F0\u8D26\u7EDF\u8BA1" }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { style: { width: 115 }, children: "\u6C47\u62A5\u72B6\u6001" }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { style: { width: 150 }, children: "\u63D0\u4EA4\u4EBA" }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { style: { width: 175, textAlign: "right" }, children: "\u64CD\u4F5C" })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("table", { className: "dws-table", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 105 }, children: "\u671F\u6B21" }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: "\u627F\u529E\u90E8\u95E8 / \u4E2D\u5FC3" }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 175 }, children: "\u4E3B\u529E / \u914D\u5408\u53F0\u8D26\u7EDF\u8BA1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 115 }, children: "\u6C47\u62A5\u72B6\u6001" }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 150 }, children: "\u63D0\u4EA4\u4EBA" }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 175, textAlign: "right" }, children: "\u64CD\u4F5C" })
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("tbody", { children: safeItems.map((m2) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tbody", { children: safeItems.filter((m2) => {
+        if (statusF === "submitted" && m2.status !== "submitted") return false;
+        if (statusF === "pending" && m2.status === "submitted") return false;
+        const q = kw.trim().toLowerCase();
+        if (q && !`${m2.month || ""} ${m2.dept_name || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      }).map((m2) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
         "tr",
         {
           "data-testid": `sup-mr-${m2.id}`,
@@ -45664,32 +46322,34 @@ function MReportPanel({ me, t, cats, onOpen }) {
             onOpen(m2.id);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-code", children: m2.month }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { style: { fontWeight: 600, color: "#14201E" }, children: m2.dept_name }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: "dws-count", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-code", children: m2.month }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { fontWeight: 600, color: "#14201E" }, children: m2.dept_name }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-count", children: [
               "\u4E3B\u529E ",
               Number(m2.resp_count ?? m2.task_count ?? 0),
               " \xB7 \u914D\u5408 ",
               Number(m2.coop_count ?? 0)
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Pill, { tone: MR_TONES[m2.status] || "muted", children: MR_STATUS[m2.status] || m2.status }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { className: "dws-muted", style: { fontSize: 12 }, children: m2.status === "submitted" && m2.submitted_by ? `${uName(m2.submitted_by)} \u5DF2\u63D0\u4EA4` : m2.status === "editing" ? "\u7F16\u5199\u4E2D" : "\u5F85\u7F16\u5199" }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { style: { textAlign: "right" }, children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { style: { display: "inline-flex", gap: 6, justifyContent: "flex-end" }, children: [
-              me?.inspector && m2.status !== "submitted" && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: MR_TONES[m2.status] || "muted", children: MR_STATUS[m2.status] || m2.status }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { className: "dws-muted", style: { fontSize: 12 }, children: m2.status === "submitted" && m2.submitted_by ? `${uName(m2.submitted_by)} \u5DF2\u63D0\u4EA4` : m2.status === "editing" ? "\u7F16\u5199\u4E2D" : "\u5F85\u7F16\u5199" }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { textAlign: "right" }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", gap: 6, justifyContent: "flex-end" }, children: [
+              me?.inspector && m2.status !== "submitted" && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                 "button",
                 {
                   type: "button",
                   className: "dws-mini",
                   "data-testid": `sup-mr-urge-${m2.id}`,
-                  onClick: () => api(`/mreports/${m2.id}/urge`, { method: "POST" }).then(() => {
-                    setUrgeMsg(`\u5DF2\u5411 ${m2.dept_name} \u53D1\u9001\u50AC\u529E\u63D0\u9192`);
-                    load();
-                  }).catch(() => {
-                  }),
+                  onClick: () => {
+                    setPanelErr(null);
+                    api(`/mreports/${m2.id}/urge`, { method: "POST" }).then(() => {
+                      setUrgeMsg(`\u5DF2\u5411\u300C${m2.dept_name}\u300D\u53D1\u9001\u6708\u62A5\u50AC\u529E\u63D0\u9192`);
+                      load();
+                    }).catch((e2) => setPanelErr(e2.message || "\u50AC\u529E\u5931\u8D25"));
+                  },
                   children: t("mrUrge")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                 "button",
                 {
                   type: "button",
@@ -45705,7 +46365,7 @@ function MReportPanel({ me, t, cats, onOpen }) {
         m2.id
       )) })
     ] }),
-    tplOpen && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    tplOpen && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
       MRTemplateDrawer,
       {
         t,
@@ -45719,23 +46379,26 @@ function MReportPanel({ me, t, cats, onOpen }) {
   ] });
 }
 function MRTemplateDrawer({ t, cats, onClose }) {
-  const [items, setItems] = (0, import_react11.useState)(null);
-  const [edit, setEdit] = (0, import_react11.useState)(null);
-  const [err, setErr] = (0, import_react11.useState)(null);
+  const [items, setItems] = (0, import_react12.useState)(null);
+  const [edit, setEdit] = (0, import_react12.useState)(null);
+  const [err, setErr] = (0, import_react12.useState)(null);
   const load = () => {
     api("/mreport/templates").then((b) => setItems(Array.isArray(b?.templates) ? b.templates : [])).catch(() => setItems([]));
   };
-  (0, import_react11.useEffect)(load, []);
+  (0, import_react12.useEffect)(load, []);
   const startEdit = (tp) => setEdit(tp ? {
     id: tp.id,
     name: tp.name,
     secs: (tp.config?.sections || []).join("\n"),
-    tbls: (tp.config?.tables || []).map((tb) => ({
-      name: tb.name || "",
-      kind: tb.role_kind || tb.kind || "resp",
-      cols: (tb.columns || []).join(","),
-      cats: tb.categories || []
-    }))
+    tbls: (tp.config?.tables || []).map((tb) => {
+      const kd = tb.role_kind || tb.kind || "resp";
+      return {
+        name: tb.name || "",
+        kind: kd,
+        colList: normalizeTemplateCols(tb.columns, kd),
+        cats: tb.categories || []
+      };
+    })
   } : {
     name: "",
     secs: "\u4E0A\u6708\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\n\u672C\u6708\u5DE5\u4F5C\u8BA1\u5212\n\u5DE5\u4F5C\u63D0\u9192\n\u5B58\u5728\u95EE\u9898\u53CA\u5EFA\u8BAE",
@@ -45743,13 +46406,13 @@ function MRTemplateDrawer({ t, cats, onClose }) {
       {
         name: "\u4E00\u3001\u672C\u90E8\u95E8\u4E3B\u529E\u91CD\u70B9\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\u8868",
         kind: "resp",
-        cols: "\u4EFB\u52A1\u7F16\u53F7,\u4E00\u4E8C\u7EA7\u5206\u7C7B,\u4EFB\u52A1\u5185\u5BB9,\u5B8C\u6210\u65F6\u9650,\u5DE5\u4F5C\u8FDB\u5C55,\u5B8C\u6210\u72B6\u6001",
+        colList: ["\u4EFB\u52A1\u7F16\u53F7", "\u4E00\u4E8C\u7EA7\u5206\u7C7B", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"],
         cats: []
       },
       {
         name: "\u4E8C\u3001\u672C\u90E8\u95E8\u914D\u5408\u534F\u540C\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\u8868",
         kind: "coop",
-        cols: "\u4EFB\u52A1\u7F16\u53F7,\u4E3B\u529E\u90E8\u95E8,\u4EFB\u52A1\u5185\u5BB9,\u5B8C\u6210\u65F6\u9650,\u5DE5\u4F5C\u8FDB\u5C55,\u5B8C\u6210\u72B6\u6001",
+        colList: ["\u4EFB\u52A1\u7F16\u53F7", "\u4E3B\u529E\u90E8\u95E8", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"],
         cats: []
       }
     ]
@@ -45760,7 +46423,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
       name: tb.name.trim(),
       role_kind: tb.kind || "resp",
       kind: tb.kind || "resp",
-      columns: tb.cols.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+      columns: normalizeTemplateCols(tb.colList, tb.kind || "resp"),
       ...tb.cats.length ? { categories: tb.cats } : {}
     }))
   });
@@ -45774,7 +46437,10 @@ function MRTemplateDrawer({ t, cats, onClose }) {
     setEdit(null);
     load();
   }).catch((e2) => setErr(e2.message));
-  const del = (id) => api(`/mreport/templates/${id}`, { method: "DELETE" }).then(load).catch((e2) => setErr(e2.message));
+  const del = (tp) => {
+    if (!window.confirm(`\u786E\u8BA4\u5220\u9664\u6216\u505C\u7528\u6708\u62A5\u6A21\u677F\u300C${tp.name}\u300D\uFF1F`)) return;
+    api(`/mreport/templates/${tp.id}`, { method: "DELETE" }).then(load).catch((e2) => setErr(e2.message));
+  };
   const toggle = (tp) => api(`/mreport/templates/${tp.id}`, {
     method: "PUT",
     body: JSON.stringify({ enabled: !tp.enabled })
@@ -45784,18 +46450,18 @@ function MRTemplateDrawer({ t, cats, onClose }) {
     ...edit,
     tbls: edit.tbls.map((tb, j) => j === i ? { ...tb, ...patch } : tb)
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(Drawer, { testid: "sup-mr-tpl-drawer", kind: "mid", title: t("mrTplAdmin"), onClose, children: [
-    !edit && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Button, { variant: "primary", "data-testid": "sup-mr-tpl-new", onClick: () => startEdit(null), children: t("mrTplNew") }),
-    (items || []).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { "data-testid": `sup-mr-tpl-${tp.id}`, className: "dws-todo", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { children: tp.name }),
-      !tp.enabled && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Pill, { tone: "muted", children: t("mrTplDisabled") }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { flex: 1 } }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: "dws-mini", onClick: () => startEdit(tp), children: t("edit") }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: "dws-mini", onClick: () => toggle(tp), children: tp.enabled ? t("mrTplDisable") : t("mrTplEnable") }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: "dws-mini danger", onClick: () => del(tp.id), children: t("mrTplDel") })
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(Drawer, { testid: "sup-mr-tpl-drawer", kind: "mid", title: t("mrTplAdmin"), onClose, children: [
+    !edit && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: "primary", "data-testid": "sup-mr-tpl-new", onClick: () => startEdit(null), children: t("mrTplNew") }),
+    (items || []).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { "data-testid": `sup-mr-tpl-${tp.id}`, className: "dws-todo", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { children: tp.name }),
+      !tp.enabled && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: "muted", children: t("mrTplDisabled") }),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => startEdit(tp), children: t("edit") }),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => toggle(tp), children: tp.enabled ? t("mrTplDisable") : t("mrTplEnable") }),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini danger", onClick: () => del(tp), children: t("mrTplDel") })
     ] }, tp.id)),
-    edit && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { "data-testid": "sup-mr-tpl-form", style: { marginTop: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Field, { label: t("mrTplName"), children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    edit && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { "data-testid": "sup-mr-tpl-form", style: { marginTop: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field, { label: t("mrTplName"), children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
         "input",
         {
           className: "dws-in",
@@ -45804,7 +46470,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           onChange: (e2) => setEdit({ ...edit, name: e2.target.value })
         }
       ) }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Field, { label: t("mrTplSecs"), children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field, { label: t("mrTplSecs"), children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
         "textarea",
         {
           className: "dws-in",
@@ -45814,9 +46480,9 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           onChange: (e2) => setEdit({ ...edit, secs: e2.target.value })
         }
       ) }),
-      edit.tbls.map((tb, i) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-subcard", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Field, { label: t("mrTplTable"), children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      edit.tbls.map((tb, i) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-subcard", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field, { label: t("mrTplTable"), children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             "input",
             {
               className: "dws-in sm",
@@ -45824,30 +46490,63 @@ function MRTemplateDrawer({ t, cats, onClose }) {
               onChange: (e2) => setTbl(i, { name: e2.target.value })
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Field, { label: "\u5F52\u96C6\u652F\u7EBF\u53E3\u5F84", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field, { label: "\u5F52\u96C6\u652F\u7EBF\u53E3\u5F84", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
             "select",
             {
               className: "dws-in sm",
               value: tb.kind,
               onChange: (e2) => setTbl(i, { kind: e2.target.value }),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("option", { value: "resp", children: "\u4E3B\u529E\u4EFB\u52A1\u8868" }),
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("option", { value: "coop", children: "\u914D\u5408\u4EFB\u52A1\u8868" }),
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("option", { value: "all", children: "\u4E3B\u534F\u529E\u5408\u5E76" })
+                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "resp", children: "\u4E3B\u529E\u4EFB\u52A1\u8868" }),
+                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "coop", children: "\u914D\u5408\u4EFB\u52A1\u8868" }),
+                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "all", children: "\u4E3B\u534F\u529E\u5408\u5E76" })
               ]
             }
           ) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Field, { label: t("mrTplCols"), children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
-          "input",
-          {
-            className: "dws-in sm",
-            value: tb.cols,
-            onChange: (e2) => setTbl(i, { cols: e2.target.value })
-          }
-        ) }),
-        (cats || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Field, { label: t("mrTplCats"), children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { children: (cats || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("label", { className: `dws-chip ${tb.cats.includes(c.id) ? "on" : ""}`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field, { label: "\u9644\u8868\u5217\u52FE\u9009\uFF08\u6838\u5FC3\u7D22\u5F15\u4E0E\u8FDB\u5C55\u5217\u9501\u5B9A\u5FC5\u9009\uFF0C\u516C\u6587\u7248\u5F0F\u6700\u591A\u9009 6 \u5217\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { children: [
+          CORE_LOCKED_COLS.map((col) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+            "span",
+            {
+              className: "dws-chip on",
+              style: { cursor: "default", opacity: 0.9 },
+              title: "\u6838\u5FC3\u951A\u70B9\u4E0E\u76F4\u7F16\u5217\u5DF2\u9501\u5B9A\uFF0C\u9632\u6B62\u62FC\u5199\u9519\u8BEF\u5BFC\u81F4\u5931\u8054",
+              children: [
+                "\u{1F512} ",
+                col
+              ]
+            },
+            col
+          )),
+          OPTIONAL_COLS.map((col) => {
+            const curCols = tb.colList || [];
+            const checked = curCols.includes(col);
+            return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("label", { className: `dws-chip ${checked ? "on" : ""}`, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+                "input",
+                {
+                  type: "checkbox",
+                  checked,
+                  onChange: (e2) => {
+                    if (e2.target.checked) {
+                      if (curCols.length >= 6) {
+                        setErr("\u516C\u6587\u5BFC\u51FA\u6BCF\u5F20\u9644\u8868\u6700\u591A\u652F\u6301 6 \u5217\uFF0C\u8BF7\u5148\u53D6\u6D88\u5176\u4ED6\u53EF\u9009\u5217");
+                        return;
+                      }
+                      setErr(null);
+                      setTbl(i, { colList: [...curCols, col] });
+                    } else {
+                      setTbl(i, { colList: curCols.filter((x) => x !== col) });
+                    }
+                  }
+                }
+              ),
+              col
+            ] }, col);
+          })
+        ] }) }),
+        (cats || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field, { label: t("mrTplCats"), children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { children: (cats || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("label", { className: `dws-chip ${tb.cats.includes(c.id) ? "on" : ""}`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             "input",
             {
               type: "checkbox",
@@ -45859,7 +46558,7 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           ),
           c.name
         ] }, c.id)) }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
           "button",
           {
             type: "button",
@@ -45869,32 +46568,40 @@ function MRTemplateDrawer({ t, cats, onClose }) {
           }
         )
       ] }, i)),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
         Button,
         {
           variant: "outline",
           style: { marginTop: 6 },
-          onClick: () => setEdit({ ...edit, tbls: [...edit.tbls, { name: "", kind: "resp", cols: "", cats: [] }] }),
+          onClick: () => setEdit({
+            ...edit,
+            tbls: [...edit.tbls, {
+              name: "\u5DE5\u4F5C\u5F00\u5C55\u60C5\u51B5\u9644\u8868",
+              kind: "resp",
+              colList: ["\u4EFB\u52A1\u7F16\u53F7", "\u4E00\u4E8C\u7EA7\u5206\u7C7B", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"],
+              cats: []
+            }]
+          }),
           children: t("mrTplAddTable")
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Button, { variant: "primary", "data-testid": "sup-mr-tpl-save", onClick: save, children: t("save") }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Button, { variant: "outline", onClick: () => setEdit(null), children: t("cancel") })
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: "primary", "data-testid": "sup-mr-tpl-save", onClick: save, children: t("save") }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: "outline", onClick: () => setEdit(null), children: t("cancel") })
       ] })
     ] }),
-    err && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-err", children: err })
+    err && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-err", children: err })
   ] });
 }
 function MReportDrawer({ rid, me, t, onClose, onSaved }) {
-  const [d, setD] = (0, import_react11.useState)(null);
-  const [sections, setSections] = (0, import_react11.useState)({});
-  const [tables, setTables] = (0, import_react11.useState)([]);
-  const [aiErr, setAiErr] = (0, import_react11.useState)(null);
-  const [err, setErr] = (0, import_react11.useState)(null);
-  const [saving, setSaving] = (0, import_react11.useState)(false);
-  const [savedMsg, setSavedMsg] = (0, import_react11.useState)(false);
-  const [drafting, setDrafting] = (0, import_react11.useState)(false);
+  const [d, setD] = (0, import_react12.useState)(null);
+  const [sections, setSections] = (0, import_react12.useState)({});
+  const [tables, setTables] = (0, import_react12.useState)([]);
+  const [aiErr, setAiErr] = (0, import_react12.useState)(null);
+  const [err, setErr] = (0, import_react12.useState)(null);
+  const [saving, setSaving] = (0, import_react12.useState)(false);
+  const [savedMsg, setSavedMsg] = (0, import_react12.useState)(false);
+  const [drafting, setDrafting] = (0, import_react12.useState)(false);
   const load = () => {
     setErr(null);
     api(`/mreports/${rid}`).then((r) => {
@@ -45903,24 +46610,28 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
       setTables(Array.isArray(r?.tables) ? r.tables : []);
     }).catch((e2) => setErr(e2.message || "\u52A0\u8F7D\u6708\u62A5\u8BE6\u60C5\u5931\u8D25"));
   };
-  (0, import_react11.useEffect)(load, [rid]);
+  (0, import_react12.useEffect)(load, [rid]);
   if (!d) {
-    return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Drawer, { testid: "sup-mr-drawer", kind: "wide", title: t("loading"), onClose, children: err ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-err", children: err }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-muted", children: t("loading") }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Drawer, { testid: "sup-mr-drawer", kind: "wide", title: t("loading"), onClose, children: err ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-err", children: err }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-muted", children: t("loading") }) });
   }
   const mine = Boolean(
     me?.inspector || me?.sup_admin || me?.platform_admin || (me?.dept_admin_of || []).includes(d.dept_id) || (me?.dept_head_of || []).includes(d.dept_id) || (me?.supervisor_dept_ids || []).includes(d.dept_id) || (me?.member_dept_ids || []).includes(d.dept_id)
   );
   const canEdit = mine && d.status !== "submitted";
   const exportHref = `${API}/mreports/${rid}/export`;
+  const flushDraftIfEditable = async () => {
+    if (!canEdit) return;
+    await api(`/mreports/${rid}`, {
+      method: "PUT",
+      body: JSON.stringify({ sections, tables })
+    });
+  };
   const save = async () => {
     setSaving(true);
     setErr(null);
     setSavedMsg(false);
     try {
-      await api(`/mreports/${rid}`, {
-        method: "PUT",
-        body: JSON.stringify({ sections, tables })
-      });
+      await flushDraftIfEditable();
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 2200);
       load();
@@ -45931,18 +46642,45 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
       setSaving(false);
     }
   };
-  const submit = (action) => api(`/mreports/${rid}/submit`, {
-    method: "POST",
-    body: JSON.stringify({ action })
-  }).then(() => {
-    load();
-    if (onSaved) onSaved();
-  }).catch((e2) => setErr(e2.message));
+  const submit = async (action) => {
+    setSaving(true);
+    setErr(null);
+    try {
+      if (action === "submit") {
+        await flushDraftIfEditable();
+      }
+      await api(`/mreports/${rid}/submit`, {
+        method: "POST",
+        body: JSON.stringify({ action })
+      });
+      load();
+      if (onSaved) onSaved();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const handleExportClick = async (e2) => {
+    if (!canEdit) return;
+    e2.preventDefault();
+    setSaving(true);
+    setErr(null);
+    try {
+      await flushDraftIfEditable();
+      window.location.assign(exportHref);
+    } catch (e22) {
+      setErr(e22.message || "\u4FDD\u5B58\u540E\u5BFC\u51FA\u5931\u8D25");
+    } finally {
+      setSaving(false);
+    }
+  };
   const draftByAgent = async () => {
     setDrafting(true);
     setAiErr(null);
     setErr(null);
     try {
+      await flushDraftIfEditable();
       const b = await api(`/mreports/${rid}/ai-draft`, { method: "POST", body: "{}" });
       if (b && b.sections) setSections(b.sections);
       await api(`/mreports/${rid}`).then((r) => {
@@ -45959,24 +46697,24 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
     }
   };
   const secKeys = d.section_order && d.section_order.length ? d.section_order : Object.keys(sections);
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
     Drawer,
     {
       testid: "sup-mr-drawer",
       kind: "wide",
       width: 900,
-      title: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { children: [
+      title: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { children: [
           d.month,
           " \xB7 ",
           d.dept_name
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Pill, { tone: MR_TONES[d.status] || "muted", children: MR_STATUS[d.status] || d.status }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u514D\u62A2\u9501\u76F4\u7F16" })
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: MR_TONES[d.status] || "muted", children: MR_STATUS[d.status] || d.status }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u514D\u62A2\u9501\u76F4\u7F16" })
       ] }),
       onClose,
-      foot: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
-        canEdit && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      foot: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(import_jsx_runtime12.Fragment, { children: [
+        canEdit && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
           Button,
           {
             variant: "outline",
@@ -45986,7 +46724,7 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
             children: saving ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u8349\u7A3F"
           }
         ),
-        d.status !== "submitted" && (me?.inspector || (me?.dept_head_of || []).includes(d.dept_id) || (me?.dept_admin_of || []).includes(d.dept_id)) && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        d.status !== "submitted" && (me?.inspector || (me?.dept_head_of || []).includes(d.dept_id) || (me?.dept_admin_of || []).includes(d.dept_id)) && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
           Button,
           {
             variant: "primary",
@@ -45995,7 +46733,7 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
             children: t("mrSubmit")
           }
         ),
-        me?.inspector && d.status === "submitted" && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        me?.inspector && d.status === "submitted" && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
           Button,
           {
             variant: "outline",
@@ -46004,13 +46742,14 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
             children: t("mrReject")
           }
         ),
-        savedMsg && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { color: "#006B5B", fontSize: 12.5, fontWeight: 600 }, children: "\u2713 \u5DF2\u4FDD\u5B58" }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { style: { flex: 1 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+        savedMsg && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { color: "#006B5B", fontSize: 12.5, fontWeight: 600 }, children: "\u2713 \u5DF2\u4FDD\u5B58" }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
           "a",
           {
             "data-testid": "sup-mr-export",
             href: exportHref,
+            onClick: handleExportClick,
             className: "dws-mini pri",
             style: { textDecoration: "none" },
             children: [
@@ -46022,9 +46761,9 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
         )
       ] }),
       children: [
-        canEdit && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-notice-bar", style: { justifyContent: "space-between" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-muted", children: "\u652F\u6301\u76F4\u63A5\u7F16\u8F91\u56DB\u6BB5\u6B63\u6587\u4E0E\u4E3B\u529E/\u914D\u5408\u53CC\u9644\u8868\uFF0C\u6216\u8C03\u7528\u5927\u6A21\u578B\u6309\u300C\u4E00\u3001\u4E8C\u3001\u4E09\u7EA7\u5206\u7C7B + \u4E3B\u534F\u529E\u53E3\u5F84\u300D\u81EA\u52A8\u6C47\u7F16\u516C\u6587\u521D\u7A3F\u3002" }),
-          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        canEdit && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-notice-bar", style: { justifyContent: "space-between" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-muted", children: "\u652F\u6301\u76F4\u63A5\u7F16\u8F91\u56DB\u6BB5\u6B63\u6587\u4E0E\u4E3B\u529E/\u914D\u5408\u53CC\u9644\u8868\uFF0C\u6216\u8C03\u7528\u5927\u6A21\u578B\u6309\u300C\u4E00\u3001\u4E8C\u3001\u4E09\u7EA7\u5206\u7C7B + \u4E3B\u534F\u529E\u53E3\u5F84\u300D\u81EA\u52A8\u6C47\u7F16\u516C\u6587\u521D\u7A3F\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             Button,
             {
               variant: "primary",
@@ -46035,18 +46774,18 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(FailLoudBanner, { error: aiErr, onRetry: draftByAgent, busy: drafting, testid: "sup-mr-ai-err" }),
-        err && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dws-err", children: err }),
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(FailLoudBanner, { error: aiErr, onRetry: draftByAgent, busy: drafting, testid: "sup-mr-ai-err" }),
+        err && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-err", children: err }),
         secKeys.map((sec, idx) => {
           const v = sections[sec] || "";
           const body = idx === 0 && d.stats && v.startsWith(d.stats) ? v.slice(d.stats.length).replace(/^\n+/, "") : v;
-          return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { marginBottom: 14 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-lab", style: { fontWeight: 600, color: "#14201E", fontSize: 13 }, children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { marginBottom: 14 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-lab", style: { fontWeight: 600, color: "#14201E", fontSize: 13 }, children: [
               idx + 1,
               ". ",
               sec
             ] }),
-            idx === 0 && d.stats && /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+            idx === 0 && d.stats && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
               "div",
               {
                 "data-testid": "sup-mr-stats",
@@ -46058,7 +46797,7 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
               "textarea",
               {
                 className: "dws-in",
@@ -46076,28 +46815,28 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
           const cols = Array.isArray(tb?.columns) ? tb.columns : [];
           const rows = Array.isArray(tb?.rows) ? tb.rows : [];
           const rKind = tb?.role_kind || tb?.kind || "resp";
-          return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
             "div",
             {
               className: "dws-card",
               style: { marginTop: 12, marginBottom: 8 },
               "data-testid": `sup-mr-table-${rKind}`,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dws-card-head static", style: { padding: "10px 14px" }, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Pill, { tone: rKind === "coop" ? "muted" : "info", children: rKind === "coop" ? "\u914D\u5408\u534F\u540C" : "\u4E3B\u529E\u5C65\u7EA6" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-card-title", style: { fontSize: 13 }, children: tb.name }),
-                  /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: "dws-count", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card-head static", style: { padding: "10px 14px" }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: rKind === "coop" ? "muted" : "info", children: rKind === "coop" ? "\u914D\u5408\u534F\u540C" : "\u4E3B\u529E\u5C65\u7EA6" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-card-title", style: { fontSize: 13 }, children: tb.name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-count", children: [
                     rows.length,
                     " \u9879"
                   ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("table", { className: "dws-table", style: { fontSize: 12 }, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("tr", { children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("th", { children: c }, c)) }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("tbody", { children: rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("td", { colSpan: cols.length || 1, className: "dws-empty", style: { padding: "16px" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("table", { className: "dws-table", style: { fontSize: 12 }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tr", { children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: c }, c)) }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tbody", { children: rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("td", { colSpan: cols.length || 1, className: "dws-empty", style: { padding: "16px" }, children: [
                     "\u672C\u90E8\u95E8\u672C\u671F\u6682\u65E0",
                     rKind === "coop" ? "\u914D\u5408\u534F\u540C" : "\u4E3B\u529E",
                     "\u4E8B\u9879"
-                  ] }) }) : rows.map((row, ri) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("tr", { children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("td", { children: c === "\u4EFB\u52A1\u7F16\u53F7" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dws-code", children: row[c] }) : c === "\u5DE5\u4F5C\u8FDB\u5C55" && canEdit ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+                  ] }) }) : rows.map((row, ri) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tr", { children: cols.map((c) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { children: c === "\u4EFB\u52A1\u7F16\u53F7" ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-code", children: row[c] }) : c === "\u5DE5\u4F5C\u8FDB\u5C55" && canEdit ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                     "input",
                     {
                       className: "dws-in sm",
@@ -46126,24 +46865,24 @@ function MReportDrawer({ rid, me, t, onClose, onSaved }) {
 }
 
 // src/views/OrgAdminView.jsx
-var import_react12 = __toESM(require("react"), 1);
-var import_jsx_runtime12 = require("react/jsx-runtime");
+var import_react13 = __toESM(require("react"), 1);
+var import_jsx_runtime13 = require("react/jsx-runtime");
 function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
   const roles0 = dp.roles || {};
-  const [roles, setRoles] = (0, import_react12.useState)({
+  const [roles, setRoles] = (0, import_react13.useState)({
     admin: roles0.admin || "",
     head: roles0.head || "",
     leader: roles0.leader || ""
   });
-  (0, import_react12.useEffect)(() => {
+  (0, import_react13.useEffect)(() => {
     setRoles({
       admin: (dp.roles || {}).admin || "",
       head: (dp.roles || {}).head || "",
       leader: (dp.roles || {}).leader || ""
     });
   }, [dp.id, dp.roles?.admin, dp.roles?.head, dp.roles?.leader]);
-  const [err, setErr] = (0, import_react12.useState)(null);
-  const [okMsg, setOkMsg] = (0, import_react12.useState)(false);
+  const [err, setErr] = (0, import_react13.useState)(null);
+  const [okMsg, setOkMsg] = (0, import_react13.useState)(false);
   const dirty = roles.admin !== (roles0.admin || "") || roles.head !== (roles0.head || "") || roles.leader !== (roles0.leader || "");
   const save = () => {
     setErr(null);
@@ -46161,27 +46900,30 @@ function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
       onSaved();
     }).catch((e2) => setErr(e2.message));
   };
-  const toggle = () => aapi(`/admin/departments/${dp.id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ enabled: !dp.enabled })
-  }).then(onSaved).catch((e2) => setErr(e2.message));
+  const toggle = () => {
+    if (dp.enabled && !window.confirm(`\u786E\u8BA4\u505C\u7528\u627F\u529E\u90E8\u95E8\u300C${dp.name}\u300D\uFF1F\uFF08\u5386\u53F2\u7763\u529E\u8BB0\u5F55\u5B8C\u6574\u4FDD\u7559\uFF09`)) return;
+    aapi(`/admin/departments/${dp.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled: !dp.enabled })
+    }).then(onSaved).catch((e2) => setErr(e2.message));
+  };
   const memberNames = (dp.members || []).map(uName).join("\u3001");
   const missing = dp.enabled && (!roles0.admin || !roles0.head);
-  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("tr", { "data-testid": `sup-manage-dept-${dp.id}`, style: !dp.enabled ? { opacity: 0.6 } : void 0, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("td", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { fontWeight: 600, color: "#14201E" }, children: dp.name }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-count", title: memberNames || "\u6682\u65E0\u6210\u5458", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("tr", { "data-testid": `sup-manage-dept-${dp.id}`, style: !dp.enabled ? { opacity: 0.6 } : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("td", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { fontWeight: 600, color: "#14201E" }, children: dp.name }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-count", title: memberNames || "\u6682\u65E0\u6210\u5458", children: [
           (dp.members || []).length,
           " \u4EBA"
         ] }),
-        !dp.enabled && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: "muted", children: t("mDisabled") }),
-        missing && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: "warn", children: "\u5F85\u8865\u89D2\u8272" })
+        !dp.enabled && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: "muted", children: t("mDisabled") }),
+        missing && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: "warn", children: "\u5F85\u8865\u89D2\u8272" })
       ] }),
-      memberNames && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 2, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: memberNames, children: memberNames }),
-      err && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { fontSize: 11.5, color: "#C43228", marginTop: 2 }, children: err })
+      memberNames && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-muted", style: { fontSize: 11.5, marginTop: 2, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: memberNames, children: memberNames }),
+      err && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { fontSize: 11.5, color: "#C43228", marginTop: 2 }, children: err })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
       ScopedUserSelect,
       {
         compact: true,
@@ -46192,7 +46934,7 @@ function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
         placeholder: t("mUnset")
       }
     ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
       ScopedUserSelect,
       {
         compact: true,
@@ -46203,7 +46945,7 @@ function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
         placeholder: t("mUnset")
       }
     ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { style: { minWidth: 165 }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
       ScopedUserSelect,
       {
         compact: true,
@@ -46214,10 +46956,10 @@ function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
         placeholder: t("mUnset")
       }
     ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { textAlign: "right", whiteSpace: "nowrap" }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
-      okMsg && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { fontSize: 11.5, color: "#006B5B" }, children: "\u5DF2\u5B58" }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: `dws-mini ${dirty ? "pri" : ""}`, onClick: save, children: t("save") }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: toggle, children: dp.enabled ? t("mDisable") : t("mEnable") })
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { style: { textAlign: "right", whiteSpace: "nowrap" }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+      okMsg && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { fontSize: 11.5, color: "#006B5B" }, children: "\u5DF2\u5B58" }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: `dws-mini ${dirty ? "pri" : ""}`, onClick: save, children: t("save") }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", onClick: toggle, children: dp.enabled ? t("mDisable") : t("mEnable") })
     ] }) })
   ] });
 }
@@ -46241,23 +46983,23 @@ function buildOrgTreeRows(orgs) {
   return rows;
 }
 function ManageView({ t, me, onChanged }) {
-  const [org, setOrg] = (0, import_react12.useState)(null);
-  const [dirData, setDirData] = (0, import_react12.useState)(null);
-  const [scopeInfo, setScopeInfo] = (0, import_react12.useState)(null);
-  const [pickedScope, setPickedScope] = (0, import_react12.useState)("");
-  const [scopeTreeOpen, setScopeTreeOpen] = (0, import_react12.useState)(false);
-  const [rosterOpen, setRosterOpen] = (0, import_react12.useState)(false);
-  const [includeOut, setIncludeOut] = (0, import_react12.useState)(false);
-  const [showDisabled, setShowDisabled] = (0, import_react12.useState)(false);
-  const [err, setErr] = (0, import_react12.useState)(null);
-  const [msg, setMsg] = (0, import_react12.useState)(null);
-  const [busyScope, setBusyScope] = (0, import_react12.useState)(false);
-  const [principal, setPrincipal] = (0, import_react12.useState)("");
-  const [inspAdd, setInspAdd] = (0, import_react12.useState)("");
-  const [supAdminAdd, setSupAdminAdd] = (0, import_react12.useState)("");
-  const [newDept, setNewDept] = (0, import_react12.useState)("");
-  const [userFilter, setUserFilter] = (0, import_react12.useState)("");
-  const [moved, setMoved] = (0, import_react12.useState)({});
+  const [org, setOrg] = (0, import_react13.useState)(null);
+  const [dirData, setDirData] = (0, import_react13.useState)(null);
+  const [scopeInfo, setScopeInfo] = (0, import_react13.useState)(null);
+  const [pickedScope, setPickedScope] = (0, import_react13.useState)("");
+  const [scopeTreeOpen, setScopeTreeOpen] = (0, import_react13.useState)(false);
+  const [rosterOpen, setRosterOpen] = (0, import_react13.useState)(false);
+  const [includeOut, setIncludeOut] = (0, import_react13.useState)(false);
+  const [showDisabled, setShowDisabled] = (0, import_react13.useState)(false);
+  const [err, setErr] = (0, import_react13.useState)(null);
+  const [msg, setMsg] = (0, import_react13.useState)(null);
+  const [busyScope, setBusyScope] = (0, import_react13.useState)(false);
+  const [principal, setPrincipal] = (0, import_react13.useState)("");
+  const [inspAdd, setInspAdd] = (0, import_react13.useState)("");
+  const [supAdminAdd, setSupAdminAdd] = (0, import_react13.useState)("");
+  const [newDept, setNewDept] = (0, import_react13.useState)("");
+  const [userFilter, setUserFilter] = (0, import_react13.useState)("");
+  const [moved, setMoved] = (0, import_react13.useState)({});
   const load = () => {
     aapi("/org").then((b) => {
       setOrg(b);
@@ -46274,11 +47016,11 @@ function ManageView({ t, me, onChanged }) {
     }).catch(() => {
     });
   };
-  (0, import_react12.useEffect)(() => {
+  (0, import_react13.useEffect)(() => {
     warmPlatformSession().then(load);
   }, []);
   if (!org || !dirData) {
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-card", "data-testid": "sup-manage", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-muted", style: { padding: 18 }, children: t("loading") }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-card", "data-testid": "sup-manage", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-muted", style: { padding: 18 }, children: t("loading") }) });
   }
   const dirUsers = (dirData.users || []).filter((u) => u.authorized);
   const curScope = scopeInfo?.scope || org.scope || {};
@@ -46297,6 +47039,9 @@ function ManageView({ t, me, onChanged }) {
   };
   const applyScopeAndSync = () => {
     if (!pickedScope) return setErr("\u8BF7\u5148\u5728 ISC \u7EC4\u7EC7\u6811\u4E2D\u70B9\u9009\u63A5\u5165\u6839\u8282\u70B9");
+    if (changingWithTasks && !window.confirm(`\u5F53\u524D\u6709 ${scopeInfo?.active_task_count || 0} \u6761\u5728\u529E\u4EFB\u52A1\uFF0C\u5207\u6362\u63A5\u5165\u8303\u56F4\u5C06\u505C\u7528\u8303\u56F4\u5916\u65E7\u90E8\u95E8\uFF0C\u662F\u5426\u786E\u8BA4\u5207\u6362\uFF1F`)) {
+      return void 0;
+    }
     setBusyScope(true);
     setMsg(null);
     setErr(null);
@@ -46337,34 +47082,34 @@ function ManageView({ t, me, onChanged }) {
   });
   const visibleDepts = (org.departments || []).filter((d) => showDisabled || d.enabled);
   const disabledCount = (org.departments || []).filter((d) => !d.enabled).length;
-  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { "data-testid": "sup-manage", children: [
-    err && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-err", children: err }),
-    msg && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-info", children: msg }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card", "data-testid": "sup-scope-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card-head static", style: !scopeTreeOpen ? { borderBottom: 0 } : void 0, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-card-title", children: "\u63A5\u5165\u7EC4\u7EC7" }),
-        curScope.scope_org_name ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: "ok", children: curScope.scope_org_path || curScope.scope_org_name }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: "warn", children: "\u5C1A\u672A\u9009\u5B9A\u63A5\u5165\u8303\u56F4" }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { "data-testid": "sup-manage", children: [
+    err && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-err", children: err }),
+    msg && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-info", children: msg }),
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card", "data-testid": "sup-scope-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card-head static", style: !scopeTreeOpen ? { borderBottom: 0 } : void 0, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-card-title", children: "\u63A5\u5165\u7EC4\u7EC7" }),
+        curScope.scope_org_name ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: "ok", children: curScope.scope_org_path || curScope.scope_org_name }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: "warn", children: "\u5C1A\u672A\u9009\u5B9A\u63A5\u5165\u8303\u56F4" }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
           visibleDepts.length,
           " \u4E2A\u90E8\u95E8/\u4E2D\u5FC3 \xB7 ",
           scopedDirUsers.length,
           " \u540D\u5728\u518C\u4EBA\u5458"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("label", { style: { fontSize: 12, color: "#586764", display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", marginRight: 4 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("input", { type: "checkbox", checked: includeOut, onChange: (e2) => setIncludeOut(e2.target.checked) }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("label", { style: { fontSize: 12, color: "#586764", display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", marginRight: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("input", { type: "checkbox", checked: includeOut, onChange: (e2) => setIncludeOut(e2.target.checked) }),
           "\u9009\u4EBA\u542B\u4E0A\u7EA7/\u8303\u56F4\u5916"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-sync-isc", onClick: syncIscOnly, children: "\u540C\u6B65\u540D\u5F55" }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setScopeTreeOpen(!scopeTreeOpen), children: scopeTreeOpen ? "\u6536\u8D77\u8303\u56F4\u6811" : "\u5207\u6362\u8303\u56F4" })
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-sync-isc", onClick: syncIscOnly, children: "\u540C\u6B65\u540D\u5F55" }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setScopeTreeOpen(!scopeTreeOpen), children: scopeTreeOpen ? "\u6536\u8D77\u8303\u56F4\u6811" : "\u5207\u6362\u8303\u56F4" })
       ] }),
-      scopeTreeOpen && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card-body", style: { paddingTop: 12 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-tree", "data-testid": "sup-scope-tree", children: [
-          treeRows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dws-empty", children: "\u6682\u65E0 ISC \u7EC4\u7EC7\u6811" }),
+      scopeTreeOpen && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card-body", style: { paddingTop: 12 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-tree", "data-testid": "sup-scope-tree", children: [
+          treeRows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-empty", children: "\u6682\u65E0 ISC \u7EC4\u7EC7\u6811" }),
           treeRows.map(({ org: o, depth, childCount }) => {
             const sel = pickedScope === o.bizorg_id;
             const isUnit = o.bizorg_catlog === "1";
-            return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+            return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
               "div",
               {
                 "data-testid": `sup-tree-${o.bizorg_id}`,
@@ -46372,11 +47117,11 @@ function ManageView({ t, me, onChanged }) {
                 style: { paddingLeft: 10 + depth * 20 },
                 onClick: () => setPickedScope(o.bizorg_id),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { color: "var(--dws-brand)", fontSize: 11 }, children: childCount > 0 ? "\u25BE" : "\u2022" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: isUnit ? "info" : "muted", children: o.bizorg_type || (isUnit ? "\u5355\u4F4D" : "\u90E8\u95E8") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { children: o.bizorg_name }),
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-muted", style: { fontSize: 11.5 }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { color: "var(--dws-brand)", fontSize: 11 }, children: childCount > 0 ? "\u25BE" : "\u2022" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: isUnit ? "info" : "muted", children: o.bizorg_type || (isUnit ? "\u5355\u4F4D" : "\u90E8\u95E8") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: o.bizorg_name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { flex: 1 } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-muted", style: { fontSize: 11.5 }, children: [
                     o.subtree_user_count ?? 0,
                     " \u4EBA",
                     childCount > 0 ? ` \xB7 ${childCount} \u4E2A\u4E0B\u7EA7` : ""
@@ -46387,20 +47132,20 @@ function ManageView({ t, me, onChanged }) {
             );
           })
         ] }),
-        pickedRow && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-info", style: { marginTop: 8 }, children: [
+        pickedRow && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-info", style: { marginTop: 8 }, children: [
           "\u5DF2\u9009\u8282\u70B9\uFF1A",
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("b", { children: pickedRow.org.path || pickedRow.org.bizorg_name }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("b", { children: pickedRow.org.path || pickedRow.org.bizorg_name }),
           "\uFF08\u542B\u4E0B\u5C5E\u73ED\u7EC4\u5171 ",
           pickedRow.org.subtree_user_count ?? 0,
           " \u4EBA\uFF09"
         ] }),
-        changingWithTasks && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-directive", style: { marginTop: 8 }, children: [
+        changingWithTasks && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-directive", style: { marginTop: 8 }, children: [
           "\u5F53\u524D\u6709 ",
           scopeInfo.active_task_count,
           " \u6761\u5728\u529E\u4EFB\u52A1\uFF0C\u5207\u6362\u8303\u56F4\u5C06\u505C\u7528\u8303\u56F4\u5916\u65E7\u90E8\u95E8\uFF08\u5386\u53F2\u8BB0\u5F55\u5B8C\u6574\u4FDD\u7559\uFF09\u3002"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { marginTop: 10, display: "flex", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
             Button,
             {
               variant: "primary",
@@ -46410,34 +47155,37 @@ function ManageView({ t, me, onChanged }) {
               children: busyScope ? "\u6B63\u5728\u540C\u6B65\u2026" : "\u5E94\u7528\u8303\u56F4\u5E76\u540C\u6B65\u90E8\u95E8"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: "outline", onClick: () => setScopeTreeOpen(false), children: "\u53D6\u6D88" })
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "outline", onClick: () => setScopeTreeOpen(false), children: "\u53D6\u6D88" })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card-head static", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-card-title", children: "\u5168\u5C40\u89D2\u8272\u6388\u6743" }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u533A\u5206\u573A\u666F\u914D\u7F6E\u7BA1\u7406\u5458\u3001\u516C\u53F8\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u65E5\u5E38\u53D1\u8D77\u7ACB\u9879\u7684\u7763\u529E\u4E13\u8D23" })
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card-head static", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-card-title", children: "\u5168\u5C40\u89D2\u8272\u6388\u6743" }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u533A\u5206\u573A\u666F\u914D\u7F6E\u7BA1\u7406\u5458\u3001\u516C\u53F8\u4E3B\u8981\u8D1F\u8D23\u4EBA\u4E0E\u65E5\u5E38\u53D1\u8D77\u7ACB\u9879\u7684\u7763\u529E\u4E13\u8D23" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-role-grid", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-role-lbl", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-role-grid", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-role-lbl", children: [
           "\u7763\u529E\u7BA1\u7406\u5458",
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-role-sub", children: "\u7EF4\u62A4\u7EC4\u7EC7\u4E0E\u89D2\u8272" })
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-role-sub", children: "\u7EF4\u62A4\u7EC4\u7EC7\u4E0E\u89D2\u8272" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
-          (org.sup_admins || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-pill ok", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
+          (org.sup_admins || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-pill ok", children: [
             uName(u),
             "\uFF08",
             u,
             "\uFF09",
-            me?.platform_admin && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-chip-rm", title: t("mRemove"), onClick: () => doAct("/admin/org/admins", {
-              method: "PUT",
-              body: JSON.stringify({ usernames: (org.sup_admins || []).filter((x) => x !== u) })
-            }), children: "\xD7" })
+            me?.platform_admin && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-chip-rm", title: t("mRemove"), onClick: () => {
+              if (!window.confirm(`\u786E\u8BA4\u79FB\u9664\u300C${uName(u)}\uFF08${u}\uFF09\u300D\u7684\u7763\u529E\u7BA1\u7406\u5458\u6743\u9650\uFF1F`)) return;
+              doAct("/admin/org/admins", {
+                method: "PUT",
+                body: JSON.stringify({ usernames: (org.sup_admins || []).filter((x) => x !== u) })
+              });
+            }, children: "\xD7" })
           ] }, u)),
-          (org.sup_admins || []).length === 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u5E73\u53F0\u7BA1\u7406\u5458\u76F4\u7BA1" }),
-          me?.platform_admin && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { width: 220 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          (org.sup_admins || []).length === 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u5E73\u53F0\u7BA1\u7406\u5458\u76F4\u7BA1" }),
+          me?.platform_admin && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { width: 220 }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
               ScopedUserSelect,
               {
                 compact: true,
@@ -46448,7 +47196,7 @@ function ManageView({ t, me, onChanged }) {
                 placeholder: "\u6DFB\u52A0\u7763\u529E\u7BA1\u7406\u5458\u2026"
               }
             ) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-admin-add", onClick: () => {
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", "data-testid": "sup-admin-add", onClick: () => {
               if (!supAdminAdd) return;
               doAct("/admin/org/admins", {
                 method: "PUT",
@@ -46458,12 +47206,12 @@ function ManageView({ t, me, onChanged }) {
             }, children: t("mAdd") })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-role-lbl", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-role-lbl", children: [
           "\u516C\u53F8\u4E3B\u8981\u8D1F\u8D23\u4EBA",
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-role-sub", children: "\u5168\u5C40\u9A7E\u9A76\u8231\u4E0E\u9500\u9879\u7EC8\u5BA1" })
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-role-sub", children: "\u5168\u5C40\u9A7E\u9A76\u8231\u4E0E\u9500\u9879\u7EC8\u5BA1" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { width: 280, maxWidth: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { width: 280, maxWidth: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
             ScopedUserSelect,
             {
               compact: true,
@@ -46474,28 +47222,31 @@ function ManageView({ t, me, onChanged }) {
               placeholder: t("mUnset")
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini pri", onClick: () => doAct(
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini pri", onClick: () => doAct(
             "/admin/org/principal",
             { method: "PUT", body: JSON.stringify({ username: principal }) }
           ), children: t("save") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-role-lbl", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-role-lbl", children: [
           "\u7763\u529E\u4E13\u8D23",
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-role-sub", children: "\u7EAA\u8981/\u53F0\u8D26\u7ACB\u9879\u4E0E\u7763\u529E" })
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-role-sub", children: "\u7EAA\u8981/\u53F0\u8D26\u7ACB\u9879\u4E0E\u7763\u529E" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
-          (org.inspectors || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-pill info", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
+          (org.inspectors || []).map((u) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-pill info", children: [
             uName(u),
             "\uFF08",
             u,
             "\uFF09",
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-chip-rm", title: t("mRemove"), onClick: () => doAct("/admin/org/inspectors", {
-              method: "PUT",
-              body: JSON.stringify({ usernames: (org.inspectors || []).filter((x) => x !== u) })
-            }), children: "\xD7" })
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-chip-rm", title: t("mRemove"), onClick: () => {
+              if (!window.confirm(`\u786E\u8BA4\u79FB\u9664\u300C${uName(u)}\uFF08${u}\uFF09\u300D\u7684\u7763\u529E\u4E13\u8D23\u6743\u9650\uFF1F`)) return;
+              doAct("/admin/org/inspectors", {
+                method: "PUT",
+                body: JSON.stringify({ usernames: (org.inspectors || []).filter((x) => x !== u) })
+              });
+            }, children: "\xD7" })
           ] }, u)),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { width: 220 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { width: 220 }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
               ScopedUserSelect,
               {
                 compact: true,
@@ -46506,7 +47257,7 @@ function ManageView({ t, me, onChanged }) {
                 placeholder: "\u6DFB\u52A0\u7763\u529E\u4E13\u8D23\u2026"
               }
             ) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
               if (!inspAdd) return;
               doAct("/admin/org/inspectors", {
                 method: "PUT",
@@ -46518,21 +47269,21 @@ function ManageView({ t, me, onChanged }) {
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card-head static", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-card-title", children: t("mDepts") }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-count", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card-head static", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-card-title", children: t("mDepts") }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-count", children: [
           visibleDepts.length,
           " \u4E2A\u90E8\u95E8/\u4E2D\u5FC3"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
-        disabledCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("label", { style: { fontSize: 12, color: "#586764", cursor: "pointer", display: "inline-flex", gap: 5, alignItems: "center" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("input", { type: "checkbox", checked: showDisabled, onChange: (e2) => setShowDisabled(e2.target.checked) }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { flex: 1 } }),
+        disabledCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("label", { style: { fontSize: 12, color: "#586764", cursor: "pointer", display: "inline-flex", gap: 5, alignItems: "center" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("input", { type: "checkbox", checked: showDisabled, onChange: (e2) => setShowDisabled(e2.target.checked) }),
           "\u663E\u793A\u5DF2\u505C\u7528\uFF08",
           disabledCount,
           "\uFF09"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           "input",
           {
             className: "dws-in sm auto",
@@ -46542,7 +47293,7 @@ function ManageView({ t, me, onChanged }) {
             onChange: (e2) => setNewDept(e2.target.value)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", onClick: () => {
           if (!newDept.trim()) return;
           doAct("/admin/departments", {
             method: "POST",
@@ -46555,15 +47306,15 @@ function ManageView({ t, me, onChanged }) {
           setNewDept("");
         }, children: t("mNewDept") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("table", { className: "dws-table", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("tr", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { minWidth: 190 }, children: "\u627F\u529E\u90E8\u95E8 / \u4E2D\u5FC3" }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: t("mDeptAdmin") }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: t("mDeptHead") }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: t("mDeptLeader") }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 130, textAlign: "right" }, children: "\u64CD\u4F5C" })
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("table", { className: "dws-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { style: { minWidth: 190 }, children: "\u627F\u529E\u90E8\u95E8 / \u4E2D\u5FC3" }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: t("mDeptAdmin") }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: t("mDeptHead") }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: t("mDeptLeader") }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { style: { width: 130, textAlign: "right" }, children: "\u64CD\u4F5C" })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tbody", { children: visibleDepts.map((dp) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("tbody", { children: visibleDepts.map((dp) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           DeptRow,
           {
             dp,
@@ -46576,8 +47327,8 @@ function ManageView({ t, me, onChanged }) {
         )) })
       ] }) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dws-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
         "div",
         {
           className: "dws-card-head",
@@ -46587,15 +47338,15 @@ function ManageView({ t, me, onChanged }) {
             setRosterOpen(!rosterOpen);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-caret", children: rosterOpen ? "\u25BE" : "\u25B8" }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-card-title", children: "\u4EBA\u5458\u4E0E ISC \u73ED\u7EC4\u540D\u5F55" }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-count", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-caret", children: rosterOpen ? "\u25BE" : "\u25B8" }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-card-title", children: "\u4EBA\u5458\u4E0E ISC \u73ED\u7EC4\u540D\u5F55" }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-count", children: [
               filteredUsers.length,
               " \u4EBA"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u4E0B\u5C5E\u73ED\u7EC4\u4EBA\u5458\u81EA\u52A8\u5F52\u5E76\u81F3\u6240\u5C5E\u90E8\u95E8/\u4E2D\u5FC3\u5171\u4EAB\u5F85\u529E" }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { style: { flex: 1 } }),
-            rosterOpen && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-muted", style: { fontSize: 12 }, children: "\u4E0B\u5C5E\u73ED\u7EC4\u4EBA\u5458\u81EA\u52A8\u5F52\u5E76\u81F3\u6240\u5C5E\u90E8\u95E8/\u4E2D\u5FC3\u5171\u4EAB\u5F85\u529E" }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { style: { flex: 1 } }),
+            rosterOpen && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
               "input",
               {
                 className: "dws-in sm auto",
@@ -46609,32 +47360,32 @@ function ManageView({ t, me, onChanged }) {
           ]
         }
       ),
-      rosterOpen && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("table", { className: "dws-table", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("tr", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: t("mMember") }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: "ISC \u7EC4\u7EC7\u8DEF\u5F84" }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: "\u5C97\u4F4D / \u804C\u52A1" }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { children: "\u627F\u529E\u5F52\u5C5E" }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("th", { style: { width: 220 }, children: "\u624B\u5DE5\u5FAE\u8C03" })
+      rosterOpen && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("table", { className: "dws-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: t("mMember") }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: "ISC \u7EC4\u7EC7\u8DEF\u5F84" }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: "\u5C97\u4F4D / \u804C\u52A1" }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { children: "\u627F\u529E\u5F52\u5C5E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("th", { style: { width: 220 }, children: "\u624B\u5DE5\u5FAE\u8C03" })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("tbody", { children: filteredUsers.map((u) => {
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("tbody", { children: filteredUsers.map((u) => {
           const curDp = deptByUser[u.username];
           const curId = curDp ? String(curDp.id) : "";
-          return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("tr", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("td", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("b", { children: u.real_name || u.username }),
+          return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("tr", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("td", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("b", { children: u.real_name || u.username }),
               " ",
-              /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-muted", style: { fontSize: 12 }, children: [
                 "(",
                 u.username,
                 ")"
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { style: { fontSize: 12 }, children: u.dept_path || "\u2014" }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { className: "dws-muted", style: { fontSize: 12 }, children: [u.position_name, u.duty].filter(Boolean).join(" \xB7 ") || "\u2014" }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { children: curDp ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Pill, { tone: "info", children: curDp.name }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dws-muted", children: "\u672A\u5206\u914D" }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { style: { fontSize: 12 }, children: u.dept_path || "\u2014" }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { className: "dws-muted", style: { fontSize: 12 }, children: [u.position_name, u.duty].filter(Boolean).join(" \xB7 ") || "\u2014" }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { children: curDp ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: "info", children: curDp.name }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "dws-muted", children: "\u672A\u5206\u914D" }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { style: { display: "inline-flex", gap: 6, alignItems: "center" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
                 "select",
                 {
                   className: "dws-in sm auto",
@@ -46642,12 +47393,12 @@ function ManageView({ t, me, onChanged }) {
                   value: moved[u.username] ?? curId,
                   onChange: (e2) => setMoved({ ...moved, [u.username]: e2.target.value }),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: "", children: t("mUnset") }),
-                    (org.departments || []).filter((d) => d.enabled).map((d) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: String(d.id), children: d.name }, d.id))
+                    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("option", { value: "", children: t("mUnset") }),
+                    (org.departments || []).filter((d) => d.enabled).map((d) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("option", { value: String(d.id), children: d.name }, d.id))
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { type: "button", className: "dws-mini", onClick: () => doAct(
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "dws-mini", onClick: () => doAct(
                 `/admin/users/${encodeURIComponent(u.username)}/department`,
                 {
                   method: "PUT",
@@ -46665,31 +47416,33 @@ function ManageView({ t, me, onChanged }) {
 }
 
 // src/client.jsx
-var import_jsx_runtime13 = require("react/jsx-runtime");
+var import_jsx_runtime14 = require("react/jsx-runtime");
 function Panel({ t }) {
-  const [cats, setCats] = (0, import_react13.useState)(null);
-  const [tasks, setTasks] = (0, import_react13.useState)(null);
-  const [todos, setTodos] = (0, import_react13.useState)(null);
-  const [me, setMe] = (0, import_react13.useState)(null);
-  const [scopeName, setScopeName] = (0, import_react13.useState)("");
-  const [deptNames, setDeptNames] = (0, import_react13.useState)({});
-  const [, setOrgUsers] = (0, import_react13.useState)([]);
-  const [drawer, setDrawer] = (0, import_react13.useState)(false);
-  const [importOpen, setImportOpen] = (0, import_react13.useState)(false);
-  const [detailTask, setDetailTask] = (0, import_react13.useState)(null);
-  const [listModal, setListModal] = (0, import_react13.useState)(null);
-  const [ledgerKw, setLedgerKw] = (0, import_react13.useState)("");
-  const [todosExpanded, setTodosExpanded] = (0, import_react13.useState)(false);
-  const [catAdmin, setCatAdmin] = (0, import_react13.useState)(false);
-  const [dictAdmin, setDictAdmin] = (0, import_react13.useState)(false);
-  const [login, setLogin] = (0, import_react13.useState)(null);
-  const [stats, setStats] = (0, import_react13.useState)(null);
-  const [statF, setStatF] = (0, import_react13.useState)(null);
-  const [fCat, setFCat] = (0, import_react13.useState)("");
-  const [fDept, setFDept] = (0, import_react13.useState)("");
-  const [fStatus, setFStatus] = (0, import_react13.useState)("");
-  const [attention, setAttention] = (0, import_react13.useState)(null);
-  const [mrOpen, setMrOpen] = (0, import_react13.useState)(null);
+  const [cats, setCats] = (0, import_react14.useState)(null);
+  const [tasks, setTasks] = (0, import_react14.useState)(null);
+  const [todos, setTodos] = (0, import_react14.useState)(null);
+  const [me, setMe] = (0, import_react14.useState)(null);
+  const [scopeName, setScopeName] = (0, import_react14.useState)("");
+  const [deptNames, setDeptNames] = (0, import_react14.useState)({});
+  const [, setOrgUsers] = (0, import_react14.useState)([]);
+  const [drawer, setDrawer] = (0, import_react14.useState)(false);
+  const [importOpen, setImportOpen] = (0, import_react14.useState)(false);
+  const [resumeImportId, setResumeImportId] = (0, import_react14.useState)(null);
+  const [pendingImports, setPendingImports] = (0, import_react14.useState)([]);
+  const [detailTask, setDetailTask] = (0, import_react14.useState)(null);
+  const [listModal, setListModal] = (0, import_react14.useState)(null);
+  const [ledgerKw, setLedgerKw] = (0, import_react14.useState)("");
+  const [todosExpanded, setTodosExpanded] = (0, import_react14.useState)(false);
+  const [catAdmin, setCatAdmin] = (0, import_react14.useState)(false);
+  const [dictAdmin, setDictAdmin] = (0, import_react14.useState)(false);
+  const [login, setLogin] = (0, import_react14.useState)(null);
+  const [stats, setStats] = (0, import_react14.useState)(null);
+  const [statF, setStatF] = (0, import_react14.useState)(null);
+  const [fCat, setFCat] = (0, import_react14.useState)("");
+  const [fDept, setFDept] = (0, import_react14.useState)("");
+  const [fStatus, setFStatus] = (0, import_react14.useState)("");
+  const [attention, setAttention] = (0, import_react14.useState)(null);
+  const [mrOpen, setMrOpen] = (0, import_react14.useState)(null);
   const isAnyAdmin = Boolean(me && (me.platform_admin || me.sup_admin));
   const isLeader = Boolean(me && (me.principal || (me.dept_leader_of || []).length));
   const isDeptHead = Boolean((me?.dept_head_of || []).length);
@@ -46721,7 +47474,7 @@ function Panel({ t }) {
   ] : [
     ["todo", todoTabLabel]
   ] : [["todo", "\u6211\u7684\u5F85\u529E"]];
-  const [view, setView] = (0, import_react13.useState)(null);
+  const [view, setView] = (0, import_react14.useState)(null);
   const validViewKeys = new Set(myViews.map(([k]) => k));
   const effectiveView = view && validViewKeys.has(view) ? view : defaultView || myViews[0]?.[0] || "todo";
   const load = () => {
@@ -46732,8 +47485,13 @@ function Panel({ t }) {
       setMe(b);
       if (b?.inspector) {
         api("/attention").then((a) => setAttention(a.items)).catch(() => setAttention([]));
+        api("/imports").then((im) => {
+          const pend = (im?.imports || []).filter((x) => x.status === "pending" || x.status === "candidates");
+          setPendingImports(pend);
+        }).catch(() => setPendingImports([]));
       } else {
         setAttention([]);
+        setPendingImports([]);
       }
     }).catch(() => {
     });
@@ -46747,27 +47505,27 @@ function Panel({ t }) {
     }).catch(() => {
     });
   };
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     warmPlatformSession().then(load);
   }, []);
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     fetchOrg(setDeptNames, setOrgUsers);
   }, [tasks]);
   if (login) {
-    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { padding: 16 }, "data-testid": "sup-panel", children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { padding: 16 }, "data-testid": "sup-panel", children: [
       t("needLogin"),
       " ",
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("a", { href: `${login}?next=${encodeURIComponent(location.pathname)}`, "data-testid": "sup-login", children: t("loginPlatform") })
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("a", { href: `${login}?next=${encodeURIComponent(location.pathname)}`, "data-testid": "sup-login", children: t("loginPlatform") })
     ] });
   }
-  if (!cats || !tasks) return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") });
+  if (!cats || !tasks) return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") });
   const today = stats?.bounds?.today || "";
   const myRole = me ? pureAdmin ? me.sup_admin ? "\u7763\u529E\u7BA1\u7406\u5458" : "\u5E73\u53F0\u7BA1\u7406\u5458" : me.principal ? "\u4E3B\u8981\u8D1F\u8D23\u4EBA" : me.inspector ? t("meRoleInsp") : (me.dept_leader_of || []).length ? "\u5206\u7BA1\u9886\u5BFC" : isDeptHead ? t("meRoleHead") : isSupervisorHead ? "\u4EFB\u52A1\u76D1\u7BA1\u4E3B\u4EFB" : isDeptAdmin ? t("meRoleDept") : t("meRoleMember") : "";
   const openTaskFromAny = (tk) => {
     if (tk) setDetailTask(tk);
   };
-  const renderFilterBar = (withSearch = false) => /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-toolbar", "data-testid": "sup-filters", style: { margin: 0 }, children: [
-    withSearch && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+  const renderFilterBar = (withSearch = false) => /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dws-toolbar", "data-testid": "sup-filters", style: { margin: 0 }, children: [
+    withSearch && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       "input",
       {
         className: "dws-in sm auto",
@@ -46778,7 +47536,7 @@ function Panel({ t }) {
         onChange: (e2) => setLedgerKw(e2.target.value)
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
       "select",
       {
         className: "dws-in sm auto",
@@ -46786,12 +47544,12 @@ function Panel({ t }) {
         value: fDept,
         onChange: (e2) => setFDept(e2.target.value),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("option", { value: "", children: t("allDepts") }),
-          Object.entries(deptNames).map(([id, n]) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("option", { value: id, children: n }, id))
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("option", { value: "", children: t("allDepts") }),
+          Object.entries(deptNames).map(([id, n]) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("option", { value: id, children: n }, id))
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
       "select",
       {
         className: "dws-in sm auto",
@@ -46799,12 +47557,12 @@ function Panel({ t }) {
         value: fStatus,
         onChange: (e2) => setFStatus(e2.target.value),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("option", { value: "", children: t("allStatus") }),
-          Object.entries(STAGE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("option", { value: k, children: v }, k))
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("option", { value: "", children: t("allStatus") }),
+          Object.entries(STAGE_NAMES).map(([k, v]) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("option", { value: k, children: v }, k))
         ]
       }
     ),
-    (statF || fCat || fDept || fStatus || ledgerKw) && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    (statF || fCat || fDept || fStatus || ledgerKw) && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       "button",
       {
         type: "button",
@@ -46837,33 +47595,36 @@ function Panel({ t }) {
     tasks,
     load
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-root", style: { padding: "18px 26px 30px" }, "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-shell", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-pagehead", style: singleViewMode ? { marginBottom: 14, paddingBottom: 10, borderBottom: "1px solid #E6ECEA" } : void 0, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-title", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("h2", { children: t("panel") }),
-        scopeName && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Pill, { tone: "info", children: scopeName }),
-        me && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "dws-sub", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: uName(me.username) }),
-          myDeptLabel && !me.inspector && !me.principal && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: "\xB7" }),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: myDeptLabel })
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dws-root", style: { padding: "18px 26px 30px" }, "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dws-shell", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dws-pagehead", style: singleViewMode ? { marginBottom: 14, paddingBottom: 10, borderBottom: "1px solid #E6ECEA" } : void 0, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dws-title", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("h2", { children: t("panel") }),
+        scopeName && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Pill, { tone: "info", children: scopeName }),
+        me && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "dws-sub", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: uName(me.username) }),
+          myDeptLabel && !me.inspector && !me.principal && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: myDeptLabel })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: "\xB7" }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: myRole })
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: "\xB7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: myRole })
         ] })
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "dws-actions", children: [
-        (me?.inspector || isAnyAdmin) && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "outline", onClick: () => setDictAdmin(true), "data-testid": "sup-dict-admin-btn", children: t("dictAdmin") }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "outline", onClick: () => setCatAdmin(true), "data-testid": "sup-cat-admin-btn", children: t("catAdmin") })
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dws-actions", children: [
+        (me?.inspector || isAnyAdmin) && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { variant: "outline", onClick: () => setDictAdmin(true), "data-testid": "sup-dict-admin-btn", children: t("dictAdmin") }),
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { variant: "outline", onClick: () => setCatAdmin(true), "data-testid": "sup-cat-admin-btn", children: t("catAdmin") })
         ] }),
-        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "primary", onClick: () => setImportOpen(true), "data-testid": "sup-import-open", children: "\u5BFC\u5165\u7ACB\u9879\uFF08\u7EAA\u8981 / Excel\uFF09" }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "outline", onClick: () => setDrawer(true), "data-testid": "sup-create", children: t("createTask") })
+        me?.inspector && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { variant: "primary", onClick: () => {
+            setResumeImportId(null);
+            setImportOpen(true);
+          }, "data-testid": "sup-import-open", children: "\u5BFC\u5165\u7ACB\u9879\uFF08\u7EAA\u8981 / Excel\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { variant: "outline", onClick: () => setDrawer(true), "data-testid": "sup-create", children: t("createTask") })
         ] })
       ] })
     ] }),
-    !singleViewMode && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: myViews.map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    !singleViewMode && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dws-views", "data-testid": "sup-views", children: myViews.map(([k, label]) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       "button",
       {
         type: "button",
@@ -46874,8 +47635,8 @@ function Panel({ t }) {
       },
       k
     )) }),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(SafeBoundary, { onRetry: load, children: [
-      effectiveView === "cockpit" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(SafeBoundary, { onRetry: load, children: [
+      effectiveView === "cockpit" && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         CockpitView,
         {
           me,
@@ -46888,7 +47649,7 @@ function Panel({ t }) {
           onRefreshGlobal: load
         }
       ),
-      effectiveView === "todo" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+      effectiveView === "todo" && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         TodoView,
         {
           todos,
@@ -46909,7 +47670,7 @@ function Panel({ t }) {
           onPickTask: openTaskFromAny
         }
       ),
-      effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+      effectiveView === "ledger" && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         LedgerView,
         {
           t,
@@ -46919,6 +47680,11 @@ function Panel({ t }) {
           todos,
           stats,
           attention,
+          pendingImports,
+          onResumeImport: (id) => {
+            setResumeImportId(id);
+            setImportOpen(true);
+          },
           deptNames,
           today,
           statF,
@@ -46933,10 +47699,10 @@ function Panel({ t }) {
           onPickTask: openTaskFromAny
         }
       ),
-      effectiveView === "mreport" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { "data-testid": "sup-view-body-mreport", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(MReportPanel, { me, t, cats, onOpen: setMrOpen }) }),
-      effectiveView === "manage" && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(ManageView, { t, me, onChanged: load })
+      effectiveView === "mreport" && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { "data-testid": "sup-view-body-mreport", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(MReportPanel, { me, t, cats, onOpen: setMrOpen }) }),
+      effectiveView === "manage" && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(ManageView, { t, me, onChanged: load })
     ] }),
-    mrOpen && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    mrOpen && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       MReportDrawer,
       {
         rid: mrOpen,
@@ -46946,19 +47712,25 @@ function Panel({ t }) {
         onSaved: load
       }
     ),
-    importOpen && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    importOpen && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       ImportDrawer,
       {
         t,
         cats,
-        onClose: () => setImportOpen(false),
+        initialImportId: resumeImportId,
+        onClose: () => {
+          setImportOpen(false);
+          setResumeImportId(null);
+          load();
+        },
         onDone: () => {
           setImportOpen(false);
+          setResumeImportId(null);
           load();
         }
       }
     ),
-    listModal && !detailTask && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    listModal && !detailTask && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       TaskListDrawer,
       {
         modal: listModal,
@@ -46969,7 +47741,7 @@ function Panel({ t }) {
         onPickTask: (tk) => setDetailTask(tk)
       }
     ),
-    detailTask && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    detailTask && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       TaskDetailDrawer,
       {
         task: detailTask,
@@ -46985,7 +47757,7 @@ function Panel({ t }) {
         onChanged: load
       }
     ),
-    drawer && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    drawer && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       CreateDrawer,
       {
         t,
@@ -46998,7 +47770,7 @@ function Panel({ t }) {
         }
       }
     ),
-    catAdmin && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    catAdmin && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       CatAdmin,
       {
         cats,
@@ -47009,7 +47781,7 @@ function Panel({ t }) {
         }
       }
     ),
-    dictAdmin && /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    dictAdmin && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       DictAdminDrawer,
       {
         onClose: () => setDictAdmin(false),
@@ -47019,9 +47791,9 @@ function Panel({ t }) {
   ] }) });
 }
 function SideBadge({ anchorRef, compact }) {
-  const [n, setN] = (0, import_react13.useState)(0);
-  const [rowEl, setRowEl] = (0, import_react13.useState)(null);
-  (0, import_react13.useEffect)(() => {
+  const [n, setN] = (0, import_react14.useState)(0);
+  const [rowEl, setRowEl] = (0, import_react14.useState)(null);
+  (0, import_react14.useEffect)(() => {
     let alive = true;
     const poll = () => fetch("api/dsh-web-supervision/todos", {
       credentials: "same-origin"
@@ -47036,7 +47808,7 @@ function SideBadge({ anchorRef, compact }) {
       clearInterval(iv);
     };
   }, []);
-  (0, import_react13.useEffect)(() => {
+  (0, import_react14.useEffect)(() => {
     if (compact) {
       setRowEl(null);
       return;
@@ -47048,20 +47820,20 @@ function SideBadge({ anchorRef, compact }) {
   const text = n > 99 ? "99+" : String(n);
   if (!compact && rowEl) {
     return (0, import_react_dom.createPortal)(
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-badge", children: text }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-badge", children: text }),
       rowEl
     );
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-dot", title: `${n} \u9879\u5F85\u529E` });
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-dot", title: `${n} \u9879\u5F85\u529E` });
 }
 function PanelIcon({ size = 16 }) {
-  const ref = (0, import_react13.useRef)(null);
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { ref, style: { position: "relative", display: "inline-flex", alignItems: "center" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("svg", { "aria-hidden": "true", width: size, height: size, viewBox: "0 0 16 16", fill: "none", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "1.8", stroke: "currentColor", strokeWidth: "1.25" }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M5.2 6.2h5.6M5.2 9.4h3.8", stroke: "currentColor", strokeWidth: "1.25", strokeLinecap: "round" })
+  const ref = (0, import_react14.useRef)(null);
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { ref, style: { position: "relative", display: "inline-flex", alignItems: "center" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("svg", { "aria-hidden": "true", width: size, height: size, viewBox: "0 0 16 16", fill: "none", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "1.8", stroke: "currentColor", strokeWidth: "1.25" }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("path", { d: "M5.2 6.2h5.6M5.2 9.4h3.8", stroke: "currentColor", strokeWidth: "1.25", strokeLinecap: "round" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(SideBadge, { anchorRef: ref, compact: size > 16 })
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(SideBadge, { anchorRef: ref, compact: size > 16 })
   ] });
 }
 var inject = ["slots", "locale"];

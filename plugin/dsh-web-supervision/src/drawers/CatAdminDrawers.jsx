@@ -8,7 +8,7 @@ import {
     FIELD_META,
     FREQ_NAMES,
 } from '../constants.js';
-import { Button, Drawer, Field, Pill } from '../components/primitives.jsx';
+import { Button, ComboSelect, Drawer, Field, Pill } from '../components/primitives.jsx';
 
 function CustomFieldsEditor({ fields, onChange }) {
     const nextKey = () => {
@@ -22,27 +22,29 @@ function CustomFieldsEditor({ fields, onChange }) {
     return (
         <div data-testid="sup-cf-editor">
             {(fields || []).map((f, i) => (
-                <div key={i} className="dws-subcard">
-                    <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input className="dws-in auto" style={{ width: 96 }} value={f.key} placeholder="字段键"
-                            data-testid={`sup-cf-key-${i}`}
-                            onChange={(e) => setF(i, 'key', e.target.value)} />
-                        <input className="dws-in" style={{ flex: 1, minWidth: 130 }} value={f.label} placeholder="显示名称"
+                <div key={f.key || i} className="dws-subcard">
+                    <div style={{ display: 'flex', gap: 6, marginBottom: f.type === 'select' ? 6 : 0, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span className="dws-count" title="内部字段标识自动生成">扩展项 #{i + 1}</span>
+                        <input className="dws-in" style={{ flex: 1, minWidth: 150 }} value={f.label} placeholder="填写扩展字段显示名称（如：专项文号）"
                             data-testid={`sup-cf-label-${i}`}
                             onChange={(e) => setF(i, 'label', e.target.value)} />
-                        <select className="dws-in auto" style={{ width: 92 }} value={f.type}
+                        <select className="dws-in auto" style={{ width: 96 }} value={f.type}
                             data-testid={`sup-cf-type-${i}`}
                             onChange={(e) => setF(i, 'type', e.target.value)}>
                             {CUSTOM_TYPES.map((ty) => (
                                 <option key={ty} value={ty}>{CUSTOM_TYPE_NAMES[ty]}</option>
                             ))}
                         </select>
-                        <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                        <label style={{ fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <input type="checkbox" checked={Boolean(f.required)}
                                 onChange={(e) => setF(i, 'required', e.target.checked)} /> 必填
                         </label>
-                        <button type="button" className="dws-mini"
-                            onClick={() => onChange(fields.filter((_, x) => x !== i))}>✕</button>
+                        <button type="button" className="dws-mini danger"
+                            onClick={() => {
+                                if (!f.label || window.confirm(`确认移除扩展字段「${f.label}」？`)) {
+                                    onChange(fields.filter((_, x) => x !== i));
+                                }
+                            }}>移除</button>
                     </div>
                     {f.type === 'select' && (
                         <input className="dws-in" placeholder="单选候选项（逗号分隔）"
@@ -103,9 +105,10 @@ function CatForm({ cat, onClose, onSaved }) {
             default_freq: form.default_freq,
             sources: cat?.config?.sources || ['upload', 'doc', 'sheet', 'manual'],
             custom_fields: (form.customFields || [])
-                .filter((f) => f.key.trim() && f.label.trim())
-                .map((f) => {
-                    const out = { key: f.key.trim(), label: f.label.trim(), type: f.type };
+                .filter((f) => (f.label || '').trim())
+                .map((f, idx) => {
+                    const autoKey = (f.key || '').trim() || `cf${idx + 1}`;
+                    const out = { key: autoKey, label: f.label.trim(), type: f.type };
                     if (f.type === 'select') out.options = f.options || [];
                     if (f.required) out.required = true;
                     return out;
@@ -117,7 +120,6 @@ function CatForm({ cat, onClose, onSaved }) {
                     method: 'POST',
                     body: JSON.stringify({
                         name: form.name.trim(),
-                        code: form.code.trim() || undefined,
                         in_cockpit_chart: Boolean(form.in_cockpit_chart),
                         config,
                     }),
@@ -143,20 +145,11 @@ function CatForm({ cat, onClose, onSaved }) {
 
     return (
         <div data-testid="sup-cat-form">
-            <div style={{ display: 'grid', gridTemplateColumns: isNew ? '1.4fr 1fr' : '1fr', gap: 10 }}>
-                <Field label="任务类别名称 *">
-                    <input className="dws-in" value={form.name} data-testid="sup-cat-name"
-                        placeholder="如：专项攻坚督办任务"
-                        onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </Field>
-                {isNew && (
-                    <Field label="类别编码（可选，留空自动生成）">
-                        <input className="dws-in" value={form.code} data-testid="sup-cat-code"
-                            placeholder="如 ZXGJ"
-                            onChange={(e) => setForm({ ...form, code: e.target.value })} />
-                    </Field>
-                )}
-            </div>
+            <Field label="任务类别名称 *（类别内部标识系统自动分配）">
+                <input className="dws-in" value={form.name} data-testid="sup-cat-name"
+                    placeholder="如：专项攻坚督办任务"
+                    onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Field>
 
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', margin: '4px 0 12px' }}>
                 {!isNew && (
@@ -370,10 +363,11 @@ export function DictAdminDrawer({ onClose, onChanged }) {
         }
     };
 
-    const delItem = async (id) => {
+    const delItem = async (it) => {
+        if (!window.confirm(`确认从标准词库删除「${it.l1_name} / ${it.l2_name}」？`)) return;
         setErr(null);
         try {
-            await api(`/dict/${id}`, { method: 'DELETE' });
+            await api(`/dict/${it.id}`, { method: 'DELETE' });
             load();
             if (onChanged) onChanged();
         } catch (e) {
@@ -431,13 +425,14 @@ export function DictAdminDrawer({ onClose, onChanged }) {
             {err && <div className="dws-err">{err}</div>}
 
             <div className="dws-subcard" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <input className="dws-in sm auto" list="sup-dict-l1-datalist" style={{ width: 170 }}
-                    placeholder="Ⅰ级分类（如：安全生产）" value={newL1}
-                    data-testid="sup-dict-new-l1"
-                    onChange={(e) => setNewL1(e.target.value)} />
-                <datalist id="sup-dict-l1-datalist">
-                    {l1List.map((n) => <option key={n} value={n} />)}
-                </datalist>
+                <ComboSelect
+                    compact
+                    style={{ width: 185 }}
+                    options={l1List}
+                    placeholder="Ⅰ级分类（如：安全生产）"
+                    value={newL1}
+                    testid="sup-dict-new-l1"
+                    onChange={setNewL1} />
                 <input className="dws-in sm" style={{ flex: 1, minWidth: 170 }}
                     placeholder="Ⅱ级分类（如：网络安全）" value={newL2}
                     data-testid="sup-dict-new-l2"
@@ -501,7 +496,7 @@ export function DictAdminDrawer({ onClose, onChanged }) {
                                             </button>
                                             <button type="button" className="dws-mini danger"
                                                 data-testid={`sup-dict-del-${it.id}`}
-                                                onClick={() => delItem(it.id)}>
+                                                onClick={() => delItem(it)}>
                                                 删除
                                             </button>
                                         </span>

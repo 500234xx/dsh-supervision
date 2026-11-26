@@ -5,8 +5,8 @@ import { CleanTaskTable, Pill, applyFilters } from '../components/primitives.jsx
 import { TodosBlock } from './TodoView.jsx';
 
 export function LedgerView({
-    t, me, cats, tasks, todos, stats, attention, deptNames, today,
-    statF, setStatF, fCat, setFCat, fDept, fStatus, ledgerKw,
+    t, me, cats, tasks, todos, stats, attention, pendingImports, onResumeImport,
+    deptNames, today, statF, setStatF, fCat, setFCat, fDept, fStatus, ledgerKw,
     renderFilterBar, todosProps, onPickTask,
 }) {
     const enabledCats = (cats || []).filter((c) => c.enabled);
@@ -39,6 +39,22 @@ export function LedgerView({
             )}
 
             <TodosBlock {...todosProps} items={todos} collapsible={true} />
+
+            {/* 督办专责专属：待核对确认入库的 AI 纪要/Excel 导入候选批次 */}
+            {me?.inspector && Array.isArray(pendingImports) && pendingImports.length > 0 && (
+                <div className="dws-notice-bar" data-testid="sup-pending-imports-bar">
+                    <Pill tone="info">待核对立项 {pendingImports.length}</Pill>
+                    <span style={{ fontWeight: 500, color: '#14201E' }}>
+                        存在未确认发布的导入立项批次（{pendingImports[0].filename} 等），待核定「是否纳入督办」后正式下发
+                    </span>
+                    <span style={{ flex: 1 }} />
+                    <button type="button" className="dws-mini pri"
+                        data-testid={`sup-resume-import-${pendingImports[0].id}`}
+                        onClick={() => onResumeImport && onResumeImport(pendingImports[0].id)}>
+                        打开核对并发布
+                    </button>
+                </div>
+            )}
 
             {/* 督办专责专属：AI 填报三类异常质检「需要关注」提醒栏 */}
             {me?.inspector && Array.isArray(attention) && attention.length > 0 && (

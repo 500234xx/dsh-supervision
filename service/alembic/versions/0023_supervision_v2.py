@@ -499,9 +499,11 @@ def upgrade() -> None:
             "directive_id", "username", name="uq_sup_directive_target_user"
         ),
     )
+    op.add_column("sup_steps", sa.Column("score", sa.Text(), nullable=True))
 
 
 def downgrade() -> None:
+    op.drop_column("sup_steps", "score")
     op.drop_table("sup_directive_targets")
     op.create_table(
         "sup_similar",

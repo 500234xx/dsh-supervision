@@ -21,8 +21,11 @@ import {
     AttachmentList,
     AttachmentPreviewModal,
     Button,
+    ComboSelect,
+    CustomInput,
     Drawer,
     Field,
+    FileDropField,
     MultiUserSelect,
     Pill,
     ScopedUserSelect,
@@ -31,7 +34,7 @@ import {
 } from '../components/primitives.jsx';
 import { BranchPartitionCard } from './TaskDetailParts.jsx';
 
-function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictItems, onSaved, onCancel }) {
+function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, dirUsers, dictItems, onSaved, onCancel }) {
     const [form, setForm] = useState({
         title: detail.title || '',
         l1_cat: detail.l1_cat || '',
@@ -41,6 +44,7 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
         included: detail.included !== false,
         remark: detail.remark || '',
         issue_leaders: detail.issue_leaders || [],
+        extra: { ...(detail.extra || {}) },
     });
     const [branches, setBranches] = useState(() =>
         (detail.lines || []).map((ln) => ({
@@ -110,6 +114,7 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
                     included: Boolean(form.included),
                     remark: form.remark.trim(),
                     issue_leaders: form.issue_leaders,
+                    extra: form.extra || {},
                     resp_branches: respBrs,
                     coop_branches: coopBrs,
                 }),
@@ -140,14 +145,14 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8 }}>
                 <Field label="Ⅰ级分类">
-                    <input className="dws-in sm" list="sup-ed-l1" value={form.l1_cat}
-                        onChange={(e) => setForm({ ...form, l1_cat: e.target.value })} />
-                    <datalist id="sup-ed-l1">{l1Opts.map((n) => <option key={n} value={n} />)}</datalist>
+                    <ComboSelect compact options={l1Opts} value={form.l1_cat}
+                        placeholder="选择或输入Ⅰ级分类"
+                        onChange={(v) => setForm({ ...form, l1_cat: v })} />
                 </Field>
                 <Field label="Ⅱ级分类">
-                    <input className="dws-in sm" list="sup-ed-l2" value={form.l2_cat}
-                        onChange={(e) => setForm({ ...form, l2_cat: e.target.value })} />
-                    <datalist id="sup-ed-l2">{l2Opts.map((n) => <option key={n} value={n} />)}</datalist>
+                    <ComboSelect compact options={l2Opts} value={form.l2_cat}
+                        placeholder="选择或输入Ⅱ级分类"
+                        onChange={(v) => setForm({ ...form, l2_cat: v })} />
                 </Field>
                 <Field label="Ⅲ级分类">
                     <input className="dws-in sm" value={form.l3_cat}
@@ -181,6 +186,22 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
                 </Field>
             )}
 
+            {Array.isArray(catCustomFields) && catCustomFields.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 8 }}>
+                    {catCustomFields.map((fd) => (
+                        <Field key={fd.key} label={`${fd.label}${fd.required ? ' *' : ''}`}>
+                            <CustomInput
+                                fd={fd}
+                                value={(form.extra || {})[fd.key] || ''}
+                                deptNames={Object.fromEntries((allDepts || []).map((d) => [d.id, d.name]))}
+                                orgUsers={(dirUsers || []).map((u) => u.username)}
+                                testid={`sup-edit-extra-${fd.key}`}
+                                onChange={(v) => setForm({ ...form, extra: { ...(form.extra || {}), [fd.key]: v } })} />
+                        </Field>
+                    ))}
+                </div>
+            )}
+
             <div className="dws-lab" style={{ marginTop: 6 }}>各主办/配合支线角色与口径（修改人员将实时同步在途待审节点）：</div>
             {branches.map((b, idx) => (
                 <div key={b.dept_id} className="dws-subcard">
@@ -194,7 +215,11 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
                             <b>{b.dept_name}</b>
                         </div>
                         <button type="button" className="dws-mini danger"
-                            onClick={() => setBranches(branches.filter((_, j) => j !== idx))}>
+                            onClick={() => {
+                                if (window.confirm(`确认从当前任务移除「${b.dept_name}」支线？`)) {
+                                    setBranches(branches.filter((_, j) => j !== idx));
+                                }
+                            }}>
                             移除支线
                         </button>
                     </div>
@@ -222,6 +247,14 @@ function InspectorDirectEditBox({ detail, catFields, allDepts, dirUsers, dictIte
                             </select>
                         </Field>
                     </div>
+                    {catFields.standard !== false && (
+                        <Field label="本支线完成标准">
+                            <input className="dws-in sm" value={b.standard || ''}
+                                data-testid={`sup-edit-std-${b.dept_id}`}
+                                placeholder="选填或修订本支线量化完成标准…"
+                                onChange={(e) => setBr(idx, { standard: e.target.value })} />
+                        </Field>
+                    )}
                     {catFields.lead_leader !== false && (
                         <Field label="本支线牵头领导（串行）">
                             <MultiUserSelect values={b.lead_leaders} users={dirUsers}
@@ -267,9 +300,12 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState(null);
 
-    // Summary convergence & completion scoring state
-    const [sumComment, setSumComment] = useState('');
+    // 按 step.id 独立维护各审批卡意见，杜绝多卡串字
+    const [stepComments, setStepComments] = useState({});
+    const getStepCm = (sid) => stepComments[sid] || '';
+    const setStepCm = (sid, val) => setStepComments((prev) => ({ ...prev, [sid]: val }));
     const [branchScores, setBranchScores] = useState({});
+    const [ackToast, setAckToast] = useState(null);
 
     // 2.2 Executor Change state
     const [chgForm, setChgForm] = useState({
@@ -280,7 +316,6 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
         reason: '',
     });
     const [chgFiles, setChgFiles] = useState([]);
-    const [chgStepComment, setChgStepComment] = useState('');
 
     // 2.2 Leader Directive Dual-Push state
     const [dirNote, setDirNote] = useState('');
@@ -288,7 +323,11 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
     // 2.3 Assessment state
     const [assNote, setAssNote] = useState('');
     const [assFile, setAssFile] = useState(null);
-    const [assStepComment, setAssStepComment] = useState('');
+
+    const isBranchLocked = (ln) => Boolean(
+        ln?.score_locked
+        || (ln?.line_status === 'line_completed' && ['优秀', '良好', '合格'].includes(ln?.score)),
+    );
 
     const load = () => {
         setErr(null);
@@ -297,12 +336,26 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 setDetail(d);
                 const initScores = {};
                 for (const ln of d.lines || []) {
-                    initScores[ln.dept_id] = ln.score && ln.score !== '未完成' ? ln.score : '优秀';
+                    if (isBranchLocked(ln)) {
+                        initScores[ln.dept_id] = ln.score;
+                    } else {
+                        initScores[ln.dept_id] = ln.score && ln.score !== '未完成' ? ln.score : '优秀';
+                    }
                 }
                 setBranchScores(initScores);
-                if (!chgForm.dept_id && d.lines?.length) {
-                    const myLn = d.lines.find((l) => l.executor === me?.username) || d.lines[0];
-                    setChgForm((p) => ({ ...p, dept_id: String(myLn.dept_id) }));
+                if (d.lines?.length) {
+                    const editable = d.lines.filter((ln) =>
+                        me?.inspector
+                        || ln.executor === me?.username
+                        || (me?.dept_admin_of || []).includes(ln.dept_id)
+                        || (me?.dept_head_of || []).includes(ln.dept_id),
+                    );
+                    const defDept = editable[0]?.dept_id || d.lines[0]?.dept_id;
+                    setChgForm((p) => {
+                        const validIds = new Set((editable.length ? editable : d.lines).map((x) => String(x.dept_id)));
+                        if (p.dept_id && validIds.has(String(p.dept_id))) return p;
+                        return { ...p, dept_id: defDept ? String(defDept) : '' };
+                    });
                 }
             })
             .catch((e) => setErr(e.message));
@@ -354,7 +407,8 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
 
     const actSummaryAccept = async (action) => {
         if (!mySummaryAcceptStep) return;
-        if (action === 'reject' && !sumComment.trim()) {
+        const cm = getStepCm(mySummaryAcceptStep.id);
+        if (action === 'reject' && !cm.trim()) {
             setErr('退回重拟须填写退回意见');
             return;
         }
@@ -362,9 +416,9 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
         try {
             await api(`/steps/${mySummaryAcceptStep.id}`, {
                 method: 'POST',
-                body: JSON.stringify({ action, comment: sumComment }),
+                body: JSON.stringify({ action, comment: cm }),
             });
-            setSumComment('');
+            setStepCm(mySummaryAcceptStep.id, '');
             reloadAll();
         } catch (e) {
             setErr(e.message);
@@ -373,25 +427,35 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
         }
     };
 
-    const actCompletionScore = async (action) => {
+    const actCompletionScore = async () => {
         if (!myCompStep) return;
-        if (action === 'reject' && !sumComment.trim()) {
-            setErr('退回整改须填写退回意见');
+        const cm = getStepCm(myCompStep.id);
+        const unlockedFailed = (detail.lines || []).some(
+            (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === '未完成',
+        );
+        if (unlockedFailed && !cm.trim()) {
+            setErr('存在评为「未完成」退回整改的支线时，请填写整改意见');
             return;
         }
         setBusy(true); setErr(null);
         try {
-            const firstScore = Object.values(branchScores)[0] || '合格';
+            const effectiveScores = {};
+            for (const ln of detail.lines || []) {
+                effectiveScores[ln.dept_id] = isBranchLocked(ln) ? ln.score : (branchScores[ln.dept_id] || '优秀');
+            }
+            const topScore = unlockedFailed
+                ? '未完成'
+                : (Object.values(effectiveScores)[0] || '合格');
             await api(`/steps/${myCompStep.id}`, {
                 method: 'POST',
                 body: JSON.stringify({
-                    action,
-                    comment: sumComment,
-                    score: firstScore,
-                    branch_scores: branchScores,
+                    action: 'approve',
+                    comment: cm,
+                    score: topScore,
+                    branch_scores: effectiveScores,
                 }),
             });
-            setSumComment('');
+            setStepCm(myCompStep.id, '');
             reloadAll();
         } catch (e) {
             setErr(e.message);
@@ -451,8 +515,11 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
     };
 
     const ackDirective = async (did) => {
+        setErr(null);
         try {
             await api(`/directives/${did}/ack`, { method: 'POST' });
+            setAckToast('已确认知晓领导最新要求');
+            setTimeout(() => setAckToast(null), 2400);
             reloadAll();
         } catch (e) {
             setErr(e.message);
@@ -491,8 +558,9 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
         }
     };
 
-    const actGenericStep = async (stepId, action, comment) => {
-        if (action === 'reject' && !(comment || '').trim()) {
+    const actGenericStep = async (stepId, action) => {
+        const comment = getStepCm(stepId);
+        if (action === 'reject' && !comment.trim()) {
             setErr('退回须填写意见');
             return;
         }
@@ -502,6 +570,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 method: 'POST',
                 body: JSON.stringify({ action, comment }),
             });
+            setStepCm(stepId, '');
             reloadAll();
         } catch (e) {
             setErr(e.message);
@@ -510,14 +579,55 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
         }
     };
 
+    const jumpTo = (secId) => {
+        const el = document.getElementById(secId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
     const clsTags = [detail.l1_cat, detail.l2_cat, detail.l3_cat].filter(Boolean);
     const respOverdue = Array.isArray(detail.overdue_resp_depts) && detail.overdue_resp_depts.length > 0;
     const coopLag = Array.isArray(detail.lagging_coop_depts) && detail.lagging_coop_depts.length > 0;
+    const catCustomFields = catObj?.config?.custom_fields || [];
+    const hasFailedBranch = (detail.lines || []).some(
+        (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === '未完成',
+    );
+    const activeChanges = (detail.changes || []).filter((c) => c.state === 'flow');
+    const historyChanges = (detail.changes || []).filter((c) => c.state !== 'flow');
+    const activeAssess = (detail.assessments || []).filter((a) => a.state === 'flow');
+    const historyAssess = (detail.assessments || []).filter((a) => a.state !== 'flow');
 
     return (
         <div data-testid="sup-task-detail">
+            {/* 顶部吸顶快速分区锚点栏 */}
+            <div className="dws-jump-bar" data-testid="sup-detail-jumpbar">
+                <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-overview')}>全单概览</button>
+                <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-resp')}>
+                    主办支线 ({respLines.length})
+                </button>
+                {coopLines.length > 0 && (
+                    <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-coop')}>
+                        协办支线 ({coopLines.length})
+                    </button>
+                )}
+                {(canPostDirective || (detail.directives || []).length > 0) && (
+                    <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-directives')}>
+                        领导要求 ({(detail.directives || []).length})
+                    </button>
+                )}
+                {(changeOpen || (detail.changes || []).length > 0) && (
+                    <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-changes')}>
+                        任务变更 ({(detail.changes || []).length})
+                    </button>
+                )}
+                {(assessOpen || (detail.assessments || []).length > 0) && (
+                    <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-assess')}>
+                        督办考核 ({(detail.assessments || []).length})
+                    </button>
+                )}
+            </div>
+
             {/* 顶部全单总览卡片 */}
-            <div className="dws-subcard" style={{ background: '#F8FBF9', borderColor: '#D6E5E0' }}>
+            <div id="sup-sec-overview" className="dws-subcard" style={{ background: '#F8FBF9', borderColor: '#D6E5E0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span className="dws-code" data-testid="sup-detail-code">{detail.code}</span>
@@ -572,6 +682,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 </div>
             </div>
 
+            {ackToast && <div className="dws-info">{ackToast}</div>}
             {err && <div className="dws-err">{err}</div>}
 
             {/* 2.2 专责全字段直接维护面板 */}
@@ -579,6 +690,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 <InspectorDirectEditBox
                     detail={detail}
                     catFields={catFields}
+                    catCustomFields={catCustomFields}
                     allDepts={allDepts}
                     dirUsers={dirUsers}
                     dictItems={dictItems}
@@ -597,8 +709,9 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                     {mySummaryAcceptStep && (
                         <div style={{ marginTop: 10 }} data-testid={`sup-my-summary-step-${mySummaryAcceptStep.id}`}>
                             <input className="dws-in sm" placeholder="填写终审意见（退回时必填）…"
-                                value={sumComment}
-                                onChange={(e) => setSumComment(e.target.value)} />
+                                data-testid={`sup-step-cm-${mySummaryAcceptStep.id}`}
+                                value={getStepCm(mySummaryAcceptStep.id)}
+                                onChange={(e) => setStepCm(mySummaryAcceptStep.id, e.target.value)} />
                             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                                 <Button variant="primary" disabled={busy}
                                     data-testid={`sup-step-approve-${mySummaryAcceptStep.id}`}
@@ -616,7 +729,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 </div>
             )}
 
-            {/* 2.1 全单办结收口四档打分面板（上主办、下协办分区独立评定） */}
+            {/* 2.1 全单办结收口四档打分面板（上主办、下协办分区独立评定，二审自动锁定前轮已达标部门） */}
             {compSteps.length > 0 && (
                 <div className="dws-card" style={{ padding: 14, borderColor: '#006B5B', background: '#F4FAF8' }}
                     data-testid="sup-completion-score-card">
@@ -626,35 +739,53 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                     <StepChain steps={compSteps} t={t} />
                     {myCompStep && (
                         <div style={{ marginTop: 10 }} data-testid={`sup-my-comp-step-${myCompStep.id}`}>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 8, marginBottom: 10 }}>
-                                {(detail.lines || []).map((ln) => (
-                                    <div key={ln.dept_id} className="dws-subcard" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                        <span>
-                                            <Pill tone={ln.kind === 'coop' ? 'muted' : 'info'}>{ln.kind === 'coop' ? '配合' : '主办'}</Pill>
-                                            {' '}<b>{ln.dept_name}</b>
-                                        </span>
-                                        <select className="dws-in sm auto"
-                                            data-testid={`sup-score-sel-${ln.dept_id}`}
-                                            value={branchScores[ln.dept_id] || '优秀'}
-                                            onChange={(e) => setBranchScores({ ...branchScores, [ln.dept_id]: e.target.value })}>
-                                            {SCORE_OPTIONS.map((sc) => <option key={sc} value={sc}>{sc}</option>)}
-                                        </select>
-                                    </div>
-                                ))}
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 8, marginBottom: 10 }}>
+                                {(detail.lines || []).map((ln) => {
+                                    const locked = isBranchLocked(ln);
+                                    return (
+                                        <div key={ln.dept_id} className="dws-subcard"
+                                            style={{
+                                                marginBottom: 0,
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: 8,
+                                                background: locked ? '#EEF6F4' : '#FFFFFF',
+                                            }}>
+                                            <span>
+                                                <Pill tone={ln.kind === 'coop' ? 'muted' : 'info'}>{ln.kind === 'coop' ? '配合' : '主办'}</Pill>
+                                                {' '}<b>{ln.dept_name}</b>
+                                            </span>
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                                {locked && (
+                                                    <Pill tone="ok" testid={`sup-score-locked-${ln.dept_id}`}>
+                                                        前轮已达标锁定
+                                                    </Pill>
+                                                )}
+                                                <select className="dws-in sm auto"
+                                                    disabled={locked}
+                                                    data-testid={`sup-score-sel-${ln.dept_id}`}
+                                                    value={locked ? ln.score : (branchScores[ln.dept_id] || '优秀')}
+                                                    onChange={(e) => setBranchScores({ ...branchScores, [ln.dept_id]: e.target.value })}>
+                                                    {SCORE_OPTIONS.map((sc) => <option key={sc} value={sc}>{sc}</option>)}
+                                                </select>
+                                            </span>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                            <input className="dws-in sm" placeholder="填写办结评定意见…"
-                                value={sumComment}
-                                onChange={(e) => setSumComment(e.target.value)} />
+                            <input className="dws-in sm"
+                                placeholder={hasFailedBranch ? '填写对未完成支线的整改要求 *（必填）…' : '填写办结评定意见（选填）…'}
+                                data-testid={`sup-step-cm-${myCompStep.id}`}
+                                value={getStepCm(myCompStep.id)}
+                                onChange={(e) => setStepCm(myCompStep.id, e.target.value)} />
                             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                                 <Button variant="primary" disabled={busy}
                                     data-testid={`sup-step-approve-${myCompStep.id}`}
-                                    onClick={() => actCompletionScore('approve')}>
-                                    确认四档评定并生效
-                                </Button>
-                                <Button variant="danger" disabled={busy}
-                                    data-testid={`sup-step-reject-${myCompStep.id}`}
-                                    onClick={() => actCompletionScore('reject')}>
-                                    整单退回继续推进
+                                    onClick={actCompletionScore}>
+                                    {hasFailedBranch
+                                        ? '确认评定（未完成支线单独退回整改，其余结项）'
+                                        : '确认四档评定并归档结项'}
                                 </Button>
                             </div>
                         </div>
@@ -663,7 +794,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
             )}
 
             {/* ==================== 分区一：【责任部门（主办）】 ==================== */}
-            <div className="dws-partition" data-testid="sup-partition-resp">
+            <div id="sup-sec-resp" className="dws-partition" data-testid="sup-partition-resp">
                 <div className="dws-partition-hd">
                     <span>【责任部门（主办）】· {respLines.length} 个支线</span>
                     {catFields.progress_pct !== false && (
@@ -689,7 +820,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
 
             {/* ==================== 分区二：【配合部门（协办）】 ==================== */}
             {coopLines.length > 0 && (
-                <div className="dws-partition coop" data-testid="sup-partition-coop">
+                <div id="sup-sec-coop" className="dws-partition coop" data-testid="sup-partition-coop">
                     <div className="dws-partition-hd">
                         <span>【配合部门（协办）】· {coopLines.length} 个支线（独立进度展示，不稀释主办均值）</span>
                         {catFields.progress_pct !== false && (
@@ -736,7 +867,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
 
             {/* ==================== 2.2 领导最新要求（双推：同步推送督办专责 + 全部具体执行人） ==================== */}
             {(canPostDirective || (detail.directives || []).length > 0) && (
-                <div className="dws-subcard" data-testid="sup-directives-box">
+                <div id="sup-sec-directives" className="dws-subcard" data-testid="sup-directives-box">
                     <Section>
                         <span>领导批示与最新要求（同步双推督办专责与各支线具体执行人）</span>
                     </Section>
@@ -785,7 +916,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
 
             {/* ==================== 2.2 执行人变更申请 ==================== */}
             {(changeOpen || (detail.changes || []).length > 0) && (
-                <div className="dws-subcard" data-testid="sup-changes-box">
+                <div id="sup-sec-changes" className="dws-subcard" data-testid="sup-changes-box">
                     <Section><span>2.2 任务变更申请记录</span></Section>
                     {changeOpen && (
                         <div className="dws-subcard" style={{ background: '#F9FCFB' }} data-testid="sup-change-form">
@@ -826,17 +957,24 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                                     value={chgForm.reason}
                                     onChange={(e) => setChgForm({ ...chgForm, reason: e.target.value })} />
                             </Field>
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-                                <label className="dws-mini" style={{ cursor: 'pointer' }}>
-                                    📎 上传变更依据附件（选填）
-                                    <input type="file" multiple style={{ display: 'none' }}
-                                        onChange={async (e) => {
-                                            const fs = await Promise.all(Array.from(e.target.files || []).map(fileToAttachmentPayload));
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                                <div style={{ minWidth: 230 }}>
+                                    <FileDropField
+                                        compact
+                                        multiple
+                                        label="上传变更依据附件（选填）"
+                                        onFiles={async (files) => {
+                                            const fs = await Promise.all(files.map(fileToAttachmentPayload));
                                             setChgFiles((p) => [...p, ...fs]);
-                                            e.target.value = '';
                                         }} />
-                                </label>
-                                {chgFiles.map((f, idx) => <Pill key={idx} tone="muted">{f.filename}</Pill>)}
+                                </div>
+                                {chgFiles.map((f, idx) => (
+                                    <span key={idx} className="dws-pill muted">
+                                        {f.filename}
+                                        <button type="button" className="dws-chip-rm"
+                                            onClick={() => setChgFiles(chgFiles.filter((_, j) => j !== idx))}>×</button>
+                                    </span>
+                                ))}
                             </div>
                             <div style={{ display: 'flex', gap: 8 }}>
                                 <Button variant="primary" disabled={busy} data-testid="sup-change-submit" onClick={submitChange}>
@@ -847,12 +985,13 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                         </div>
                     )}
 
-                    {(detail.changes || []).map((ch) => {
+                    {activeChanges.map((ch) => {
                         const myStep = (ch.steps || []).find((s) => s.status === 'active' && s.approver === me?.username);
                         return (
                             <div key={ch.id} className="dws-subcard" data-testid={`sup-change-item-${ch.id}`}>
                                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                                     <Pill tone={CHANGE_TONES[ch.state] || 'info'}>{CHANGE_STATE_NAMES[ch.state] || ch.state}</Pill>
+                                    {ch.dept_name && <Pill tone="muted">{ch.dept_name}</Pill>}
                                     <span>申请人：{uName(ch.proposer)}</span>
                                     {ch.new_deadline && <span>· 新时限：<b>{ch.new_deadline}</b></span>}
                                     {ch.new_freq && <span>· 新频率：<b>{FREQ_SHORT[ch.new_freq] || ch.new_freq}</b></span>}
@@ -863,18 +1002,19 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                                 <StepChain steps={ch.steps || []} t={t} />
                                 {myStep && (
                                     <div style={{ marginTop: 8 }}>
-                                        <input className="dws-in sm" placeholder="审批意见…"
-                                            value={chgStepComment}
-                                            onChange={(e) => setChgStepComment(e.target.value)} />
+                                        <input className="dws-in sm" placeholder="审批意见（退回时必填）…"
+                                            data-testid={`sup-step-cm-${myStep.id}`}
+                                            value={getStepCm(myStep.id)}
+                                            onChange={(e) => setStepCm(myStep.id, e.target.value)} />
                                         <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                                             <Button variant="primary" disabled={busy}
                                                 data-testid={`sup-step-approve-${myStep.id}`}
-                                                onClick={() => actGenericStep(myStep.id, 'approve', chgStepComment)}>
+                                                onClick={() => actGenericStep(myStep.id, 'approve')}>
                                                 同意变更
                                             </Button>
                                             <Button variant="danger" disabled={busy}
                                                 data-testid={`sup-step-reject-${myStep.id}`}
-                                                onClick={() => actGenericStep(myStep.id, 'reject', chgStepComment)}>
+                                                onClick={() => actGenericStep(myStep.id, 'reject')}>
                                                 退回变更
                                             </Button>
                                         </div>
@@ -883,12 +1023,37 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                             </div>
                         );
                     })}
+
+                    {historyChanges.length > 0 && (
+                        <details style={{ marginTop: 6, fontSize: 12.5 }}>
+                            <summary className="dws-muted" style={{ cursor: 'pointer', fontWeight: 500 }}>
+                                历史已办结变更记录（{historyChanges.length} 条）
+                            </summary>
+                            <div style={{ marginTop: 8 }}>
+                                {historyChanges.map((ch) => (
+                                    <div key={ch.id} className="dws-subcard" data-testid={`sup-change-item-${ch.id}`}>
+                                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                            <Pill tone={CHANGE_TONES[ch.state] || 'info'}>{CHANGE_STATE_NAMES[ch.state] || ch.state}</Pill>
+                                            {ch.dept_name && <Pill tone="muted">{ch.dept_name}</Pill>}
+                                            <span>申请人：{uName(ch.proposer)}</span>
+                                            {ch.new_deadline && <span>· 新时限：<b>{ch.new_deadline}</b></span>}
+                                            {ch.new_freq && <span>· 新频率：<b>{FREQ_SHORT[ch.new_freq] || ch.new_freq}</b></span>}
+                                        </div>
+                                        {ch.new_criteria && <div style={{ marginTop: 4 }}>新完成标准：{ch.new_criteria}</div>}
+                                        <div className="dws-muted" style={{ marginTop: 4 }}>申请理由：{ch.reason}</div>
+                                        <AttachmentList items={ch.attachments} onPreview={setPreviewAtt} />
+                                        <StepChain steps={ch.steps || []} t={t} />
+                                    </div>
+                                ))}
+                            </div>
+                        </details>
+                    )}
                 </div>
             )}
 
             {/* ==================== 2.3 督办考核 ==================== */}
             {(assessOpen || (detail.assessments || []).length > 0) && (
-                <div className="dws-subcard" data-testid="sup-assessments-box">
+                <div id="sup-sec-assess" className="dws-subcard" data-testid="sup-assessments-box">
                     <Section><span>2.3 督办考核记录</span></Section>
                     {assessOpen && me?.inspector && (
                         <div className="dws-subcard" style={{ background: '#FDF8F7', borderColor: '#F4CECB' }} data-testid="sup-assess-form">
@@ -899,8 +1064,11 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                                     onChange={(e) => setAssNote(e.target.value)} />
                             </Field>
                             <Field label="上传正式考核依据文件 *（必传）">
-                                <input type="file" className="dws-in sm" data-testid="sup-assess-file"
-                                    onChange={(e) => setAssFile(e.target.files?.[0] || null)} />
+                                <FileDropField
+                                    compact
+                                    testid="sup-assess-file"
+                                    label={assFile ? `已选择：${assFile.name}` : '拖拽正式考核依据文件至此处，或点击选择上传'}
+                                    onFiles={(fs) => setAssFile(fs[0] || null)} />
                             </Field>
                             <div style={{ display: 'flex', gap: 8 }}>
                                 <Button variant="danger" disabled={busy} data-testid="sup-assess-submit" onClick={submitAssess}>
@@ -911,14 +1079,14 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                         </div>
                     )}
 
-                    {(detail.assessments || []).map((as) => {
+                    {activeAssess.map((as) => {
                         const myStep = (as.steps || []).find((s) => s.status === 'active' && s.approver === me?.username);
-                        const fileAtt = {
+                        const attItems = as.attachments?.length ? as.attachments : (as.filename ? [{
                             id: `assess-${as.id}`,
                             filename: as.filename,
                             content_type: as.content_type || '',
                             url: `/api/supervision/assessments/${as.id}/file`,
-                        };
+                        }] : []);
                         return (
                             <div key={as.id} className="dws-subcard" data-testid={`sup-assess-item-${as.id}`}>
                                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -926,22 +1094,23 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                                     <span>发起人：{uName(as.proposer)} · {fmtTime(as.created_at)}</span>
                                 </div>
                                 <div style={{ marginTop: 4 }}>{as.note}</div>
-                                <AttachmentList items={[fileAtt]} onPreview={setPreviewAtt} />
+                                <AttachmentList items={attItems} onPreview={setPreviewAtt} />
                                 <StepChain steps={as.steps || []} t={t} />
                                 {myStep && (
                                     <div style={{ marginTop: 8 }}>
-                                        <input className="dws-in sm" placeholder="考核审批意见…"
-                                            value={assStepComment}
-                                            onChange={(e) => setAssStepComment(e.target.value)} />
+                                        <input className="dws-in sm" placeholder="考核审批意见（退回时必填）…"
+                                            data-testid={`sup-step-cm-${myStep.id}`}
+                                            value={getStepCm(myStep.id)}
+                                            onChange={(e) => setStepCm(myStep.id, e.target.value)} />
                                         <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                                             <Button variant="primary" disabled={busy}
                                                 data-testid={`sup-step-approve-${myStep.id}`}
-                                                onClick={() => actGenericStep(myStep.id, 'approve', assStepComment)}>
+                                                onClick={() => actGenericStep(myStep.id, 'approve')}>
                                                 审定通过
                                             </Button>
                                             <Button variant="danger" disabled={busy}
                                                 data-testid={`sup-step-reject-${myStep.id}`}
-                                                onClick={() => actGenericStep(myStep.id, 'reject', assStepComment)}>
+                                                onClick={() => actGenericStep(myStep.id, 'reject')}>
                                                 退回考核
                                             </Button>
                                         </div>
@@ -950,6 +1119,35 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                             </div>
                         );
                     })}
+
+                    {historyAssess.length > 0 && (
+                        <details style={{ marginTop: 6, fontSize: 12.5 }}>
+                            <summary className="dws-muted" style={{ cursor: 'pointer', fontWeight: 500 }}>
+                                历史已归档考核记录（{historyAssess.length} 条）
+                            </summary>
+                            <div style={{ marginTop: 8 }}>
+                                {historyAssess.map((as) => {
+                                    const attItems = as.attachments?.length ? as.attachments : (as.filename ? [{
+                                        id: `assess-${as.id}`,
+                                        filename: as.filename,
+                                        content_type: as.content_type || '',
+                                        url: `/api/supervision/assessments/${as.id}/file`,
+                                    }] : []);
+                                    return (
+                                        <div key={as.id} className="dws-subcard" data-testid={`sup-assess-item-${as.id}`}>
+                                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <Pill tone={ASSESS_TONES[as.state] || 'warn'}>{ASSESS_STATE_NAMES[as.state] || as.state}</Pill>
+                                                <span>发起人：{uName(as.proposer)} · {fmtTime(as.created_at)}</span>
+                                            </div>
+                                            <div style={{ marginTop: 4 }}>{as.note}</div>
+                                            <AttachmentList items={attItems} onPreview={setPreviewAtt} />
+                                            <StepChain steps={as.steps || []} t={t} />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </details>
+                    )}
                 </div>
             )}
 

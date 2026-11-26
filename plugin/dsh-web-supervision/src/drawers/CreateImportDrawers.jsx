@@ -5,29 +5,62 @@ import { _dirUsersMap, API } from '../constants.js';
 import {
     Button,
     CleanTaskTable,
+    ComboSelect,
     CustomInput,
     Drawer,
     FailLoudBanner,
     Field,
+    FileDropField,
     MultiUserSelect,
     Pill,
     Section,
 } from '../components/primitives.jsx';
 
-function DeptMultiPicker({ depts, valueNames, onChangeNames, excludeNames = [], placeholder = '+ 选择部门' }) {
+function DeptMultiPicker({
+    depts,
+    valueNames,
+    onChangeNames,
+    unresolvedNames = [],
+    onChangeUnresolved,
+    excludeNames = [],
+    required = false,
+    placeholder = '+ 选择部门',
+}) {
+    const enabledNameSet = useMemo(
+        () => new Set((depts || []).filter((d) => d.enabled).map((d) => d.name)),
+        [depts],
+    );
     const selected = Array.isArray(valueNames) ? valueNames.filter(Boolean) : [];
+    const unresolved = Array.isArray(unresolvedNames) ? unresolvedNames.filter(Boolean) : [];
     const avail = (depts || []).filter(
         (d) => d.enabled && !selected.includes(d.name) && !(excludeNames || []).includes(d.name),
     );
     return (
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-            {selected.map((nm) => (
-                <span key={nm} className="dws-pill info" style={{ gap: 3 }}>
-                    <span>{nm}</span>
-                    <button type="button" className="dws-chip-rm"
-                        onClick={() => onChangeNames(selected.filter((x) => x !== nm))}>×</button>
+            {selected.map((nm) => {
+                const known = enabledNameSet.size === 0 || enabledNameSet.has(nm);
+                return (
+                    <span key={nm} className={`dws-pill ${known ? 'info' : 'danger'}`} style={{ gap: 3 }}
+                        title={known ? undefined : '该部门名称未在当前接入组织名录中匹配，请移除并重新选择标准部门'}>
+                        <span>{known ? nm : `⚠️ 未识别：${nm}`}</span>
+                        <button type="button" className="dws-chip-rm"
+                            onClick={() => onChangeNames(selected.filter((x) => x !== nm))}>×</button>
+                    </span>
+                );
+            })}
+            {unresolved.map((bad) => (
+                <span key={`bad-${bad}`} className="dws-pill danger" style={{ gap: 3 }}
+                    title="导入原文中的部门简称未能自动识别，请手动选择对应标准部门">
+                    <span>⚠️ 未匹配：{bad}</span>
+                    {onChangeUnresolved && (
+                        <button type="button" className="dws-chip-rm"
+                            onClick={() => onChangeUnresolved(unresolved.filter((x) => x !== bad))}>×</button>
+                    )}
                 </span>
             ))}
+            {required && selected.length === 0 && unresolved.length === 0 && (
+                <Pill tone="warn">待指定主办部门</Pill>
+            )}
             {avail.length > 0 && (
                 <select className="dws-in sm auto" style={{ width: 112 }} value=""
                     onChange={(e) => {
@@ -221,20 +254,20 @@ export function CreateDrawer({ t, categories, onClose, onCreated, me }) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                 <Field label="Ⅰ级分类（标准词库 / 可自填）">
-                    <input className="dws-in" list="sup-create-l1-list" data-testid="sup-create-l1"
-                        placeholder="选择或输入Ⅰ级分类" value={form.l1_cat}
-                        onChange={(e) => setForm({ ...form, l1_cat: e.target.value })} />
-                    <datalist id="sup-create-l1-list">
-                        {l1Options.map((n) => <option key={n} value={n} />)}
-                    </datalist>
+                    <ComboSelect
+                        testid="sup-create-l1"
+                        options={l1Options}
+                        placeholder="选择或输入Ⅰ级分类"
+                        value={form.l1_cat}
+                        onChange={(v) => setForm({ ...form, l1_cat: v })} />
                 </Field>
                 <Field label="Ⅱ级分类（标准词库联动）">
-                    <input className="dws-in" list="sup-create-l2-list" data-testid="sup-create-l2"
-                        placeholder="选择或输入Ⅱ级分类" value={form.l2_cat}
-                        onChange={(e) => setForm({ ...form, l2_cat: e.target.value })} />
-                    <datalist id="sup-create-l2-list">
-                        {l2Options.map((n) => <option key={n} value={n} />)}
-                    </datalist>
+                    <ComboSelect
+                        testid="sup-create-l2"
+                        options={l2Options}
+                        placeholder="选择或输入Ⅱ级分类"
+                        value={form.l2_cat}
+                        onChange={(v) => setForm({ ...form, l2_cat: v })} />
                 </Field>
                 <Field label="Ⅲ级分类（专责手填细项）">
                     <input className="dws-in" data-testid="sup-create-l3"
@@ -417,6 +450,8 @@ function normalizeCandidateRow(c) {
         l3_cat: c.l3_name ?? c.l3_cat ?? (c.classify && c.classify[2]) ?? '',
         dept_names: Array.isArray(c.dept_names) ? c.dept_names : [],
         assist_names: Array.isArray(c.assist_names) ? c.assist_names : [],
+        unresolved_resp_depts: Array.isArray(c.unresolved_resp_depts) ? c.unresolved_resp_depts : [],
+        unresolved_coop_depts: Array.isArray(c.unresolved_coop_depts) ? c.unresolved_coop_depts : [],
         assign_date: c.assign_date || '',
         deadline: c.deadline || '',
         included: c.included !== false,
@@ -424,11 +459,12 @@ function normalizeCandidateRow(c) {
     };
 }
 
-export function ImportDrawer({ t, cats, onClose, onDone }) {
+export function ImportDrawer({ t, cats, initialImportId = null, onClose, onDone }) {
     const catList = (cats || []).filter((c) => c.enabled);
     const [catId, setCatId] = useState(catList[0] ? String(catList[0].id) : '');
     const [depts, setDepts] = useState([]);
     const [dictItems, setDictItems] = useState([]);
+    const [savedBatches, setSavedBatches] = useState([]);
     const [issueLeaders, setIssueLeaders] = useState([]);
     const [imp, setImp] = useState(null);
     const [cands, setCands] = useState(null);
@@ -444,6 +480,24 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
     const showIssueLeader = curCat?.config?.fields?.issue_leader !== false;
     const dirUsers = useMemo(() => Object.values(_dirUsersMap), [depts]);
 
+    const openSavedBatch = async (batchId) => {
+        if (!batchId) return;
+        setBusy(true); setErr(null); setAiErr(null);
+        try {
+            const b = await api(`/imports/${batchId}`);
+            if (b?.category_id) setCatId(String(b.category_id));
+            const preCands = Array.isArray(b.candidates) && b.candidates.length
+                ? b.candidates.map(normalizeCandidateRow)
+                : null;
+            setImp(b);
+            setCands(preCands);
+        } catch (e2) {
+            setErr(e2.message || '读取导入批次失败');
+        } finally {
+            setBusy(false);
+        }
+    };
+
     useEffect(() => {
         api('/depts').then((b) => {
             setDepts(b.departments || []);
@@ -452,7 +506,14 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
             }
         }).catch(() => {});
         api('/dict').then((b) => setDictItems(b.items || [])).catch(() => {});
-    }, []);
+        api('/imports').then((b) => {
+            const pend = (b?.imports || []).filter((x) => x.status === 'pending' || x.status === 'candidates');
+            setSavedBatches(pend);
+        }).catch(() => {});
+        if (initialImportId) {
+            openSavedBatch(initialImportId);
+        }
+    }, [initialImportId]);
 
     const l1Options = useMemo(
         () => [...new Set(dictItems.map((x) => x.l1_name).filter(Boolean))],
@@ -467,8 +528,7 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
         return m;
     }, [dictItems]);
 
-    const upload = async (e) => {
-        const f = e.target.files && e.target.files[0];
+    const uploadFile = async (f) => {
         if (!f || !catId) return;
         setBusy(true); setErr(null); setAiErr(null);
         try {
@@ -493,7 +553,6 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
             setErr(e2.message);
         } finally {
             setBusy(false);
-            e.target.value = '';
         }
     };
 
@@ -562,6 +621,7 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
     };
 
     const discard = async () => {
+        if (!window.confirm('确认放弃当前导入候选批次？放弃后该批次将标记为已作废。')) return;
         if (imp?.id) {
             await api(`/imports/${imp.id}/discard`, { method: 'POST' }).catch(() => {});
         }
@@ -584,6 +644,32 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
 
             {!imp && (
                 <>
+                    {savedBatches.length > 0 && (
+                        <div className="dws-subcard" style={{ background: '#F7FBF9', borderColor: '#BDDAD4', marginBottom: 12 }}
+                            data-testid="sup-saved-imports">
+                            <div style={{ fontWeight: 600, color: '#005447', marginBottom: 6 }}>
+                                📥 待确认入库的导入立项候选批次（点击继续核对「是否纳入督办」并发布）：
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                {savedBatches.map((sb) => {
+                                    const catNm = catList.find((c) => c.id === sb.category_id)?.name || '';
+                                    return (
+                                        <div key={sb.id} className="dws-todo" style={{ marginTop: 0 }}
+                                            data-testid={`sup-saved-imp-${sb.id}`}>
+                                            <Pill tone="info">{sb.status === 'candidates' ? '已抽取待核定' : '待抽取'}</Pill>
+                                            {catNm && <Pill tone="muted">{catNm}</Pill>}
+                                            <span className="dws-todo-text"><b>{sb.filename}</b></span>
+                                            <button type="button" className="dws-mini pri"
+                                                disabled={busy}
+                                                onClick={() => openSavedBatch(sb.id)}>
+                                                继续核对
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                     <Field label="导入目标任务类别 *">
                         <select className="dws-in" data-testid="sup-import-cat" value={catId}
                             onChange={(e) => setCatId(e.target.value)}>
@@ -593,8 +679,13 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
                         </select>
                     </Field>
                     <Field label="上传会议纪要（.docx / .pdf / .txt / .md）或督办台账（.xlsx，带任务编号自动原位更新）">
-                        <input type="file" accept=".xlsx,.xlsm,.docx,.pdf,.txt,.md" className="dws-in"
-                            data-testid="sup-import-file" onChange={upload} disabled={busy} />
+                        <FileDropField
+                            accept=".xlsx,.xlsm,.docx,.pdf,.txt,.md"
+                            disabled={busy}
+                            testid="sup-import-file"
+                            label="拖拽纪要批示文档（.docx/.pdf）或标准督办台账（.xlsx）至此处，或点击上传"
+                            hint="首列带「任务编号」的 Excel 台账将按编号原位幂等更新，不重复建单"
+                            onFiles={(fs) => uploadFile(fs[0])} />
                     </Field>
                 </>
             )}
@@ -691,22 +782,22 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
                                                             onChange={(e) => updateRow(i, { title: e.target.value })} />
                                                     </td>
                                                     <td>
-                                                        <input className="dws-in sm" list={`sup-l1-dl-${i}`}
-                                                            data-testid={`sup-cand-l1-${i}`}
-                                                            placeholder="Ⅰ级分类" value={c.l1_cat}
-                                                            onChange={(e) => updateRow(i, { l1_cat: e.target.value })} />
-                                                        <datalist id={`sup-l1-dl-${i}`}>
-                                                            {l1Options.map((n) => <option key={n} value={n} />)}
-                                                        </datalist>
+                                                        <ComboSelect
+                                                            compact
+                                                            testid={`sup-cand-l1-${i}`}
+                                                            options={l1Options}
+                                                            placeholder="Ⅰ级分类"
+                                                            value={c.l1_cat}
+                                                            onChange={(v) => updateRow(i, { l1_cat: v })} />
                                                     </td>
                                                     <td>
-                                                        <input className="dws-in sm" list={`sup-l2-dl-${i}`}
-                                                            data-testid={`sup-cand-l2-${i}`}
-                                                            placeholder="Ⅱ级分类" value={c.l2_cat}
-                                                            onChange={(e) => updateRow(i, { l2_cat: e.target.value })} />
-                                                        <datalist id={`sup-l2-dl-${i}`}>
-                                                            {rowL2s.map((n) => <option key={n} value={n} />)}
-                                                        </datalist>
+                                                        <ComboSelect
+                                                            compact
+                                                            testid={`sup-cand-l2-${i}`}
+                                                            options={rowL2s}
+                                                            placeholder="Ⅱ级分类"
+                                                            value={c.l2_cat}
+                                                            onChange={(v) => updateRow(i, { l2_cat: v })} />
                                                     </td>
                                                     <td>
                                                         <input className="dws-in sm"
@@ -717,7 +808,10 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
                                                     <td>
                                                         <DeptMultiPicker
                                                             depts={depts}
+                                                            required
                                                             valueNames={c.dept_names}
+                                                            unresolvedNames={c.unresolved_resp_depts}
+                                                            onChangeUnresolved={(urs) => updateRow(i, { unresolved_resp_depts: urs })}
                                                             excludeNames={c.assist_names}
                                                             placeholder="+ 主办部门"
                                                             onChangeNames={(nms) => updateRow(i, { dept_names: nms })} />
@@ -726,6 +820,8 @@ export function ImportDrawer({ t, cats, onClose, onDone }) {
                                                         <DeptMultiPicker
                                                             depts={depts}
                                                             valueNames={c.assist_names}
+                                                            unresolvedNames={c.unresolved_coop_depts}
+                                                            onChangeUnresolved={(urs) => updateRow(i, { unresolved_coop_depts: urs })}
                                                             excludeNames={c.dept_names}
                                                             placeholder="+ 配合部门"
                                                             onChangeNames={(nms) => updateRow(i, { assist_names: nms })} />

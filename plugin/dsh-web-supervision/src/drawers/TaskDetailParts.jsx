@@ -17,6 +17,7 @@ import {
     Button,
     FailLoudBanner,
     Field,
+    FileDropField,
     Pill,
     ScopedUserSelect,
     StepChain,
@@ -145,8 +146,10 @@ export function BranchPartitionCard({
     const [simErr, setSimErr] = useState(null);
     const [moreModal, setMoreModal] = useState(false);
 
-    // Step 3 / Report approval state
-    const [stepComment, setStepComment] = useState('');
+    // 按 step.id 独立维护审批意见，杜绝多卡串字
+    const [stepComments, setStepComments] = useState({});
+    const getStepCm = (sid) => stepComments[sid] || '';
+    const setStepCm = (sid, val) => setStepComments((prev) => ({ ...prev, [sid]: val }));
 
     // 2.1 Scheduled Periodic Report state
     const branchReports = (detail.reports || []).filter((r) => r.dept_id === ln.dept_id);
@@ -156,10 +159,10 @@ export function BranchPartitionCard({
     const priorRep = doneReps[0] || null;
 
     const [repForm, setRepForm] = useState({
-        report_status: '推进中',
-        progress_note: '',
-        progress_pct: ln.progress_pct ?? '',
-        delay_note: '',
+        report_status: openRep?.report_status || '推进中',
+        progress_note: openRep?.progress_note || '',
+        progress_pct: openRep?.progress_pct ?? ln.progress_pct ?? '',
+        delay_note: openRep?.delay_note || '',
         sync_linked: false,
     });
     const [repFiles, setRepFiles] = useState([]);
@@ -183,6 +186,18 @@ export function BranchPartitionCard({
         });
     }, [ln.dept_id, ln.executor, ln.supervisor_head, ln.dept_head, ln.standard, ln.deadline, ln.freq, detail.deadline]);
 
+    // 当填报单被退回重填（status 恢复为 open 且保留原填写内容）或切换单据时，自动回填已填内容防丢失
+    useEffect(() => {
+        if (!openRep) return;
+        setRepForm((prev) => ({
+            ...prev,
+            report_status: openRep.report_status || '推进中',
+            progress_note: openRep.progress_note || '',
+            progress_pct: openRep.progress_pct ?? ln.progress_pct ?? '',
+            delay_note: openRep.delay_note || '',
+        }));
+    }, [openRep?.id, openRep?.status]);
+
     const linkedTasks = detail.linked_tasks || [];
     const linkedCodes = new Set(linkedTasks.map((x) => x.code));
 
@@ -193,6 +208,15 @@ export function BranchPartitionCard({
         ? (detail.report_steps || []).filter((s) => s.report_id === flowRep.id)
         : [];
     const myRepStep = flowRepSteps.find((s) => s.status === 'active' && s.approver === me?.username);
+    const canSeeQc = Boolean(
+        me?.inspector
+        || myRepStep
+        || isDeptMgr
+        || ln.supervisor_head === me?.username
+        || (ln.lead_leaders || []).includes(me?.username)
+        || (detail.issue_leaders || []).includes(me?.username)
+        || me?.principal,
+    );
 
     const submitAssign = async () => {
         if (!assignForm.executor) {
@@ -243,6 +267,7 @@ export function BranchPartitionCard({
     };
 
     const unbindLink = async (code) => {
+        if (!window.confirm(`确认解除与任务「${code}」的双向关联？`)) return;
         setErr(null);
         try {
             await api(`/tasks/${detail.id}/links/${encodeURIComponent(code)}`, {
@@ -278,7 +303,8 @@ export function BranchPartitionCard({
     };
 
     const actStep = async (stepId, action) => {
-        if (action === 'reject' && !stepComment.trim()) {
+        const cm = getStepCm(stepId);
+        if (action === 'reject' && !cm.trim()) {
             setErr('退回修改须填写退回意见');
             return;
         }
@@ -286,9 +312,9 @@ export function BranchPartitionCard({
         try {
             await api(`/steps/${stepId}`, {
                 method: 'POST',
-                body: JSON.stringify({ action, comment: stepComment }),
+                body: JSON.stringify({ action, comment: cm }),
             });
-            setStepComment('');
+            setStepCm(stepId, '');
             onReload();
         } catch (e) {
             setErr(e.message);
@@ -297,16 +323,14 @@ export function BranchPartitionCard({
         }
     };
 
-    const handleRepFiles = async (e) => {
-        const files = Array.from(e.target.files || []);
-        if (!files.length) return;
+    const handleRepFileList = async (files) => {
+        if (!files?.length) return;
         try {
             const converted = await Promise.all(files.map(fileToAttachmentPayload));
             setRepFiles((prev) => [...prev, ...converted]);
         } catch (e2) {
             setErr(e2.message);
         }
-        e.target.value = '';
     };
 
     const runReportAiDraft = async () => {
@@ -592,8 +616,8 @@ export function BranchPartitionCard({
                             </div>
                             <input className="dws-in sm" placeholder="填写审核意见（退回时必填）…"
                                 data-testid={`sup-step-cm-${myAcceptStep.id}`}
-                                value={stepComment}
-                                onChange={(e) => setStepComment(e.target.value)} />
+                                value={getStepCm(myAcceptStep.id)}
+                                onChange={(e) => setStepCm(myAcceptStep.id, e.target.value)} />
                             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                                 <Button variant="primary" disabled={busy}
                                     data-testid={`sup-step-approve-${myAcceptStep.id}`}
@@ -660,6 +684,12 @@ export function BranchPartitionCard({
                         </div>
                     </div>
 
+                    {openRep.bounced_comment && (
+                        <div className="dws-attn" style={{ margin: '0 0 8px', padding: '7px 10px' }}
+                            data-testid={`sup-rep-bounced-${openRep.id}`}>
+                            <b>⚠️ 上次提报被退回重填：</b>「{openRep.bounced_comment}」（已为您保留原填报草稿，请补充修改后重新提交）
+                        </div>
+                    )}
                     <FailLoudBanner error={aiDraftErr} onRetry={runReportAiDraft} busy={aiDraftBusy} testid={`sup-rep-ai-err-${openRep.id}`} />
 
                     <div style={{ display: 'grid', gridTemplateColumns: catFields.progress_pct !== false ? '1fr 1fr' : '1fr', gap: 10 }}>
@@ -698,13 +728,15 @@ export function BranchPartitionCard({
                     )}
 
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <label className="dws-mini" style={{ cursor: 'pointer' }}>
-                                📎 上传佐证附件
-                                <input type="file" multiple style={{ display: 'none' }}
-                                    data-testid={`sup-rep-file-${openRep.id}`}
-                                    onChange={handleRepFiles} />
-                            </label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 220 }}>
+                            <div style={{ minWidth: 230 }}>
+                                <FileDropField
+                                    compact
+                                    multiple
+                                    testid={`sup-rep-file-${openRep.id}`}
+                                    label="拖拽或点击上传佐证附件"
+                                    onFiles={handleRepFileList} />
+                            </div>
                             {repFiles.map((f, idx) => (
                                 <span key={idx} className="dws-pill muted">
                                     {f.filename}
@@ -750,9 +782,9 @@ export function BranchPartitionCard({
                     <div style={{ marginTop: 6, fontSize: 12.5 }}>{flowRep.progress_note}</div>
                     {flowRep.delay_note && <div className="dws-late" style={{ fontSize: 12, marginTop: 3 }}>延期说明：{flowRep.delay_note}</div>}
                     <AttachmentList items={flowRep.attachments} onPreview={onPreviewAtt} />
-                    {me?.inspector && flowRep.check && !flowRep.check.passed && (
+                    {canSeeQc && flowRep.check && !flowRep.check.passed && (
                         <div className="dws-attn" style={{ margin: '8px 0 0', padding: '7px 10px' }} data-testid={`sup-rep-qc-warn-${flowRep.id}`}>
-                            <b>AI 质检提示：</b>{flowRep.check.note}
+                            <b>⚠️ AI 进展质量检测风险提示：</b>{flowRep.check.note}
                         </div>
                     )}
                     <FailLoudBanner error={qcErr} onRetry={() => triggerManualQc(flowRep.id)} busy={qcBusy} />
@@ -760,8 +792,9 @@ export function BranchPartitionCard({
                     {myRepStep && (
                         <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #EEF2F1' }}>
                             <input className="dws-in sm" placeholder="审核意见（退回重填时必填）…"
-                                value={stepComment}
-                                onChange={(e) => setStepComment(e.target.value)} />
+                                data-testid={`sup-step-cm-${myRepStep.id}`}
+                                value={getStepCm(myRepStep.id)}
+                                onChange={(e) => setStepCm(myRepStep.id, e.target.value)} />
                             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                                 <Button variant="primary" disabled={busy}
                                     data-testid={`sup-step-approve-${myRepStep.id}`}
@@ -794,8 +827,8 @@ export function BranchPartitionCard({
                                 </div>
                                 <div style={{ marginTop: 3 }}>{r.progress_note}</div>
                                 <AttachmentList items={r.attachments} onPreview={onPreviewAtt} />
-                                {me?.inspector && r.check && !r.check.passed && (
-                                    <div style={{ color: '#C43228', marginTop: 3 }}>AI 质检提示：{r.check.note}</div>
+                                {canSeeQc && r.check && !r.check.passed && (
+                                    <div style={{ color: '#C43228', marginTop: 3 }}>⚠️ AI 质检提示：{r.check.note}</div>
                                 )}
                             </div>
                         ))}

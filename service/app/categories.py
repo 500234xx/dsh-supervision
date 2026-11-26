@@ -17,7 +17,7 @@ from app.auth_org import (
     _require_inspector_or_admin,
     _require_user,
 )
-from app.db import _jload_dict, engine
+from app.db import _jload_dict, _now_iso, engine
 
 
 SEED_L1_L2_DICT = [
@@ -245,13 +245,14 @@ def validate_category_config(cfg: dict) -> str | None:
 def _seed_presets() -> int:
     """启动幂等补齐：5 大标准任务类别 + 一、二级分类标准词库（已有不覆盖用户修改）。"""
     created = 0
+    now_iso = _now_iso()
     with engine.begin() as conn:
         for p in PRESET_CATEGORIES:
             res = conn.execute(
                 text(
                     "INSERT INTO sup_categories"
                     " (name, code, enabled, config, sort_no, in_cockpit_chart, created_at)"
-                    " SELECT :n, :c, true, :cfg, :s, true, now()::text"
+                    " SELECT :n, :c, true, :cfg, :s, true, :now"
                     " WHERE NOT EXISTS ("
                     "   SELECT 1 FROM sup_categories WHERE code = :c OR name = :n"
                     " )"
@@ -261,6 +262,7 @@ def _seed_presets() -> int:
                     "c": p["code"],
                     "s": p["sort_no"],
                     "cfg": json.dumps(p["config"], ensure_ascii=False),
+                    "now": now_iso,
                 },
             )
             created += res.rowcount or 0
@@ -367,7 +369,7 @@ async def sup_create_category(request: Request):
             text(
                 "INSERT INTO sup_categories"
                 " (name, code, enabled, config, sort_no, in_cockpit_chart, created_at)"
-                " VALUES (:n, :c, true, :cfg, :s, :ic, now()::text) RETURNING id, sort_no"
+                " VALUES (:n, :c, true, :cfg, :s, :ic, :now) RETURNING id, sort_no"
             ),
             {
                 "n": cat_name,
@@ -375,6 +377,7 @@ async def sup_create_category(request: Request):
                 "cfg": json.dumps(cfg, ensure_ascii=False),
                 "s": int(max_sort) + 1,
                 "ic": bool(cfg["in_cockpit_chart"]),
+                "now": _now_iso(),
             },
         ).first()
     return JSONResponse(

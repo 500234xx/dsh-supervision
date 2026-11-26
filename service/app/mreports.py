@@ -23,7 +23,7 @@ from app.auth_org import (
     _require_user,
     _user_member_depts,
 )
-from app.db import _jload_dict, _jload_list, engine
+from app.db import _jload_dict, _jload_list, _now_iso, engine
 
 
 _MR_DEFAULT_TEMPLATE = {
@@ -100,10 +100,10 @@ def get_dept_mreport_branches(conn, dept_id: int, month: str = "") -> list[dict]
     params: dict = {"d": dept_id}
     if month:
         sql += (
-            " AND (t.stage != 'archived' OR left(COALESCE(t.archived_at, ''), 7) = :m"
+            " AND (t.stage != 'archived' OR SUBSTR(COALESCE(t.archived_at, ''), 1, 7) = :m"
             "  OR EXISTS ("
             "    SELECT 1 FROM sup_reports r WHERE r.task_id = t.id AND r.dept_id = :d"
-            "    AND left(COALESCE(r.submitted_at, ''), 7) = :m"
+            "    AND SUBSTR(COALESCE(r.submitted_at, ''), 1, 7) = :m"
             "  ))"
         )
         params["m"] = month
@@ -340,9 +340,9 @@ async def sup_mreport_template_create(request: Request):
         tid = conn.execute(
             text(
                 "INSERT INTO sup_mreport_templates (name, config, created_by, created_at)"
-                " VALUES (:n, :c, :u, now()::text) RETURNING id"
+                " VALUES (:n, :c, :u, :now) RETURNING id"
             ),
-            {"n": tname, "c": json.dumps(body["config"], ensure_ascii=False), "u": actor},
+            {"n": tname, "c": json.dumps(body["config"], ensure_ascii=False), "u": actor, "now": _now_iso()},
         ).scalar()
     return {"ok": True, "id": tid}
 
@@ -414,6 +414,7 @@ async def sup_mreport_issue_create(request: Request):
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         return JSONResponse({"error": "月份格式须为 YYYY-MM"}, status_code=400)
 
+    now_iso = _now_iso()
     with engine.begin() as conn:
         tpl = body.get("template_id") or conn.execute(
             text("SELECT id FROM sup_mreport_templates WHERE enabled ORDER BY id LIMIT 1")
@@ -422,9 +423,9 @@ async def sup_mreport_issue_create(request: Request):
             tpl = conn.execute(
                 text(
                     "INSERT INTO sup_mreport_templates (name, config, created_by, created_at)"
-                    " VALUES ('标准主配分章月报模板', :c, :u, now()::text) RETURNING id"
+                    " VALUES ('标准主配分章月报模板', :c, :u, :now) RETURNING id"
                 ),
-                {"c": json.dumps(_MR_DEFAULT_TEMPLATE, ensure_ascii=False), "u": actor},
+                {"c": json.dumps(_MR_DEFAULT_TEMPLATE, ensure_ascii=False), "u": actor, "now": now_iso},
             ).scalar()
         cfg = _mr_template_cfg(conn, tpl)
         depts = conn.execute(
@@ -454,9 +455,9 @@ async def sup_mreport_issue_create(request: Request):
             issue_id = conn.execute(
                 text(
                     "INSERT INTO sup_mreport_issues (month, template_id, created_by, created_at)"
-                    " VALUES (:m, :t, :u, now()::text) RETURNING id"
+                    " VALUES (:m, :t, :u, :now) RETURNING id"
                 ),
-                {"m": month, "t": tpl, "u": actor},
+                {"m": month, "t": tpl, "u": actor, "now": now_iso},
             ).scalar()
             depts_to_seed = depts
 
@@ -469,13 +470,14 @@ async def sup_mreport_issue_create(request: Request):
             conn.execute(
                 text(
                     "INSERT INTO sup_mreports (issue_id, dept_id, sections, tables, status, created_at)"
-                    " VALUES (:i, :d, :s, :t, 'draft', now()::text)"
+                    " VALUES (:i, :d, :s, :t, 'draft', :now)"
                 ),
                 {
                     "i": issue_id,
                     "d": d["id"],
                     "s": json.dumps(sections, ensure_ascii=False),
                     "t": json.dumps(tables, ensure_ascii=False),
+                    "now": now_iso,
                 },
             )
     return {"ok": True, "issue_id": issue_id}
@@ -636,8 +638,8 @@ async def sup_mreport_urge(report_id: int, request: Request):
         if mr["status"] == "submitted":
             return JSONResponse({"error": "该部门月报已提交，无需催办"}, status_code=409)
         conn.execute(
-            text("UPDATE sup_mreports SET urged_at = now()::text WHERE id = :i"),
-            {"i": report_id},
+            text("UPDATE sup_mreports SET urged_at = :now WHERE id = :i"),
+            {"now": _now_iso(), "i": report_id},
         )
     return {"ok": True}
 
@@ -668,7 +670,7 @@ async def sup_mreport_urge_batch(request: Request):
 
 
 async def sup_mreport_submit(report_id: int, request: Request):
-    """部门负责人确认提交月报；督办专责可退回重编。"""
+    """部门负责人、部门管理员或督办专责确认提交月报；督办专责可退回重编。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -688,18 +690,28 @@ async def sup_mreport_submit(report_id: int, request: Request):
                 {"i": report_id},
             )
             return {"ok": True}
-        head = conn.execute(
-            text("SELECT username FROM dept_roles WHERE dept_id = :d AND role = 'head'"),
-            {"d": mr["dept_id"]},
-        ).scalar()
-        if actor != head and not _is_inspector(actor):
-            return JSONResponse({"error": "仅本部门负责人或督办专责可确认提交月报"}, status_code=403)
+        allowed_dept_submitter = bool(
+            conn.execute(
+                text(
+                    "SELECT 1 FROM dept_roles"
+                    " WHERE dept_id = :d AND role IN ('head', 'admin') AND username = :u LIMIT 1"
+                ),
+                {"d": mr["dept_id"], "u": actor},
+            ).first()
+        )
+        if not (
+            allowed_dept_submitter
+            or _is_inspector(actor)
+            or _is_sup_admin(actor)
+            or _is_admin(actor)
+        ):
+            return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可确认提交月报"}, status_code=403)
         conn.execute(
             text(
                 "UPDATE sup_mreports SET status = 'submitted', urged_at = NULL,"
-                " submitted_by = :u, submitted_at = now()::text WHERE id = :i"
+                " submitted_by = :u, submitted_at = :now WHERE id = :i"
             ),
-            {"u": actor, "i": report_id},
+            {"u": actor, "now": _now_iso(), "i": report_id},
         )
     return {"ok": True}
 

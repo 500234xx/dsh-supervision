@@ -11,8 +11,10 @@ export function CockpitRankingBox({
     isDeptScope, roleMode, setRoleMode, branches, deptNames,
     activeDeptId, activeExecutor, onToggleDept, onToggleExecutor, dark,
 }) {
-    // 严格按 roleMode ('resp' | 'coop') 切分统计，绝不混算主办与配合
-    const rows = useMemo(() => {
+    const [showAll, setShowAll] = useState(false);
+
+    // 严格按 roleMode ('resp' | 'coop') 切分统计，绝不混算主办与配合；支持展开全部部门不截断
+    const allRows = useMemo(() => {
         const map = new Map();
         for (const b of branches || []) {
             if ((b.kind || 'resp') !== roleMode) continue;
@@ -37,10 +39,10 @@ export function CockpitRankingBox({
                 overdue: g.overdue.size,
                 rate: g.codes.size ? Math.round((g.done.size * 100) / g.codes.size) : 0,
             }))
-            .sort((a, b) => b.total - a.total || b.overdue - a.overdue)
-            .slice(0, 8);
+            .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
     }, [branches, roleMode, isDeptScope, deptNames]);
 
+    const rows = showAll ? allRows : allRows.slice(0, 8);
     const reversed = [...rows].reverse();
     const axisColor = dark ? '#9CC0D6' : '#4E5E5B';
     const splitColor = dark ? 'rgba(255,255,255,0.07)' : '#EEF2F1';
@@ -105,17 +107,27 @@ export function CockpitRankingBox({
                     <span className="dws-ck-dot" />
                     {isDeptScope ? '本部门执行人履约排行' : '各部门履约排行（点击柱条联动全舱）'}
                 </span>
-                <div className="dws-tabs-sm" data-testid="sup-ck-role-toggle">
-                    <button type="button" className={roleMode === 'resp' ? 'on' : ''}
-                        data-testid="sup-ck-role-resp"
-                        onClick={() => setRoleMode('resp')}>
-                        主办履约
-                    </button>
-                    <button type="button" className={roleMode === 'coop' ? 'on' : ''}
-                        data-testid="sup-ck-role-coop"
-                        onClick={() => setRoleMode('coop')}>
-                        配合协同
-                    </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {allRows.length > 8 && (
+                        <button type="button" className="dws-mini"
+                            style={{ height: 24, fontSize: 11, padding: '0 8px' }}
+                            data-testid="sup-ck-rank-expand"
+                            onClick={() => setShowAll(!showAll)}>
+                            {showAll ? '收起 Top 8' : `全部 (${allRows.length})`}
+                        </button>
+                    )}
+                    <div className="dws-tabs-sm" data-testid="sup-ck-role-toggle">
+                        <button type="button" className={roleMode === 'resp' ? 'on' : ''}
+                            data-testid="sup-ck-role-resp"
+                            onClick={() => setRoleMode('resp')}>
+                            主办履约
+                        </button>
+                        <button type="button" className={roleMode === 'coop' ? 'on' : ''}
+                            data-testid="sup-ck-role-coop"
+                            onClick={() => setRoleMode('coop')}>
+                            配合协同
+                        </button>
+                    </div>
                 </div>
             </div>
             {rows.length === 0 ? (
@@ -123,15 +135,17 @@ export function CockpitRankingBox({
                     当前维度暂无{roleMode === 'resp' ? '主办' : '配合'}任务数据
                 </div>
             ) : (
-                <EChart
-                    height={212}
-                    option={option}
-                    onChartClick={(params) => {
-                        const k = params?.data?.rawKey;
-                        if (!k) return;
-                        if (isDeptScope) onToggleExecutor(k);
-                        else onToggleDept(k);
-                    }} />
+                <div style={{ maxHeight: 218, overflowY: showAll ? 'auto' : 'hidden' }}>
+                    <EChart
+                        height={Math.max(212, rows.length * 26)}
+                        option={option}
+                        onChartClick={(params) => {
+                            const k = params?.data?.rawKey;
+                            if (!k) return;
+                            if (isDeptScope) onToggleExecutor(k);
+                            else onToggleDept(k);
+                        }} />
+                </div>
             )}
         </div>
     );
@@ -258,32 +272,47 @@ export function CockpitCategoryDonut({
 }
 
 export function CockpitTrendAndCalendar({
-    trend, today, tasks, activeDueDate, onToggleDueDate, dark,
+    trend, today, tasks, roleMode = 'resp', activeDeptId = null, activeDueDate, onToggleDueDate, dark,
 }) {
     const [tab, setTab] = useState('trend'); // 'trend' | 'cal'
     const axisColor = dark ? '#9CC0D6' : '#5E6D6A';
     const splitColor = dark ? 'rgba(255,255,255,0.07)' : '#EEF2F1';
 
-    // 健康度环计算（去重在办任务中无超期占比）
+    // 健康度环与到期日历计算（配合协同模式下使用协办支线时限，按唯一编号去重）
     const { totalActive, healthyCount, dueMap } = useMemo(() => {
         const seen = new Set();
         let act = 0;
         let ok = 0;
-        const dm = {};
+        const dmSets = {};
         const ym = (today || '').slice(0, 7);
         for (const tk of tasks || []) {
             if (!tk.code || seen.has(tk.code)) continue;
             seen.add(tk.code);
             if (tk.stage !== 'archived') {
                 act += 1;
-                if (!(tk.overdue_resp_depts || []).length) ok += 1;
-                if (tk.deadline && tk.deadline.startsWith(ym)) {
-                    dm[tk.deadline] = (dm[tk.deadline] || 0) + 1;
+                if (roleMode === 'coop') {
+                    if (!(tk.lagging_coop_depts || []).length) ok += 1;
+                    for (const b of tk.coop_branches || []) {
+                        if (b.done) continue;
+                        if (activeDeptId && String(b.dept_id) !== String(activeDeptId)) continue;
+                        if (b.deadline && b.deadline.startsWith(ym)) {
+                            if (!dmSets[b.deadline]) dmSets[b.deadline] = new Set();
+                            dmSets[b.deadline].add(tk.code);
+                        }
+                    }
+                } else {
+                    if (!(tk.overdue_resp_depts || []).length) ok += 1;
+                    if (tk.deadline && tk.deadline.startsWith(ym)) {
+                        if (!dmSets[tk.deadline]) dmSets[tk.deadline] = new Set();
+                        dmSets[tk.deadline].add(tk.code);
+                    }
                 }
             }
         }
+        const dm = {};
+        for (const [k, s] of Object.entries(dmSets)) dm[k] = s.size;
         return { totalActive: act, healthyCount: ok, dueMap: dm };
-    }, [tasks, today]);
+    }, [tasks, today, roleMode, activeDeptId]);
 
     const healthPct = totalActive > 0 ? Math.round((healthyCount * 100) / totalActive) : 100;
 

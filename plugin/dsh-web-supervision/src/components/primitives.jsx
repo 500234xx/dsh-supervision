@@ -328,7 +328,120 @@ export function AttachmentList({ items, onPreview }) {
     );
 }
 
-// 零歧义五列任务主表：全周期唯一不变编号、一二三级分类、主办/协办严格分离进度与超期/滞后双徽标
+// 可搜索点击下拉选择器（支持从词库点选或自由输入新词，替代粗糙原生 datalist）
+export function ComboSelect({
+    value, onChange, options = [], placeholder = '', testid, compact = false, style,
+}) {
+    const [open, setOpen] = useState(false);
+    const wrapRef = useRef(null);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDoc = (e) => {
+            if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+                setOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', onDoc);
+        return () => document.removeEventListener('mousedown', onDoc);
+    }, [open]);
+
+    const valStr = String(value || '');
+    const kw = valStr.trim().toLowerCase();
+    const filtered = useMemo(() => {
+        const uniq = [...new Set((options || []).filter(Boolean))];
+        if (!kw) return uniq;
+        const hits = uniq.filter((o) => String(o).toLowerCase().includes(kw));
+        return hits.length ? hits : uniq;
+    }, [options, kw]);
+
+    return (
+        <div className="dws-combo" ref={wrapRef} style={style}>
+            <input
+                className={`dws-in ${compact ? 'sm' : ''}`}
+                style={{ paddingRight: 22 }}
+                data-testid={testid}
+                placeholder={placeholder}
+                value={valStr}
+                onFocus={() => setOpen(true)}
+                onClick={() => setOpen(true)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Escape' || e.key === 'Enter') setOpen(false);
+                }}
+                onChange={(e) => {
+                    onChange(e.target.value);
+                    setOpen(true);
+                }} />
+            <span className="dws-combo-caret">▾</span>
+            {open && filtered.length > 0 && (
+                <div className="dws-combo-menu">
+                    {filtered.map((opt) => (
+                        <button
+                            key={opt}
+                            type="button"
+                            className={`dws-combo-item ${opt === valStr ? 'on' : ''}`}
+                            onMouseDown={(e) => {
+                                e.preventDefault();
+                                onChange(opt);
+                                setOpen(false);
+                            }}>
+                            <span>{opt}</span>
+                            {opt === valStr && <span>✓</span>}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// 现代拖拽上传组件（支持拖拽落入或点击浏览，保留内部 input[type=file] testid 兼容自动化测试）
+export function FileDropField({
+    accept, multiple = false, disabled = false, label = '拖拽文件至此处，或点击选择上传',
+    hint = '', testid, compact = false, onFiles,
+}) {
+    const [drag, setDrag] = useState(false);
+
+    const emitFiles = (fileList) => {
+        const arr = Array.from(fileList || []);
+        if (arr.length && onFiles) onFiles(arr);
+    };
+
+    return (
+        <label
+            className={`dws-dropzone ${compact ? 'sm' : ''} ${drag ? 'drag' : ''}`}
+            style={disabled ? { opacity: 0.55, pointerEvents: 'none' } : undefined}
+            onDragOver={(e) => { e.preventDefault(); if (!disabled) setDrag(true); }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+                e.preventDefault();
+                setDrag(false);
+                if (!disabled) emitFiles(e.dataTransfer?.files);
+            }}>
+            <div className="dws-dropzone-main">
+                <span className="dws-dropzone-icon">⬆</span>
+                <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: compact ? 12 : 12.5, color: '#14201E' }}>{label}</div>
+                    {hint && <div className="dws-muted" style={{ fontSize: 11.5 }}>{hint}</div>}
+                </div>
+            </div>
+            <span className="dws-mini" style={{ pointerEvents: 'none' }}>浏览文件</span>
+            <input
+                type="file"
+                accept={accept}
+                multiple={multiple}
+                disabled={disabled}
+                data-testid={testid}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                    emitFiles(e.target.files);
+                    e.target.value = '';
+                }} />
+        </label>
+    );
+}
+
+// 零歧义五列任务主表：第1列采用「微眉标 [编号 · 类别 · 分类] + 醒目标题 + 进展摘要」，第5列配 4px 迷你进度条
 export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, showCat = true }) {
     const catMap = useMemo(
         () => Object.fromEntries((cats || []).map((c) => [c.id, c])),
@@ -340,11 +453,11 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
             <table className="dws-table">
                 <thead>
                     <tr>
-                        <th>督办事项（唯一编号 · 分类）</th>
+                        <th>督办事项（唯一编号 · 类别 · 分类）</th>
                         <th style={{ width: 185 }}>主办 / 配合部门</th>
                         <th style={{ width: 125 }}>牵头 / 下达领导</th>
                         <th style={{ width: 135 }}>主办完成时限</th>
-                        <th style={{ width: 155 }}>整单状态与双轨进度</th>
+                        <th style={{ width: 165 }}>整单状态与双轨进度</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -360,38 +473,44 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
                         const extraResp = rNames.length > 1 ? ` 等${rNames.length}个主办` : '';
                         const assistNames = (tk.assist_ids || []).map((id) => deptNames?.[id] || `#${id}`);
                         const catObj = catMap[tk.category_id];
-                        const catName = catObj?.name || '';
+                        const catName = catObj?.name || tk.category_name || '';
                         const showPct = catObj?.config?.fields?.progress_pct !== false;
                         const respOverdue = Array.isArray(tk.overdue_resp_depts) && tk.overdue_resp_depts.length > 0;
                         const coopLag = Array.isArray(tk.lagging_coop_depts) && tk.lagging_coop_depts.length > 0;
                         const clsTags = [tk.l1_cat, tk.l2_cat, tk.l3_cat].filter(Boolean);
+                        const respPct = Math.max(0, Math.min(100, Number(tk.resp_progress_pct ?? (tk.stage === 'archived' ? 100 : 0)) || 0));
                         return (
                             <tr key={tk.id} className="dws-row" data-testid={`sup-task-${tk.id}`}
                                 onClick={() => onPickTask && onPickTask(tk)}>
                                 <td>
-                                    <div className="dws-task-main">
-                                        {tk.title}
-                                        {tk.included === false && (
-                                            <span data-testid={`sup-notinc-${tk.id}`}>
-                                                <Pill tone="warn" style={{ marginLeft: 6 }}>未纳入督办</Pill>
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="dws-task-sub">
+                                    <div className="dws-task-eyebrow">
                                         <span className="dws-code" data-testid={`sup-code-${tk.id}`}>{tk.code}</span>
-                                        {showCat && catName && <Pill tone="muted">{catName}</Pill>}
-                                        {clsTags.length > 0 && (
-                                            <span style={{ color: '#006B5B', fontWeight: 500 }}>
-                                                {clsTags.join(' / ')}
-                                            </span>
-                                        )}
-                                        {tk.progress && (
+                                        {showCat && catName && (
                                             <>
-                                                <span>·</span>
-                                                <span className="dws-task-prog" title={tk.progress}>{tk.progress}</span>
+                                                <span style={{ opacity: 0.45 }}>·</span>
+                                                <Pill tone="muted">{catName}</Pill>
                                             </>
                                         )}
+                                        {clsTags.length > 0 && (
+                                            <>
+                                                <span style={{ opacity: 0.45 }}>·</span>
+                                                <span style={{ color: '#006B5B', fontWeight: 600 }}>
+                                                    {clsTags.join(' / ')}
+                                                </span>
+                                            </>
+                                        )}
+                                        {tk.included === false && (
+                                            <span data-testid={`sup-notinc-${tk.id}`}>
+                                                <Pill tone="warn">未纳入督办</Pill>
+                                            </span>
+                                        )}
                                     </div>
+                                    <div className="dws-task-main">{tk.title}</div>
+                                    {tk.progress && (
+                                        <div className="dws-task-sub">
+                                            <span className="dws-task-prog" title={tk.progress}>进展：{tk.progress}</span>
+                                        </div>
+                                    )}
                                 </td>
                                 <td>
                                     <div style={{ fontWeight: 600, color: '#14201E' }}>
@@ -433,9 +552,16 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
                                         )}
                                     </div>
                                     {showPct && tk.stage !== 'pending_accept' && (
-                                        <div className="dws-muted" style={{ fontSize: 11.5, marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
-                                            主办 {tk.resp_progress_pct ?? 0}%
-                                            {tk.coop_progress_pct != null ? ` · 配合 ${tk.coop_progress_pct}%` : ''}
+                                        <div style={{ marginTop: 4 }}>
+                                            <div className="dws-muted" style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>
+                                                主办 {respPct}%
+                                                {tk.coop_progress_pct != null ? ` · 配合 ${Math.round(Number(tk.coop_progress_pct) || 0)}%` : ''}
+                                            </div>
+                                            <div className="dws-mini-pbar">
+                                                <div
+                                                    className={`dws-mini-pbar-fill ${respOverdue ? 'bad' : tk.stage === 'archived' ? 'ok' : ''}`}
+                                                    style={{ width: `${respPct}%` }} />
+                                            </div>
                                         </div>
                                     )}
                                 </td>

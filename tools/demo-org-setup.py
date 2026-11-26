@@ -1,4 +1,7 @@
-"""智慧督办 2.0 演示组织初始化：锚定 ISC「信通分公司 (org_xt_01)」、同步 10 个部门/中心并配置三权角色。
+"""智慧督办 2.0 真实试用组织初始化：
+- 锚定 ISC「信息通信分公司 (o1)」（自动隔离非信通人员如 chengxiao）；
+- 授予邓钧霖（dengjunlin）与易剋㔁（yikedeng）督办场景管理员（sup_admin）；
+- 设置主要负责人何迎春（heyingchun）、督办专责易剋㔁（yikedeng），并配置全部部门三权角色（分管领导：何闯 / 黄正杰）。
 
 用法：python3 tools/demo-org-setup.py [ORIGIN]
 """
@@ -11,21 +14,20 @@ import requests
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://dsh.500234.cn")).rstrip("/")
 API = f"{ORIGIN}/services/supervision/api"
 
-# 按部门名称配置部门管理员 / 部门负责人 / 分管领导（幂等）
 DEPT_ROLES_BY_NAME = {
-    "综合管理部": {"admin": "lim", "head": "daic", "leader": "zhangwg"},
-    "技术发展部": {"admin": "liuy", "head": "liuy", "leader": "daic"},
-    "安全监察部": {"admin": "zhaop", "head": "zhaop", "leader": "zhangwg"},
-    "党委党建部": {"admin": "xielj", "head": "xielj", "leader": "zhangwg"},
-    "财务资产部": {"admin": "chenmh", "head": "chenmh", "leader": "daic"},
-    "调控中心": {"admin": "zhout", "head": "zhout", "leader": "zhangwg"},
-    "数字业务服务中心": {"admin": "pengyz", "head": "pengyz", "leader": "daic"},
-    "数字平台架构中心": {"admin": "wangss", "head": "wangss", "leader": "daic"},
-    "数据资产运营中心": {"admin": "liumc", "head": "liumc", "leader": "daic"},
-    "通信建设运维中心": {"admin": "wux", "head": "wux", "leader": "zhangwg"},
+    "综合管理部": {"admin": "yikedeng", "head": "yikedeng", "leader": "hechuang"},
+    "技术发展部": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"},
+    "安全监察部": {"admin": "chenyu", "head": "chenyu", "leader": "huangzhengjie"},
+    "党委党建部": {"admin": "yikedeng", "head": "yikedeng", "leader": "heyingchun"},
+    "财务资产部": {"admin": "yikedeng", "head": "yikedeng", "leader": "huangzhengjie"},
+    "调控中心": {"admin": "liyou", "head": "liyou", "leader": "huangzhengjie"},
+    "数字业务服务中心": {"admin": "shenzhenghua", "head": "shenzhenghua", "leader": "hechuang"},
+    "数字平台架构中心": {"admin": "shenzhenghua", "head": "shenzhenghua", "leader": "hechuang"},
+    "数据资产运营中心": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"},
+    "通信建设运维中心": {"admin": "liyou", "head": "liyou", "leader": "huangzhengjie"},
 }
 
 
@@ -49,8 +51,8 @@ def login(username, password):
 
 if __name__ == "__main__":
     sa = login(
-        os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430"),
-        os.environ.get("DSH_ADMIN_PASS", "wsad8246"),
+        os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin"),
+        os.environ.get("DSH_ADMIN_PASS", "Cqep.1234"),
     )
     tree = sa.get(f"{API}/admin/org/scope", timeout=20).json().get("orgs", [])
     xt = next(
@@ -74,8 +76,10 @@ if __name__ == "__main__":
             assert rr.status_code == 200, f"roles {dp['name']}: {rr.text}"
             print(f"[roles] {dp['name']} -> {roles}")
 
-    r = sa.put(f"{API}/admin/org/principal", json={"username": "zhangwg"}, timeout=15)
+    r = sa.put(f"{API}/admin/org/principal", json={"username": "heyingchun"}, timeout=15)
     assert r.status_code == 200, r.text
-    r = sa.put(f"{API}/admin/org/inspectors", json={"usernames": ["lim"]}, timeout=15)
+    r = sa.put(f"{API}/admin/org/inspectors", json={"usernames": ["yikedeng"]}, timeout=15)
     assert r.status_code == 200, r.text
-    print("[org] principal=zhangwg, inspectors=['lim'] DONE")
+    r = sa.put(f"{API}/admin/org/admins", json={"usernames": ["dengjunlin", "yikedeng"]}, timeout=15)
+    assert r.status_code == 200, r.text
+    print("[org] principal=heyingchun, inspectors=['yikedeng'], sup_admins=['dengjunlin','yikedeng'] DONE")

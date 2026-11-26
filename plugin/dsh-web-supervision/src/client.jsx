@@ -23,6 +23,8 @@ function Panel({ t }) {
     const [, setOrgUsers] = useState([]);
     const [drawer, setDrawer] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
+    const [resumeImportId, setResumeImportId] = useState(null);
+    const [pendingImports, setPendingImports] = useState([]);
     const [detailTask, setDetailTask] = useState(null);
     const [listModal, setListModal] = useState(null);
     const [ledgerKw, setLedgerKw] = useState('');
@@ -100,8 +102,13 @@ function Panel({ t }) {
             setMe(b);
             if (b?.inspector) {
                 api('/attention').then((a) => setAttention(a.items)).catch(() => setAttention([]));
+                api('/imports').then((im) => {
+                    const pend = (im?.imports || []).filter((x) => x.status === 'pending' || x.status === 'candidates');
+                    setPendingImports(pend);
+                }).catch(() => setPendingImports([]));
             } else {
                 setAttention([]);
+                setPendingImports([]);
             }
         }).catch(() => {});
         api('/todos').then((b) => setTodos(b.todos)).catch(() => {});
@@ -233,7 +240,7 @@ function Panel({ t }) {
                         )}
                         {me?.inspector && (
                             <>
-                                <Button variant="primary" onClick={() => setImportOpen(true)} data-testid="sup-import-open">
+                                <Button variant="primary" onClick={() => { setResumeImportId(null); setImportOpen(true); }} data-testid="sup-import-open">
                                     导入立项（纪要 / Excel）
                                 </Button>
                                 <Button variant="outline" onClick={() => setDrawer(true)} data-testid="sup-create">
@@ -297,6 +304,8 @@ function Panel({ t }) {
                             todos={todos}
                             stats={stats}
                             attention={attention}
+                            pendingImports={pendingImports}
+                            onResumeImport={(id) => { setResumeImportId(id); setImportOpen(true); }}
                             deptNames={deptNames}
                             today={today}
                             statF={statF}
@@ -327,8 +336,9 @@ function Panel({ t }) {
                 )}
                 {importOpen && (
                     <ImportDrawer t={t} cats={cats}
-                        onClose={() => setImportOpen(false)}
-                        onDone={() => { setImportOpen(false); load(); }} />
+                        initialImportId={resumeImportId}
+                        onClose={() => { setImportOpen(false); setResumeImportId(null); load(); }}
+                        onDone={() => { setImportOpen(false); setResumeImportId(null); load(); }} />
                 )}
                 {listModal && !detailTask && (
                     <TaskListDrawer

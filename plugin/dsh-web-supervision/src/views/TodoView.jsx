@@ -6,7 +6,8 @@ import {
     TODO_KIND_NAMES,
     TODO_TONES,
 } from '../constants.js';
-import { Button, CleanTaskTable, Pill, applyFilters } from '../components/primitives.jsx';
+import { CategoryStepAccordion } from '../components/CategoryStepAccordion.jsx';
+import { CleanTaskTable, Pill, applyFilters } from '../components/primitives.jsx';
 
 export const APPROVE_KINDS = [
     'accept_approve',
@@ -17,12 +18,10 @@ export const APPROVE_KINDS = [
 ];
 
 export function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, onPickTask }) {
-    const [closed, setClosed] = useState({});
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState(null);
 
     const taskById = useMemo(() => new Map((tasks || []).map((x) => [x.id, x])), [tasks]);
-    const catById = useMemo(() => new Map((cats || []).map((c) => [c.id, c])), [cats]);
 
     const items = (todos || []).filter((td) => APPROVE_KINDS.includes(td.kind));
     const reads = (todos || []).filter((td) => td.kind === 'read');
@@ -31,27 +30,12 @@ export function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, o
         const m = new Map();
         for (const td of items) {
             const tk = taskById.get(td.task_id);
-            const cid = tk ? tk.category_id : 0;
+            const cid = tk ? tk.category_id : (td.category_id || 0);
             if (!m.has(cid)) m.set(cid, []);
             m.get(cid).push({ td, tk });
         }
-        return m;
+        return [...m.entries()];
     }, [items, taskById]);
-
-    const quickApprove = async (stepId) => {
-        setBusy(true); setErr(null);
-        try {
-            await api(`/steps/${stepId}`, {
-                method: 'POST',
-                body: JSON.stringify({ action: 'approve' }),
-            });
-            onActed();
-        } catch (e) {
-            setErr(e.message);
-        } finally {
-            setBusy(false);
-        }
-    };
 
     const quickRead = async (stepId) => {
         setBusy(true); setErr(null);
@@ -68,101 +52,61 @@ export function ApproveGroups({ todos, tasks, cats, stats, deptNames, onActed, o
         }
     };
 
-    const batch = async (rows) => {
-        setBusy(true); setErr(null);
-        const failed = [];
-        for (const { td } of rows) {
-            if (td.score_required) {
-                failed.push(`${td.code}: 办结销项需进详情四档打分`);
-                continue;
-            }
-            try {
-                await api(`/steps/${td.step_id}`, {
-                    method: 'POST',
-                    body: JSON.stringify({ action: 'approve' }),
-                });
-            } catch (e) {
-                failed.push(`${td.code}: ${e.message}`);
-            }
-        }
-        if (failed.length) setErr(`以下事项需逐条处理：${failed.join('；')}`);
-        setBusy(false);
-        onActed();
-    };
-
     if (!items.length && !reads.length) return null;
 
     return (
         <div data-testid="sup-approve-groups" style={{ marginBottom: 14 }}>
             {err && <div className="dws-err">{err}</div>}
-            {[...byCat.entries()].map(([cid, rows]) => {
-                const cat = catById.get(cid);
-                const isWeekly = cat?.config?.default_freq === 'weekly' || (cat?.name || '').includes('周月会');
-                const rate = (stats?.rates || {})[cid] || (stats?.rates || {})[String(cid)];
-                const pct = rate && rate.total > 0 ? Math.round((rate.reported * 100) / rate.total) : null;
-                const open = closed[cid] === undefined ? true : !closed[cid];
-                const deptSummary = [...new Set(rows.map((x) => x.td.dept_name || deptNames?.[x.td.dept_id]).filter(Boolean))].slice(0, 4).join('、');
-
-                return (
-                    <div key={cid} className="dws-approve-group" data-testid={`sup-approve-group-${cid}`}>
-                        <div className="dws-approve-head"
-                            onClick={() => setClosed({ ...closed, [cid]: open })}>
-                            <span className="dws-caret">{open ? '▾' : '▸'}</span>
-                            <b>{cat?.name || '督办审批事项'}</b>
-                            {!isWeekly && pct !== null && (
-                                <span className="dws-rate" data-testid={`sup-approve-rate-${cid}`}>
-                                    上报率 {pct}%（{rate.reported}/{rate.total}）
-                                </span>
+            {byCat.length > 0 && (
+                <CategoryStepAccordion
+                    cats={cats}
+                    groups={byCat}
+                    rates={stats?.rates || {}}
+                    deptNames={deptNames}
+                    groupTestIdPrefix="sup-approve-group"
+                    batchTestIdPrefix="sup-approve-batch"
+                    rateTestIdPrefix="sup-approve-rate"
+                    fallbackTitle="督办审批事项"
+                    getStepId={({ td }) => td.step_id}
+                    getCode={({ td }) => td.code}
+                    getDeptLabel={({ td }) => td.dept_name || deptNames?.[td.dept_id]}
+                    needsScoring={({ td }) => Boolean(td.score_required)}
+                    onActed={onActed}
+                    renderRow={({ td, tk }, { busy: rowBusy, approveOne }) => (
+                        <div key={td.step_id} className="dws-todo" style={{ cursor: 'pointer' }}
+                            data-testid={`sup-todo-${td.kind}-${td.step_id}`}
+                            onClick={(e) => {
+                                if (e.target.tagName === 'BUTTON') return;
+                                onPickTask(tk || { id: td.task_id, code: td.code, title: td.title });
+                            }}>
+                            <Pill tone={TODO_TONES[td.kind] || 'info'}>
+                                {TODO_KIND_NAMES[td.kind] || td.kind}
+                            </Pill>
+                            {td.branch_label && (
+                                <Pill tone={td.branch_kind === 'coop' ? 'muted' : 'info'}>
+                                    {td.branch_label}{td.dept_name ? `·${td.dept_name}` : ''}
+                                </Pill>
                             )}
-                            {deptSummary && (
-                                <span className="dws-muted" style={{ fontSize: 12 }}>涉及：{deptSummary}</span>
+                            <span className="dws-todo-text">
+                                <span className="dws-code">{td.code}</span>{' '}
+                                {td.title}
+                                {td.role ? `（${STEP_ROLE_NAMES[td.role] || td.role}）` : ''}
+                                {td.period_end ? <span className="dws-muted"> · 截止 {td.period_end}</span> : ''}
+                                {td.late && <span className="dws-late"> · 未按时反馈</span>}
+                            </span>
+                            {!td.score_required && (
+                                <button type="button" className="dws-mini pri" disabled={rowBusy}
+                                    onClick={() => approveOne(td.step_id)}>
+                                    通过
+                                </button>
                             )}
-                            <span className="dws-count">{rows.length} 件待审</span>
-                            <span style={{ flex: 1 }} />
-                            <button type="button" className="dws-mini pri"
-                                data-testid={`sup-approve-batch-${cid}`}
-                                disabled={busy}
-                                onClick={(e) => { e.stopPropagation(); batch(rows); }}>
-                                收齐一键批量通过
+                            <button type="button" className="dws-mini"
+                                onClick={() => onPickTask(tk || { id: td.task_id, code: td.code, title: td.title })}>
+                                {td.score_required ? '去四档打分' : '详情'}
                             </button>
                         </div>
-                        {open && rows.map(({ td, tk }) => (
-                            <div key={td.step_id} className="dws-todo" style={{ cursor: 'pointer' }}
-                                data-testid={`sup-todo-${td.kind}-${td.step_id}`}
-                                onClick={(e) => {
-                                    if (e.target.tagName === 'BUTTON') return;
-                                    onPickTask(tk || { id: td.task_id, code: td.code, title: td.title });
-                                }}>
-                                <Pill tone={TODO_TONES[td.kind] || 'info'}>
-                                    {TODO_KIND_NAMES[td.kind] || td.kind}
-                                </Pill>
-                                {td.branch_label && (
-                                    <Pill tone={td.branch_kind === 'coop' ? 'muted' : 'info'}>
-                                        {td.branch_label}{td.dept_name ? `·${td.dept_name}` : ''}
-                                    </Pill>
-                                )}
-                                <span className="dws-todo-text">
-                                    <span className="dws-code">{td.code}</span>{' '}
-                                    {td.title}
-                                    {td.role ? `（${STEP_ROLE_NAMES[td.role] || td.role}）` : ''}
-                                    {td.period_end ? <span className="dws-muted"> · 截止 {td.period_end}</span> : ''}
-                                    {td.late && <span className="dws-late"> · 未按时反馈</span>}
-                                </span>
-                                {!td.score_required && (
-                                    <button type="button" className="dws-mini pri" disabled={busy}
-                                        onClick={() => quickApprove(td.step_id)}>
-                                        通过
-                                    </button>
-                                )}
-                                <button type="button" className="dws-mini"
-                                    onClick={() => onPickTask(tk || { id: td.task_id, code: td.code, title: td.title })}>
-                                    {td.score_required ? '去四档打分' : '详情'}
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                );
-            })}
+                    )} />
+            )}
 
             {reads.length > 0 && (
                 <div className="dws-approve-group" data-testid="sup-approve-reads">
@@ -189,7 +133,24 @@ export function TodosBlock({
     items, collapsible = false, todosExpanded, setTodosExpanded,
     setMrOpen, setDetailTask, tasks, load,
 }) {
-    if (!Array.isArray(items) || items.length === 0) return null;
+    const [ackMsg, setAckMsg] = useState(null);
+    const [ackErr, setAckErr] = useState(null);
+
+    const handleAck = async (directiveId, code) => {
+        setAckErr(null);
+        try {
+            await api(`/directives/${directiveId}/ack`, { method: 'POST' });
+            setAckMsg(`已确认知晓「${code || ''}」领导最新要求`);
+            setTimeout(() => setAckMsg(null), 2400);
+            if (load) load();
+        } catch (e) {
+            setAckErr(e.message || '确认知晓失败，请重试');
+        }
+    };
+
+    if (!Array.isArray(items) || items.length === 0) {
+        return ackMsg ? <div className="dws-info">{ackMsg}</div> : null;
+    }
     if (collapsible && !todosExpanded) {
         return (
             <div className="dws-notice-bar" data-testid="sup-todos">
@@ -217,6 +178,8 @@ export function TodosBlock({
                 )}
             </div>
             <div style={{ padding: '4px 16px 12px' }}>
+                {ackMsg && <div className="dws-info">{ackMsg}</div>}
+                {ackErr && <div className="dws-err">{ackErr}</div>}
                 {items.map((td, i) => (
                     <div key={i} className="dws-todo" style={{ cursor: 'pointer' }}
                         data-testid={`sup-todo-${td.kind}-${td.report_id || td.directive_id || td.dept_id || td.task_id}`}
@@ -254,7 +217,7 @@ export function TodosBlock({
                         {td.kind === 'directive' && (
                             <button type="button" className="dws-mini pri"
                                 data-testid={`sup-ack-${td.directive_id}`}
-                                onClick={() => api(`/directives/${td.directive_id}/ack`, { method: 'POST' }).then(load)}>
+                                onClick={() => handleAck(td.directive_id, td.code)}>
                                 确认知晓
                             </button>
                         )}

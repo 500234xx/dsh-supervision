@@ -106,7 +106,17 @@ export function CockpitView({
             if (tk.included === false) return false;
             if (hasEnabledCats && !visibleCatIds.has(tk.category_id)) return false;
             if (filter.categoryId && tk.category_id !== filter.categoryId) return false;
-            if (filter.dueDate && tk.deadline !== filter.dueDate) return false;
+            if (filter.dueDate) {
+                if (roleMode === 'coop') {
+                    const hitCoopDue = (tk.coop_branches || []).some(
+                        (b) => b.deadline === filter.dueDate
+                            && (!filter.deptId || String(b.dept_id) === String(filter.deptId)),
+                    );
+                    if (!hitCoopDue) return false;
+                } else if (tk.deadline !== filter.dueDate) {
+                    return false;
+                }
+            }
             if (filter.kpiMode === 'overdue' && !(tk.overdue_resp_depts || []).length) return false;
             if (filter.kpiMode === 'coop_lag' && !(tk.lagging_coop_depts || []).length) return false;
             if (filter.kpiMode === 'due_month' && !(tk.deadline && tk.deadline >= today && tk.deadline <= monthEnd && tk.stage !== 'archived')) return false;
@@ -135,12 +145,22 @@ export function CockpitView({
         return { filteredTasks: fTasks, filteredBranches: fBranches, fCodes: codeSet };
     }, [rawTasks, rawBranches, filter, roleMode, today, monthEnd, hasEnabledCats, visibleCatIds]);
 
-    // 2. 本周应办与待签批切片（随跨图筛选实时联动，严格呈现「已办/应办」分式）
+    // 2. 本周应办与待签批切片（随 fCodes + filter.deptId + roleMode 主协办切换 100% 闭合）
     const { filteredWeeklyReports, filteredPendingSteps } = useMemo(() => {
-        const wReps = (ds?.weekly_due_reports || []).filter((r) => fCodes.has(r.code));
-        const pSteps = (ds?.pending_steps || []).filter((s) => fCodes.has(s.code));
+        const wReps = (ds?.weekly_due_reports || []).filter((r) => {
+            if (!fCodes.has(r.code)) return false;
+            if ((r.branch_kind || 'resp') !== roleMode) return false;
+            if (filter.deptId && String(r.dept_id) !== String(filter.deptId)) return false;
+            return true;
+        });
+        const pSteps = (ds?.pending_steps || []).filter((s) => {
+            if (!fCodes.has(s.code)) return false;
+            if (s.dept_id && (s.branch_kind || 'resp') !== roleMode) return false;
+            if (filter.deptId && s.dept_id && String(s.dept_id) !== String(filter.deptId)) return false;
+            return true;
+        });
         return { filteredWeeklyReports: wReps, filteredPendingSteps: pSteps };
-    }, [ds, fCodes]);
+    }, [ds, fCodes, filter.deptId, roleMode]);
 
     // 3. 动态 12 周办结趋势（<1ms 纯内存重算，点击任意扇区/部门柱条/指标卡即时变形）
     const dynamicTrend = useMemo(() => {
@@ -163,7 +183,8 @@ export function CockpitView({
                 if (dl && ws <= dl && dl <= we) {
                     dueCnt += 1;
                     const isDone = t.stage === 'archived' || Boolean(t.done);
-                    if (isDone && (!t.archived_at || t.archived_at <= dl)) {
+                    const archD = String(t.archived_at || '').slice(0, 10);
+                    if (isDone && (!archD || archD <= dl)) {
                         doneCnt += 1;
                     }
                 }
@@ -199,7 +220,10 @@ export function CockpitView({
             } else {
                 archived += 1;
                 totalDoneOrDue += 1;
-                doneOnTime += 1;
+                const archDate = String(tk.archived_at || '').slice(0, 10);
+                if (!tk.deadline || !archDate || archDate <= tk.deadline) {
+                    doneOnTime += 1;
+                }
             }
         }
         const onTimeRate = totalDoneOrDue > 0 ? Math.round((doneOnTime * 100) / totalDoneOrDue) : 100;
@@ -208,7 +232,7 @@ export function CockpitView({
         ).length;
         const extraPending = filteredPendingSteps.filter((s) => s.stage !== 'report').length;
         const weeklyDone = repDone;
-        const weeklyTotal = filteredWeeklyReports.length + extraPending;
+        const weeklyTotal = filteredWeeklyReports.length;
         return {
             total,
             active,
@@ -219,6 +243,7 @@ export function CockpitView({
             dueMonth,
             weeklyDone,
             weeklyTotal,
+            extraPending,
             onTimeRate,
         };
     }, [filteredTasks, filteredWeeklyReports, filteredPendingSteps, today, weekEnd, monthEnd]);
@@ -330,7 +355,7 @@ export function CockpitView({
 
             {/* Zone 1：顶部 6 格去重核心指标卡片（第1格总数严格恒等于五类环图之和） */}
             <div className="dws-ck-kpis" data-testid="sup-ck-kpis">
-                <button type="button" className="dws-ck-kpi" data-testid="sup-ck-kpi-active"
+                <button type="button" className="dws-ck-kpi acc-brand" data-testid="sup-ck-kpi-active"
                     onClick={() => setListModal({
                         title: '督办事项明细（按唯一任务编号严格去重，与环图口径一致）',
                         tasks: filteredTasks,
@@ -342,7 +367,7 @@ export function CockpitView({
 
                 <button type="button"
                     data-testid="sup-ck-kpi-overdue"
-                    className={`dws-ck-kpi ${filter.kpiMode === 'overdue' ? 'on' : ''}`}
+                    className={`dws-ck-kpi ${kpi.respOverdue > 0 ? 'acc-bad' : 'acc-idle'} ${filter.kpiMode === 'overdue' ? 'on' : ''}`}
                     onClick={() => setFilter({ ...filter, kpiMode: filter.kpiMode === 'overdue' ? null : 'overdue' })}>
                     <span className="dws-ck-kpi-lbl">主办超期预警</span>
                     <span className={`dws-ck-kpi-val ${kpi.respOverdue > 0 ? 'bad' : ''}`}>{kpi.respOverdue}</span>
@@ -351,7 +376,7 @@ export function CockpitView({
 
                 <button type="button"
                     data-testid="sup-ck-kpi-cooplag"
-                    className={`dws-ck-kpi ${filter.kpiMode === 'coop_lag' ? 'on' : ''}`}
+                    className={`dws-ck-kpi ${kpi.coopLag > 0 ? 'acc-warn' : 'acc-idle'} ${filter.kpiMode === 'coop_lag' ? 'on' : ''}`}
                     onClick={() => setFilter({ ...filter, kpiMode: filter.kpiMode === 'coop_lag' ? null : 'coop_lag' })}>
                     <span className="dws-ck-kpi-lbl">协办滞后提醒</span>
                     <span className={`dws-ck-kpi-val ${kpi.coopLag > 0 ? 'warn' : ''}`}>{kpi.coopLag}</span>
@@ -360,21 +385,28 @@ export function CockpitView({
 
                 <button type="button"
                     data-testid="sup-ck-kpi-due"
-                    className={`dws-ck-kpi ${filter.kpiMode === 'due_month' ? 'on' : ''}`}
+                    className={`dws-ck-kpi acc-blue ${filter.kpiMode === 'due_month' ? 'on' : ''}`}
                     onClick={() => setFilter({ ...filter, kpiMode: filter.kpiMode === 'due_month' ? null : 'due_month' })}>
                     <span className="dws-ck-kpi-lbl">临期（本周 / 本月）</span>
                     <span className="dws-ck-kpi-val">{kpi.dueWeek} / {kpi.dueMonth}</span>
                     <span className="dws-ck-kpi-sub">近期主办到期窗口</span>
                 </button>
 
-                <button type="button" className="dws-ck-kpi" data-testid="sup-ck-weekly-due"
+                <button type="button" className="dws-ck-kpi acc-teal" data-testid="sup-ck-weekly-due"
                     onClick={() => setWeeklyDrawerOpen(true)}>
                     <span className="dws-ck-kpi-lbl">本周应办（已办/应办）</span>
-                    <span className="dws-ck-kpi-val brand">{kpi.weeklyDone}/{kpi.weeklyTotal}</span>
-                    <span className="dws-ck-kpi-sub">周部署逐审 · 月度折叠批审</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="dws-ck-kpi-val brand">{kpi.weeklyDone}/{kpi.weeklyTotal}</span>
+                        {kpi.extraPending > 0 && (
+                            <Pill tone="info">待签批 {kpi.extraPending}</Pill>
+                        )}
+                    </div>
+                    <span className="dws-ck-kpi-sub">
+                        {roleMode === 'coop' ? '配合协同周期单' : '周部署逐审 · 月度折叠批审'}
+                    </span>
                 </button>
 
-                <button type="button" className="dws-ck-kpi" data-testid="sup-ck-kpi-rate"
+                <button type="button" className="dws-ck-kpi acc-ok" data-testid="sup-ck-kpi-rate"
                     onClick={() => setListModal({
                         title: '已办结归档事项',
                         tasks: filteredTasks.filter((t) => t.stage === 'archived'),
@@ -422,6 +454,8 @@ export function CockpitView({
                     trend={dynamicTrend}
                     today={today}
                     tasks={filteredTasks}
+                    roleMode={roleMode}
+                    activeDeptId={filter.deptId}
                     activeDueDate={filter.dueDate}
                     onToggleDueDate={(dStr) => setFilter({
                         ...filter,
@@ -437,6 +471,7 @@ export function CockpitView({
                     filter={filter}
                     roleMode={roleMode}
                     visibleCatIds={visibleCatIds}
+                    tasks={filteredTasks}
                     allTasksByCode={allTasksByCode}
                     onPickTask={onPickTask} />
 

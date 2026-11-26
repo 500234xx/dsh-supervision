@@ -7,7 +7,7 @@ import re
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from app.auth_org import (
     _inspectors,
@@ -675,7 +675,15 @@ async def sup_cockpit_qa(request: Request):
             )
         ]
     if view_filter.get("dueDate"):
-        tasks = [t for t in tasks if t["deadline"] == view_filter["dueDate"]]
+        due_d = str(view_filter["dueDate"])
+        if rmode == "coop":
+            tasks = [
+                t
+                for t in tasks
+                if any(b.get("deadline") == due_d for b in (t.get("coop_branches") or []))
+            ]
+        else:
+            tasks = [t for t in tasks if t["deadline"] == due_d]
     kpi_mode = view_filter.get("kpiMode")
     if kpi_mode == "overdue":
         tasks = [t for t in tasks if len(t["overdue_resp_depts"]) > 0]
@@ -690,7 +698,7 @@ async def sup_cockpit_qa(request: Request):
             and ds["bounds"]["today"] <= t["deadline"] <= ds["bounds"]["month_end"]
         ]
 
-    # 构建完整准确的台账快照送入底座模型网关（严禁编造或本地正则假答兜底）
+    # 构建完整准确的台账快照送入底座模型网关（严禁编造或本地正则假答兜底；配合模式下清晰透出各协办支线进度与滞后详情）
     compact_tasks = [
         {
             "code": t["code"],
@@ -706,16 +714,36 @@ async def sup_cockpit_qa(request: Request):
             "resp_progress_pct": t["progress_pct"],
             "coop_progress_pct": t["coop_progress_pct"],
             "coop_lag_depts": t["coop_lag_depts"],
-            "latest_progress": t["progress"][:180],
+            "latest_progress": (t["progress"] or "")[:180],
+            **(
+                {
+                    "coop_branches_detail": [
+                        {
+                            "dept": b.get("dept_name", ""),
+                            "executor": b.get("executor_name") or b.get("executor") or "",
+                            "deadline": b.get("deadline", ""),
+                            "progress_pct": b.get("progress_pct"),
+                            "progress_note": (b.get("progress_note") or "")[:120],
+                            "line_status": b.get("line_status", ""),
+                            "lagging": bool(b.get("overdue")),
+                        }
+                        for b in (t.get("coop_branches") or [])
+                    ]
+                }
+                if (t.get("coop_branches") or rmode == "coop")
+                else {}
+            ),
         }
         for t in tasks[:120]
     ]
     summary = {
         "today": ds["bounds"]["today"],
+        "role_mode": rmode,
         "total_unique_tasks": len(tasks),
         "active_tasks": sum(1 for t in tasks if not t["done"]),
         "archived_tasks": sum(1 for t in tasks if t["done"]),
         "overdue_tasks": sum(1 for t in tasks if t["overdue"]),
+        "coop_lag_tasks": sum(1 for t in tasks if len(t.get("coop_lag_depts") or []) > 0),
         "due_this_month": sum(
             1
             for t in tasks
@@ -810,9 +838,9 @@ def sup_export_tasks(request: Request):
         t_ids = [t["id"] for t in tasks] or [-1]
         line_rows = conn.execute(
             text(
-                "SELECT * FROM sup_task_depts WHERE task_id = ANY(:ids)"
+                "SELECT * FROM sup_task_depts WHERE task_id IN :ids"
                 " ORDER BY CASE WHEN kind = 'resp' THEN 0 ELSE 1 END, id"
-            ),
+            ).bindparams(bindparam("ids", expanding=True)),
             {"ids": t_ids},
         ).mappings().all()
 

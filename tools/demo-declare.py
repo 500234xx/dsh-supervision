@@ -11,14 +11,14 @@ import requests
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://dsh.500234.cn")).rstrip("/")
 USERS = sys.argv[2:] or [
-    "zhangwg", "lim", "daic", "liuy", "maj", "dengll", "zhaop",
-    "xielj", "chenmh", "xuf", "zhout", "zhengj", "pengyz", "wangss",
-    "liumc", "wux", "huy",
+    "heyingchun", "hechuang", "huangzhengjie", "yikedeng", "lidehui",
+    "liwenxin", "liyou", "shenzhenghua", "zhouhang", "chenyu",
+    "wangrui", "linjing",
 ]
 ITEMS = ["dsh-web-supervision"]
-PW = os.environ.get("DSH_DEMO_PASS", "Demo@2026")
+PW = os.environ.get("DSH_DEMO_PASS", "Cqep.1234")
 
 
 def login(username, password):
@@ -51,8 +51,8 @@ if __name__ == "__main__":
             assert r.status_code == 200, f"{u} 启用 {item}: {r.status_code} {r.text[:120]}"
         print(f"[declare] {u} -> {ITEMS}")
 
-    admin_user = os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430")
-    admin_pass = os.environ.get("DSH_ADMIN_PASS", "wsad8246")
+    admin_user = os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin")
+    admin_pass = os.environ.get("DSH_ADMIN_PASS", "Cqep.1234")
     sa = login(admin_user, admin_pass)
     for item in ITEMS:
         r = sa.post(

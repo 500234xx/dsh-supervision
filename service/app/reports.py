@@ -7,7 +7,7 @@ import threading
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from app.auth_org import (
     _inspectors,
@@ -21,7 +21,7 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import _seed_presets, get_category_row
-from app.db import _safe_date, engine
+from app.db import _now_iso, _safe_date, engine
 from app.llm import LLMServiceError, llm_check_report
 from app.tasks_flow import (
     VALID_STATUSES,
@@ -106,6 +106,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
             )
         ).mappings().all()
 
+        now_iso = _now_iso()
         affected_tasks: set[int] = set()
         for br in active_branches:
             freq = br["freq"] if br["freq"] in ("weekly", "monthly", "quarterly") else "weekly"
@@ -118,7 +119,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
                 text(
                     "INSERT INTO sup_reports"
                     " (task_id, dept_id, period_kind, period_start, period_end, status, created_at)"
-                    " VALUES (:t, :d, :k, :s, :e, 'open', now()::text)"
+                    " VALUES (:t, :d, :k, :s, :e, 'open', :now)"
                     " ON CONFLICT (task_id, dept_id, period_kind, period_start) DO NOTHING"
                 ),
                 {
@@ -127,6 +128,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
                     "k": freq,
                     "s": p_start,
                     "e": p_end,
+                    "now": now_iso,
                 },
             )
             if res.rowcount:
@@ -244,7 +246,7 @@ def _write_quality_check_safe(task_id: int, report_id: int, payload: str) -> Non
                 text(
                     "INSERT INTO sup_report_checks"
                     " (report_id, task_id, has_issue, category, opinion, created_at)"
-                    " VALUES (:r, :t, :h, :c, :o, now()::text)"
+                    " VALUES (:r, :t, :h, :c, :o, :now)"
                 ),
                 {
                     "r": report_id,
@@ -252,6 +254,7 @@ def _write_quality_check_safe(task_id: int, report_id: int, payload: str) -> Non
                     "h": verdict["has_issue"],
                     "c": verdict["category"],
                     "o": verdict["opinion"],
+                    "now": _now_iso(),
                 },
             )
     except Exception:
@@ -294,7 +297,7 @@ async def sup_report_ai_check(report_id: int, request: Request):
             text(
                 "INSERT INTO sup_report_checks"
                 " (report_id, task_id, has_issue, category, opinion, created_at)"
-                " VALUES (:r, :t, :h, :c, :o, now()::text)"
+                " VALUES (:r, :t, :h, :c, :o, :now)"
             ),
             {
                 "r": report_id,
@@ -302,6 +305,7 @@ async def sup_report_ai_check(report_id: int, request: Request):
                 "h": verdict["has_issue"],
                 "c": verdict["category"],
                 "o": verdict["opinion"],
+                "now": _now_iso(),
             },
         )
     return {"ok": True, "check": verdict}
@@ -364,18 +368,34 @@ def _submit_single_report(
         pct = None
 
     raw_pairs = _branch_role_pairs(cat_fields, line_row)
-    # 若本次支线填报「已完成」，则与后续全单四档销项打分终审人做同人后置合并（无论各支线提交先后，同人绝不连审两次）
+    # 若本次支线填报「已完成」，与后续全单四档销项打分终审人做同人后置合并：
+    # - 无下达领导/牵头领导的多部门任务（如领导指示批示任务）：仅当其余支线均已结项（本单审结后立即触发全单汇总打分）
+    #   且本线负责人确实位列全单汇总终审节点时才合并，严禁在其他支线尚未完成时跳过本线部门负责人审核！
     will_converge = status == "已完成"
-    later_comp_users = (
-        {u for _, u in _highest_completion_approvers(cat_fields, task_row, all_lines)}
-        if will_converge
-        else set()
+    all_other_done = all(
+        l["line_status"] in ("line_completed", "archived")
+        for l in all_lines
+        if l["id"] != line_row["id"]
     )
+    later_comp_users: set[str] = set()
+    if will_converge:
+        comp_pairs = _highest_completion_approvers(cat_fields, task_row, all_lines)
+        comp_roles = {ro for ro, _ in comp_pairs}
+        comp_users = {u for _, u in comp_pairs}
+        if comp_roles == {"dept_head"}:
+            if all_other_done:
+                later_comp_users = comp_users
+        else:
+            later_comp_users = comp_users
+
     step_defs = build_deduped_steps(
         raw_pairs,
         later_users=later_comp_users,
         later_label="销项打分终审",
     )
+    if will_converge and not all_other_done and raw_pairs:
+        if sum(1 for s in step_defs if s["status"] in ("active", "pending")) == 0:
+            step_defs = build_deduped_steps(raw_pairs)
 
     next_round = (
         conn.execute(
@@ -389,13 +409,15 @@ def _submit_single_report(
     )
     actionable = sum(1 for s in step_defs if s["status"] in ("active", "pending"))
     new_rep_status = "flow" if actionable > 0 else "done"
+    now_iso = _now_iso()
+    today_iso = datetime.date.today().isoformat()
 
     upd = conn.execute(
         text(
             "UPDATE sup_reports SET"
             " report_status = :rs, progress_note = :n, progress_pct = :p,"
-            " delay_note = :d, status = :s, submitted_by = :u, submitted_at = now()::text,"
-            " late = (late OR (submitted_at IS NULL AND period_end < CURRENT_DATE::text))"
+            " delay_note = :d, status = :s, submitted_by = :u, submitted_at = :now,"
+            " late = (late OR (submitted_at IS NULL AND period_end < :today_iso))"
             " WHERE id = :i AND status = 'open'"
         ),
         {
@@ -405,6 +427,8 @@ def _submit_single_report(
             "d": delay,
             "s": new_rep_status,
             "u": actor,
+            "now": now_iso,
+            "today_iso": today_iso,
             "i": report_row["id"],
         },
     )
@@ -650,7 +674,9 @@ def sup_reports(request: Request):
         lines_by_task: dict[int, list] = {}
         if t_ids:
             for lr in conn.execute(
-                text("SELECT * FROM sup_task_depts WHERE task_id = ANY(:ids)"),
+                text("SELECT * FROM sup_task_depts WHERE task_id IN :ids").bindparams(
+                    bindparam("ids", expanding=True)
+                ),
                 {"ids": t_ids},
             ).mappings().all():
                 lines_by_task.setdefault(lr["task_id"], []).append(lr)

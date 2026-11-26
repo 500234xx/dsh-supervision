@@ -1,4 +1,5 @@
-"""智慧督办 2.0 业务应用发布脚本：将 dsh-web-supervision-1.0.0.tgz 发布至底座能力目录（POST /api/admin/catalog）。
+"""智慧督办 2.0 业务应用发布脚本：将 dsh-web-supervision-1.0.0.tgz 发布至底座能力目录，
+并设置组织授权范围为「信息通信分公司 (o1)」子树（默认启用），验证非信通公司人员隔离边界。
 
 用法：python3 tools/demo-toolbox-publish.py [ORIGIN] [tgz目录]
 """
@@ -12,7 +13,7 @@ import requests
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://localhost:8443")).rstrip("/")
+ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://dsh.500234.cn")).rstrip("/")
 TGZ_DIR = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).parent / "toolbox"
 PATTERNS = ["dsh-web-supervision-*.tgz"]
 
@@ -45,9 +46,10 @@ def latest(pattern):
 
 if __name__ == "__main__":
     sa = login(
-        os.environ.get("DSH_ADMIN_LOGIN", "dengjl4430"),
-        os.environ.get("DSH_ADMIN_PASS", "wsad8246"),
+        os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin"),
+        os.environ.get("DSH_ADMIN_PASS", "Cqep.1234"),
     )
+    scope_org = os.environ.get("DSH_SUPERVISION_ORG_ID", "o1")
     for pattern in PATTERNS:
         path = latest(pattern)
         r = sa.post(
@@ -58,4 +60,16 @@ if __name__ == "__main__":
         )
         print(path.name, r.status_code, r.text[:160])
         assert r.status_code in (200, 409), f"上架失败: {r.text[:200]}"
+        if scope_org:
+            ra = sa.patch(
+                f"{ORIGIN}/services/platform/api/admin/catalog/dsh-web-supervision",
+                json={
+                    "visibility_mode": "orgs",
+                    "org_ids": [scope_org],
+                    "default_enabled": True,
+                },
+                timeout=30,
+            )
+            assert ra.status_code == 200, f"组织授权设置失败: {ra.text[:200]}"
+            print(f"[acl] dsh-web-supervision -> orgs={[scope_org]}, default_enabled=True")
     print("DONE")

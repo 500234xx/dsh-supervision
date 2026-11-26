@@ -352,9 +352,44 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-cat-tab:hover{border-color:var(--dws-brand-bd);color:#14201E;background:#fff}
 .dws-cat-tab.on{background:var(--dws-brand);border-color:var(--dws-brand);color:#fff;font-weight:600}
 .dws-cat-tab-n{font-size:11px;opacity:.85;font-variant-numeric:tabular-nums}
-.dws-task-main{font-weight:500;color:#14201E;line-height:1.45;font-size:13px}
-.dws-task-sub{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;color:#6E7D7A;flex-wrap:wrap}
-.dws-task-prog{max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5D6C69}
+.dws-task-eyebrow{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:11.5px;color:#5E6E6B;flex-wrap:wrap}
+.dws-task-main{font-weight:600;color:#111B19;line-height:1.46;font-size:13.2px}
+.dws-task-sub{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11.5px;color:#6E7D7A;flex-wrap:wrap}
+.dws-task-prog{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5A6A67}
+.dws-mini-pbar{height:4px;border-radius:999px;background:#E6EEEC;overflow:hidden;width:100%;max-width:128px;margin-top:5px}
+.dws-mini-pbar-fill{height:100%;border-radius:999px;background:var(--dws-brand);transition:width .25s ease}
+.dws-mini-pbar-fill.bad{background:#C43228}
+.dws-mini-pbar-fill.ok{background:#16794C}
+
+/* 搜索下拉选择器（替代原生粗糙 datalist） */
+.dws-combo{position:relative;width:100%}
+.dws-combo-caret{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;color:#788783;font-size:10px}
+.dws-combo-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:190px;overflow-y:auto;
+    background:#FFFFFF;border:1px solid #CFE0DC;border-radius:8px;box-shadow:0 8px 22px rgba(17,27,25,.12);
+    z-index:1060;padding:4px}
+.dws-combo-item{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;
+    border:0;background:transparent;padding:5.5px 9px;border-radius:6px;font-size:12px;font-family:inherit;
+    color:#1D2B28;cursor:pointer;transition:background .1s}
+.dws-combo-item:hover,.dws-combo-item.on{background:var(--dws-brand-soft);color:var(--dws-brand);font-weight:600}
+
+/* 现代拖拽上传区（替代裸 input[type=file]） */
+.dws-dropzone{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;
+    border:1.5px dashed #BDD3CE;border-radius:9px;background:#F8FBF9;cursor:pointer;
+    transition:border-color .15s,background .15s,box-shadow .15s;flex-wrap:wrap}
+.dws-dropzone:hover,.dws-dropzone.drag{border-color:var(--dws-brand);background:#EEF6F4;box-shadow:0 0 0 3px rgba(0,107,91,.08)}
+.dws-dropzone.sm{padding:6px 11px;border-radius:7px}
+.dws-dropzone-main{display:flex;align-items:center;gap:8px;min-width:0}
+.dws-dropzone-icon{width:26px;height:26px;border-radius:7px;background:#E2F0EC;color:var(--dws-brand);
+    display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.dws-dropzone.sm .dws-dropzone-icon{width:21px;height:21px;font-size:11.5px}
+
+/* 详情抽屉顶部吸顶快速锚点栏 */
+.dws-jump-bar{position:sticky;top:-16px;z-index:12;margin:-10px -4px 10px;padding:7px 8px;
+    background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border-bottom:1px solid #E6EEEC;
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dws-jump-pill{height:24px;padding:0 10px;border-radius:999px;border:1px solid #DCE6E3;background:#F6FAF8;
+    color:#3A4B48;font-size:11.5px;font-weight:500;font-family:inherit;cursor:pointer;transition:all .12s}
+.dws-jump-pill:hover{border-color:var(--dws-brand);color:var(--dws-brand);background:var(--dws-brand-soft)}
 .dws-notice-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;margin:0 0 12px;
     border:1px solid #DCEAE5;border-radius:9px;background:#F7FBF9;font-size:12.5px;flex-wrap:wrap}
 .dws-role-grid{display:grid;grid-template-columns:136px 1fr;gap:12px 16px;align-items:center;padding:14px 18px}
@@ -381,15 +416,25 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-tabs-sm button{border:0;background:transparent;padding:3px 10px;border-radius:5px;font-size:12px;cursor:pointer;color:#556562;font-weight:500;font-family:inherit}
 .dws-tabs-sm button.on{background:#fff;color:var(--dws-brand);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 
-/* ==================== 2.0 两级高交互驾驶舱（一屏 6 区 + 深蓝青大屏模式） ==================== */
-.dws-cockpit{display:flex;flex-direction:column;gap:10px;border-radius:12px;transition:background .2s,color .2s}
+/* ==================== 2.0 两级高交互驾驶舱（一屏 6 区 + 浅色景深画布 + 深蓝青大屏模式） ==================== */
+.dws-cockpit{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;
+    background:#F4F7F6;border:1px solid #E1ECE9;transition:background .2s,color .2s}
 .dws-ck-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
-    padding:8px 12px;border:1px solid #E3ECE9;border-radius:10px;background:#F8FBF9}
-.dws-ck-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+    padding:9px 14px;border:1px solid #E3ECE9;border-radius:10px;background:#FFFFFF;
+    box-shadow:0 2px 8px rgba(17,27,25,.04)}
+.dws-ck-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
 @media (max-width:1024px){.dws-ck-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.dws-ck-kpi{padding:10px 13px;border:1px solid #E3ECE9;border-radius:9px;background:#FFFFFF;
+.dws-ck-kpi{padding:10px 13px;border:1px solid #E3ECE9;border-top:3px solid var(--dws-brand);border-radius:9px;
+    background:#FFFFFF;box-shadow:0 2px 8px rgba(17,27,25,.04);
     cursor:pointer;text-align:left;font:inherit;display:flex;flex-direction:column;gap:2px;transition:all .14s}
-.dws-ck-kpi:hover{border-color:var(--dws-brand);transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,107,91,.06)}
+.dws-ck-kpi.acc-brand{border-top-color:#006B5B}
+.dws-ck-kpi.acc-bad{border-top-color:#C43228}
+.dws-ck-kpi.acc-warn{border-top-color:#D9822B}
+.dws-ck-kpi.acc-blue{border-top-color:#2B7A9B}
+.dws-ck-kpi.acc-teal{border-top-color:#0E8A75}
+.dws-ck-kpi.acc-ok{border-top-color:#16794C}
+.dws-ck-kpi.acc-idle{border-top-color:#B8C9C5}
+.dws-ck-kpi:hover{border-color:var(--dws-brand);transform:translateY(-1px);box-shadow:0 5px 14px rgba(0,107,91,.09)}
 .dws-ck-kpi.on{border-color:var(--dws-brand);background:#EEF6F4;box-shadow:inset 0 -2px 0 var(--dws-brand)}
 .dws-ck-kpi-lbl{font-size:11.5px;color:#62726E;font-weight:500}
 .dws-ck-kpi-val{font-size:22px;font-weight:700;line-height:1.18;font-variant-numeric:tabular-nums;color:#111B19}
@@ -404,6 +449,7 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 @media (max-width:1024px){.dws-ck-dock{grid-template-columns:1fr}}
 
 .dws-ck-box{border:1px solid #E3ECE9;border-radius:10px;padding:11px 14px;background:#FFFFFF;
+    box-shadow:0 2px 8px rgba(17,27,25,.04);
     display:flex;flex-direction:column;min-width:0;position:relative}
 .dws-ck-box-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap}
 .dws-ck-box-t{font-size:13px;font-weight:600;color:#14201E;display:inline-flex;align-items:center;gap:6px}
@@ -432,12 +478,19 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-ck-qa-ans{padding:9px 11px;background:#F6FBF9;border:1px solid #D5E8E3;border-left:3px solid var(--dws-brand);
     border-radius:7px;font-size:12px;line-height:1.6;color:#182220;max-height:145px;overflow-y:auto}
 
-/* 深蓝/青科技大屏指挥舱模式（[🖥️ 大屏指挥舱模式]） */
+/* 深蓝/青科技大屏指挥舱模式（[🖥️ 大屏指挥舱模式]，全组件半透明暗色毛玻璃零白块） */
 .dws-cockpit.dark{padding:14px;background:linear-gradient(180deg,#07131E 0%,#0A1929 100%);
     border:1px solid #16334D;color:#E2F1F8;--dws-brand:#00E5C3;--dws-brand-dark:#00BFA5;
     box-shadow:0 12px 34px rgba(4,12,22,.42)}
-.dws-cockpit.dark .dws-ck-topbar{background:rgba(13,31,48,.88);border-color:#193B58;color:#D8ECF6}
-.dws-cockpit.dark .dws-ck-kpi,.dws-cockpit.dark .dws-ck-box{background:rgba(13,31,48,.88);border-color:#193B58;color:#E2F1F8}
+.dws-cockpit.dark .dws-ck-topbar{background:rgba(13,31,48,.88);border-color:#193B58;color:#D8ECF6;box-shadow:0 2px 10px rgba(0,0,0,.24)}
+.dws-cockpit.dark .dws-ck-kpi,.dws-cockpit.dark .dws-ck-box{background:rgba(13,31,48,.88);border-color:#193B58;color:#E2F1F8;box-shadow:0 3px 12px rgba(0,0,0,.26)}
+.dws-cockpit.dark .dws-ck-kpi.acc-brand{border-top-color:#00E5C3}
+.dws-cockpit.dark .dws-ck-kpi.acc-bad{border-top-color:#FF6B6B}
+.dws-cockpit.dark .dws-ck-kpi.acc-warn{border-top-color:#FFB74D}
+.dws-cockpit.dark .dws-ck-kpi.acc-blue{border-top-color:#29B6F6}
+.dws-cockpit.dark .dws-ck-kpi.acc-teal{border-top-color:#1DE9B6}
+.dws-cockpit.dark .dws-ck-kpi.acc-ok{border-top-color:#69F0AE}
+.dws-cockpit.dark .dws-ck-kpi.acc-idle{border-top-color:#2C4F6E}
 .dws-cockpit.dark .dws-ck-kpi:hover{border-color:#00E5C3;background:rgba(0,229,195,.08)}
 .dws-cockpit.dark .dws-ck-kpi.on{background:rgba(0,229,195,.14);border-color:#00E5C3}
 .dws-cockpit.dark .dws-ck-kpi-lbl,.dws-cockpit.dark .dws-ck-kpi-sub,.dws-cockpit.dark .dws-muted{color:#8AB0C6}
@@ -453,11 +506,24 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-cockpit.dark .dws-mini{background:#0F273D;border-color:#234B6E;color:#D8ECF6}
 .dws-cockpit.dark .dws-mini:hover:not(:disabled){border-color:#00E5C3;color:#00E5C3;background:rgba(0,229,195,.1)}
 .dws-cockpit.dark .dws-mini.pri{background:#00BFA5;border-color:#00E5C3;color:#04151F;font-weight:600}
+.dws-cockpit.dark .dws-mini.danger{background:rgba(255,107,107,.15);border-color:rgba(255,107,107,.42);color:#FF9E9E}
 .dws-cockpit.dark .dws-in{background:#091724;border-color:#214666;color:#E8F4FA}
 .dws-cockpit.dark .dws-ck-qa-ans{background:#091826;border-color:#1D4463;border-left-color:#00E5C3;color:#E2F1F8}
-.dws-cockpit.dark .dws-code{background:#102940;color:#7CEEE0}
+.dws-cockpit.dark .dws-code{background:rgba(16,41,64,.9);color:#7CEEE0;border:1px solid rgba(0,229,195,.2)}
+.dws-cockpit.dark .dws-pill.muted{background:rgba(138,176,198,.14);color:#B8D4E6;border-color:rgba(138,176,198,.28)}
+.dws-cockpit.dark .dws-pill.info{background:rgba(0,229,195,.14);color:#4FF5DA;border-color:rgba(0,229,195,.34)}
+.dws-cockpit.dark .dws-pill.ok{background:rgba(46,213,115,.15);color:#6BE89B;border-color:rgba(46,213,115,.34)}
+.dws-cockpit.dark .dws-pill.warn{background:rgba(255,183,77,.16);color:#FFD180;border-color:rgba(255,183,77,.38)}
+.dws-cockpit.dark .dws-pill.danger{background:rgba(255,107,107,.16);color:#FF9E9E;border-color:rgba(255,107,107,.42)}
+.dws-cockpit.dark .dws-err{background:rgba(255,82,82,.14);border-color:rgba(255,107,107,.38);color:#FFABAB}
+.dws-cockpit.dark .dws-info{background:rgba(0,229,195,.12);border-color:rgba(0,229,195,.32);color:#7CEEE0}
+.dws-cockpit.dark .dws-empty{color:#7FA6BE;background:rgba(9,23,36,.45);border-radius:8px}
+.dws-cockpit.dark .dws-count{background:rgba(138,176,198,.15);color:#B8D4E6}
+.dws-cockpit.dark .dws-rate{background:rgba(0,229,195,.13);border-color:rgba(0,229,195,.32);color:#4FF5DA}
+.dws-cockpit.dark .dws-cal-h{color:#7FA6BE}
 .dws-cockpit.dark .dws-cal-d.has{background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.42);color:#FF9B9B}
 .dws-cockpit.dark .dws-cal-d.today{border-color:#00E5C3;color:#00E5C3}
+.dws-cockpit.dark .dws-cal-n{color:#FF8A8A}
 `;
 
 export const LOCALE_MESSAGES = {

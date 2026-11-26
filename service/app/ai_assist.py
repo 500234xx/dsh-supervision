@@ -21,7 +21,7 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import get_category_row, get_l1_l2_dict_rows
-from app.db import _safe_date, engine
+from app.db import _jload_list, _safe_date, engine
 from app.llm import LLMServiceError, call_gateway_json
 from app.mreports import (
     _MR_DEFAULT_TEMPLATE,
@@ -169,15 +169,17 @@ async def sup_import_ai_extract(import_id: int, request: Request):
 
         raw_resp = item.get("resp_dept_names") or item.get("dept_names") or []
         raw_coop = item.get("coop_dept_names") or item.get("assist_names") or []
-        resp_ids, _ = resolve_dept_names(
+        resp_ids, bad_resp = resolve_dept_names(
             raw_resp if isinstance(raw_resp, list) else [raw_resp], enabled_depts
         )
-        coop_ids, _ = resolve_dept_names(
+        coop_ids, bad_coop = resolve_dept_names(
             raw_coop if isinstance(raw_coop, list) else [raw_coop], enabled_depts
         )
         if is_doc:
             resp_ids = _filter_explicit_depts_in_text(resp_ids, source_plain_text, aliases_by_id)
             coop_ids = _filter_explicit_depts_in_text(coop_ids, source_plain_text, aliases_by_id)
+            bad_resp = [b for b in bad_resp if b in source_plain_text]
+            bad_coop = [b for b in bad_coop if b in source_plain_text]
         coop_ids = [d for d in coop_ids if d not in resp_ids]
 
         raw_ad = str(item.get("assign_date") or "").strip()[:10]
@@ -197,6 +199,8 @@ async def sup_import_ai_extract(import_id: int, request: Request):
                 "coop_dept_ids": coop_ids,
                 "dept_names": [id_to_name[d] for d in resp_ids if d in id_to_name],
                 "assist_names": [id_to_name[d] for d in coop_ids if d in id_to_name],
+                "unresolved_resp_depts": bad_resp,
+                "unresolved_coop_depts": bad_coop,
                 "assign_date": assign_date,
                 "deadline": deadline,
                 "included": True,
@@ -353,6 +357,15 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         branches = get_dept_mreport_branches(conn, mr["dept_id"], mr["month"])
         stats_line = _mr_stats_sentence(conn, mr["dept_id"], mr["month"])
 
+    manual_notes: dict[tuple[str, str], str] = {}
+    for pt in _jload_list(mr.get("tables")):
+        rk = pt.get("role_kind") or pt.get("kind") or ("coop" if "配合" in (pt.get("name") or "") else "resp")
+        for pr in pt.get("rows") or []:
+            cd = str(pr.get("任务编号") or pr.get("_code") or "").strip()
+            nt = str(pr.get("工作进展") or pr.get("配合进展") or "").strip()
+            if cd and nt:
+                manual_notes[(rk, cd)] = nt
+
     resp_grouped: dict[str, list[dict]] = {}
     coop_items: list[dict] = []
     for b in branches:
@@ -365,7 +378,7 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             "deadline": b["deadline"],
             "status": b["status_label"],
             "progress_pct": b["progress_pct"],
-            "progress_note": b["progress_note"],
+            "progress_note": manual_notes.get((b["line_kind"], b["code"])) or b["progress_note"],
         }
         if b["line_kind"] == "resp":
             resp_grouped.setdefault(cls_key, []).append(entry)

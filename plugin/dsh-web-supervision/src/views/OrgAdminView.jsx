@@ -38,9 +38,12 @@ function DeptRow({ dp, dirUsers, includeOut, t, onSaved }) {
             onSaved();
         }).catch((e) => setErr(e.message));
     };
-    const toggle = () => aapi(`/admin/departments/${dp.id}`, {
-        method: 'PATCH', body: JSON.stringify({ enabled: !dp.enabled }),
-    }).then(onSaved).catch((e) => setErr(e.message));
+    const toggle = () => {
+        if (dp.enabled && !window.confirm(`确认停用承办部门「${dp.name}」？（历史督办记录完整保留）`)) return;
+        aapi(`/admin/departments/${dp.id}`, {
+            method: 'PATCH', body: JSON.stringify({ enabled: !dp.enabled }),
+        }).then(onSaved).catch((e) => setErr(e.message));
+    };
     const memberNames = (dp.members || []).map(uName).join('、');
     const missing = dp.enabled && (!roles0.admin || !roles0.head);
     return (
@@ -163,6 +166,9 @@ export function ManageView({ t, me, onChanged }) {
     };
     const applyScopeAndSync = () => {
         if (!pickedScope) return setErr('请先在 ISC 组织树中点选接入根节点');
+        if (changingWithTasks && !window.confirm(`当前有 ${scopeInfo?.active_task_count || 0} 条在办任务，切换接入范围将停用范围外旧部门，是否确认切换？`)) {
+            return undefined;
+        }
         setBusyScope(true); setMsg(null); setErr(null);
         aapi('/admin/org/scope', {
             method: 'PUT',
@@ -289,10 +295,13 @@ export function ManageView({ t, me, onChanged }) {
                             <span key={u} className="dws-pill ok">
                                 {uName(u)}（{u}）
                                 {me?.platform_admin && (
-                                    <button type="button" className="dws-chip-rm" title={t('mRemove')} onClick={() => doAct('/admin/org/admins', {
-                                        method: 'PUT',
-                                        body: JSON.stringify({ usernames: (org.sup_admins || []).filter((x) => x !== u) }),
-                                    })}>×</button>
+                                    <button type="button" className="dws-chip-rm" title={t('mRemove')} onClick={() => {
+                                        if (!window.confirm(`确认移除「${uName(u)}（${u}）」的督办管理员权限？`)) return;
+                                        doAct('/admin/org/admins', {
+                                            method: 'PUT',
+                                            body: JSON.stringify({ usernames: (org.sup_admins || []).filter((x) => x !== u) }),
+                                        });
+                                    }}>×</button>
                                 )}
                             </span>
                         ))}
@@ -339,10 +348,13 @@ export function ManageView({ t, me, onChanged }) {
                         {(org.inspectors || []).map((u) => (
                             <span key={u} className="dws-pill info">
                                 {uName(u)}（{u}）
-                                <button type="button" className="dws-chip-rm" title={t('mRemove')} onClick={() => doAct('/admin/org/inspectors', {
-                                    method: 'PUT',
-                                    body: JSON.stringify({ usernames: (org.inspectors || []).filter((x) => x !== u) }),
-                                })}>×</button>
+                                <button type="button" className="dws-chip-rm" title={t('mRemove')} onClick={() => {
+                                    if (!window.confirm(`确认移除「${uName(u)}（${u}）」的督办专责权限？`)) return;
+                                    doAct('/admin/org/inspectors', {
+                                        method: 'PUT',
+                                        body: JSON.stringify({ usernames: (org.inspectors || []).filter((x) => x !== u) }),
+                                    });
+                                }}>×</button>
                             </span>
                         ))}
                         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
