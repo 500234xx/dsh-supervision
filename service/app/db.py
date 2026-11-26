@@ -4,11 +4,15 @@ import datetime
 import json
 import os
 import secrets
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from itsdangerous import URLSafeTimedSerializer
 from sqlalchemy import create_engine, text
+
+
+CN_TZ = ZoneInfo("Asia/Shanghai")
 
 
 HUB_API = os.environ["JUPYTERHUB_API_URL"].rstrip("/")
@@ -66,8 +70,36 @@ async def _auth_denied(request: Request, exc: _AuthDenied):
     return JSONResponse({"error": exc.message}, status_code=exc.status)
 
 
+def today_cn() -> datetime.date:
+    """统一以东八区（Asia/Shanghai）自然日作为业务判定基准，消除 UTC 00:00~08:00 跨日偏差。"""
+    return datetime.datetime.now(CN_TZ).date()
+
+
 def _now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+    """统一生成带 +08:00 时区偏移的 ISO 时间戳，保证字符串前缀 YYYY-MM-DD 与北京时间自然日一致。"""
+    return datetime.datetime.now(CN_TZ).isoformat(timespec="seconds")
+
+
+def date_str_cn(val) -> str:
+    """将数据库中的时间戳或日期对象转换为北京时间 YYYY-MM-DD 字符串。"""
+    if not val:
+        return ""
+    if isinstance(val, datetime.datetime):
+        dt = val.astimezone(CN_TZ) if val.tzinfo else val.replace(tzinfo=datetime.timezone.utc).astimezone(CN_TZ)
+        return dt.date().isoformat()
+    if isinstance(val, datetime.date):
+        return val.isoformat()
+    s = str(val).strip()
+    if len(s) == 10 and s[4:5] == "-" and s[7:8] == "-":
+        return s
+    try:
+        norm = s[:-1] + "+00:00" if s.endswith("Z") else s
+        dt = datetime.datetime.fromisoformat(norm)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(CN_TZ)
+        return dt.date().isoformat()
+    except Exception:
+        return s[:10]
 
 
 def _safe_date(v) -> datetime.date | None:

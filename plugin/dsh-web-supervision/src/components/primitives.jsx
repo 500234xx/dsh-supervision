@@ -1,5 +1,6 @@
 // 智慧督办 2.0 通用原子组件：有序多人选择器、附件在线预览弹窗、ECharts 交互容器、零歧义五列主表
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
@@ -90,14 +91,14 @@ export class SafeBoundary extends React.Component {
 }
 
 export function Drawer({ title, kind, testid, onClose, children, foot, width }) {
-    return (
+    const content = (
         <>
             <div className="dws-backdrop" onClick={onClose} />
             <div className={`dws-drawer ${kind || ''}`} data-testid={testid}
                 style={width ? { width } : undefined}>
                 <div className="dws-drawer-head">
                     <h3 style={{ flex: 1, minWidth: 0 }}>{title}</h3>
-                    <button type="button" className="dws-mini" onClick={onClose} aria-label="close">✕</button>
+                    <button type="button" className="dws-mini" onClick={onClose} aria-label="关闭">✕</button>
                 </div>
                 <div className="dws-drawer-body">
                     <SafeBoundary>{children}</SafeBoundary>
@@ -106,6 +107,9 @@ export function Drawer({ title, kind, testid, onClose, children, foot, width }) 
             </div>
         </>
     );
+    return typeof document !== 'undefined' && document.body
+        ? createPortal(content, document.body)
+        : content;
 }
 
 export function StepChain({ steps, t, testid }) {
@@ -175,27 +179,41 @@ export function CustomInput({ fd, value, onChange, deptNames, orgUsers, filter, 
     );
 }
 
-export function ScopedUserSelect({ value, onChange, users, includeOutOfScope, placeholder, compact, testid }) {
-    const filtered = (users || []).filter((u) => includeOutOfScope || u.in_scope !== false || u.username === value);
+export function ScopedUserSelect({
+    value, onChange, users, includeOutOfScope = false, preferDeptName = '', placeholder, compact, testid,
+}) {
+    const filtered = (users || []).filter(
+        (u) => (includeOutOfScope || u.in_scope !== false) || (value && u.username === value),
+    );
     const groups = new Map();
     for (const u of filtered) {
-        const g = u.dept_path || u.company_name || '未归属组织';
+        const g = u.dept_path || u.company_name || '本单位在册人员';
         if (!groups.has(g)) groups.set(g, []);
         groups.get(g).push(u);
     }
+    const sortedEntries = [...groups.entries()].sort(([ga], [gb]) => {
+        if (preferDeptName) {
+            const aHit = ga.includes(preferDeptName) ? 0 : 1;
+            const bHit = gb.includes(preferDeptName) ? 0 : 1;
+            if (aHit !== bHit) return aHit - bHit;
+        }
+        return ga.localeCompare(gb, 'zh-CN');
+    });
     return (
-        <select className={`dws-in ${compact ? 'sm' : ''}`} value={value || ''} data-testid={testid}
+        <select className={`dws-in ${compact ? 'sm' : ''}`}
+            style={{ maxWidth: '100%', textOverflow: 'ellipsis' }}
+            value={value || ''} data-testid={testid}
             onChange={(e) => onChange(e.target.value)}>
             <option value="">{placeholder || '（未设）'}</option>
-            {[...groups.entries()].map(([grp, list]) => (
+            {sortedEntries.map(([grp, list]) => (
                 <optgroup key={grp} label={grp}>
                     {list.map((u) => {
                         const rn = u.real_name || u.username;
-                        const pos = [u.position_name, u.duty].filter(Boolean).join('/');
+                        const pos = [...new Set([u.position_name, u.duty].map((x) => (x || '').trim()).filter(Boolean))].join('/');
                         const outTag = u.in_scope === false ? ' [范围外]' : '';
                         return (
-                            <option key={u.username} value={u.username}>
-                                {rn}{pos ? ` · ${pos}` : ''}（{u.username}）{outTag}
+                            <option key={u.username} value={u.username} title={`${rn}（${u.username}）`}>
+                                {rn}{pos ? ` · ${pos}` : ''}{outTag}
                             </option>
                         );
                     })}
@@ -206,7 +224,7 @@ export function ScopedUserSelect({ value, onChange, users, includeOutOfScope, pl
 }
 
 // 有序多人串行选择器（用于牵头领导、任务下达领导：严格保留顺序，支持上下移动与删除）
-export function MultiUserSelect({ values, onChange, users, placeholder = '添加人员（按添加顺序串行审批）…', testid }) {
+export function MultiUserSelect({ values, onChange, users, includeOutOfScope = false, placeholder = '添加人员（按添加顺序串行审批）…', testid }) {
     const list = Array.isArray(values) ? values.filter(Boolean) : [];
     const [pick, setPick] = useState('');
     const add = (u) => {
@@ -243,7 +261,7 @@ export function MultiUserSelect({ values, onChange, users, placeholder = '添加
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <div style={{ flex: 1, minWidth: 160 }}>
                     <ScopedUserSelect compact value={pick} onChange={(v) => { setPick(v); if (v) add(v); }}
-                        users={users} includeOutOfScope placeholder={placeholder} />
+                        users={users} includeOutOfScope={includeOutOfScope} placeholder={placeholder} />
                 </div>
             </div>
         </div>
@@ -255,9 +273,10 @@ export function AttachmentPreviewModal({ att, onClose }) {
     const url = att ? (att.url?.startsWith('/services/') ? att.url : `/services/supervision${att.url}`) : '';
     const ct = (att?.content_type || '').toLowerCase();
     const fn = (att?.filename || '').toLowerCase();
-    const isImg = ct.startsWith('image/') || /\.(png|jpg|jpeg|gif|webp|svg)$/.test(fn);
-    const isPdf = ct.includes('pdf') || fn.endsWith('.pdf');
-    const isTxt = ct.startsWith('text/') || /\.(txt|md|csv|json|log)$/.test(fn);
+    const isDangerousExt = /\.(html|htm|svg|xml|xhtml|js|mjs)$/.test(fn);
+    const isImg = !isDangerousExt && (ct.startsWith('image/') || /\.(png|jpg|jpeg|gif|webp)$/.test(fn));
+    const isPdf = !isDangerousExt && (ct.includes('pdf') || fn.endsWith('.pdf'));
+    const isTxt = !isDangerousExt && (ct === 'text/plain' || /\.(txt|md|csv|json|log)$/.test(fn));
 
     useEffect(() => {
         if (!att || !isTxt) { setTxt(null); return; }
@@ -268,16 +287,16 @@ export function AttachmentPreviewModal({ att, onClose }) {
     }, [att?.id, isTxt, url]);
 
     if (!att) return null;
-    return (
+    const modalNode = (
         <div className="dws-modal-mask" onClick={onClose} data-testid="sup-att-modal">
             <div className="dws-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="dws-modal-hd">
                     <span>附件在线预览 · {att.filename}</span>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <a href={url} download={att.filename} className="dws-mini pri" style={{ textDecoration: 'none' }}>
+                        <a href={`${url}?download=1`} download={att.filename} className="dws-mini pri" style={{ textDecoration: 'none' }}>
                             下载原件
                         </a>
-                        <button type="button" className="dws-mini" onClick={onClose}>✕</button>
+                        <button type="button" className="dws-mini" onClick={onClose} aria-label="关闭">✕</button>
                     </div>
                 </div>
                 <div className="dws-modal-bd">
@@ -296,13 +315,16 @@ export function AttachmentPreviewModal({ att, onClose }) {
                     )}
                     {!isImg && !isPdf && !isTxt && (
                         <div className="dws-empty">
-                            当前文件格式（{att.filename}）支持原件下载查阅，请点击右上角「下载原件」。
+                            当前文件格式（{att.filename}）支持原件安全下载查阅，请点击右上角「下载原件」。
                         </div>
                     )}
                 </div>
             </div>
         </div>
     );
+    return typeof document !== 'undefined' && document.body
+        ? createPortal(modalNode, document.body)
+        : modalNode;
 }
 
 export function AttachmentList({ items, onPreview }) {
@@ -474,11 +496,20 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
                         const assistNames = (tk.assist_ids || []).map((id) => deptNames?.[id] || `#${id}`);
                         const catObj = catMap[tk.category_id];
                         const catName = catObj?.name || tk.category_name || '';
-                        const showPct = catObj?.config?.fields?.progress_pct !== false;
+                        const catFields = catObj?.config?.fields || catObj?.fields || {};
+                        const showPct = catFields.progress_pct !== false;
+                        const allowLead = catFields.lead_leader !== false;
+                        const allowIssue = catFields.issue_leader !== false;
                         const respOverdue = Array.isArray(tk.overdue_resp_depts) && tk.overdue_resp_depts.length > 0;
                         const coopLag = Array.isArray(tk.lagging_coop_depts) && tk.lagging_coop_depts.length > 0;
                         const clsTags = [tk.l1_cat, tk.l2_cat, tk.l3_cat].filter(Boolean);
                         const respPct = Math.max(0, Math.min(100, Number(tk.resp_progress_pct ?? (tk.stage === 'archived' ? 100 : 0)) || 0));
+                        const heldNames = tk.held_by
+                            ? tk.held_by.split('、').filter(Boolean).map(uName).join('、')
+                            : '';
+                        const stageDisplay = tk.stage === 'pending_accept'
+                            ? (tk.held_label || '待承接')
+                            : tk.stage === 'archived' ? '已归档' : (tk.status || '推进中');
                         return (
                             <tr key={tk.id} className="dws-row" data-testid={`sup-task-${tk.id}`}
                                 onClick={() => onPickTask && onPickTask(tk)}>
@@ -523,8 +554,12 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
                                     )}
                                 </td>
                                 <td style={{ fontSize: 12 }}>
-                                    <div>{tk.lead_leaders?.length ? uNames(tk.lead_leaders) : (tk.lead_leader ? uName(tk.lead_leader) : '—')}</div>
-                                    {tk.issue_leaders?.length > 0 && (
+                                    <div>
+                                        {allowLead
+                                            ? (tk.lead_leaders?.length ? uNames(tk.lead_leaders) : (tk.lead_leader ? uName(tk.lead_leader) : '—'))
+                                            : '—'}
+                                    </div>
+                                    {allowIssue && tk.issue_leaders?.length > 0 && (
                                         <div className="dws-muted" style={{ fontSize: 11 }}>
                                             下达：{uNames(tk.issue_leaders)}
                                         </div>
@@ -540,10 +575,10 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
                                         </div>
                                     )}
                                 </td>
-                                <td>
+                                <td style={{ minWidth: 180 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                                         <Pill tone={STAGE_TONES[tk.stage] || STATUS_TONES[tk.status] || 'info'}>
-                                            {tk.stage === 'pending_accept' ? '待承接' : tk.stage === 'archived' ? '已归档' : (tk.status || '推进中')}
+                                            {stageDisplay}
                                         </Pill>
                                         {coopLag && (
                                             <Pill tone="warn" testid={`sup-lag-coop-${tk.id}`}>
@@ -551,6 +586,12 @@ export function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, empt
                                             </Pill>
                                         )}
                                     </div>
+                                    {heldNames && tk.stage !== 'archived' && (
+                                        <div style={{ fontSize: 11.5, color: '#334B46', marginTop: 4, lineHeight: 1.35 }}
+                                            data-testid={`sup-held-${tk.id}`}>
+                                            当前：<b>{heldNames}</b>{tk.held_label ? ` · ${tk.held_label}` : ''}
+                                        </div>
+                                    )}
                                     {showPct && tk.stage !== 'pending_accept' && (
                                         <div style={{ marginTop: 4 }}>
                                             <div className="dws-muted" style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>
@@ -616,8 +657,15 @@ export function EChart({ option, height, onChartClick }) {
         });
         const onR = () => ch.resize();
         window.addEventListener('resize', onR);
+        const ro = typeof ResizeObserver !== 'undefined'
+            ? new ResizeObserver(() => {
+                if (instRef.current) instRef.current.resize();
+            })
+            : null;
+        if (ro) ro.observe(ref.current);
         return () => {
             window.removeEventListener('resize', onR);
+            if (ro) ro.disconnect();
             ch.dispose();
             instRef.current = null;
         };
@@ -625,9 +673,10 @@ export function EChart({ option, height, onChartClick }) {
 
     useEffect(() => {
         if (instRef.current && option) {
-            instRef.current.setOption(option, true);
+            instRef.current.setOption(option, { notMerge: true, lazyUpdate: false });
+            instRef.current.resize();
         }
-    }, [JSON.stringify(option)]);
+    }, [JSON.stringify(option), height]);
 
     return <div ref={ref} style={{ width: '100%', height }} />;
 }

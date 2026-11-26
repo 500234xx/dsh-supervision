@@ -26,6 +26,7 @@ import os
 import re
 import sys
 import urllib3
+from zoneinfo import ZoneInfo
 
 import requests
 from docx import Document
@@ -37,7 +38,7 @@ SUP = f"{ORIGIN}/services/supervision/api/supervision"
 PW = os.environ.get("DSH_DEMO_PASS", "Cqep.1234")
 ADMIN_USER = os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin")
 ADMIN_PASS = os.environ.get("DSH_ADMIN_PASS", "Cqep.1234")
-TODAY = datetime.date.today()
+TODAY = datetime.datetime.now(ZoneInfo("Asia/Shanghai")).date()
 MONDAY = TODAY - datetime.timedelta(days=TODAY.weekday())
 LAST_MONDAY = MONDAY - datetime.timedelta(days=7)
 
@@ -145,7 +146,7 @@ def main() -> None:
             f"{SUP}/categories",
             json={
                 "name": custom_cat_name,
-                "in_cockpit_chart": True,
+                "in_cockpit_chart": False,
                 "config": {
                     "fields": {
                         "standard": True,
@@ -155,7 +156,7 @@ def main() -> None:
                         "issue_leader": True,
                     },
                     "default_freq": "weekly",
-                    "in_cockpit_chart": True,
+                    "in_cockpit_chart": False,
                     "custom_fields": [
                         {
                             "key": "cf1",
@@ -170,7 +171,16 @@ def main() -> None:
         )
         assert rc.status_code in (200, 201), f"创建自定义类别失败: {rc.text}"
         cats[custom_cat_name] = rc.json()["id"]
-        print(f"[category] created custom category '{custom_cat_name}' -> #{cats[custom_cat_name]}")
+        print(f"[category] created custom category '{custom_cat_name}' (in_cockpit_chart=False) -> #{cats[custom_cat_name]}")
+    else:
+        cur_custom = next((c for c in cats_list if c["id"] == cats[custom_cat_name]), None)
+        if cur_custom and cur_custom.get("in_cockpit_chart") is not False:
+            s_insp.patch(
+                f"{SUP}/categories/{cats[custom_cat_name]}",
+                json={"in_cockpit_chart": False},
+                timeout=15,
+            ).raise_for_status()
+            print(f"[category] updated '{custom_cat_name}' -> in_cockpit_chart=False")
 
     depts = {
         d["name"]: d["id"]
@@ -931,6 +941,25 @@ def main() -> None:
         mr_det = s_insp.get(f"{SUP}/mreports/{mr_row['id']}", timeout=15).json()
         tbls = mr_det.get("tables", [])
         assert len(tbls) >= 2, f"{target_dept_name} 月报缺少主办/配合双附表"
+        if target_dept_name == "通信建设运维中心" and mr_det.get("status") != "submitted":
+            # 保存双附表与简要汇报正文并由主任 liyou 正式提交（形成 1/10 已提交真实对照）
+            secs = dict(mr_det.get("sections") or {})
+            sec_order = mr_det.get("section_order") or list(secs.keys())
+            if len(sec_order) >= 1:
+                secs[sec_order[0]] = (secs.get(sec_order[0]) or "") + "\n一、电力保供与通信运维：高质量完成汇聚专线双路由实测与统一认证反向代理负载上线。"
+            if len(sec_order) >= 2:
+                secs[sec_order[1]] = "持续推进冬季防冻融特护与配电通信接入网隐患消缺闭环。"
+            sess["liyou"].put(
+                f"{SUP}/mreports/{mr_row['id']}",
+                json={"sections": secs, "tables": tbls},
+                timeout=15,
+            ).raise_for_status()
+            sess["liyou"].post(
+                f"{SUP}/mreports/{mr_row['id']}/submit",
+                json={"action": "submit"},
+                timeout=15,
+            ).raise_for_status()
+            print(f"[mreport] submitted {cur_month} {target_dept_name} by liyou")
         print(
             f"[mreport] {cur_month} {target_dept_name}: "
             f"主办表 {len(tbls[0].get('rows', []))} 项, 配合表 {len(tbls[1].get('rows', []))} 项"

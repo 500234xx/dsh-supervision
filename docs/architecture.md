@@ -53,9 +53,9 @@ flowchart LR
         MAIN["main.py 路由装配与 APScheduler 定时周期引擎"]
         AUTH_M["auth_org.py<br/>共用会话验签 + ISC 单根锚点名录同步 + 角色鉴权"]
         CAT_M["categories.py<br/>一二级分类词库 Excel 导入导出 + 5 类预置与自定义类别字段矩阵"]
-        TASK_M["tasks_flow.py<br/>固定任务编号索引 / 1.2 主配同构落实与后置合并审批 / 专责直改 / 变更与考核"]
+        TASK_M["tasks_flow.py<br/>固定任务编号索引 / 1.1 文档与台账幂等回导 / 1.2 主配同构落实与后置合并审批 / 专责直改 / 变更与考核"]
         REP_M["reports.py<br/>周·月·季定时生单 / 相似同步填报 / 先完结项与上下分区汇总打分"]
-        CKP_M["cockpit.py<br/>轻量统计切片（按单号去重 & 主配分账） / 原位智能问答 / 台账幂等导入导出"]
+        CKP_M["cockpit.py<br/>轻量统计切片（按单号去重 & 主配分账） / 原位智能问答 / 标准台账 Excel 导出"]
         MR_M["mreports.py<br/>一部门一模板（主配分章） / 三级分类 AI 汇编 / 免锁直编与公文 Word 导出"]
         AI_M["ai_assist.py + doc_extract.py + llm.py<br/>去 base64 全文解析 + Fail-Loud 纪要抽取 / 相似推荐 / 填报质检"]
     end

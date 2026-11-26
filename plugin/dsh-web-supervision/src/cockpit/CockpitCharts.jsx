@@ -4,8 +4,13 @@ import { api } from '../api.js';
 import { uName } from '../constants.js';
 import { EChart, Pill } from '../components/primitives.jsx';
 
-const PALETTE_LIGHT = ['#006B5B', '#0E8A75', '#2B7A9B', '#D9822B', '#6C5CE7', '#16A085'];
+const PALETTE_LIGHT = ['#006B5B', '#2F7FA8', '#D98A2B', '#7A6BB0', '#B5A33A', '#4E9A7A'];
 const PALETTE_DARK = ['#00E5C3', '#29B6F6', '#FFB74D', '#AB47BC', '#66BB6A', '#FF7043'];
+const DARK_TOOLTIP = {
+    backgroundColor: 'rgba(9, 23, 36, 0.95)',
+    borderColor: '#1D4463',
+    textStyle: { color: '#E2F1F8', fontSize: 12 },
+};
 
 export function CockpitRankingBox({
     isDeptScope, roleMode, setRoleMode, branches, deptNames,
@@ -48,10 +53,18 @@ export function CockpitRankingBox({
     const splitColor = dark ? 'rgba(255,255,255,0.07)' : '#EEF2F1';
 
     const option = useMemo(() => ({
-        grid: { left: 86, right: 34, top: 8, bottom: 20 },
+        grid: { left: 94, right: 34, top: 24, bottom: 20 },
         tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
+            ...(dark ? DARK_TOOLTIP : {}),
+        },
+        legend: {
+            top: 0,
+            right: 4,
+            textStyle: { color: axisColor, fontSize: 11 },
+            itemWidth: 10,
+            itemHeight: 6,
         },
         xAxis: {
             type: 'value',
@@ -62,7 +75,7 @@ export function CockpitRankingBox({
         yAxis: {
             type: 'category',
             data: reversed.map((r) => r.label),
-            axisLabel: { color: axisColor, fontSize: 11.5, width: 76, overflow: 'truncate' },
+            axisLabel: { color: axisColor, fontSize: 11.5, width: 84, overflow: 'truncate' },
             axisTick: { show: false },
             axisLine: { lineStyle: { color: splitColor } },
         },
@@ -179,7 +192,11 @@ export function CockpitCategoryDonut({
     const total = slices.reduce((acc, s) => acc + s.value, 0);
 
     const option = useMemo(() => ({
-        tooltip: { trigger: 'item', formatter: '{b}: {c} 项 ({d}%)' },
+        tooltip: {
+            trigger: 'item',
+            formatter: '{b}: {c} 项 ({d}%)',
+            ...(dark ? DARK_TOOLTIP : {}),
+        },
         legend: {
             orient: 'vertical',
             right: 4,
@@ -223,12 +240,6 @@ export function CockpitCategoryDonut({
         if (willShow) next.add(cat.id);
         else next.delete(cat.id);
         setVisibleCatIds(next);
-        if (canPersistCat) {
-            api(`/categories/${cat.id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ in_cockpit_chart: willShow }),
-            }).catch(() => {});
-        }
     };
 
     return (
@@ -320,7 +331,7 @@ export function CockpitTrendAndCalendar({
         const list = Array.isArray(trend) ? trend : [];
         return {
             grid: { left: 32, right: 12, top: 24, bottom: 22 },
-            tooltip: { trigger: 'axis' },
+            tooltip: { trigger: 'axis', ...(dark ? DARK_TOOLTIP : {}) },
             legend: {
                 top: 0,
                 right: 4,

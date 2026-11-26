@@ -18,17 +18,18 @@ const MR_TONES = {
 };
 
 const CORE_LOCKED_COLS = ['任务编号', '任务内容', '工作进展'];
-const OPTIONAL_COLS = ['一二级分类', '主办部门', '责任部门', '完成时限', '完成状态', '类别', 'Ⅰ级分类', 'Ⅱ级分类'];
+const OPTIONAL_COLS = ['分类', '主办部门', '责任部门', '完成时限', '完成状态', '类别', 'Ⅰ级分类', 'Ⅱ级分类'];
 
 function normalizeTemplateCols(rawCols, kind = 'resp') {
-    const arr = Array.isArray(rawCols)
+    const arr = (Array.isArray(rawCols)
         ? rawCols
-        : String(rawCols || '').split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+        : String(rawCols || '').split(/[,，]/).map((x) => x.trim()).filter(Boolean)
+    ).map((c) => (c === '一二级分类' ? '分类' : c));
     const base = arr.length
         ? arr
         : (kind === 'coop'
             ? ['任务编号', '主办部门', '任务内容', '完成时限', '工作进展', '完成状态']
-            : ['任务编号', '一二级分类', '任务内容', '完成时限', '工作进展', '完成状态']);
+            : ['任务编号', '分类', '任务内容', '完成时限', '工作进展', '完成状态']);
     const merged = [...base];
     for (const req of CORE_LOCKED_COLS) {
         if (!merged.includes(req)) merged.push(req);

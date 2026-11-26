@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { aapi, api, fetchOrg, warmPlatformSession } from './api.js';
 import { CSS, LOCALE_MESSAGES, NS, PANEL_ID, STAGE_NAMES, uName, updateDirUsersMap } from './constants.js';
-import { Button, Pill, SafeBoundary } from './components/primitives.jsx';
+import { Button, FailLoudBanner, Pill, SafeBoundary } from './components/primitives.jsx';
 import { CatAdmin, DictAdminDrawer } from './drawers/CatAdminDrawers.jsx';
 import { CreateDrawer, ImportDrawer, TaskListDrawer } from './drawers/CreateImportDrawers.jsx';
 import { TaskDetailDrawer } from './drawers/TaskDetailDrawer.jsx';
@@ -20,7 +20,9 @@ function Panel({ t }) {
     const [me, setMe] = useState(null);
     const [scopeName, setScopeName] = useState('');
     const [deptNames, setDeptNames] = useState({});
-    const [, setOrgUsers] = useState([]);
+    const [loadErr, setLoadErr] = useState(null);
+    const [loadBusy, setLoadBusy] = useState(false);
+    const [refreshTick, setRefreshTick] = useState(0);
     const [drawer, setDrawer] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
     const [resumeImportId, setResumeImportId] = useState(null);
@@ -96,34 +98,58 @@ function Panel({ t }) {
     const effectiveView = (view && validViewKeys.has(view)) ? view : (defaultView || myViews[0]?.[0] || 'todo');
 
     const load = () => {
-        api('/categories').then((b) => setCats(b.categories)).catch((e) => e.loginUrl && setLogin(e.loginUrl));
-        api('/tasks').then((b) => setTasks(b.tasks)).catch(() => {});
-        api('/me').then((b) => {
-            setMe(b);
-            if (b?.inspector) {
-                api('/attention').then((a) => setAttention(a.items)).catch(() => setAttention([]));
-                api('/imports').then((im) => {
-                    const pend = (im?.imports || []).filter((x) => x.status === 'pending' || x.status === 'candidates');
-                    setPendingImports(pend);
-                }).catch(() => setPendingImports([]));
-            } else {
-                setAttention([]);
-                setPendingImports([]);
+        setLoadBusy(true);
+        setLoadErr(null);
+        setRefreshTick((n) => n + 1);
+        Promise.allSettled([
+            api('/categories'),
+            api('/tasks'),
+            api('/me'),
+            api('/todos'),
+            api('/stats'),
+            aapi('/directory'),
+        ]).then(([rCats, rTasks, rMe, rTodos, rStats, rDir]) => {
+            const firstLoginErr = [rCats, rTasks, rMe].find(
+                (r) => r.status === 'rejected' && r.reason?.loginUrl,
+            );
+            if (firstLoginErr) {
+                setLogin(firstLoginErr.reason.loginUrl);
+                return;
             }
-        }).catch(() => {});
-        api('/todos').then((b) => setTodos(b.todos)).catch(() => {});
-        api('/stats').then(setStats).catch(() => {});
-        aapi('/directory').then((d) => {
-            updateDirUsersMap(d.users);
-            if (d.scope?.scope_org_name) setScopeName(d.scope.scope_org_name);
-        }).catch(() => {});
+            if (rCats.status === 'fulfilled') setCats(rCats.value.categories);
+            if (rTasks.status === 'fulfilled') setTasks(rTasks.value.tasks);
+            if (rCats.status === 'rejected' || rTasks.status === 'rejected') {
+                const reason = (rCats.status === 'rejected' ? rCats.reason : rTasks.reason);
+                setLoadErr(reason?.message || '加载督办业务数据失败，请点击重试');
+            }
+            if (rMe.status === 'fulfilled') {
+                const b = rMe.value;
+                setMe(b);
+                if (b?.inspector) {
+                    api('/attention').then((a) => setAttention(a.items)).catch(() => setAttention([]));
+                    api('/imports').then((im) => {
+                        const pend = (im?.imports || []).filter((x) => x.status === 'pending' || x.status === 'candidates');
+                        setPendingImports(pend);
+                    }).catch(() => setPendingImports([]));
+                } else {
+                    setAttention([]);
+                    setPendingImports([]);
+                }
+            }
+            if (rTodos.status === 'fulfilled') setTodos(rTodos.value.todos);
+            if (rStats.status === 'fulfilled') setStats(rStats.value);
+            if (rDir.status === 'fulfilled') {
+                updateDirUsersMap(rDir.value.users);
+                if (rDir.value.scope?.scope_org_name) setScopeName(rDir.value.scope.scope_org_name);
+            }
+        }).finally(() => setLoadBusy(false));
     };
 
     useEffect(() => {
         warmPlatformSession().then(load);
     }, []);
     useEffect(() => {
-        fetchOrg(setDeptNames, setOrgUsers);
+        fetchOrg(setDeptNames);
     }, [tasks]);
 
     if (login) {
@@ -133,6 +159,13 @@ function Panel({ t }) {
                 <a href={`${login}?next=${encodeURIComponent(location.pathname)}`} data-testid="sup-login">
                     {t('loginPlatform')}
                 </a>
+            </div>
+        );
+    }
+    if ((!cats || !tasks) && loadErr) {
+        return (
+            <div className="dws-root" style={{ padding: 24 }} data-testid="sup-panel">
+                <FailLoudBanner error={loadErr} onRetry={load} busy={loadBusy} testid="sup-init-err" />
             </div>
         );
     }
@@ -272,6 +305,7 @@ function Panel({ t }) {
                             stats={stats}
                             deptNames={deptNames}
                             scopeName={scopeName}
+                            refreshTick={refreshTick}
                             setListModal={setListModal}
                             onPickTask={openTaskFromAny}
                             onRefreshGlobal={load} />

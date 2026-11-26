@@ -1,5 +1,5 @@
 // 智慧督办 2.0 两级高交互驾驶舱（公司/分管领导总览 + 部门执行人排行，一屏6区，<16ms 跨图联动，浅色+大屏双模式）
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { uName } from '../constants.js';
 import {
@@ -15,7 +15,7 @@ import {
 import { Pill } from '../components/primitives.jsx';
 
 export function CockpitView({
-    me, cats, stats, deptNames, scopeName,
+    me, cats, stats, deptNames, scopeName, refreshTick = 0,
     setListModal, onPickTask, onRefreshGlobal,
 }) {
     const isTopCompany = Boolean(me?.principal || me?.inspector || me?.sup_admin || me?.platform_admin);
@@ -33,7 +33,20 @@ export function CockpitView({
 
     const [viewMode, setViewMode] = useState(isLeadLeader ? 'mine' : 'all'); // 'mine' | 'all'
     const [lockedDeptId, setLockedDeptId] = useState(() => (myManagedDepts[0] ? String(myManagedDepts[0]) : ''));
-    const [dark, setDark] = useState(false);
+    const [dark, setDark] = useState(() => {
+        try {
+            return window.localStorage.getItem('dsh_sup_cockpit_dark') === '1';
+        } catch {
+            return false;
+        }
+    });
+    const toggleDark = () => {
+        setDark((prev) => {
+            const nxt = !prev;
+            try { window.localStorage.setItem('dsh_sup_cockpit_dark', nxt ? '1' : '0'); } catch {}
+            return nxt;
+        });
+    };
     const [weeklyDrawerOpen, setWeeklyDrawerOpen] = useState(false);
 
     // 全局毫秒级内存联动筛选器
@@ -65,7 +78,17 @@ export function CockpitView({
         return { scope: 'company', view_mode: isLeadLeader ? viewMode : 'all', dept_id: undefined };
     }, [isDeptOnly, isLeadLeader, viewMode, lockedDeptId]);
 
+    const reqSeqRef = useRef(0);
+    const abortRef = useRef(null);
+
     const loadDataset = () => {
+        if (abortRef.current) {
+            try { abortRef.current.abort(); } catch {}
+        }
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        abortRef.current = ctrl;
+        const seq = ++reqSeqRef.current;
+
         setLoading(true);
         setErr(null);
         const qs = new URLSearchParams({
@@ -73,15 +96,27 @@ export function CockpitView({
             view_mode: scopeParams.view_mode,
             ...(scopeParams.dept_id ? { dept_id: String(scopeParams.dept_id) } : {}),
         });
-        api(`/cockpit/dataset?${qs.toString()}`)
-            .then((b) => setDs(b))
-            .catch((e) => setErr(e.message || '加载驾驶舱数据失败'))
-            .finally(() => setLoading(false));
+        api(`/cockpit/dataset?${qs.toString()}`, ctrl ? { signal: ctrl.signal } : undefined)
+            .then((b) => {
+                if (seq === reqSeqRef.current) setDs(b);
+            })
+            .catch((e) => {
+                if (e?.name === 'AbortError' || seq !== reqSeqRef.current) return;
+                setErr(e.message || '加载驾驶舱数据失败');
+            })
+            .finally(() => {
+                if (seq === reqSeqRef.current) setLoading(false);
+            });
     };
 
     useEffect(() => {
         loadDataset();
-    }, [scopeParams.scope, scopeParams.view_mode, scopeParams.dept_id]);
+        return () => {
+            if (abortRef.current) {
+                try { abortRef.current.abort(); } catch {}
+            }
+        };
+    }, [scopeParams.scope, scopeParams.view_mode, scopeParams.dept_id, refreshTick]);
 
     const rawTasks = ds?.tasks || [];
     const rawBranches = ds?.branches || [];
@@ -345,7 +380,7 @@ export function CockpitView({
                     <button type="button"
                         data-testid="sup-ck-dark-toggle"
                         className={`dws-mini ${dark ? 'pri' : ''}`}
-                        onClick={() => setDark(!dark)}>
+                        onClick={toggleDark}>
                         🖥️ {dark ? '退出大屏模式' : '大屏指挥舱模式'}
                     </button>
                 </div>

@@ -40,7 +40,7 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 var import_react14 = __toESM(require("react"), 1);
-var import_react_dom = require("react-dom");
+var import_react_dom2 = require("react-dom");
 
 // src/constants.js
 var NS = "dsh-web-supervision";
@@ -187,7 +187,25 @@ function uNames(list) {
 }
 function fmtTime(s) {
   if (!s) return "";
-  return String(s).replace("T", " ").replace(/\.\d+.*$/, "").replace(/[+-]\d{2}:?\d{2}$/, "").trim().slice(0, 16);
+  const raw = String(s).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const iso = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? `${raw.replace(" ", "T")}Z` : raw.replace(" ", "T");
+  const dt = new Date(iso);
+  if (!Number.isNaN(dt.getTime())) {
+    try {
+      return new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Shanghai",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(dt).slice(0, 16);
+    } catch {
+    }
+  }
+  return raw.replace("T", " ").replace(/\.\d+.*$/, "").replace(/[+-]\d{2}:?\d{2}$/, "").trim().slice(0, 16);
 }
 var CSS = `
 /* \u4FA7\u8FB9\u680F\u53F3\u4FA7\u514B\u5236\u5FAE\u89D2\u6807 */
@@ -339,27 +357,36 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-branch-card{border:1px solid #E3ECE9;border-radius:8px;background:#FFFFFF;padding:12px 14px;
     box-shadow:0 1px 2px rgba(17,27,25,.02)}
 
-/* \u62BD\u5C49\u4E0E\u5F39\u7A97 */
-.dws-backdrop{position:fixed;inset:0;background:rgba(17,27,25,.22);z-index:990}
+/* \u62BD\u5C49\u4E0E\u5F39\u7A97\uFF08\u72EC\u7ACB\u6302\u8F7D\u81F3 body\uFF0C\u663E\u5F0F\u91CD\u7F6E\u6587\u5B57\u4E0E\u54C1\u724C\u8272\u53D8\u91CF\uFF0C\u675C\u7EDD\u5927\u5C4F\u6697\u8272\u6A21\u5F0F\u7EE7\u627F\u5BFC\u81F4\u767D\u5E95\u6D45\u5B57\u4E0D\u53EF\u8BFB\uFF09 */
+.dws-backdrop{position:fixed;inset:0;background:rgba(17,27,25,.32);z-index:990}
 .dws-drawer{position:fixed;top:0;right:0;bottom:0;width:520px;max-width:94vw;
-    background:#fff;border-left:1px solid #DCE4E1;
-    box-shadow:-8px 0 28px rgba(17,27,25,.11);z-index:1000;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:13px;line-height:1.56;color:#182220;
+    --dws-brand:#006B5B;--dws-brand-dark:#005447;--dws-brand-accent:#008270;
+    --dws-brand-soft:#EEF6F4;--dws-brand-bd:#BDDAD4;
+    background:#FFFFFF;border-left:1px solid #DCE4E1;
+    box-shadow:-8px 0 28px rgba(17,27,25,.14);z-index:1000;
     display:flex;flex-direction:column}
 .dws-drawer.wide{width:880px}
 .dws-drawer.mid{width:640px}
 .dws-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:14px 20px;border-bottom:1px solid #E8EEEC;background:#FFFFFF}
+    padding:14px 20px;border-bottom:1px solid #E8EEEC;background:#FFFFFF;color:#111B19}
 .dws-drawer-head h3{margin:0;font-size:15px;font-weight:600;color:#111B19}
-.dws-drawer-body{flex:1;overflow-y:auto;padding:16px 20px}
-.dws-drawer-foot{padding:11px 20px;border-top:1px solid #E8EEEC;background:#FAFCFB;
+.dws-drawer-body{flex:1;overflow-y:auto;padding:16px 20px;color:#182220;background:#FFFFFF}
+.dws-drawer-foot{padding:11px 20px;border-top:1px solid #E8EEEC;background:#FAFCFB;color:#182220;
     display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
-.dws-modal-mask{position:fixed;inset:0;background:rgba(12,20,18,.42);z-index:1100;
+.dws-modal-mask{position:fixed;inset:0;background:rgba(12,20,18,.45);z-index:1100;
     display:flex;align-items:center;justify-content:center;padding:20px}
-.dws-modal{width:760px;max-width:95vw;max-height:88vh;background:#FFFFFF;border-radius:12px;
-    border:1px solid #D5E0DD;box-shadow:0 18px 48px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden}
-.dws-modal-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #E8EEEC;font-weight:600}
-.dws-modal-bd{flex:1;overflow-y:auto;padding:16px 18px}
+.dws-modal{width:760px;max-width:95vw;max-height:88vh;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:13px;line-height:1.56;color:#182220;
+    --dws-brand:#006B5B;--dws-brand-dark:#005447;--dws-brand-accent:#008270;
+    --dws-brand-soft:#EEF6F4;--dws-brand-bd:#BDDAD4;
+    background:#FFFFFF;border-radius:12px;
+    border:1px solid #D5E0DD;box-shadow:0 18px 48px rgba(0,0,0,.24);display:flex;flex-direction:column;overflow:hidden}
+.dws-modal-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #E8EEEC;font-weight:600;color:#111B19;background:#FFFFFF}
+.dws-modal-bd{flex:1;overflow-y:auto;padding:16px 18px;color:#182220;background:#FFFFFF}
 
 /* \u65F6\u95F4\u7EBF\u4E0E\u5BA1\u6279\u94FE */
 .dws-tl{margin:6px 0 0;display:flex;flex-direction:column}
@@ -553,6 +580,8 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-cockpit.dark .dws-cal-d.has{background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.42);color:#FF9B9B}
 .dws-cockpit.dark .dws-cal-d.today{border-color:#00E5C3;color:#00E5C3}
 .dws-cockpit.dark .dws-cal-n{color:#FF8A8A}
+.dws-cockpit.dark ::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+.dws-cockpit.dark ::-webkit-scrollbar-thumb{background:#1D4463;border-radius:999px}
 `;
 var LOCALE_MESSAGES = {
   zh: {
@@ -782,6 +811,7 @@ function fileToAttachmentPayload(file) {
 
 // src/components/primitives.jsx
 var import_react = __toESM(require("react"), 1);
+var import_react_dom = require("react-dom");
 
 // node_modules/tslib/tslib.es6.js
 var extendStatics = function(d, b) {
@@ -39685,7 +39715,7 @@ var SafeBoundary = class extends import_react.default.Component {
   }
 };
 function Drawer({ title, kind, testid, onClose, children, foot, width }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+  const content = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-backdrop", onClick: onClose }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
       "div",
@@ -39696,7 +39726,7 @@ function Drawer({ title, kind, testid, onClose, children, foot, width }) {
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-drawer-head", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { style: { flex: 1, minWidth: 0 }, children: title }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dws-mini", onClick: onClose, "aria-label": "close", children: "\u2715" })
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dws-mini", onClick: onClose, "aria-label": "\u5173\u95ED", children: "\u2715" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-drawer-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SafeBoundary, { children }) }),
           foot && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-drawer-foot", children: foot })
@@ -39704,6 +39734,7 @@ function Drawer({ title, kind, testid, onClose, children, foot, width }) {
       }
     )
   ] });
+  return typeof document !== "undefined" && document.body ? (0, import_react_dom.createPortal)(content, document.body) : content;
 }
 function StepChain({ steps, t, testid }) {
   if (!Array.isArray(steps) || !steps.length) return null;
@@ -39801,33 +39832,50 @@ function CustomInput({ fd, value, onChange, deptNames, orgUsers, filter: filter2
     }
   );
 }
-function ScopedUserSelect({ value, onChange, users, includeOutOfScope, placeholder, compact, testid }) {
-  const filtered = (users || []).filter((u) => includeOutOfScope || u.in_scope !== false || u.username === value);
+function ScopedUserSelect({
+  value,
+  onChange,
+  users,
+  includeOutOfScope = false,
+  preferDeptName = "",
+  placeholder,
+  compact,
+  testid
+}) {
+  const filtered = (users || []).filter(
+    (u) => includeOutOfScope || u.in_scope !== false || value && u.username === value
+  );
   const groups = /* @__PURE__ */ new Map();
   for (const u of filtered) {
-    const g = u.dept_path || u.company_name || "\u672A\u5F52\u5C5E\u7EC4\u7EC7";
+    const g = u.dept_path || u.company_name || "\u672C\u5355\u4F4D\u5728\u518C\u4EBA\u5458";
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(u);
   }
+  const sortedEntries = [...groups.entries()].sort(([ga], [gb]) => {
+    if (preferDeptName) {
+      const aHit = ga.includes(preferDeptName) ? 0 : 1;
+      const bHit = gb.includes(preferDeptName) ? 0 : 1;
+      if (aHit !== bHit) return aHit - bHit;
+    }
+    return ga.localeCompare(gb, "zh-CN");
+  });
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
     "select",
     {
       className: `dws-in ${compact ? "sm" : ""}`,
+      style: { maxWidth: "100%", textOverflow: "ellipsis" },
       value: value || "",
       "data-testid": testid,
       onChange: (e2) => onChange(e2.target.value),
       children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: placeholder || "\uFF08\u672A\u8BBE\uFF09" }),
-        [...groups.entries()].map(([grp, list]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", { label: grp, children: list.map((u) => {
+        sortedEntries.map(([grp, list]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", { label: grp, children: list.map((u) => {
           const rn = u.real_name || u.username;
-          const pos = [u.position_name, u.duty].filter(Boolean).join("/");
+          const pos = [...new Set([u.position_name, u.duty].map((x) => (x || "").trim()).filter(Boolean))].join("/");
           const outTag = u.in_scope === false ? " [\u8303\u56F4\u5916]" : "";
-          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: u.username, children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: u.username, title: `${rn}\uFF08${u.username}\uFF09`, children: [
             rn,
             pos ? ` \xB7 ${pos}` : "",
-            "\uFF08",
-            u.username,
-            "\uFF09",
             outTag
           ] }, u.username);
         }) }, grp))
@@ -39835,7 +39883,7 @@ function ScopedUserSelect({ value, onChange, users, includeOutOfScope, placehold
     }
   );
 }
-function MultiUserSelect({ values, onChange, users, placeholder = "\u6DFB\u52A0\u4EBA\u5458\uFF08\u6309\u6DFB\u52A0\u987A\u5E8F\u4E32\u884C\u5BA1\u6279\uFF09\u2026", testid }) {
+function MultiUserSelect({ values, onChange, users, includeOutOfScope = false, placeholder = "\u6DFB\u52A0\u4EBA\u5458\uFF08\u6309\u6DFB\u52A0\u987A\u5E8F\u4E32\u884C\u5BA1\u6279\uFF09\u2026", testid }) {
   const list = Array.isArray(values) ? values.filter(Boolean) : [];
   const [pick, setPick] = (0, import_react.useState)("");
   const add2 = (u) => {
@@ -39882,7 +39930,7 @@ function MultiUserSelect({ values, onChange, users, placeholder = "\u6DFB\u52A0\
           if (v) add2(v);
         },
         users,
-        includeOutOfScope: true,
+        includeOutOfScope,
         placeholder
       }
     ) }) })
@@ -39893,9 +39941,10 @@ function AttachmentPreviewModal({ att, onClose }) {
   const url = att ? att.url?.startsWith("/services/") ? att.url : `/services/supervision${att.url}` : "";
   const ct = (att?.content_type || "").toLowerCase();
   const fn = (att?.filename || "").toLowerCase();
-  const isImg = ct.startsWith("image/") || /\.(png|jpg|jpeg|gif|webp|svg)$/.test(fn);
-  const isPdf = ct.includes("pdf") || fn.endsWith(".pdf");
-  const isTxt = ct.startsWith("text/") || /\.(txt|md|csv|json|log)$/.test(fn);
+  const isDangerousExt = /\.(html|htm|svg|xml|xhtml|js|mjs)$/.test(fn);
+  const isImg = !isDangerousExt && (ct.startsWith("image/") || /\.(png|jpg|jpeg|gif|webp)$/.test(fn));
+  const isPdf = !isDangerousExt && (ct.includes("pdf") || fn.endsWith(".pdf"));
+  const isTxt = !isDangerousExt && (ct === "text/plain" || /\.(txt|md|csv|json|log)$/.test(fn));
   (0, import_react.useEffect)(() => {
     if (!att || !isTxt) {
       setTxt(null);
@@ -39904,15 +39953,15 @@ function AttachmentPreviewModal({ att, onClose }) {
     fetch(`${url}?inline=1`, { credentials: "same-origin" }).then((r) => r.text()).then(setTxt).catch(() => setTxt("\u65E0\u6CD5\u5728\u7EBF\u8BFB\u53D6\u6587\u672C\u9884\u89C8\uFF0C\u8BF7\u70B9\u51FB\u4E0B\u65B9\u4E0B\u8F7D\u67E5\u9605\u3002"));
   }, [att?.id, isTxt, url]);
   if (!att) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-modal-mask", onClick: onClose, "data-testid": "sup-att-modal", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-modal", onClick: (e2) => e2.stopPropagation(), children: [
+  const modalNode = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dws-modal-mask", onClick: onClose, "data-testid": "sup-att-modal", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-modal", onClick: (e2) => e2.stopPropagation(), children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-modal-hd", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
         "\u9644\u4EF6\u5728\u7EBF\u9884\u89C8 \xB7 ",
         att.filename
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: url, download: att.filename, className: "dws-mini pri", style: { textDecoration: "none" }, children: "\u4E0B\u8F7D\u539F\u4EF6" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dws-mini", onClick: onClose, children: "\u2715" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", { href: `${url}?download=1`, download: att.filename, className: "dws-mini pri", style: { textDecoration: "none" }, children: "\u4E0B\u8F7D\u539F\u4EF6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dws-mini", onClick: onClose, "aria-label": "\u5173\u95ED", children: "\u2715" })
       ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-modal-bd", children: [
@@ -39922,10 +39971,11 @@ function AttachmentPreviewModal({ att, onClose }) {
       !isImg && !isPdf && !isTxt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-empty", children: [
         "\u5F53\u524D\u6587\u4EF6\u683C\u5F0F\uFF08",
         att.filename,
-        "\uFF09\u652F\u6301\u539F\u4EF6\u4E0B\u8F7D\u67E5\u9605\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4E0A\u89D2\u300C\u4E0B\u8F7D\u539F\u4EF6\u300D\u3002"
+        "\uFF09\u652F\u6301\u539F\u4EF6\u5B89\u5168\u4E0B\u8F7D\u67E5\u9605\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4E0A\u89D2\u300C\u4E0B\u8F7D\u539F\u4EF6\u300D\u3002"
       ] })
     ] })
   ] }) });
+  return typeof document !== "undefined" && document.body ? (0, import_react_dom.createPortal)(modalNode, document.body) : modalNode;
 }
 function AttachmentList({ items, onPreview }) {
   if (!Array.isArray(items) || !items.length) return null;
@@ -40101,11 +40151,16 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
         const assistNames = (tk.assist_ids || []).map((id) => deptNames?.[id] || `#${id}`);
         const catObj = catMap[tk.category_id];
         const catName = catObj?.name || tk.category_name || "";
-        const showPct = catObj?.config?.fields?.progress_pct !== false;
+        const catFields = catObj?.config?.fields || catObj?.fields || {};
+        const showPct = catFields.progress_pct !== false;
+        const allowLead = catFields.lead_leader !== false;
+        const allowIssue = catFields.issue_leader !== false;
         const respOverdue = Array.isArray(tk.overdue_resp_depts) && tk.overdue_resp_depts.length > 0;
         const coopLag = Array.isArray(tk.lagging_coop_depts) && tk.lagging_coop_depts.length > 0;
         const clsTags = [tk.l1_cat, tk.l2_cat, tk.l3_cat].filter(Boolean);
         const respPct = Math.max(0, Math.min(100, Number(tk.resp_progress_pct ?? (tk.stage === "archived" ? 100 : 0)) || 0));
+        const heldNames = tk.held_by ? tk.held_by.split("\u3001").filter(Boolean).map(uName).join("\u3001") : "";
+        const stageDisplay = tk.stage === "pending_accept" ? tk.held_label || "\u5F85\u627F\u63A5" : tk.stage === "archived" ? "\u5DF2\u5F52\u6863" : tk.status || "\u63A8\u8FDB\u4E2D";
         return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
           "tr",
           {
@@ -40146,8 +40201,8 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
                 ] })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { style: { fontSize: 12 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: tk.lead_leaders?.length ? uNames(tk.lead_leaders) : tk.lead_leader ? uName(tk.lead_leader) : "\u2014" }),
-                tk.issue_leaders?.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 11 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: allowLead ? tk.lead_leaders?.length ? uNames(tk.lead_leaders) : tk.lead_leader ? uName(tk.lead_leader) : "\u2014" : "\u2014" }),
+                allowIssue && tk.issue_leaders?.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 11 }, children: [
                   "\u4E0B\u8FBE\uFF1A",
                   uNames(tk.issue_leaders)
                 ] })
@@ -40160,14 +40215,26 @@ function CleanTaskTable({ tasks, deptNames, cats, today, onPickTask, emptyText, 
                   "\uFF09"
                 ] }) })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { style: { minWidth: 180 }, children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: STAGE_TONES[tk.stage] || STATUS_TONES[tk.status] || "info", children: tk.stage === "pending_accept" ? "\u5F85\u627F\u63A5" : tk.stage === "archived" ? "\u5DF2\u5F52\u6863" : tk.status || "\u63A8\u8FDB\u4E2D" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pill, { tone: STAGE_TONES[tk.stage] || STATUS_TONES[tk.status] || "info", children: stageDisplay }),
                   coopLag && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Pill, { tone: "warn", testid: `sup-lag-coop-${tk.id}`, children: [
                     "\u914D\u5408\u6EDE\u540E\uFF1A",
                     tk.lagging_coop_depts.join("\u3001")
                   ] })
                 ] }),
+                heldNames && tk.stage !== "archived" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                  "div",
+                  {
+                    style: { fontSize: 11.5, color: "#334B46", marginTop: 4, lineHeight: 1.35 },
+                    "data-testid": `sup-held-${tk.id}`,
+                    children: [
+                      "\u5F53\u524D\uFF1A",
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: heldNames }),
+                      tk.held_label ? ` \xB7 ${tk.held_label}` : ""
+                    ]
+                  }
+                ),
                 showPct && tk.stage !== "pending_accept" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 4 }, children: [
                   /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dws-muted", style: { fontSize: 11, fontVariantNumeric: "tabular-nums" }, children: [
                     "\u4E3B\u529E ",
@@ -40226,17 +40293,23 @@ function EChart({ option, height, onChartClick }) {
     });
     const onR = () => ch.resize();
     window.addEventListener("resize", onR);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      if (instRef.current) instRef.current.resize();
+    }) : null;
+    if (ro) ro.observe(ref.current);
     return () => {
       window.removeEventListener("resize", onR);
+      if (ro) ro.disconnect();
       ch.dispose();
       instRef.current = null;
     };
   }, []);
   (0, import_react.useEffect)(() => {
     if (instRef.current && option) {
-      instRef.current.setOption(option, true);
+      instRef.current.setOption(option, { notMerge: true, lazyUpdate: false });
+      instRef.current.resize();
     }
-  }, [JSON.stringify(option)]);
+  }, [JSON.stringify(option), height]);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref, style: { width: "100%", height } });
 }
 
@@ -41901,6 +41974,9 @@ function BranchPartitionCard({
   const isBranchExec = Boolean(
     me?.inspector || ln.executor === me?.username || isDeptMgr || (me?.member_dept_ids || []).includes(ln.dept_id)
   );
+  const [proxyFill, setProxyFill] = (0, import_react4.useState)(false);
+  const canFillPlan = ln.executor ? ln.executor === me?.username || me?.inspector : isBranchExec;
+  const canFillReport = ln.executor ? ln.executor === me?.username || proxyFill : isBranchExec;
   const [assignForm, setAssignForm] = (0, import_react4.useState)({
     executor: ln.executor || "",
     supervisor_head: ln.supervisor_head || "",
@@ -41919,18 +41995,23 @@ function BranchPartitionCard({
   const [stepComments, setStepComments] = (0, import_react4.useState)({});
   const getStepCm = (sid) => stepComments[sid] || "";
   const setStepCm = (sid, val) => setStepComments((prev) => ({ ...prev, [sid]: val }));
-  const branchReports = (detail.reports || []).filter((r) => r.dept_id === ln.dept_id);
+  const branchReports = (detail.reports || []).filter((r) => r.dept_id === ln.dept_id && r.state !== "voided");
   const openRep = branchReports.find((r) => r.state === "open");
   const flowRep = branchReports.find((r) => r.state === "flow");
   const doneReps = branchReports.filter((r) => r.state === "done");
-  const priorRep = doneReps[0] || null;
-  const [repForm, setRepForm] = (0, import_react4.useState)({
-    report_status: openRep?.report_status || "\u63A8\u8FDB\u4E2D",
-    progress_note: openRep?.progress_note || "",
-    progress_pct: openRep?.progress_pct ?? ln.progress_pct ?? "",
-    delay_note: openRep?.delay_note || "",
+  const priorRep = doneReps[0] || ln.prior || null;
+  const bounceComment = openRep?.bounced_comment || ln.bounced_comment || "";
+  const bounceBy = openRep?.bounced_by || ln.bounced_by || "";
+  const bounceAt = openRep?.bounced_at || ln.bounced_at || "";
+  const isBounced = Boolean(bounceComment || ln.score === "\u672A\u5B8C\u6210");
+  const buildInitialRepForm = () => ({
+    report_status: openRep?.report_status || (isBounced ? priorRep?.report_status || "\u5DF2\u5B8C\u6210" : "\u63A8\u8FDB\u4E2D"),
+    progress_note: openRep?.progress_note || (isBounced ? priorRep?.progress_note || ln.progress_note || "" : ""),
+    progress_pct: openRep?.progress_pct ?? (isBounced ? priorRep?.progress_pct ?? ln.progress_pct ?? "" : ln.progress_pct ?? ""),
+    delay_note: openRep?.delay_note || (isBounced ? priorRep?.delay_note || "" : ""),
     sync_linked: false
   });
+  const [repForm, setRepForm] = (0, import_react4.useState)(buildInitialRepForm);
   const [repFiles, setRepFiles] = (0, import_react4.useState)([]);
   const [aiDraftBusy, setAiDraftBusy] = (0, import_react4.useState)(false);
   const [aiDraftErr, setAiDraftErr] = (0, import_react4.useState)(null);
@@ -41954,12 +42035,12 @@ function BranchPartitionCard({
     if (!openRep) return;
     setRepForm((prev) => ({
       ...prev,
-      report_status: openRep.report_status || "\u63A8\u8FDB\u4E2D",
-      progress_note: openRep.progress_note || "",
-      progress_pct: openRep.progress_pct ?? ln.progress_pct ?? "",
-      delay_note: openRep.delay_note || ""
+      report_status: openRep.report_status || (isBounced ? priorRep?.report_status || "\u5DF2\u5B8C\u6210" : "\u63A8\u8FDB\u4E2D"),
+      progress_note: openRep.progress_note || (isBounced ? priorRep?.progress_note || ln.progress_note || "" : ""),
+      progress_pct: openRep.progress_pct ?? (isBounced ? priorRep?.progress_pct ?? ln.progress_pct ?? "" : ln.progress_pct ?? ""),
+      delay_note: openRep.delay_note || (isBounced ? priorRep?.delay_note || "" : "")
     }));
-  }, [openRep?.id, openRep?.status]);
+  }, [openRep?.id, openRep?.status, isBounced, priorRep?.id]);
   const linkedTasks = detail.linked_tasks || [];
   const linkedCodes = new Set(linkedTasks.map((x) => x.code));
   const branchAcceptSteps = (detail.accept_steps || []).filter((s) => s.dept_id === ln.dept_id);
@@ -42227,7 +42308,7 @@ function BranchPartitionCard({
             value: assignForm.executor,
             testid: `sup-assign-exec-${ln.dept_id}`,
             users: dirUsers,
-            includeOutOfScope: true,
+            preferDeptName: ln.dept_name,
             placeholder: "\u9009\u62E9\u5177\u4F53\u6267\u884C\u4EBA\u2026",
             onChange: (v) => setAssignForm({ ...assignForm, executor: v })
           }
@@ -42239,7 +42320,7 @@ function BranchPartitionCard({
             value: assignForm.supervisor_head,
             testid: `sup-assign-sup-${ln.dept_id}`,
             users: dirUsers,
-            includeOutOfScope: true,
+            preferDeptName: ln.dept_name,
             placeholder: "\uFF08\u4E0D\u8BBE\u76D1\u7BA1\u4E3B\u4EFB\uFF09",
             onChange: (v) => setAssignForm({ ...assignForm, supervisor_head: v })
           }
@@ -42251,7 +42332,7 @@ function BranchPartitionCard({
             value: assignForm.dept_head,
             testid: `sup-assign-head-${ln.dept_id}`,
             users: dirUsers,
-            includeOutOfScope: true,
+            preferDeptName: ln.dept_name,
             placeholder: "\u9009\u62E9\u90E8\u95E8\u8D1F\u8D23\u4EBA\u2026",
             onChange: (v) => setAssignForm({ ...assignForm, dept_head: v })
           }
@@ -42268,7 +42349,7 @@ function BranchPartitionCard({
         }
       )
     ] }),
-    ln.line_status === "pending_plan" && isBranchExec && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-plan-box-${ln.dept_id}`, style: { background: "#F9FCFB" }, children: [
+    ln.line_status === "pending_plan" && canFillPlan && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dws-subcard", "data-testid": `sup-plan-box-${ln.dept_id}`, style: { background: "#F9FCFB" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { style: { fontWeight: 600, marginBottom: 8, color: "#005447" }, children: "1.2 \u7B2C\u4E8C\u6B65\uFF1A\u62DF\u5B9A\u91CF\u5316\u627F\u63A5\u65B9\u6848\u4E0E\u76F8\u4F3C\u4EFB\u52A1\u7ED1\u5B9A" }),
       catFields.standard !== false && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: "\u91CF\u5316\u5B8C\u6210\u6807\u51C6 *", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
         "textarea",
@@ -42438,13 +42519,123 @@ function BranchPartitionCard({
         ]
       }
     ),
-    openRep && isBranchExec && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+    detail.stage === "active" && isBounced && !openRep && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: {
+      marginTop: 8,
+      padding: "9px 12px",
+      borderRadius: 6,
+      background: "#FEF2F2",
+      border: "1px solid #FECACA",
+      borderLeft: "3px solid #DC2626",
+      color: "#991B1B",
+      fontSize: 12.5,
+      lineHeight: 1.55
+    }, "data-testid": `sup-branch-bounced-${ln.dept_id}`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "\u9000\u56DE\u6574\u6539\u901A\u77E5" }),
+        bounceBy && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+          " \xB7 \u9000\u56DE\u4EBA\uFF1A",
+          uName(bounceBy)
+        ] }),
+        bounceAt && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+          " \xB7 ",
+          fmtTime(bounceAt)
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 2 }, children: [
+        "\u9000\u56DE\u539F\u56E0\uFF1A\u300C",
+        bounceComment || "\u9500\u9879\u8BC4\u5B9A\u4E3A\u672A\u5B8C\u6210\uFF0C\u8BF7\u6309\u8981\u6C42\u7EE7\u7EED\u6574\u6539",
+        "\u300D"
+      ] })
+    ] }),
+    openRep && !canFillReport && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 8 }, children: [
+      isBounced && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: {
+        margin: "0 0 8px",
+        padding: "9px 12px",
+        borderRadius: 6,
+        background: "#FEF2F2",
+        border: "1px solid #FECACA",
+        borderLeft: "3px solid #DC2626",
+        color: "#991B1B",
+        fontSize: 12.5,
+        lineHeight: 1.55
+      }, "data-testid": `sup-rep-bounced-ro-${openRep.id}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "\u9000\u56DE\u6574\u6539\u901A\u77E5" }),
+          bounceBy && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+            " \xB7 \u9000\u56DE\u4EBA\uFF1A",
+            uName(bounceBy)
+          ] }),
+          bounceAt && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+            " \xB7 ",
+            fmtTime(bounceAt)
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 2 }, children: [
+          "\u9000\u56DE\u539F\u56E0\uFF1A\u300C",
+          bounceComment || "\u9500\u9879\u8BC4\u5B9A\u4E3A\u672A\u5B8C\u6210\uFF0C\u9000\u56DE\u672C\u652F\u7EBF\u7EE7\u7EED\u6574\u6539",
+          "\u300D"
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+        flexWrap: "wrap",
+        fontSize: 12.5,
+        padding: "8px 12px",
+        background: "#F8FAFA",
+        borderRadius: 6,
+        border: "1px solid #E5EBE9"
+      }, "data-testid": `sup-rep-readonly-${openRep.id}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+          "\u672C\u671F\u5B9A\u65F6\u586B\u62A5\u5355\uFF08",
+          openRep.period_start,
+          " \uFF5E \u622A\u6B62 ",
+          openRep.period_end,
+          "\uFF09\xB7 \u5F85\u5177\u4F53\u6267\u884C\u4EBA ",
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: uName(ln.executor) }),
+          " \u586B\u62A5",
+          openRep.late && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dws-late", style: { marginLeft: 6 }, children: "\xB7 \u672A\u6309\u65F6\u53CD\u9988" })
+        ] }),
+        (me?.inspector || isDeptMgr) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", className: "dws-mini", onClick: () => setProxyFill(true), children: "\u4EE3\u4E3A\u586B\u62A5" })
+      ] })
+    ] }),
+    openRep && canFillReport && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
       "div",
       {
         className: "dws-subcard",
         style: { marginTop: 8, background: "#F9FCFB", borderColor: "#CFE4DF" },
         "data-testid": `sup-rep-form-${openRep.id}`,
         children: [
+          isBounced && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: {
+            margin: "0 0 10px",
+            padding: "9px 12px",
+            borderRadius: 6,
+            background: "#FEF2F2",
+            border: "1px solid #FECACA",
+            borderLeft: "3px solid #DC2626",
+            color: "#991B1B",
+            fontSize: 12.5,
+            lineHeight: 1.55
+          }, "data-testid": `sup-rep-bounced-${openRep.id}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "\u9000\u56DE\u6574\u6539\u901A\u77E5" }),
+              bounceBy && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+                " \xB7 \u9000\u56DE\u4EBA\uFF1A",
+                uName(bounceBy)
+              ] }),
+              bounceAt && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+                " \xB7 ",
+                fmtTime(bounceAt)
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { marginTop: 2 }, children: [
+              "\u9000\u56DE\u539F\u56E0\uFF1A\u300C",
+              bounceComment || "\u9500\u9879\u8BC4\u5B9A\u4E3A\u672A\u5B8C\u6210\uFF0C\u9000\u56DE\u672C\u652F\u7EBF\u7EE7\u7EED\u6574\u6539",
+              "\u300D\uFF08\u5DF2\u81EA\u52A8\u5E26\u5165\u4E0A\u8F6E\u586B\u62A5\u8349\u7A3F\u4E0E\u72B6\u6001\uFF0C\u8BF7\u8865\u5145\u6574\u6539\u5B9E\u7EE9\u540E\u91CD\u65B0\u63D0\u4EA4\uFF09"
+            ] })
+          ] }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { style: { fontWeight: 600, color: "#005447" }, children: [
               "2.1 \u672C\u671F\u5B9A\u65F6\u586B\u62A5\u5355\uFF08\u5468\u671F ",
@@ -42463,6 +42654,7 @@ function BranchPartitionCard({
                   "data-testid": `sup-rep-prior-${openRep.id}`,
                   onClick: () => setRepForm((p) => ({
                     ...p,
+                    report_status: priorRep.report_status || p.report_status,
                     progress_note: priorRep.progress_note || p.progress_note,
                     progress_pct: priorRep.progress_pct ?? p.progress_pct
                   })),
@@ -42492,20 +42684,6 @@ function BranchPartitionCard({
               )
             ] })
           ] }),
-          openRep.bounced_comment && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
-            "div",
-            {
-              className: "dws-attn",
-              style: { margin: "0 0 8px", padding: "7px 10px" },
-              "data-testid": `sup-rep-bounced-${openRep.id}`,
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("b", { children: "\u26A0\uFE0F \u4E0A\u6B21\u63D0\u62A5\u88AB\u9000\u56DE\u91CD\u586B\uFF1A" }),
-                "\u300C",
-                openRep.bounced_comment,
-                "\u300D\uFF08\u5DF2\u4E3A\u60A8\u4FDD\u7559\u539F\u586B\u62A5\u8349\u7A3F\uFF0C\u8BF7\u8865\u5145\u4FEE\u6539\u540E\u91CD\u65B0\u63D0\u4EA4\uFF09"
-              ]
-            }
-          ),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FailLoudBanner, { error: aiDraftErr, onRetry: runReportAiDraft, busy: aiDraftBusy, testid: `sup-rep-ai-err-${openRep.id}` }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "grid", gridTemplateColumns: catFields.progress_pct !== false ? "1fr 1fr" : "1fr", gap: 10 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Field, { label: "\u672C\u671F\u5B8C\u6210\u72B6\u6001 *\uFF08\u9009\u300C\u5DF2\u5B8C\u6210\u300D\u5BA1\u6838\u901A\u8FC7\u540E\u5373\u6807\u8BB0\u672C\u90E8\u95E8\u5DF2\u7ED3\u9879\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
@@ -42722,7 +42900,7 @@ function BranchPartitionCard({
 
 // src/drawers/TaskDetailDrawer.jsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
-function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, dirUsers, dictItems, onSaved, onCancel }) {
+function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, dirUsers, dictItems, onSaved, onDeleted, onCancel }) {
   const [form, setForm] = (0, import_react5.useState)({
     title: detail.title || "",
     l1_cat: detail.l1_cat || "",
@@ -42955,7 +43133,7 @@ function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, 
                 compact: true,
                 value: b.executor,
                 users: dirUsers,
-                includeOutOfScope: true,
+                preferDeptName: b.dept_name,
                 onChange: (v) => setBr(idx, { executor: v })
               }
             ) }),
@@ -42965,7 +43143,7 @@ function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, 
                 compact: true,
                 value: b.supervisor_head,
                 users: dirUsers,
-                includeOutOfScope: true,
+                preferDeptName: b.dept_name,
                 onChange: (v) => setBr(idx, { supervisor_head: v })
               }
             ) }),
@@ -42975,7 +43153,7 @@ function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, 
                 compact: true,
                 value: b.dept_head,
                 users: dirUsers,
-                includeOutOfScope: true,
+                preferDeptName: b.dept_name,
                 onChange: (v) => setBr(idx, { dept_head: v })
               }
             ) }),
@@ -43029,15 +43207,46 @@ function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, 
           /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dws-mini", onClick: addBranch, children: "+ \u52A0\u5165\u4EFB\u52A1" })
         ] }),
         err && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dws-err", children: err }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "primary", disabled: busy, "data-testid": "sup-insp-edit-save", onClick: save, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u4FEE\u6539\uFF08\u4EFB\u52A1\u7F16\u53F7\u4FDD\u6301\u4E0D\u53D8\uFF09" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "outline", onClick: onCancel, children: "\u53D6\u6D88" })
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "primary", disabled: busy, "data-testid": "sup-insp-edit-save", onClick: save, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u4FEE\u6539\uFF08\u4EFB\u52A1\u7F16\u53F7\u4FDD\u6301\u4E0D\u53D8\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "outline", onClick: onCancel, children: "\u53D6\u6D88" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            Button,
+            {
+              variant: "danger",
+              disabled: busy,
+              "data-testid": "sup-insp-delete-task",
+              onClick: async () => {
+                const typed = window.prompt(
+                  `\u5371\u9669\u64CD\u4F5C\uFF1A\u5220\u9664\u540E\u8BE5\u7763\u529E\u4E8B\u9879\u53CA\u5168\u90E8\u6D41\u8F6C\u8BB0\u5F55\u4E0D\u53EF\u6062\u590D\u3002
+\u8BF7\u8F93\u5165\u672C\u5355\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u300C${detail.code}\u300D\u786E\u8BA4\u5220\u9664\uFF1A`
+                );
+                if (typed === null) return;
+                if (typed.trim() !== detail.code) {
+                  setErr(`\u8F93\u5165\u7684\u4EFB\u52A1\u7F16\u53F7\u4E0E\u300C${detail.code}\u300D\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u53D6\u6D88\u5220\u9664`);
+                  return;
+                }
+                setBusy(true);
+                setErr(null);
+                try {
+                  await api(`/tasks/${detail.id}`, { method: "DELETE" });
+                  if (onDeleted) onDeleted();
+                } catch (e2) {
+                  setErr(e2.message || "\u5220\u9664\u4EFB\u52A1\u5931\u8D25");
+                  setBusy(false);
+                }
+              },
+              children: "\u5220\u9664\u8BEF\u5EFA\u4EFB\u52A1"
+            }
+          )
         ] })
       ]
     }
   );
 }
-function TaskDetail({ task, me, cats, today, t, onChanged }) {
+function TaskDetail({ task, me, cats, today, t, onChanged, onDeleted }) {
   const [detail, setDetail] = (0, import_react5.useState)(null);
   const [allDepts, setAllDepts] = (0, import_react5.useState)([]);
   const [dictItems, setDictItems] = (0, import_react5.useState)([]);
@@ -43072,11 +43281,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
       setDetail(d);
       const initScores = {};
       for (const ln of d.lines || []) {
-        if (isBranchLocked(ln)) {
-          initScores[ln.dept_id] = ln.score;
-        } else {
-          initScores[ln.dept_id] = ln.score && ln.score !== "\u672A\u5B8C\u6210" ? ln.score : "\u4F18\u79C0";
-        }
+        initScores[ln.dept_id] = isBranchLocked(ln) ? ln.score : "";
       }
       setBranchScores(initScores);
       if (d.lines?.length) {
@@ -43146,6 +43351,13 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
   const actCompletionScore = async () => {
     if (!myCompStep) return;
     const cm = getStepCm(myCompStep.id);
+    const missingBranch = (detail.lines || []).find(
+      (ln) => !isBranchLocked(ln) && !SCORE_OPTIONS.includes(branchScores[ln.dept_id])
+    );
+    if (missingBranch) {
+      setErr(`\u8BF7\u5148\u4E3A\u300C${missingBranch.dept_name}\u300D\u9009\u62E9\u56DB\u6863\u8BC4\u5B9A\u7ED3\u679C`);
+      return;
+    }
     const unlockedFailed = (detail.lines || []).some(
       (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === "\u672A\u5B8C\u6210"
     );
@@ -43153,14 +43365,26 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
       setErr("\u5B58\u5728\u8BC4\u4E3A\u300C\u672A\u5B8C\u6210\u300D\u9000\u56DE\u6574\u6539\u7684\u652F\u7EBF\u65F6\uFF0C\u8BF7\u586B\u5199\u6574\u6539\u610F\u89C1");
       return;
     }
+    const effectiveScores = {};
+    const summaryLines = [];
+    for (const ln of detail.lines || []) {
+      const sc = isBranchLocked(ln) ? ln.score : branchScores[ln.dept_id];
+      effectiveScores[ln.dept_id] = sc;
+      summaryLines.push(`\xB7 [${ln.kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E"}] ${ln.dept_name}\uFF1A${sc}${isBranchLocked(ln) ? "\uFF08\u524D\u8F6E\u9501\u5B9A\uFF09" : ""}`);
+    }
+    const confirmMsg = unlockedFailed ? `\u786E\u8BA4\u63D0\u4EA4\u672C\u6B21\u56DB\u6863\u8BC4\u5B9A\uFF1F
+
+${summaryLines.join("\n")}
+
+\u8BC4\u4E3A\u300C\u672A\u5B8C\u6210\u300D\u7684\u652F\u7EBF\u5C06\u5355\u72EC\u9000\u56DE\u7EE7\u7EED\u6574\u6539\uFF0C\u5DF2\u8FBE\u6807\u652F\u7EBF\u4FDD\u6301\u9501\u5B9A\u7ED3\u9879\u3002` : `\u786E\u8BA4\u63D0\u4EA4\u672C\u6B21\u56DB\u6863\u8BC4\u5B9A\u5E76\u6B63\u5F0F\u5F52\u6863\u7ED3\u9879\uFF08\u5F52\u6863\u540E\u4E0D\u53EF\u9006\uFF09\uFF1F
+
+${summaryLines.join("\n")}`;
+    if (!window.confirm(confirmMsg)) return;
     setBusy(true);
     setErr(null);
     try {
-      const effectiveScores = {};
-      for (const ln of detail.lines || []) {
-        effectiveScores[ln.dept_id] = isBranchLocked(ln) ? ln.score : branchScores[ln.dept_id] || "\u4F18\u79C0";
-      }
-      const topScore = unlockedFailed ? "\u672A\u5B8C\u6210" : Object.values(effectiveScores)[0] || "\u5408\u683C";
+      const respScs = (detail.lines || []).filter((ln) => ln.kind !== "coop").map((ln) => effectiveScores[ln.dept_id]);
+      const topScore = unlockedFailed ? "\u672A\u5B8C\u6210" : respScs[0] || Object.values(effectiveScores)[0];
       await api(`/steps/${myCompStep.id}`, {
         method: "POST",
         body: JSON.stringify({
@@ -43300,6 +43524,9 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
   const respOverdue = Array.isArray(detail.overdue_resp_depts) && detail.overdue_resp_depts.length > 0;
   const coopLag = Array.isArray(detail.lagging_coop_depts) && detail.lagging_coop_depts.length > 0;
   const catCustomFields = catObj?.config?.custom_fields || [];
+  const allBranchesScored = (detail.lines || []).every(
+    (ln) => isBranchLocked(ln) || SCORE_OPTIONS.includes(branchScores[ln.dept_id])
+  );
   const hasFailedBranch = (detail.lines || []).some(
     (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === "\u672A\u5B8C\u6210"
   );
@@ -43307,8 +43534,46 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
   const historyChanges = (detail.changes || []).filter((c) => c.state !== "flow");
   const activeAssess = (detail.assessments || []).filter((a) => a.state === "flow");
   const historyAssess = (detail.assessments || []).filter((a) => a.state !== "flow");
+  const myActionTargets = [];
+  if (mySummaryAcceptStep) myActionTargets.push({ label: "\u6C47\u603B\u7EC8\u5BA1", sec: "sup-sec-summary-accept" });
+  if (myCompStep) myActionTargets.push({ label: "\u56DB\u6863\u8BC4\u5B9A", sec: "sup-sec-comp-score" });
+  for (const ln of detail.lines || []) {
+    const sec = ln.kind === "coop" ? "sup-sec-coop" : "sup-sec-resp";
+    const hasMyBrStep = (detail.steps || []).some(
+      (s) => s.dept_id === ln.dept_id && s.status === "active" && s.approver === me?.username
+    );
+    const hasMyOpenRep = (ln.open_reports || []).some((rp) => rp.status === "open") && (ln.executor ? ln.executor === me?.username : ln.can_report);
+    if (ln.can_assign || ln.can_plan && ln.executor === me?.username || hasMyOpenRep || hasMyBrStep) {
+      myActionTargets.push({ label: ln.dept_name, sec });
+    }
+  }
+  if ((detail.directives || []).some((d) => d.my_unacked)) {
+    myActionTargets.push({ label: "\u6700\u65B0\u8981\u6C42\u5F85\u9605", sec: "sup-sec-directives" });
+  }
+  if (activeChanges.some((c) => (c.steps || []).some((s) => s.status === "active" && s.approver === me?.username))) {
+    myActionTargets.push({ label: "\u53D8\u66F4\u5F85\u5BA1", sec: "sup-sec-changes" });
+  }
+  if (activeAssess.some((a) => (a.steps || []).some((s) => s.status === "active" && s.approver === me?.username))) {
+    myActionTargets.push({ label: "\u8003\u6838\u5F85\u5BA1", sec: "sup-sec-assess" });
+  }
+  const heldNames = detail.held_by ? detail.held_by.split("\u3001").filter(Boolean).map(uName).join("\u3001") : "";
   return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { "data-testid": "sup-task-detail", children: [
     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dws-jump-bar", "data-testid": "sup-detail-jumpbar", children: [
+      myActionTargets.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "button",
+        {
+          type: "button",
+          className: "dws-jump-pill",
+          style: { background: "#006B5B", color: "#FFFFFF", borderColor: "#006B5B", fontWeight: 600 },
+          "data-testid": "sup-jump-my-todo",
+          onClick: () => jumpTo(myActionTargets[0].sec),
+          children: [
+            "\u5F85\u6211\u5904\u7406 (",
+            myActionTargets.length,
+            ")"
+          ]
+        }
+      ),
       /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-overview"), children: "\u5168\u5355\u6982\u89C8" }),
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "dws-jump-pill", onClick: () => jumpTo("sup-sec-resp"), children: [
         "\u4E3B\u529E\u652F\u7EBF (",
@@ -43335,6 +43600,39 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         (detail.assessments || []).length,
         ")"
       ] })
+    ] }),
+    detail.stage !== "archived" && (myActionTargets.length > 0 || heldNames) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+      flexWrap: "wrap",
+      padding: "8px 12px",
+      marginBottom: 10,
+      borderRadius: 8,
+      background: myActionTargets.length > 0 ? "#EEF6F4" : "#F8FAFA",
+      border: myActionTargets.length > 0 ? "1px solid #B6DDD5" : "1px solid #E3ECE9",
+      borderLeft: `3px solid ${myActionTargets.length > 0 ? "#006B5B" : "#687673"}`,
+      fontSize: 12.5
+    }, "data-testid": "sup-detail-held-banner", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: myActionTargets.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("b", { style: { color: "#006B5B" }, children: "\u8F6E\u5230\u60A8\u529E\u7406\uFF1A" }),
+        myActionTargets.map((x) => x.label).join("\u3001"),
+        detail.held_label ? `\uFF08${detail.held_label}\uFF09` : ""
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-muted", children: "\u5F53\u524D\u5361\u70B9\u8D23\u4EFB\u4EBA\uFF1A" }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("b", { children: heldNames }),
+        detail.held_label ? ` \xB7 ${detail.held_label}` : ""
+      ] }) }),
+      myActionTargets.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        "button",
+        {
+          type: "button",
+          className: "dws-mini pri",
+          onClick: () => jumpTo(myActionTargets[0].sec),
+          children: "\u5B9A\u4F4D\u5F85\u529E\u533A \u2192"
+        }
+      )
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { id: "sup-sec-overview", className: "dws-subcard", style: { background: "#F8FBF9", borderColor: "#D6E5E0" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 6 }, children: [
@@ -43436,6 +43734,11 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
         dirUsers,
         dictItems,
         onCancel: () => setInspEdit(false),
+        onDeleted: () => {
+          setInspEdit(false);
+          if (onChanged) onChanged();
+          if (onDeleted) onDeleted();
+        },
         onSaved: () => {
           setInspEdit(false);
           reloadAll();
@@ -43445,6 +43748,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
     summaryAcceptSteps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "div",
       {
+        id: "sup-sec-summary-accept",
         className: "dws-card",
         style: { padding: 14, borderColor: "#006B5B", background: "#F4FAF8" },
         "data-testid": "sup-summary-accept-card",
@@ -43491,6 +43795,7 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
     compSteps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "div",
       {
+        id: "sup-sec-comp-score",
         className: "dws-card",
         style: { padding: 14, borderColor: "#006B5B", background: "#F4FAF8" },
         "data-testid": "sup-completion-score-card",
@@ -43520,15 +43825,18 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
                     ] }),
                     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 }, children: [
                       locked && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Pill, { tone: "ok", testid: `sup-score-locked-${ln.dept_id}`, children: "\u524D\u8F6E\u5DF2\u8FBE\u6807\u9501\u5B9A" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                         "select",
                         {
                           className: "dws-in sm auto",
                           disabled: locked,
                           "data-testid": `sup-score-sel-${ln.dept_id}`,
-                          value: locked ? ln.score : branchScores[ln.dept_id] || "\u4F18\u79C0",
+                          value: locked ? ln.score : branchScores[ln.dept_id] || "",
                           onChange: (e2) => setBranchScores({ ...branchScores, [ln.dept_id]: e2.target.value }),
-                          children: SCORE_OPTIONS.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: sc, children: sc }, sc))
+                          children: [
+                            !locked && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: "", children: "\u8BF7\u9009\u62E9\u8BC4\u5B9A\u6863\u6B21\u2026" }),
+                            SCORE_OPTIONS.map((sc) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: sc, children: sc }, sc))
+                          ]
                         }
                       )
                     ] })
@@ -43547,14 +43855,14 @@ function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 onChange: (e2) => setStepCm(myCompStep.id, e2.target.value)
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { display: "flex", gap: 8, marginTop: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { style: { display: "flex", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               Button,
               {
                 variant: "primary",
-                disabled: busy,
+                disabled: busy || !allBranchesScored,
                 "data-testid": `sup-step-approve-${myCompStep.id}`,
                 onClick: actCompletionScore,
-                children: hasFailedBranch ? "\u786E\u8BA4\u8BC4\u5B9A\uFF08\u672A\u5B8C\u6210\u652F\u7EBF\u5355\u72EC\u9000\u56DE\u6574\u6539\uFF0C\u5176\u4F59\u7ED3\u9879\uFF09" : "\u786E\u8BA4\u56DB\u6863\u8BC4\u5B9A\u5E76\u5F52\u6863\u7ED3\u9879"
+                children: !allBranchesScored ? "\u8BF7\u5148\u4E3A\u6240\u6709\u5F85\u8BC4\u5B9A\u90E8\u95E8\u9009\u62E9\u6863\u6B21" : hasFailedBranch ? "\u786E\u8BA4\u8BC4\u5B9A\uFF08\u672A\u5B8C\u6210\u652F\u7EBF\u5355\u72EC\u9000\u56DE\u6574\u6539\uFF0C\u5176\u4F59\u7ED3\u9879\uFF09" : "\u786E\u8BA4\u56DB\u6863\u8BC4\u5B9A\u5E76\u5F52\u6863\u7ED3\u9879"
               }
             ) })
           ] })
@@ -44009,7 +44317,7 @@ function TaskDetailDrawer({ task, me, t, cats, today, onBack, onClose, onChanged
         task?.code && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dws-code", children: task.code })
       ] }),
       onClose,
-      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TaskDetail, { task, me, cats, today, t, onChanged })
+      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TaskDetail, { task, me, cats, today, t, onChanged, onDeleted: onClose })
     }
   );
 }
@@ -44020,8 +44328,13 @@ var import_react9 = __toESM(require("react"), 1);
 // src/cockpit/CockpitCharts.jsx
 var import_react6 = __toESM(require("react"), 1);
 var import_jsx_runtime6 = require("react/jsx-runtime");
-var PALETTE_LIGHT = ["#006B5B", "#0E8A75", "#2B7A9B", "#D9822B", "#6C5CE7", "#16A085"];
+var PALETTE_LIGHT = ["#006B5B", "#2F7FA8", "#D98A2B", "#7A6BB0", "#B5A33A", "#4E9A7A"];
 var PALETTE_DARK = ["#00E5C3", "#29B6F6", "#FFB74D", "#AB47BC", "#66BB6A", "#FF7043"];
+var DARK_TOOLTIP = {
+  backgroundColor: "rgba(9, 23, 36, 0.95)",
+  borderColor: "#1D4463",
+  textStyle: { color: "#E2F1F8", fontSize: 12 }
+};
 function CockpitRankingBox({
   isDeptScope,
   roleMode,
@@ -44063,10 +44376,18 @@ function CockpitRankingBox({
   const axisColor = dark ? "#9CC0D6" : "#4E5E5B";
   const splitColor = dark ? "rgba(255,255,255,0.07)" : "#EEF2F1";
   const option = (0, import_react6.useMemo)(() => ({
-    grid: { left: 86, right: 34, top: 8, bottom: 20 },
+    grid: { left: 94, right: 34, top: 24, bottom: 20 },
     tooltip: {
       trigger: "axis",
-      axisPointer: { type: "shadow" }
+      axisPointer: { type: "shadow" },
+      ...dark ? DARK_TOOLTIP : {}
+    },
+    legend: {
+      top: 0,
+      right: 4,
+      textStyle: { color: axisColor, fontSize: 11 },
+      itemWidth: 10,
+      itemHeight: 6
     },
     xAxis: {
       type: "value",
@@ -44077,7 +44398,7 @@ function CockpitRankingBox({
     yAxis: {
       type: "category",
       data: reversed.map((r) => r.label),
-      axisLabel: { color: axisColor, fontSize: 11.5, width: 76, overflow: "truncate" },
+      axisLabel: { color: axisColor, fontSize: 11.5, width: 84, overflow: "truncate" },
       axisTick: { show: false },
       axisLine: { lineStyle: { color: splitColor } }
     },
@@ -44200,7 +44521,11 @@ function CockpitCategoryDonut({
   }, [cats, tasks, visibleCatIds, palette]);
   const total = slices.reduce((acc, s) => acc + s.value, 0);
   const option = (0, import_react6.useMemo)(() => ({
-    tooltip: { trigger: "item", formatter: "{b}: {c} \u9879 ({d}%)" },
+    tooltip: {
+      trigger: "item",
+      formatter: "{b}: {c} \u9879 ({d}%)",
+      ...dark ? DARK_TOOLTIP : {}
+    },
     legend: {
       orient: "vertical",
       right: 4,
@@ -44244,13 +44569,6 @@ function CockpitCategoryDonut({
     if (willShow) next.add(cat.id);
     else next.delete(cat.id);
     setVisibleCatIds(next);
-    if (canPersistCat) {
-      api(`/categories/${cat.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ in_cockpit_chart: willShow })
-      }).catch(() => {
-      });
-    }
   };
   return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-ck-box", "data-testid": "sup-ck-zone-donut", children: [
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "dws-ck-box-hd", children: [
@@ -44356,7 +44674,7 @@ function CockpitTrendAndCalendar({
     const list = Array.isArray(trend) ? trend : [];
     return {
       grid: { left: 32, right: 12, top: 24, bottom: 22 },
-      tooltip: { trigger: "axis" },
+      tooltip: { trigger: "axis", ...dark ? DARK_TOOLTIP : {} },
       legend: {
         top: 0,
         right: 4,
@@ -45027,6 +45345,7 @@ function CockpitView({
   stats,
   deptNames,
   scopeName,
+  refreshTick = 0,
   setListModal,
   onPickTask,
   onRefreshGlobal
@@ -45044,7 +45363,23 @@ function CockpitView({
   ], [me]);
   const [viewMode, setViewMode] = (0, import_react9.useState)(isLeadLeader ? "mine" : "all");
   const [lockedDeptId, setLockedDeptId] = (0, import_react9.useState)(() => myManagedDepts[0] ? String(myManagedDepts[0]) : "");
-  const [dark, setDark] = (0, import_react9.useState)(false);
+  const [dark, setDark] = (0, import_react9.useState)(() => {
+    try {
+      return window.localStorage.getItem("dsh_sup_cockpit_dark") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleDark = () => {
+    setDark((prev) => {
+      const nxt = !prev;
+      try {
+        window.localStorage.setItem("dsh_sup_cockpit_dark", nxt ? "1" : "0");
+      } catch {
+      }
+      return nxt;
+    });
+  };
   const [weeklyDrawerOpen, setWeeklyDrawerOpen] = (0, import_react9.useState)(false);
   const [roleMode, setRoleMode] = (0, import_react9.useState)("resp");
   const [filter2, setFilter] = (0, import_react9.useState)({
@@ -45070,7 +45405,18 @@ function CockpitView({
     }
     return { scope: "company", view_mode: isLeadLeader ? viewMode : "all", dept_id: void 0 };
   }, [isDeptOnly, isLeadLeader, viewMode, lockedDeptId]);
+  const reqSeqRef = (0, import_react9.useRef)(0);
+  const abortRef = (0, import_react9.useRef)(null);
   const loadDataset = () => {
+    if (abortRef.current) {
+      try {
+        abortRef.current.abort();
+      } catch {
+      }
+    }
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    abortRef.current = ctrl;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setErr(null);
     const qs = new URLSearchParams({
@@ -45078,11 +45424,26 @@ function CockpitView({
       view_mode: scopeParams.view_mode,
       ...scopeParams.dept_id ? { dept_id: String(scopeParams.dept_id) } : {}
     });
-    api(`/cockpit/dataset?${qs.toString()}`).then((b) => setDs(b)).catch((e2) => setErr(e2.message || "\u52A0\u8F7D\u9A7E\u9A76\u8231\u6570\u636E\u5931\u8D25")).finally(() => setLoading(false));
+    api(`/cockpit/dataset?${qs.toString()}`, ctrl ? { signal: ctrl.signal } : void 0).then((b) => {
+      if (seq === reqSeqRef.current) setDs(b);
+    }).catch((e2) => {
+      if (e2?.name === "AbortError" || seq !== reqSeqRef.current) return;
+      setErr(e2.message || "\u52A0\u8F7D\u9A7E\u9A76\u8231\u6570\u636E\u5931\u8D25");
+    }).finally(() => {
+      if (seq === reqSeqRef.current) setLoading(false);
+    });
   };
   (0, import_react9.useEffect)(() => {
     loadDataset();
-  }, [scopeParams.scope, scopeParams.view_mode, scopeParams.dept_id]);
+    return () => {
+      if (abortRef.current) {
+        try {
+          abortRef.current.abort();
+        } catch {
+        }
+      }
+    };
+  }, [scopeParams.scope, scopeParams.view_mode, scopeParams.dept_id, refreshTick]);
   const rawTasks = ds?.tasks || [];
   const rawBranches = ds?.branches || [];
   const bounds = ds?.bounds || stats?.bounds || {};
@@ -45354,7 +45715,7 @@ function CockpitView({
             type: "button",
             "data-testid": "sup-ck-dark-toggle",
             className: `dws-mini ${dark ? "pri" : ""}`,
-            onClick: () => setDark(!dark),
+            onClick: toggleDark,
             children: [
               "\u{1F5A5}\uFE0F ",
               dark ? "\u9000\u51FA\u5927\u5C4F\u6A21\u5F0F" : "\u5927\u5C4F\u6307\u6325\u8231\u6A21\u5F0F"
@@ -45869,6 +46230,7 @@ function TodoView({
   const allTodos = Array.isArray(todos) ? todos : [];
   const filteredTodos = allTodos.filter((td) => {
     if (roleTab === "all") return true;
+    if (!td.branch_kind) return true;
     return td.branch_kind === roleTab;
   });
   const fillItems = filteredTodos.filter((td) => !APPROVE_KINDS.includes(td.kind) && td.kind !== "read");
@@ -45885,7 +46247,7 @@ function TodoView({
     if (roleTab === "coop") return (tk.assist_ids || []).some((d) => mdepts.has(d));
     return true;
   });
-  const shownWork = applyFilters(roleFilteredWork, statF, stats, fDept, fStatus).filter((tk) => {
+  const shownWork = applyFilters(roleFilteredWork, null, stats, fDept, fStatus).filter((tk) => {
     const q = ledgerKw.trim().toLowerCase();
     return !q || `${tk.code || ""} ${tk.title || ""} ${tk.l1_cat || ""} ${tk.progress || ""}`.toLowerCase().includes(q);
   });
@@ -46126,10 +46488,10 @@ var MR_TONES = {
   rejected: "danger"
 };
 var CORE_LOCKED_COLS = ["\u4EFB\u52A1\u7F16\u53F7", "\u4EFB\u52A1\u5185\u5BB9", "\u5DE5\u4F5C\u8FDB\u5C55"];
-var OPTIONAL_COLS = ["\u4E00\u4E8C\u7EA7\u5206\u7C7B", "\u4E3B\u529E\u90E8\u95E8", "\u8D23\u4EFB\u90E8\u95E8", "\u5B8C\u6210\u65F6\u9650", "\u5B8C\u6210\u72B6\u6001", "\u7C7B\u522B", "\u2160\u7EA7\u5206\u7C7B", "\u2161\u7EA7\u5206\u7C7B"];
+var OPTIONAL_COLS = ["\u5206\u7C7B", "\u4E3B\u529E\u90E8\u95E8", "\u8D23\u4EFB\u90E8\u95E8", "\u5B8C\u6210\u65F6\u9650", "\u5B8C\u6210\u72B6\u6001", "\u7C7B\u522B", "\u2160\u7EA7\u5206\u7C7B", "\u2161\u7EA7\u5206\u7C7B"];
 function normalizeTemplateCols(rawCols, kind = "resp") {
-  const arr = Array.isArray(rawCols) ? rawCols : String(rawCols || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
-  const base2 = arr.length ? arr : kind === "coop" ? ["\u4EFB\u52A1\u7F16\u53F7", "\u4E3B\u529E\u90E8\u95E8", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"] : ["\u4EFB\u52A1\u7F16\u53F7", "\u4E00\u4E8C\u7EA7\u5206\u7C7B", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"];
+  const arr = (Array.isArray(rawCols) ? rawCols : String(rawCols || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean)).map((c) => c === "\u4E00\u4E8C\u7EA7\u5206\u7C7B" ? "\u5206\u7C7B" : c);
+  const base2 = arr.length ? arr : kind === "coop" ? ["\u4EFB\u52A1\u7F16\u53F7", "\u4E3B\u529E\u90E8\u95E8", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"] : ["\u4EFB\u52A1\u7F16\u53F7", "\u5206\u7C7B", "\u4EFB\u52A1\u5185\u5BB9", "\u5B8C\u6210\u65F6\u9650", "\u5DE5\u4F5C\u8FDB\u5C55", "\u5B8C\u6210\u72B6\u6001"];
   const merged = [...base2];
   for (const req of CORE_LOCKED_COLS) {
     if (!merged.includes(req)) merged.push(req);
@@ -47424,7 +47786,9 @@ function Panel({ t }) {
   const [me, setMe] = (0, import_react14.useState)(null);
   const [scopeName, setScopeName] = (0, import_react14.useState)("");
   const [deptNames, setDeptNames] = (0, import_react14.useState)({});
-  const [, setOrgUsers] = (0, import_react14.useState)([]);
+  const [loadErr, setLoadErr] = (0, import_react14.useState)(null);
+  const [loadBusy, setLoadBusy] = (0, import_react14.useState)(false);
+  const [refreshTick, setRefreshTick] = (0, import_react14.useState)(0);
   const [drawer, setDrawer] = (0, import_react14.useState)(false);
   const [importOpen, setImportOpen] = (0, import_react14.useState)(false);
   const [resumeImportId, setResumeImportId] = (0, import_react14.useState)(null);
@@ -47478,38 +47842,57 @@ function Panel({ t }) {
   const validViewKeys = new Set(myViews.map(([k]) => k));
   const effectiveView = view && validViewKeys.has(view) ? view : defaultView || myViews[0]?.[0] || "todo";
   const load = () => {
-    api("/categories").then((b) => setCats(b.categories)).catch((e2) => e2.loginUrl && setLogin(e2.loginUrl));
-    api("/tasks").then((b) => setTasks(b.tasks)).catch(() => {
-    });
-    api("/me").then((b) => {
-      setMe(b);
-      if (b?.inspector) {
-        api("/attention").then((a) => setAttention(a.items)).catch(() => setAttention([]));
-        api("/imports").then((im) => {
-          const pend = (im?.imports || []).filter((x) => x.status === "pending" || x.status === "candidates");
-          setPendingImports(pend);
-        }).catch(() => setPendingImports([]));
-      } else {
-        setAttention([]);
-        setPendingImports([]);
+    setLoadBusy(true);
+    setLoadErr(null);
+    setRefreshTick((n) => n + 1);
+    Promise.allSettled([
+      api("/categories"),
+      api("/tasks"),
+      api("/me"),
+      api("/todos"),
+      api("/stats"),
+      aapi("/directory")
+    ]).then(([rCats, rTasks, rMe, rTodos, rStats, rDir]) => {
+      const firstLoginErr = [rCats, rTasks, rMe].find(
+        (r) => r.status === "rejected" && r.reason?.loginUrl
+      );
+      if (firstLoginErr) {
+        setLogin(firstLoginErr.reason.loginUrl);
+        return;
       }
-    }).catch(() => {
-    });
-    api("/todos").then((b) => setTodos(b.todos)).catch(() => {
-    });
-    api("/stats").then(setStats).catch(() => {
-    });
-    aapi("/directory").then((d) => {
-      updateDirUsersMap(d.users);
-      if (d.scope?.scope_org_name) setScopeName(d.scope.scope_org_name);
-    }).catch(() => {
-    });
+      if (rCats.status === "fulfilled") setCats(rCats.value.categories);
+      if (rTasks.status === "fulfilled") setTasks(rTasks.value.tasks);
+      if (rCats.status === "rejected" || rTasks.status === "rejected") {
+        const reason = rCats.status === "rejected" ? rCats.reason : rTasks.reason;
+        setLoadErr(reason?.message || "\u52A0\u8F7D\u7763\u529E\u4E1A\u52A1\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5");
+      }
+      if (rMe.status === "fulfilled") {
+        const b = rMe.value;
+        setMe(b);
+        if (b?.inspector) {
+          api("/attention").then((a) => setAttention(a.items)).catch(() => setAttention([]));
+          api("/imports").then((im) => {
+            const pend = (im?.imports || []).filter((x) => x.status === "pending" || x.status === "candidates");
+            setPendingImports(pend);
+          }).catch(() => setPendingImports([]));
+        } else {
+          setAttention([]);
+          setPendingImports([]);
+        }
+      }
+      if (rTodos.status === "fulfilled") setTodos(rTodos.value.todos);
+      if (rStats.status === "fulfilled") setStats(rStats.value);
+      if (rDir.status === "fulfilled") {
+        updateDirUsersMap(rDir.value.users);
+        if (rDir.value.scope?.scope_org_name) setScopeName(rDir.value.scope.scope_org_name);
+      }
+    }).finally(() => setLoadBusy(false));
   };
   (0, import_react14.useEffect)(() => {
     warmPlatformSession().then(load);
   }, []);
   (0, import_react14.useEffect)(() => {
-    fetchOrg(setDeptNames, setOrgUsers);
+    fetchOrg(setDeptNames);
   }, [tasks]);
   if (login) {
     return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { padding: 16 }, "data-testid": "sup-panel", children: [
@@ -47517,6 +47900,9 @@ function Panel({ t }) {
       " ",
       /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("a", { href: `${login}?next=${encodeURIComponent(location.pathname)}`, "data-testid": "sup-login", children: t("loginPlatform") })
     ] });
+  }
+  if ((!cats || !tasks) && loadErr) {
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dws-root", style: { padding: 24 }, "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(FailLoudBanner, { error: loadErr, onRetry: load, busy: loadBusy, testid: "sup-init-err" }) });
   }
   if (!cats || !tasks) return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dws-muted", style: { padding: 16 }, children: t("loading") });
   const today = stats?.bounds?.today || "";
@@ -47644,6 +48030,7 @@ function Panel({ t }) {
           stats,
           deptNames,
           scopeName,
+          refreshTick,
           setListModal,
           onPickTask: openTaskFromAny,
           onRefreshGlobal: load
@@ -47819,7 +48206,7 @@ function SideBadge({ anchorRef, compact }) {
   if (!n) return null;
   const text = n > 99 ? "99+" : String(n);
   if (!compact && rowEl) {
-    return (0, import_react_dom.createPortal)(
+    return (0, import_react_dom2.createPortal)(
       /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { "data-testid": "sup-badge", className: "dws-nav-badge", children: text }),
       rowEl
     );

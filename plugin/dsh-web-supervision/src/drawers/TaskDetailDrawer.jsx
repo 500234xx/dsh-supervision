@@ -34,7 +34,7 @@ import {
 } from '../components/primitives.jsx';
 import { BranchPartitionCard } from './TaskDetailParts.jsx';
 
-function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, dirUsers, dictItems, onSaved, onCancel }) {
+function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, dirUsers, dictItems, onSaved, onDeleted, onCancel }) {
     const [form, setForm] = useState({
         title: detail.title || '',
         l1_cat: detail.l1_cat || '',
@@ -225,15 +225,15 @@ function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, 
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 8 }}>
                         <Field label="具体执行人">
-                            <ScopedUserSelect compact value={b.executor} users={dirUsers} includeOutOfScope
+                            <ScopedUserSelect compact value={b.executor} users={dirUsers} preferDeptName={b.dept_name}
                                 onChange={(v) => setBr(idx, { executor: v })} />
                         </Field>
                         <Field label="任务监管主任(选填)">
-                            <ScopedUserSelect compact value={b.supervisor_head} users={dirUsers} includeOutOfScope
+                            <ScopedUserSelect compact value={b.supervisor_head} users={dirUsers} preferDeptName={b.dept_name}
                                 onChange={(v) => setBr(idx, { supervisor_head: v })} />
                         </Field>
                         <Field label="部门负责人">
-                            <ScopedUserSelect compact value={b.dept_head} users={dirUsers} includeOutOfScope
+                            <ScopedUserSelect compact value={b.dept_head} users={dirUsers} preferDeptName={b.dept_name}
                                 onChange={(v) => setBr(idx, { dept_head: v })} />
                         </Field>
                         <Field label="完成时限">
@@ -279,17 +279,40 @@ function InspectorDirectEditBox({ detail, catFields, catCustomFields, allDepts, 
             )}
 
             {err && <div className="dws-err">{err}</div>}
-            <div style={{ display: 'flex', gap: 8 }}>
-                <Button variant="primary" disabled={busy} data-testid="sup-insp-edit-save" onClick={save}>
-                    {busy ? '保存中…' : '保存修改（任务编号保持不变）'}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                    <Button variant="primary" disabled={busy} data-testid="sup-insp-edit-save" onClick={save}>
+                        {busy ? '保存中…' : '保存修改（任务编号保持不变）'}
+                    </Button>
+                    <Button variant="outline" onClick={onCancel}>取消</Button>
+                </div>
+                <Button variant="danger" disabled={busy} data-testid="sup-insp-delete-task"
+                    onClick={async () => {
+                        const typed = window.prompt(
+                            `危险操作：删除后该督办事项及全部流转记录不可恢复。\n请输入本单唯一任务编号「${detail.code}」确认删除：`,
+                        );
+                        if (typed === null) return;
+                        if (typed.trim() !== detail.code) {
+                            setErr(`输入的任务编号与「${detail.code}」不一致，已取消删除`);
+                            return;
+                        }
+                        setBusy(true); setErr(null);
+                        try {
+                            await api(`/tasks/${detail.id}`, { method: 'DELETE' });
+                            if (onDeleted) onDeleted();
+                        } catch (e) {
+                            setErr(e.message || '删除任务失败');
+                            setBusy(false);
+                        }
+                    }}>
+                    删除误建任务
                 </Button>
-                <Button variant="outline" onClick={onCancel}>取消</Button>
             </div>
         </div>
     );
 }
 
-export function TaskDetail({ task, me, cats, today, t, onChanged }) {
+export function TaskDetail({ task, me, cats, today, t, onChanged, onDeleted }) {
     const [detail, setDetail] = useState(null);
     const [allDepts, setAllDepts] = useState([]);
     const [dictItems, setDictItems] = useState([]);
@@ -336,11 +359,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                 setDetail(d);
                 const initScores = {};
                 for (const ln of d.lines || []) {
-                    if (isBranchLocked(ln)) {
-                        initScores[ln.dept_id] = ln.score;
-                    } else {
-                        initScores[ln.dept_id] = ln.score && ln.score !== '未完成' ? ln.score : '优秀';
-                    }
+                    initScores[ln.dept_id] = isBranchLocked(ln) ? ln.score : '';
                 }
                 setBranchScores(initScores);
                 if (d.lines?.length) {
@@ -430,6 +449,13 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
     const actCompletionScore = async () => {
         if (!myCompStep) return;
         const cm = getStepCm(myCompStep.id);
+        const missingBranch = (detail.lines || []).find(
+            (ln) => !isBranchLocked(ln) && !SCORE_OPTIONS.includes(branchScores[ln.dept_id]),
+        );
+        if (missingBranch) {
+            setErr(`请先为「${missingBranch.dept_name}」选择四档评定结果`);
+            return;
+        }
         const unlockedFailed = (detail.lines || []).some(
             (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === '未完成',
         );
@@ -437,15 +463,26 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
             setErr('存在评为「未完成」退回整改的支线时，请填写整改意见');
             return;
         }
+        const effectiveScores = {};
+        const summaryLines = [];
+        for (const ln of detail.lines || []) {
+            const sc = isBranchLocked(ln) ? ln.score : branchScores[ln.dept_id];
+            effectiveScores[ln.dept_id] = sc;
+            summaryLines.push(`· [${ln.kind === 'coop' ? '配合' : '主办'}] ${ln.dept_name}：${sc}${isBranchLocked(ln) ? '（前轮锁定）' : ''}`);
+        }
+        const confirmMsg = unlockedFailed
+            ? `确认提交本次四档评定？\n\n${summaryLines.join('\n')}\n\n评为「未完成」的支线将单独退回继续整改，已达标支线保持锁定结项。`
+            : `确认提交本次四档评定并正式归档结项（归档后不可逆）？\n\n${summaryLines.join('\n')}`;
+        if (!window.confirm(confirmMsg)) return;
+
         setBusy(true); setErr(null);
         try {
-            const effectiveScores = {};
-            for (const ln of detail.lines || []) {
-                effectiveScores[ln.dept_id] = isBranchLocked(ln) ? ln.score : (branchScores[ln.dept_id] || '优秀');
-            }
+            const respScs = (detail.lines || [])
+                .filter((ln) => ln.kind !== 'coop')
+                .map((ln) => effectiveScores[ln.dept_id]);
             const topScore = unlockedFailed
                 ? '未完成'
-                : (Object.values(effectiveScores)[0] || '合格');
+                : (respScs[0] || Object.values(effectiveScores)[0]);
             await api(`/steps/${myCompStep.id}`, {
                 method: 'POST',
                 body: JSON.stringify({
@@ -588,6 +625,9 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
     const respOverdue = Array.isArray(detail.overdue_resp_depts) && detail.overdue_resp_depts.length > 0;
     const coopLag = Array.isArray(detail.lagging_coop_depts) && detail.lagging_coop_depts.length > 0;
     const catCustomFields = catObj?.config?.custom_fields || [];
+    const allBranchesScored = (detail.lines || []).every(
+        (ln) => isBranchLocked(ln) || SCORE_OPTIONS.includes(branchScores[ln.dept_id]),
+    );
     const hasFailedBranch = (detail.lines || []).some(
         (ln) => !isBranchLocked(ln) && branchScores[ln.dept_id] === '未完成',
     );
@@ -596,10 +636,46 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
     const activeAssess = (detail.assessments || []).filter((a) => a.state === 'flow');
     const historyAssess = (detail.assessments || []).filter((a) => a.state !== 'flow');
 
+    // 计算当前登录人本单待处理动作与一键锚点定位
+    const myActionTargets = [];
+    if (mySummaryAcceptStep) myActionTargets.push({ label: '汇总终审', sec: 'sup-sec-summary-accept' });
+    if (myCompStep) myActionTargets.push({ label: '四档评定', sec: 'sup-sec-comp-score' });
+    for (const ln of detail.lines || []) {
+        const sec = ln.kind === 'coop' ? 'sup-sec-coop' : 'sup-sec-resp';
+        const hasMyBrStep = (detail.steps || []).some(
+            (s) => s.dept_id === ln.dept_id && s.status === 'active' && s.approver === me?.username,
+        );
+        const hasMyOpenRep = (ln.open_reports || []).some((rp) => rp.status === 'open')
+            && (ln.executor ? ln.executor === me?.username : ln.can_report);
+        if (ln.can_assign || (ln.can_plan && ln.executor === me?.username) || hasMyOpenRep || hasMyBrStep) {
+            myActionTargets.push({ label: ln.dept_name, sec });
+        }
+    }
+    if ((detail.directives || []).some((d) => d.my_unacked)) {
+        myActionTargets.push({ label: '最新要求待阅', sec: 'sup-sec-directives' });
+    }
+    if (activeChanges.some((c) => (c.steps || []).some((s) => s.status === 'active' && s.approver === me?.username))) {
+        myActionTargets.push({ label: '变更待审', sec: 'sup-sec-changes' });
+    }
+    if (activeAssess.some((a) => (a.steps || []).some((s) => s.status === 'active' && s.approver === me?.username))) {
+        myActionTargets.push({ label: '考核待审', sec: 'sup-sec-assess' });
+    }
+    const heldNames = detail.held_by
+        ? detail.held_by.split('、').filter(Boolean).map(uName).join('、')
+        : '';
+
     return (
         <div data-testid="sup-task-detail">
             {/* 顶部吸顶快速分区锚点栏 */}
             <div className="dws-jump-bar" data-testid="sup-detail-jumpbar">
+                {myActionTargets.length > 0 && (
+                    <button type="button" className="dws-jump-pill"
+                        style={{ background: '#006B5B', color: '#FFFFFF', borderColor: '#006B5B', fontWeight: 600 }}
+                        data-testid="sup-jump-my-todo"
+                        onClick={() => jumpTo(myActionTargets[0].sec)}>
+                        待我处理 ({myActionTargets.length})
+                    </button>
+                )}
                 <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-overview')}>全单概览</button>
                 <button type="button" className="dws-jump-pill" onClick={() => jumpTo('sup-sec-resp')}>
                     主办支线 ({respLines.length})
@@ -625,6 +701,40 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                     </button>
                 )}
             </div>
+
+            {/* 当前卡点 / 轮到本人处理横幅（S1） */}
+            {detail.stage !== 'archived' && (myActionTargets.length > 0 || heldNames) && (
+                <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap',
+                    padding: '8px 12px', marginBottom: 10, borderRadius: 8,
+                    background: myActionTargets.length > 0 ? '#EEF6F4' : '#F8FAFA',
+                    border: myActionTargets.length > 0 ? '1px solid #B6DDD5' : '1px solid #E3ECE9',
+                    borderLeft: `3px solid ${myActionTargets.length > 0 ? '#006B5B' : '#687673'}`,
+                    fontSize: 12.5,
+                }} data-testid="sup-detail-held-banner">
+                    <span>
+                        {myActionTargets.length > 0 ? (
+                            <>
+                                <b style={{ color: '#006B5B' }}>轮到您办理：</b>
+                                {myActionTargets.map((x) => x.label).join('、')}
+                                {detail.held_label ? `（${detail.held_label}）` : ''}
+                            </>
+                        ) : (
+                            <>
+                                <span className="dws-muted">当前卡点责任人：</span>
+                                <b>{heldNames}</b>
+                                {detail.held_label ? ` · ${detail.held_label}` : ''}
+                            </>
+                        )}
+                    </span>
+                    {myActionTargets.length > 0 && (
+                        <button type="button" className="dws-mini pri"
+                            onClick={() => jumpTo(myActionTargets[0].sec)}>
+                            定位待办区 →
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* 顶部全单总览卡片 */}
             <div id="sup-sec-overview" className="dws-subcard" style={{ background: '#F8FBF9', borderColor: '#D6E5E0' }}>
@@ -695,12 +805,17 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                     dirUsers={dirUsers}
                     dictItems={dictItems}
                     onCancel={() => setInspEdit(false)}
+                    onDeleted={() => {
+                        setInspEdit(false);
+                        if (onChanged) onChanged();
+                        if (onDeleted) onDeleted();
+                    }}
                     onSaved={() => { setInspEdit(false); reloadAll(); }} />
             )}
 
             {/* 1.2 全单汇总终审面板（各支线审毕后汇总至任务下达领导一次拍板） */}
             {summaryAcceptSteps.length > 0 && (
-                <div className="dws-card" style={{ padding: 14, borderColor: '#006B5B', background: '#F4FAF8' }}
+                <div id="sup-sec-summary-accept" className="dws-card" style={{ padding: 14, borderColor: '#006B5B', background: '#F4FAF8' }}
                     data-testid="sup-summary-accept-card">
                     <div style={{ fontWeight: 700, color: '#005447', marginBottom: 6 }}>
                         1.2 全单汇总终审（各主办/配合部门已完成支线审核，汇总呈批）
@@ -731,7 +846,7 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
 
             {/* 2.1 全单办结收口四档打分面板（上主办、下协办分区独立评定，二审自动锁定前轮已达标部门） */}
             {compSteps.length > 0 && (
-                <div className="dws-card" style={{ padding: 14, borderColor: '#006B5B', background: '#F4FAF8' }}
+                <div id="sup-sec-comp-score" className="dws-card" style={{ padding: 14, borderColor: '#006B5B', background: '#F4FAF8' }}
                     data-testid="sup-completion-score-card">
                     <div style={{ fontWeight: 700, color: '#005447', marginBottom: 6 }}>
                         2.1 全单办结收口四档评定（若某部门评为「未完成」，仅退回该部门继续整改，已达标部门保持结项）
@@ -765,8 +880,9 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                                                 <select className="dws-in sm auto"
                                                     disabled={locked}
                                                     data-testid={`sup-score-sel-${ln.dept_id}`}
-                                                    value={locked ? ln.score : (branchScores[ln.dept_id] || '优秀')}
+                                                    value={locked ? ln.score : (branchScores[ln.dept_id] || '')}
                                                     onChange={(e) => setBranchScores({ ...branchScores, [ln.dept_id]: e.target.value })}>
+                                                    {!locked && <option value="">请选择评定档次…</option>}
                                                     {SCORE_OPTIONS.map((sc) => <option key={sc} value={sc}>{sc}</option>)}
                                                 </select>
                                             </span>
@@ -779,13 +895,15 @@ export function TaskDetail({ task, me, cats, today, t, onChanged }) {
                                 data-testid={`sup-step-cm-${myCompStep.id}`}
                                 value={getStepCm(myCompStep.id)}
                                 onChange={(e) => setStepCm(myCompStep.id, e.target.value)} />
-                            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                                <Button variant="primary" disabled={busy}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                                <Button variant="primary" disabled={busy || !allBranchesScored}
                                     data-testid={`sup-step-approve-${myCompStep.id}`}
                                     onClick={actCompletionScore}>
-                                    {hasFailedBranch
-                                        ? '确认评定（未完成支线单独退回整改，其余结项）'
-                                        : '确认四档评定并归档结项'}
+                                    {!allBranchesScored
+                                        ? '请先为所有待评定部门选择档次'
+                                        : hasFailedBranch
+                                            ? '确认评定（未完成支线单独退回整改，其余结项）'
+                                            : '确认四档评定并归档结项'}
                                 </Button>
                             </div>
                         </div>
@@ -1167,7 +1285,7 @@ export function TaskDetailDrawer({ task, me, t, cats, today, onBack, onClose, on
                 {task?.code && <span className="dws-code">{task.code}</span>}
             </span>}
             onClose={onClose}>
-            <TaskDetail task={task} me={me} cats={cats} today={today} t={t} onChanged={onChanged} />
+            <TaskDetail task={task} me={me} cats={cats} today={today} t={t} onChanged={onChanged} onDeleted={onClose} />
         </Drawer>
     );
 }

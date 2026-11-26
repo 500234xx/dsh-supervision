@@ -39,7 +39,7 @@ _MR_DEFAULT_TEMPLATE = {
             "role_kind": "resp",
             "columns": [
                 "任务编号",
-                "一二级分类",
+                "分类",
                 "任务内容",
                 "完成时限",
                 "工作进展",
@@ -179,29 +179,29 @@ def get_dept_mreport_branches(conn, dept_id: int, month: str = "") -> list[dict]
 
 
 def _mr_fill_tables(conn, cfg: dict, dept_id: int, month: str, dept_name: str, prev_tables: list | None = None) -> list[dict]:
-    """按固定任务编号生成主办与配合分章附表（保留用户在附表上手工微调过的进展文字）。"""
+    """按固定任务编号生成主办与配合分章附表（保留用户在附表上已保存的手工修改列值，不覆盖已存编辑）。"""
     branches = get_dept_mreport_branches(conn, dept_id, month)
-    manual_notes: dict[tuple[str, str], str] = {}
+    prev_rows_by_key: dict[tuple[str, str], dict] = {}
     for pt in prev_tables or []:
         rk = pt.get("role_kind") or ("coop" if "配合" in (pt.get("name") or "") else "resp")
         for pr in pt.get("rows") or []:
+            if not isinstance(pr, dict):
+                continue
             cd = str(pr.get("任务编号") or pr.get("_code") or "").strip()
-            nt = str(pr.get("工作进展") or pr.get("配合进展") or "").strip()
-            if cd and nt:
-                manual_notes[(rk, cd)] = nt
+            if cd:
+                prev_rows_by_key[(rk, cd)] = dict(pr)
 
     tpl_tables = cfg.get("tables") or _MR_DEFAULT_TEMPLATE["tables"]
-    # 若旧模板未区分 role_kind，自动升级为主办/配合两张分章附表，杜绝主配混充
-    if not any(tb.get("role_kind") for tb in tpl_tables) and len(tpl_tables) == 2 and tpl_tables[0].get("name") == "年度重点工作开展情况表":
-        tpl_tables = _MR_DEFAULT_TEMPLATE["tables"]
-
     out = []
     for tb in tpl_tables:
         t_name = tb.get("name") or "工作开展情况表"
         rk = tb.get("role_kind") or tb.get("kind")
         if rk not in ("resp", "coop"):
             rk = "coop" if "配合" in t_name else "resp"
-        tcols = tb.get("columns") or _MR_DEFAULT_TEMPLATE["tables"][0]["columns"]
+        tcols = [
+            ("分类" if c == "一二级分类" else c)
+            for c in (tb.get("columns") or _MR_DEFAULT_TEMPLATE["tables"][0]["columns"])
+        ]
         cats_filter = tb.get("categories") or []
 
         rows = []
@@ -210,15 +210,19 @@ def _mr_fill_tables(conn, cfg: dict, dept_id: int, month: str, dept_name: str, p
                 continue
             if cats_filter and b["category_id"] not in cats_filter:
                 continue
-            prog_txt = manual_notes.get((rk, b["code"])) or b["progress_note"]
-            if b["progress_pct"] is not None and prog_txt and f"{int(b['progress_pct'])}%" not in prog_txt:
-                prog_txt = f"{prog_txt}（{int(b['progress_pct'])}%）"
-            elif b["progress_pct"] is not None and not prog_txt:
-                prog_txt = f"形象进度 {int(b['progress_pct'])}%"
+            saved_row = prev_rows_by_key.get((rk, b["code"])) or {}
+            saved_prog = str(saved_row.get("工作进展") or saved_row.get("配合进展") or "").strip()
+            prog_txt = saved_prog or b["progress_note"]
+            if not saved_prog:
+                if b["progress_pct"] is not None and prog_txt and f"{int(b['progress_pct'])}%" not in prog_txt:
+                    prog_txt = f"{prog_txt}（{int(b['progress_pct'])}%）"
+                elif b["progress_pct"] is not None and not prog_txt:
+                    prog_txt = f"形象进度 {int(b['progress_pct'])}%"
 
-            row_dict = {
+            live_dict = {
                 "_code": b["code"],
                 "任务编号": b["code"],
+                "分类": b["classify_label"],
                 "一二级分类": b["classify_label"],
                 "Ⅰ级分类": b["l1_name"],
                 "Ⅱ级分类": b["l2_name"],
@@ -233,9 +237,19 @@ def _mr_fill_tables(conn, cfg: dict, dept_id: int, month: str, dept_name: str, p
                 "完成状态": b["status_label"],
                 "本线状态": b["status_label"],
             }
-            rows.append({"_code": b["code"], **{c: row_dict.get(c, "") for c in tcols}})
+            merged_cells = {}
+            for c in tcols:
+                if c in ("任务编号", "_code"):
+                    merged_cells[c] = b["code"]
+                elif c in saved_row and str(saved_row[c] or "").strip() != "":
+                    merged_cells[c] = saved_row[c]
+                elif c == "分类" and str(saved_row.get("一二级分类") or "").strip() != "":
+                    merged_cells[c] = saved_row["一二级分类"]
+                else:
+                    merged_cells[c] = live_dict.get(c, "")
+            rows.append({"_code": b["code"], **merged_cells})
 
-        group_cols = [c for c in ("一二级分类", "Ⅰ级分类", "主办部门") if c in tcols]
+        group_cols = [c for c in ("分类", "一二级分类", "Ⅰ级分类", "主办部门") if c in tcols]
         out.append(
             {
                 "name": t_name,
@@ -488,13 +502,17 @@ def sup_mreports_list(request: Request):
     if err:
         return err
     month = request.query_params.get("month")
+    my_depts = (
+        _my_dept_roles(name)
+        | _user_member_depts(name)
+        | _my_leader_depts(name)
+        | _my_supervisor_depts(name)
+    )
+    see_all = _is_inspector(name) or _is_principal(name) or _is_sup_admin(name) or _is_admin(name)
+
     with engine.connect() as conn:
         sql = (
-            "SELECT m.*, i.month, i.template_id, d.name AS dept_name,"
-            " (SELECT COUNT(*) FROM sup_task_depts td JOIN sup_tasks t ON t.id = td.task_id"
-            "  WHERE td.dept_id = m.dept_id AND td.kind = 'resp' AND t.stage != 'archived') AS resp_count,"
-            " (SELECT COUNT(*) FROM sup_task_depts td JOIN sup_tasks t ON t.id = td.task_id"
-            "  WHERE td.dept_id = m.dept_id AND td.kind = 'coop' AND t.stage != 'archived') AS coop_count"
+            "SELECT m.*, i.month, i.template_id, d.name AS dept_name"
             " FROM sup_mreports m"
             " JOIN sup_mreport_issues i ON i.id = m.issue_id"
             " JOIN departments d ON d.id = m.dept_id"
@@ -508,30 +526,30 @@ def sup_mreports_list(request: Request):
         sql += " ORDER BY i.month DESC, d.sort_no, m.dept_id"
         rows = conn.execute(text(sql), params).mappings().all()
 
-    my_depts = (
-        _my_dept_roles(name)
-        | _user_member_depts(name)
-        | _my_leader_depts(name)
-        | _my_supervisor_depts(name)
-    )
-    see_all = _is_inspector(name) or _is_principal(name) or _is_sup_admin(name) or _is_admin(name)
-    items = [
-        {
-            **dict(r),
-            "task_count": int(r["resp_count"] or 0) + int(r["coop_count"] or 0),
-        }
-        for r in rows
-        if see_all or r["dept_id"] in my_depts
-    ]
+        items = []
+        for r in rows:
+            if not (see_all or r["dept_id"] in my_depts):
+                continue
+            branches = get_dept_mreport_branches(conn, r["dept_id"], r["month"])
+            resp_cnt = sum(1 for b in branches if b["line_kind"] == "resp")
+            coop_cnt = sum(1 for b in branches if b["line_kind"] == "coop")
+            items.append(
+                {
+                    **dict(r),
+                    "resp_count": resp_cnt,
+                    "coop_count": coop_cnt,
+                    "task_count": resp_cnt + coop_cnt,
+                }
+            )
     return {"items": items}
 
 
 def sup_mreport_detail(report_id: int, request: Request):
-    """查询单部门周月报详情：未提交状态下实时按固定任务编号同步最新主配分章附表。"""
+    """查询单部门周月报详情（纯只读：绝不在 GET 中覆盖已存 tables，同时动态合并新增任务行）。"""
     name, err = _require_user(request)
     if err:
         return err
-    with engine.begin() as conn:
+    with engine.connect() as conn:
         mr = conn.execute(
             text(
                 "SELECT m.*, i.month, i.template_id, d.name AS dept_name"
@@ -557,13 +575,8 @@ def sup_mreport_detail(report_id: int, request: Request):
         cfg = _mr_template_cfg(conn, mr["template_id"])
         stored_tables = _jload_list(mr["tables"])
         if mr["status"] != "submitted":
-            fresh_tables = _mr_fill_tables(
+            stored_tables = _mr_fill_tables(
                 conn, cfg, mr["dept_id"], mr["month"], mr["dept_name"], prev_tables=stored_tables
-            )
-            stored_tables = fresh_tables
-            conn.execute(
-                text("UPDATE sup_mreports SET tables = :t WHERE id = :i"),
-                {"t": json.dumps(stored_tables, ensure_ascii=False), "i": report_id},
             )
         stats = _mr_stats_sentence(conn, mr["dept_id"], mr["month"])
         secs_order = cfg.get("sections") or _MR_DEFAULT_TEMPLATE["sections"]

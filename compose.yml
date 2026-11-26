@@ -9,6 +9,7 @@ services:
     build: ${SCENARIO_DIR:-.}/service
     image: dsh-web-supervision-svc:local
     environment:
+      TZ: Asia/Shanghai
       JUPYTERHUB_API_URL: http://hub:8081/hub/api
       DSH_PUBLIC_ORIGIN: ${DSH_PUBLIC_ORIGIN}
       DSH_SUPERVISION_API_TOKEN: ${DSH_SUPERVISION_API_TOKEN}

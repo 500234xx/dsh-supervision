@@ -157,7 +157,28 @@ export function uNames(list) {
 }
 export function fmtTime(s) {
     if (!s) return '';
-    return String(s).replace('T', ' ').replace(/\.\d+.*$/, '').replace(/[+-]\d{2}:?\d{2}$/, '').trim().slice(0, 16);
+    const raw = String(s).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const iso = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(raw) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)
+        ? `${raw.replace(' ', 'T')}Z`
+        : raw.replace(' ', 'T');
+    const dt = new Date(iso);
+    if (!Number.isNaN(dt.getTime())) {
+        try {
+            return new Intl.DateTimeFormat('sv-SE', {
+                timeZone: 'Asia/Shanghai',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+            }).format(dt).slice(0, 16);
+        } catch {
+            // fallback below
+        }
+    }
+    return raw.replace('T', ' ').replace(/\.\d+.*$/, '').replace(/[+-]\d{2}:?\d{2}$/, '').trim().slice(0, 16);
 }
 
 export const CSS = `
@@ -310,27 +331,36 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-branch-card{border:1px solid #E3ECE9;border-radius:8px;background:#FFFFFF;padding:12px 14px;
     box-shadow:0 1px 2px rgba(17,27,25,.02)}
 
-/* 抽屉与弹窗 */
-.dws-backdrop{position:fixed;inset:0;background:rgba(17,27,25,.22);z-index:990}
+/* 抽屉与弹窗（独立挂载至 body，显式重置文字与品牌色变量，杜绝大屏暗色模式继承导致白底浅字不可读） */
+.dws-backdrop{position:fixed;inset:0;background:rgba(17,27,25,.32);z-index:990}
 .dws-drawer{position:fixed;top:0;right:0;bottom:0;width:520px;max-width:94vw;
-    background:#fff;border-left:1px solid #DCE4E1;
-    box-shadow:-8px 0 28px rgba(17,27,25,.11);z-index:1000;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:13px;line-height:1.56;color:#182220;
+    --dws-brand:#006B5B;--dws-brand-dark:#005447;--dws-brand-accent:#008270;
+    --dws-brand-soft:#EEF6F4;--dws-brand-bd:#BDDAD4;
+    background:#FFFFFF;border-left:1px solid #DCE4E1;
+    box-shadow:-8px 0 28px rgba(17,27,25,.14);z-index:1000;
     display:flex;flex-direction:column}
 .dws-drawer.wide{width:880px}
 .dws-drawer.mid{width:640px}
 .dws-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:14px 20px;border-bottom:1px solid #E8EEEC;background:#FFFFFF}
+    padding:14px 20px;border-bottom:1px solid #E8EEEC;background:#FFFFFF;color:#111B19}
 .dws-drawer-head h3{margin:0;font-size:15px;font-weight:600;color:#111B19}
-.dws-drawer-body{flex:1;overflow-y:auto;padding:16px 20px}
-.dws-drawer-foot{padding:11px 20px;border-top:1px solid #E8EEEC;background:#FAFCFB;
+.dws-drawer-body{flex:1;overflow-y:auto;padding:16px 20px;color:#182220;background:#FFFFFF}
+.dws-drawer-foot{padding:11px 20px;border-top:1px solid #E8EEEC;background:#FAFCFB;color:#182220;
     display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
-.dws-modal-mask{position:fixed;inset:0;background:rgba(12,20,18,.42);z-index:1100;
+.dws-modal-mask{position:fixed;inset:0;background:rgba(12,20,18,.45);z-index:1100;
     display:flex;align-items:center;justify-content:center;padding:20px}
-.dws-modal{width:760px;max-width:95vw;max-height:88vh;background:#FFFFFF;border-radius:12px;
-    border:1px solid #D5E0DD;box-shadow:0 18px 48px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden}
-.dws-modal-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #E8EEEC;font-weight:600}
-.dws-modal-bd{flex:1;overflow-y:auto;padding:16px 18px}
+.dws-modal{width:760px;max-width:95vw;max-height:88vh;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:13px;line-height:1.56;color:#182220;
+    --dws-brand:#006B5B;--dws-brand-dark:#005447;--dws-brand-accent:#008270;
+    --dws-brand-soft:#EEF6F4;--dws-brand-bd:#BDDAD4;
+    background:#FFFFFF;border-radius:12px;
+    border:1px solid #D5E0DD;box-shadow:0 18px 48px rgba(0,0,0,.24);display:flex;flex-direction:column;overflow:hidden}
+.dws-modal-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #E8EEEC;font-weight:600;color:#111B19;background:#FFFFFF}
+.dws-modal-bd{flex:1;overflow-y:auto;padding:16px 18px;color:#182220;background:#FFFFFF}
 
 /* 时间线与审批链 */
 .dws-tl{margin:6px 0 0;display:flex;flex-direction:column}
@@ -524,6 +554,8 @@ textarea.dws-in{height:auto;min-height:60px;padding:7px 10px;resize:vertical;lin
 .dws-cockpit.dark .dws-cal-d.has{background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.42);color:#FF9B9B}
 .dws-cockpit.dark .dws-cal-d.today{border-color:#00E5C3;color:#00E5C3}
 .dws-cockpit.dark .dws-cal-n{color:#FF8A8A}
+.dws-cockpit.dark ::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+.dws-cockpit.dark ::-webkit-scrollbar-thumb{background:#1D4463;border-radius:999px}
 `;
 
 export const LOCALE_MESSAGES = {

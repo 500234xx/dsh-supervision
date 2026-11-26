@@ -254,6 +254,7 @@ export function TodoView({
     const allTodos = Array.isArray(todos) ? todos : [];
     const filteredTodos = allTodos.filter((td) => {
         if (roleTab === 'all') return true;
+        if (!td.branch_kind) return true; // 通用待办（最新要求知晓、月报催办、全单汇总终审）常驻不隐藏
         return td.branch_kind === roleTab;
     });
 
@@ -278,7 +279,8 @@ export function TodoView({
         return true;
     });
 
-    const shownWork = applyFilters(roleFilteredWork, statF, stats, fDept, fStatus).filter((tk) => {
+    // 待办视图不继承台账专属 KPI 指标筛选 statF，杜绝跨页签隐式过滤
+    const shownWork = applyFilters(roleFilteredWork, null, stats, fDept, fStatus).filter((tk) => {
         const q = ledgerKw.trim().toLowerCase();
         return !q || `${tk.code || ''} ${tk.title || ''} ${tk.l1_cat || ''} ${tk.progress || ''}`.toLowerCase().includes(q);
     });

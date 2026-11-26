@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, fileToAttachmentPayload } from '../api.js';
 import {
+    fmtTime,
     FREQ_NAMES,
     FREQ_SHORT,
     LINE_STATUS_NAMES,
@@ -126,6 +127,11 @@ export function BranchPartitionCard({
         || isDeptMgr
         || (me?.member_dept_ids || []).includes(ln.dept_id),
     );
+    const [proxyFill, setProxyFill] = useState(false);
+    const canFillPlan = ln.executor ? (ln.executor === me?.username || me?.inspector) : isBranchExec;
+    const canFillReport = ln.executor
+        ? (ln.executor === me?.username || proxyFill)
+        : isBranchExec;
 
     // Step 1 state: 指派执行人与选填监管主任
     const [assignForm, setAssignForm] = useState({
@@ -152,19 +158,26 @@ export function BranchPartitionCard({
     const setStepCm = (sid, val) => setStepComments((prev) => ({ ...prev, [sid]: val }));
 
     // 2.1 Scheduled Periodic Report state
-    const branchReports = (detail.reports || []).filter((r) => r.dept_id === ln.dept_id);
+    const branchReports = (detail.reports || []).filter((r) => r.dept_id === ln.dept_id && r.state !== 'voided');
     const openRep = branchReports.find((r) => r.state === 'open');
     const flowRep = branchReports.find((r) => r.state === 'flow');
     const doneReps = branchReports.filter((r) => r.state === 'done');
-    const priorRep = doneReps[0] || null;
+    const priorRep = doneReps[0] || ln.prior || null;
 
-    const [repForm, setRepForm] = useState({
-        report_status: openRep?.report_status || '推进中',
-        progress_note: openRep?.progress_note || '',
-        progress_pct: openRep?.progress_pct ?? ln.progress_pct ?? '',
-        delay_note: openRep?.delay_note || '',
+    const bounceComment = openRep?.bounced_comment || ln.bounced_comment || '';
+    const bounceBy = openRep?.bounced_by || ln.bounced_by || '';
+    const bounceAt = openRep?.bounced_at || ln.bounced_at || '';
+    const isBounced = Boolean(bounceComment || ln.score === '未完成');
+
+    const buildInitialRepForm = () => ({
+        report_status: openRep?.report_status || (isBounced ? (priorRep?.report_status || '已完成') : '推进中'),
+        progress_note: openRep?.progress_note || (isBounced ? (priorRep?.progress_note || ln.progress_note || '') : ''),
+        progress_pct: openRep?.progress_pct ?? (isBounced ? (priorRep?.progress_pct ?? ln.progress_pct ?? '') : (ln.progress_pct ?? '')),
+        delay_note: openRep?.delay_note || (isBounced ? (priorRep?.delay_note || '') : ''),
         sync_linked: false,
     });
+
+    const [repForm, setRepForm] = useState(buildInitialRepForm);
     const [repFiles, setRepFiles] = useState([]);
     const [aiDraftBusy, setAiDraftBusy] = useState(false);
     const [aiDraftErr, setAiDraftErr] = useState(null);
@@ -186,17 +199,17 @@ export function BranchPartitionCard({
         });
     }, [ln.dept_id, ln.executor, ln.supervisor_head, ln.dept_head, ln.standard, ln.deadline, ln.freq, detail.deadline]);
 
-    // 当填报单被退回重填（status 恢复为 open 且保留原填写内容）或切换单据时，自动回填已填内容防丢失
+    // 当填报单被退回重填（含 2.1 四档「未完成」局部退回）或切换单据时，自动预填上轮草稿内容与状态防丢失
     useEffect(() => {
         if (!openRep) return;
         setRepForm((prev) => ({
             ...prev,
-            report_status: openRep.report_status || '推进中',
-            progress_note: openRep.progress_note || '',
-            progress_pct: openRep.progress_pct ?? ln.progress_pct ?? '',
-            delay_note: openRep.delay_note || '',
+            report_status: openRep.report_status || (isBounced ? (priorRep?.report_status || '已完成') : '推进中'),
+            progress_note: openRep.progress_note || (isBounced ? (priorRep?.progress_note || ln.progress_note || '') : ''),
+            progress_pct: openRep.progress_pct ?? (isBounced ? (priorRep?.progress_pct ?? ln.progress_pct ?? '') : (ln.progress_pct ?? '')),
+            delay_note: openRep.delay_note || (isBounced ? (priorRep?.delay_note || '') : ''),
         }));
-    }, [openRep?.id, openRep?.status]);
+    }, [openRep?.id, openRep?.status, isBounced, priorRep?.id]);
 
     const linkedTasks = detail.linked_tasks || [];
     const linkedCodes = new Set(linkedTasks.map((x) => x.code));
@@ -480,20 +493,20 @@ export function BranchPartitionCard({
                         <Field label="具体执行人 *">
                             <ScopedUserSelect compact value={assignForm.executor}
                                 testid={`sup-assign-exec-${ln.dept_id}`}
-                                users={dirUsers} includeOutOfScope placeholder="选择具体执行人…"
+                                users={dirUsers} preferDeptName={ln.dept_name} placeholder="选择具体执行人…"
                                 onChange={(v) => setAssignForm({ ...assignForm, executor: v })} />
                         </Field>
                         <Field label="任务监管主任（选填，审核先于部门负责人）">
                             <ScopedUserSelect compact value={assignForm.supervisor_head}
                                 testid={`sup-assign-sup-${ln.dept_id}`}
-                                users={dirUsers} includeOutOfScope placeholder="（不设监管主任）"
+                                users={dirUsers} preferDeptName={ln.dept_name} placeholder="（不设监管主任）"
                                 onChange={(v) => setAssignForm({ ...assignForm, supervisor_head: v })} />
                         </Field>
                         {catFields.dept_head !== false && (
                             <Field label="部门负责人">
                                 <ScopedUserSelect compact value={assignForm.dept_head}
                                     testid={`sup-assign-head-${ln.dept_id}`}
-                                    users={dirUsers} includeOutOfScope placeholder="选择部门负责人…"
+                                    users={dirUsers} preferDeptName={ln.dept_name} placeholder="选择部门负责人…"
                                     onChange={(v) => setAssignForm({ ...assignForm, dept_head: v })} />
                             </Field>
                         )}
@@ -506,7 +519,7 @@ export function BranchPartitionCard({
             )}
 
             {/* ==================== 1.2 Step 2：具体执行人拟定标准/时限/频率 + 相似任务绑定 ==================== */}
-            {ln.line_status === 'pending_plan' && isBranchExec && (
+            {ln.line_status === 'pending_plan' && canFillPlan && (
                 <div className="dws-subcard" data-testid={`sup-plan-box-${ln.dept_id}`} style={{ background: '#F9FCFB' }}>
                     <div style={{ fontWeight: 600, marginBottom: 8, color: '#005447' }}>
                         1.2 第二步：拟定量化承接方案与相似任务绑定
@@ -649,9 +662,73 @@ export function BranchPartitionCard({
                 </div>
             )}
 
-            {openRep && isBranchExec && (
+            {detail.stage === 'active' && isBounced && !openRep && (
+                <div style={{
+                    marginTop: 8, padding: '9px 12px', borderRadius: 6,
+                    background: '#FEF2F2', border: '1px solid #FECACA', borderLeft: '3px solid #DC2626',
+                    color: '#991B1B', fontSize: 12.5, lineHeight: 1.55,
+                }} data-testid={`sup-branch-bounced-${ln.dept_id}`}>
+                    <div>
+                        <b>退回整改通知</b>
+                        {bounceBy && <span> · 退回人：{uName(bounceBy)}</span>}
+                        {bounceAt && <span> · {fmtTime(bounceAt)}</span>}
+                    </div>
+                    <div style={{ marginTop: 2 }}>退回原因：「{bounceComment || '销项评定为未完成，请按要求继续整改'}」</div>
+                </div>
+            )}
+
+            {openRep && !canFillReport && (
+                <div style={{ marginTop: 8 }}>
+                    {isBounced && (
+                        <div style={{
+                            margin: '0 0 8px', padding: '9px 12px', borderRadius: 6,
+                            background: '#FEF2F2', border: '1px solid #FECACA', borderLeft: '3px solid #DC2626',
+                            color: '#991B1B', fontSize: 12.5, lineHeight: 1.55,
+                        }} data-testid={`sup-rep-bounced-ro-${openRep.id}`}>
+                            <div>
+                                <b>退回整改通知</b>
+                                {bounceBy && <span> · 退回人：{uName(bounceBy)}</span>}
+                                {bounceAt && <span> · {fmtTime(bounceAt)}</span>}
+                            </div>
+                            <div style={{ marginTop: 2 }}>退回原因：「{bounceComment || '销项评定为未完成，退回本支线继续整改'}」</div>
+                        </div>
+                    )}
+                    <div style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap',
+                        fontSize: 12.5, padding: '8px 12px', background: '#F8FAFA', borderRadius: 6, border: '1px solid #E5EBE9',
+                    }} data-testid={`sup-rep-readonly-${openRep.id}`}>
+                        <span>
+                            本期定时填报单（{openRep.period_start} ～ 截止 {openRep.period_end}）· 待具体执行人 <b>{uName(ln.executor)}</b> 填报
+                            {openRep.late && <span className="dws-late" style={{ marginLeft: 6 }}>· 未按时反馈</span>}
+                        </span>
+                        {(me?.inspector || isDeptMgr) && (
+                            <button type="button" className="dws-mini" onClick={() => setProxyFill(true)}>
+                                代为填报
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {openRep && canFillReport && (
                 <div className="dws-subcard" style={{ marginTop: 8, background: '#F9FCFB', borderColor: '#CFE4DF' }}
                     data-testid={`sup-rep-form-${openRep.id}`}>
+                    {isBounced && (
+                        <div style={{
+                            margin: '0 0 10px', padding: '9px 12px', borderRadius: 6,
+                            background: '#FEF2F2', border: '1px solid #FECACA', borderLeft: '3px solid #DC2626',
+                            color: '#991B1B', fontSize: 12.5, lineHeight: 1.55,
+                        }} data-testid={`sup-rep-bounced-${openRep.id}`}>
+                            <div>
+                                <b>退回整改通知</b>
+                                {bounceBy && <span> · 退回人：{uName(bounceBy)}</span>}
+                                {bounceAt && <span> · {fmtTime(bounceAt)}</span>}
+                            </div>
+                            <div style={{ marginTop: 2 }}>
+                                退回原因：「{bounceComment || '销项评定为未完成，退回本支线继续整改'}」（已自动带入上轮填报草稿与状态，请补充整改实绩后重新提交）
+                            </div>
+                        </div>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                         <span style={{ fontWeight: 600, color: '#005447' }}>
                             2.1 本期定时填报单（周期 {openRep.period_start} ～ 截止 {openRep.period_end}）
@@ -663,6 +740,7 @@ export function BranchPartitionCard({
                                     data-testid={`sup-rep-prior-${openRep.id}`}
                                     onClick={() => setRepForm((p) => ({
                                         ...p,
+                                        report_status: priorRep.report_status || p.report_status,
                                         progress_note: priorRep.progress_note || p.progress_note,
                                         progress_pct: priorRep.progress_pct ?? p.progress_pct,
                                     }))}>
@@ -683,13 +761,6 @@ export function BranchPartitionCard({
                             </button>
                         </div>
                     </div>
-
-                    {openRep.bounced_comment && (
-                        <div className="dws-attn" style={{ margin: '0 0 8px', padding: '7px 10px' }}
-                            data-testid={`sup-rep-bounced-${openRep.id}`}>
-                            <b>⚠️ 上次提报被退回重填：</b>「{openRep.bounced_comment}」（已为您保留原填报草稿，请补充修改后重新提交）
-                        </div>
-                    )}
                     <FailLoudBanner error={aiDraftErr} onRetry={runReportAiDraft} busy={aiDraftBusy} testid={`sup-rep-ai-err-${openRep.id}`} />
 
                     <div style={{ display: 'grid', gridTemplateColumns: catFields.progress_pct !== false ? '1fr 1fr' : '1fr', gap: 10 }}>

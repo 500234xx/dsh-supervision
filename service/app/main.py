@@ -7,7 +7,6 @@
 - 人员与组织名录 100% 消费底座标准 /api/idp/directory。
 """
 
-import datetime
 import os
 import sys
 
@@ -55,7 +54,7 @@ from app.cockpit import (
     sup_export_tasks,
     sup_stats,
 )
-from app.db import SERVICE_PATH, app
+from app.db import CN_TZ, SERVICE_PATH, app, today_cn
 from app.mreports import (
     sup_mreport_detail,
     sup_mreport_export,
@@ -233,9 +232,9 @@ def _start_scheduler():
             file=sys.stderr,
         )
         return
-    sch = BackgroundScheduler()
+    sch = BackgroundScheduler(timezone=CN_TZ)
     sch.add_job(
-        lambda: _run_report_cycle(datetime.date.today()),
+        lambda: _run_report_cycle(today_cn()),
         "cron",
         hour=0,
         minute=5,
@@ -244,6 +243,6 @@ def _start_scheduler():
     )
     sch.start()
     try:
-        _run_report_cycle(datetime.date.today())
+        _run_report_cycle(today_cn())
     except Exception as exc:
         print(f"[supervision] startup report-cycle skipped: {exc}", file=sys.stderr)

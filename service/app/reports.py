@@ -1,5 +1,6 @@
 """督办 2.0 定时周期推送生单、相似任务同步填报、异步 AI 三类质检与分级结项汇总打分引擎（2.1）。"""
 
+import asyncio
 import calendar as _cal
 import datetime
 import json
@@ -21,7 +22,7 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import _seed_presets, get_category_row
-from app.db import _now_iso, _safe_date, engine
+from app.db import _now_iso, _safe_date, date_str_cn, engine, today_cn
 from app.llm import LLMServiceError, llm_check_report
 from app.tasks_flow import (
     VALID_STATUSES,
@@ -110,7 +111,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
         affected_tasks: set[int] = set()
         for br in active_branches:
             freq = br["freq"] if br["freq"] in ("weekly", "monthly", "quarterly") else "weekly"
-            act_d = _safe_date(br["activated_at"] or br["created_at"])
+            act_d = _safe_date(date_str_cn(br["activated_at"] or br["created_at"]))
             win = compute_due_window(freq, today, act_d)
             if not win:
                 continue
@@ -171,7 +172,7 @@ async def _cycle_hook(request: Request):
         if not sim_date:
             return JSONResponse({"error": "date 须为 YYYY-MM-DD"}, status_code=400)
     else:
-        sim_date = datetime.date.today()
+        sim_date = today_cn()
     return _run_report_cycle(sim_date)
 
 
@@ -282,7 +283,7 @@ async def sup_report_ai_check(report_id: int, request: Request):
         payload = _build_quality_payload(conn, task, line, dict(rep))
 
     try:
-        verdict = llm_check_report(payload)
+        verdict = await asyncio.to_thread(llm_check_report, payload)
     except LLMServiceError as exc:
         return JSONResponse(
             {"error": exc.message, "retryable": True}, status_code=exc.status_code
@@ -410,7 +411,7 @@ def _submit_single_report(
     actionable = sum(1 for s in step_defs if s["status"] in ("active", "pending"))
     new_rep_status = "flow" if actionable > 0 else "done"
     now_iso = _now_iso()
-    today_iso = datetime.date.today().isoformat()
+    today_iso = today_cn().isoformat()
 
     upd = conn.execute(
         text(
@@ -542,6 +543,10 @@ async def sup_report_submit(report_id: int, request: Request):
         ).mappings().first()
         if not task or not line:
             return JSONResponse({"error": "关联任务或部门支线不存在"}, status_code=404)
+        if task["stage"] != "active":
+            return JSONResponse({"error": "当前任务未处于在办阶段，无法提交周期填报"}, status_code=409)
+        if line["line_status"] not in ("active", "rejected"):
+            return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
         if line["executor"] != actor and rep["dept_id"] not in member_depts and not is_insp:
             return JSONResponse({"error": "仅本支线执行人或本部门成员可提交填报"}, status_code=403)
 

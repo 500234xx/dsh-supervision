@@ -1,15 +1,15 @@
 """督办场景身份鉴权、底座标准名录消费（/api/idp/directory）与组织/角色管理。"""
 
+import html
 import json
 import time
 import urllib.parse
 
 import httpx
 from fastapi import Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from itsdangerous import BadSignature
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 
 from app.db import (
     DEPT_ROLES,
@@ -21,9 +21,12 @@ from app.db import (
     SERVICE_TOKEN,
     SESSION_COOKIE,
     _AuthDenied,
+    _now_iso,
     engine,
     signer,
 )
+
+SCOPE_DENIED_MSG = "当前账号不在督办业务接入组织范围内"
 
 
 def _user_for_token(token: str) -> str | None:
@@ -95,22 +98,77 @@ async def healthz():
     return {"ok": True}
 
 
+def _render_root_card_html(
+    title: str,
+    subtitle: str,
+    action_href: str,
+    action_label: str,
+    *,
+    is_denied: bool = False,
+) -> str:
+    accent = "#DC2626" if is_denied else "#006B5B"
+    badge = "403 组织访问受限" if is_denied else "智慧督办 2.0"
+    return (
+        "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        f"<title>{html.escape(title)} · 信通千问</title>"
+        "<style>"
+        "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
+        "background:#F4F7F6;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#182220;padding:20px}"
+        ".card{max-width:460px;width:100%;background:#fff;border:1px solid #E5EBE9;"
+        f"border-top:4px solid {accent};border-radius:12px;padding:28px 26px;box-shadow:0 6px 24px rgba(17,27,25,.06)}}"
+        f".tag{{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:{accent};background:rgba(0,107,91,.08);margin-bottom:12px}}"
+        "h1{margin:0 0 10px;font-size:20px;font-weight:600;color:#111B19}"
+        "p{margin:0 0 20px;font-size:13.5px;line-height:1.65;color:#5F6E6B}"
+        ".btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 18px;"
+        "border-radius:8px;background:#006B5B;color:#fff;text-decoration:none;font-size:13.5px;font-weight:500}"
+        ".btn:hover{background:#005447}"
+        "</style></head><body><div class='card'>"
+        f"<div class='tag'>{html.escape(badge)}</div>"
+        f"<h1>{html.escape(title)}</h1>"
+        f"<p>{html.escape(subtitle)}</p>"
+        f"<a class='btn' href='{html.escape(action_href)}'>{html.escape(action_label)}</a>"
+        "</div></body></html>"
+    )
+
+
 def root_page(request: Request):
-    """服务根路径：不裸 404——已登录报身份，未登录送去认证。"""
+    """服务根路径：未登录送去认证；范围外账号返回中文 403 卡片；范围内账号引导进入工作台督办面板。"""
     name, _ = _identify(request)
     if not name:
         return RedirectResponse(f"{SERVICE_PATH}/oauth_login")
-    return {"service": "supervision", "user": name}
+    if not _is_in_supervision_scope(name):
+        return HTMLResponse(
+            _render_root_card_html(
+                "当前账号不在督办业务接入组织范围内",
+                f"账号「{name}」不属于当前督办业务锚定组织范围，无法访问信通公司督办数据。如需开通请联系督办管理员。",
+                f"{PUBLIC_ORIGIN}/",
+                "返回信通千问工作台",
+                is_denied=True,
+            ),
+            status_code=403,
+        )
+    return HTMLResponse(
+        _render_root_card_html(
+            "智慧督办服务运行正常",
+            f"当前已登录账号：{name}。请前往信通千问工作台左侧栏点击「督办」进入业务面板。",
+            f"{PUBLIC_ORIGIN}/",
+            "进入信通千问工作台",
+        ),
+        status_code=200,
+    )
 
 
 def _check_enabled(username: str):
     """停用账号的浏览器会话立即失效；查不到状态时按平台故障拒绝
-    （不能把 hub 抖动误判成"全员停用"）。"""
-    directory = _users_directory(force=True)
+    （优先复用 10s 内存缓存避免单次请求重复拉取全量名录；未命中时强刷一次核验新开账号）。"""
+    directory = _users_directory(force=False)
+    if directory is None or username not in directory:
+        directory = _users_directory(force=True)
     if directory is None:
-        raise _AuthDenied("cannot verify account status", 503)
+        raise _AuthDenied("无法核验账号启用状态，请稍后重试", 503)
     if not directory.get(username, False):
-        raise _AuthDenied("account disabled", 401)
+        raise _AuthDenied("当前账号已停用或未授权", 401)
 
 
 def _identify(request: Request):
@@ -159,6 +217,14 @@ def _roles_of(username: str) -> set:
 
 
 _DIR_CACHE: dict = {"at": 0.0, "data": None}
+_USERS_DIR_CACHE: dict = {"at": 0.0, "data": None}
+
+
+def _invalidate_dir_cache() -> None:
+    _DIR_CACHE["at"] = 0.0
+    _DIR_CACHE["data"] = None
+    _USERS_DIR_CACHE["at"] = 0.0
+    _USERS_DIR_CACHE["data"] = None
 
 
 def _platform_directory(force: bool = False) -> dict | None:
@@ -217,8 +283,11 @@ def _is_admin(username: str) -> bool:
 
 
 def _users_directory(force: bool = False) -> dict | None:
-    """账号是否还能用：统一消费底座标准 /api/idp/directory 启停状态 + Hub 名录，
+    """账号是否还能用：统一消费底座标准 /api/idp/directory 启停状态 + Hub 名录（10s 缓存），
     严禁越界调用 Hub 内部 /api-ext/users。"""
+    now = time.monotonic()
+    if not force and _USERS_DIR_CACHE["data"] is not None and (now - _USERS_DIR_CACHE["at"]) < 10.0:
+        return _USERS_DIR_CACHE["data"]
     native: dict[str, bool] = {}
     pdir = _platform_directory(force=force)
     if pdir and isinstance(pdir.get("users"), list):
@@ -235,7 +304,11 @@ def _users_directory(force: bool = False) -> dict | None:
                     native[name] = True
     except httpx.HTTPError:
         pass
-    return native or None
+    if native:
+        _USERS_DIR_CACHE["at"] = now
+        _USERS_DIR_CACHE["data"] = native
+        return native
+    return _USERS_DIR_CACHE["data"]
 
 def _sup_admins() -> set[str]:
     """督办场景管理员（sup_admin，不同于底座 platform-admin）。"""
@@ -317,6 +390,53 @@ def _get_scope() -> dict:
     }
 
 
+def _is_in_supervision_scope(username: str) -> bool:
+    """校验用户是否属于当前督办接入组织范围：
+    - 平台管理员 / 督办场景管理员始终放行（便于维护组织锚点与权限）；
+    - 未配置 scope_org_id 时默认全量放行；
+    - 已配置 scope_org_id 时，用户须位于该 ISC 子树内，或已被显式授予启用部门/全局业务角色。"""
+    if not username:
+        return False
+    if _is_admin(username) or _is_sup_admin(username):
+        return True
+    scope = _get_scope()
+    root_id = (scope.get("scope_org_id") or "").strip()
+    if not root_id:
+        return True
+    try:
+        with engine.connect() as conn:
+            has_role_or_dept = conn.execute(
+                text(
+                    "SELECT 1 FROM platform_roles WHERE username = :u"
+                    " UNION ALL"
+                    " SELECT 1 FROM dept_roles dr JOIN departments d ON d.id = dr.dept_id"
+                    " WHERE dr.username = :u AND d.enabled = true"
+                    " UNION ALL"
+                    " SELECT 1 FROM user_departments ud JOIN departments d ON d.id = ud.dept_id"
+                    " WHERE ud.username = :u AND d.enabled = true"
+                    " LIMIT 1"
+                ),
+                {"u": username},
+            ).first()
+            if has_role_or_dept:
+                return True
+    except Exception:
+        pass
+
+    pdir = _platform_directory() or {}
+    orgs = pdir.get("orgs") or []
+    pusers = pdir.get("users") or []
+    if orgs and pusers:
+        in_scope_orgs = _subtree_org_ids(orgs, root_id)
+        iu = next((u for u in pusers if u.get("username") == username), None)
+        if iu:
+            oids = iu.get("bizorg_ids") or ([iu["bizorg_id"]] if iu.get("bizorg_id") else [])
+            if any(oid in in_scope_orgs for oid in oids):
+                return True
+        return False
+    return False
+
+
 def _subtree_org_ids(orgs: list, root_id: str) -> set[str]:
     if not root_id:
         return {o["bizorg_id"] for o in orgs if o.get("bizorg_id")}
@@ -382,10 +502,12 @@ def _org_map():
 
 
 def org_overview(request: Request):
-    """其他模块的组织查询入口：部门/角色/主要负责人/督办专责。"""
+    """其他模块的组织查询入口：部门/角色/主要负责人/督办专责（严格限制接入组织范围内用户访问）。"""
     name, _ = _identify(request)
     if not name:
-        return JSONResponse({"error": "login required"}, 401)
+        return JSONResponse({"error": "请先登录平台"}, 401)
+    if not _is_in_supervision_scope(name):
+        return JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
     return _org_map()
 
 
@@ -393,7 +515,9 @@ def user_org(username: str, request: Request):
     """某用户属于哪个部门、在公司级/部门级角色里的位置。"""
     name, _ = _identify(request)
     if not name:
-        return JSONResponse({"error": "login required"}, 401)
+        return JSONResponse({"error": "请先登录平台"}, 401)
+    if not _is_in_supervision_scope(name):
+        return JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
     with engine.connect() as conn:
         dept = (
             conn.execute(
@@ -701,8 +825,8 @@ def admin_set_sup_admins(request: Request, body: dict):
     return {"ok": True, "sup_admins": usernames}
 
 
-def _enriched_directory() -> dict:
-    """合并底座 ISC 组织树、真实姓名与当前督办接入范围标记（保留完整人员层级）。"""
+def _enriched_directory(*, admin_view: bool = False) -> dict:
+    """合并底座 ISC 组织树、真实姓名与当前督办接入范围标记（非管理视图严格脱敏工号并裁剪范围外组织）。"""
     directory = _users_directory() or {}
     pdir = _platform_directory() or {}
     orgs = pdir.get("orgs") or []
@@ -715,7 +839,9 @@ def _enriched_directory() -> dict:
         iu = isc_by_u.get(u) or {}
         oids = iu.get("bizorg_ids") or ([iu["bizorg_id"]] if iu.get("bizorg_id") else [])
         in_sc = (not root_id) or any(oid in in_scope_orgs for oid in oids)
-        users.append({
+        if not admin_view and root_id and not in_sc:
+            continue
+        item = {
             "username": u,
             "authorized": bool(auth),
             "real_name": iu.get("real_name") or "",
@@ -727,23 +853,33 @@ def _enriched_directory() -> dict:
             "dept_paths": iu.get("dept_paths") or ([iu["dept_path"]] if iu.get("dept_path") else []),
             "position_name": iu.get("position_name") or "",
             "duty": iu.get("duty") or "",
-            "employ_no": iu.get("employ_no") or "",
             "in_scope": bool(in_sc),
-        })
+        }
+        if admin_view:
+            item["employ_no"] = iu.get("employ_no") or ""
+        users.append(item)
+    scoped_orgs = (
+        orgs
+        if (admin_view or not root_id)
+        else [o for o in orgs if (o.get("bizorg_id") or "") in in_scope_orgs]
+    )
     return {
-        "companies": pdir.get("companies") or [],
-        "orgs": orgs,
+        "companies": (pdir.get("companies") or []) if admin_view else [],
+        "orgs": scoped_orgs,
         "scope": scope,
         "users": users,
     }
 
 
 def user_directory(request: Request):
-    """业务只读名录：任一已登录用户可查，供前端把账号渲染成真实姓名与层级选人。"""
+    """业务只读名录：仅督办接入组织范围内用户可查，供前端渲染真实姓名与范围内选人。"""
     name, _ = _identify(request)
     if not name:
-        return JSONResponse({"error": "login required"}, 401)
-    return _enriched_directory()
+        return JSONResponse({"error": "请先登录平台"}, 401)
+    if not _is_in_supervision_scope(name):
+        return JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
+    is_adm = _is_admin(name) or _is_sup_admin(name)
+    return _enriched_directory(admin_view=is_adm)
 
 
 def admin_directory(request: Request):
@@ -754,9 +890,9 @@ def admin_directory(request: Request):
     directory = _users_directory()
     if directory is None:
         return JSONResponse(
-            {"error": "cannot verify account status"}, status_code=503
+            {"error": "无法核验账号启用状态"}, status_code=503
         )
-    return _enriched_directory()
+    return _enriched_directory(admin_view=True)
 
 
 def admin_get_scope(request: Request):
@@ -942,6 +1078,7 @@ def admin_set_scope(request: Request, body: dict):
     scope_path = (node.get("path") or scope_name).strip()
     do_sync = bool(body.get("sync", True))
     disable_outside = bool(body.get("disable_outside", True))
+    now_iso = _now_iso()
     with engine.begin() as conn:
         for k, v in (
             ("scope_org_id", scope_org_id),
@@ -951,17 +1088,18 @@ def admin_set_scope(request: Request, body: dict):
             conn.execute(
                 text(
                     "INSERT INTO sup_settings (key, value, updated_by, updated_at)"
-                    " VALUES (:k, :v, :u, now())"
+                    " VALUES (:k, :v, :u, :now)"
                     " ON CONFLICT (key) DO UPDATE SET"
                     " value = EXCLUDED.value, updated_by = EXCLUDED.updated_by,"
-                    " updated_at = now()"
+                    " updated_at = :now"
                 ),
-                {"k": k, "v": v, "u": actor},
+                {"k": k, "v": v, "u": actor, "now": now_iso},
             )
         sync_res = (
             _sync_from_scope(conn, pdir, scope_org_id, disable_outside=disable_outside)
             if do_sync and scope_org_id else None
         )
+    _invalidate_dir_cache()
     return {
         "ok": True,
         "scope": {
@@ -978,37 +1116,44 @@ def admin_sync_isc_org(request: Request):
     _, err = _require_admin(request)
     if err:
         return err
+    _invalidate_dir_cache()
     pdir = _platform_directory(force=True)
     if not pdir:
-        return JSONResponse({"error": "platform directory unavailable"}, 503)
+        return JSONResponse({"error": "无法获取平台组织名录服务"}, 503)
     scope = _get_scope()
     with engine.begin() as conn:
-        return _sync_from_scope(conn, pdir, scope["scope_org_id"], disable_outside=False)
+        res = _sync_from_scope(conn, pdir, scope["scope_org_id"], disable_outside=False)
+    _invalidate_dir_cache()
+    return res
 
 
 def _require_user(request: Request):
-    """业务端点入口：browser 或 instance 任一已识别身份即可。"""
-    name, source = _identify(request)
+    """业务端点入口：browser 或 instance 任一已识别身份且必须属于当前接入组织范围。"""
+    name, _ = _identify(request)
     if not name:
         return None, JSONResponse(
             {
-                "error": "login required",
+                "error": "请先登录平台",
                 "login_url": f"{SERVICE_PATH}/oauth_login",
             },
             401,
         )
+    if not _is_in_supervision_scope(name):
+        return None, JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
     return name, None
 
 
 def _require_browser(request: Request):
-    """写操作只认"人在页面"：实例通道一律 403（S2/S16 语义）。"""
+    """写操作只认“人在页面”且必须属于当前接入组织范围：实例通道一律 403。"""
     name, source = _identify(request)
     if not name:
-        return None, JSONResponse({"error": "login required"}, 401)
+        return None, JSONResponse({"error": "请先登录平台"}, 401)
     if source != "browser":
         return None, JSONResponse(
-            {"error": "human action requires browser session"}, 403
+            {"error": "该业务操作须在浏览器页面人工发起"}, 403
         )
+    if not _is_in_supervision_scope(name):
+        return None, JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
     return name, None
 
 
@@ -1154,7 +1299,7 @@ def _require_inspector(request: Request):
     if err:
         return None, err
     if not _is_inspector(name):
-        return None, JSONResponse({"error": "inspector only"}, 403)
+        return None, JSONResponse({"error": "仅督办专责可执行该操作"}, 403)
     return name, None
 
 
@@ -1164,6 +1309,6 @@ def _require_inspector_or_admin(request: Request):
     if err:
         return None, err
     if not (_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)):
-        return None, JSONResponse({"error": "inspector or supervision admin only"}, 403)
+        return None, JSONResponse({"error": "仅督办专责或督办管理员可执行该操作"}, 403)
     return name, None
 

@@ -6,6 +6,7 @@
 3. 周月报按 Ⅰ、Ⅱ、Ⅲ级分类与主配分章 AI 自动归集生成正文（零模板兜底）。
 """
 
+import asyncio
 import json
 
 from fastapi import Request
@@ -88,6 +89,18 @@ async def sup_import_ai_extract(import_id: int, request: Request):
     if err:
         return err
 
+    with engine.connect() as conn:
+        r = _get_import(conn, import_id, actor)
+        if not r:
+            return JSONResponse({"error": "导入批次不存在"}, status_code=404)
+        if r["status"] not in ("pending", "candidates"):
+            return JSONResponse(
+                {"error": f"当前导入批次已处理（{r['status']}），不可重复抽取发布"},
+                status_code=409,
+            )
+        cat = get_category_row(conn, r["category_id"])
+        dict_rows = get_l1_l2_dict_rows(conn)
+
     org = _org_map()
     enabled_depts = [d for d in org["departments"] if d.get("enabled", True)]
     dept_names = [d["name"] for d in enabled_depts]
@@ -99,13 +112,6 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         }
         for d in enabled_depts
     ]
-
-    with engine.connect() as conn:
-        r = _get_import(conn, import_id, actor)
-        if not r:
-            return JSONResponse({"error": "导入批次不存在"}, status_code=404)
-        cat = get_category_row(conn, r["category_id"])
-        dict_rows = get_l1_l2_dict_rows(conn)
 
     dict_tree: dict[str, list[str]] = {}
     for dr in dict_rows:
@@ -141,7 +147,8 @@ async def sup_import_ai_extract(import_id: int, request: Request):
     }
 
     try:
-        parsed_list = call_gateway_json(
+        parsed_list = await asyncio.to_thread(
+            call_gateway_json,
             system_prompt,
             json.dumps(user_payload, ensure_ascii=False),
             expect_type=list,
@@ -218,10 +225,15 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         )
 
     with engine.begin() as conn:
-        conn.execute(
-            text("UPDATE sup_imports SET candidates = :c, status = 'candidates' WHERE id = :i"),
+        upd = conn.execute(
+            text(
+                "UPDATE sup_imports SET candidates = :c, status = 'candidates'"
+                " WHERE id = :i AND status IN ('pending', 'candidates')"
+            ),
             {"c": json.dumps(cands, ensure_ascii=False), "i": import_id},
         )
+        if upd.rowcount != 1:
+            return JSONResponse({"error": "当前导入批次已确认或已作废，不可覆盖"}, status_code=409)
     return {
         "ok": True,
         "count": len(cands),
@@ -287,7 +299,8 @@ async def sup_report_ai_draft(report_id: int, request: Request):
         "latest_directives": [d["text"] for d in dirs],
     }
     try:
-        parsed = call_gateway_json(
+        parsed = await asyncio.to_thread(
+            call_gateway_json,
             "你是国网信通公司重点工作督办填报起草与润色助手。请严格依据给定任务要求、执行人草稿要点（executor_rough_note）、上期进展及领导最新要求，"
             "将执行人的口语/零散要点润色提炼为务实具体、数据清晰、无空话套话的规范督办进展汇报（若 executor_rough_note 非空必须完整保留其真实数据与节点事实；若存在领导最新要求必须正面回应落实情况）。"
             '严格只返回合法 JSON 对象：{"report_status":"推进中|已完成|延期|滞后","progress_note":"具体进展正文","progress_pct":65,"delay_note":""}。',
@@ -393,7 +406,8 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         "coop_tasks": coop_items,
     }
     try:
-        parsed = call_gateway_json(
+        parsed = await asyncio.to_thread(
+            call_gateway_json,
             "你是国网信通公司部门月度工作情况汇报撰写专家。请严格基于本部门真实任务进展生成规范公文正文：\n"
             "1. 第一章（工作开展情况）必须按「Ⅰ级分类 → Ⅱ级分类（→ Ⅲ级分类）」分条归类提炼主办重点工作成效，"
             "并单独成段简要总结跨部门配合协同任务完成情况（严禁把配合任务混充为主办任务；首段统计句系统会自动前置拼接，正文请勿重复写统计句）；\n"

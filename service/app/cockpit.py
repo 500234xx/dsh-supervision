@@ -1,5 +1,6 @@
 """督办 2.0 两级高交互可视化驾驶舱后端（一屏六区全量去重切片、主配严格分账、原位 Fail-Loud 智能问数与幂等台账导出）。"""
 
+import asyncio
 import calendar as _cal
 import datetime
 import json
@@ -27,9 +28,9 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import get_l1_l2_dict_rows, normalize_category_config
-from app.db import _jload_dict, _jload_list, _safe_date, engine
+from app.db import _jload_dict, _jload_list, _safe_date, date_str_cn, engine, today_cn
 from app.llm import LLMServiceError, call_gateway_json
-from app.tasks_flow import _my_todos, _task_people, _task_visible
+from app.tasks_flow import _my_todos, _task_people, _task_visible, line_leaders
 
 
 def _build_real_names() -> dict[str, str]:
@@ -47,7 +48,7 @@ def _collect_cockpit_slice(username: str) -> dict:
     - 部门排行与部门中心驾驶舱严格分离 `resp`（主办履约）与 `coop`（配合协同）两本账，绝不混加；
     - 分管领导同时携带 `is_my_lead` 标记，支持前端 0 延迟切换 `[我分管/牵头的 | 全公司总览]`。
     """
-    today = datetime.date.today()
+    today = today_cn()
     today_iso = today.isoformat()
     week_start = today - datetime.timedelta(days=today.weekday())
     week_end = week_start + datetime.timedelta(days=6)
@@ -139,7 +140,7 @@ def _collect_cockpit_slice(username: str) -> dict:
             is_task_leader = True
             break
         for lr in lines_by_task.get(tr["id"], []):
-            if username in _jload_list(lr.get("lead_leaders")) or lr.get("lead_leader") == username:
+            if username in line_leaders(lr):
                 is_task_leader = True
                 break
         if is_task_leader:
@@ -183,10 +184,7 @@ def _collect_cockpit_slice(username: str) -> dict:
         is_my_lead = bool(
             username in issue_leaders
             or (involved_depts & my_leader_depts)
-            or any(
-                username in _jload_list(l.get("lead_leaders")) or l.get("lead_leader") == username
-                for l in t_lines
-            )
+            or any(username in line_leaders(l) for l in t_lines)
         )
 
         resp_branches = []
@@ -206,7 +204,7 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "executor_name": real_names.get(ex_u, ex_u) if ex_u else "待指派",
                 "supervisor_head": l.get("supervisor_head") or "",
                 "dept_head": l.get("dept_head") or "",
-                "lead_leaders": _jload_list(l.get("lead_leaders")) or ([l["lead_leader"]] if l.get("lead_leader") else []),
+                "lead_leaders": line_leaders(l),
                 "line_status": "archived" if tr["stage"] == "archived" else l["line_status"],
                 "done": is_line_done,
                 "overdue": is_line_overdue,
@@ -264,9 +262,9 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "progress": tr.get("progress") or "",
                 "assign_date": tr["assign_date"] or "",
                 "deadline": t_dl,
-                "created_at": str(tr.get("created_at") or "")[:10],
-                "activated_at": str(tr.get("activated_at") or tr.get("created_at") or "")[:10],
-                "archived_at": str(tr.get("archived_at") or "")[:10],
+                "created_at": date_str_cn(tr.get("created_at")),
+                "activated_at": date_str_cn(tr.get("activated_at") or tr.get("created_at")),
+                "archived_at": date_str_cn(tr.get("archived_at")),
                 "issue_leaders": issue_leaders,
                 "is_my_lead": is_my_lead,
                 "dual_lead": len(resp_branches) > 1,
@@ -288,8 +286,9 @@ def _collect_cockpit_slice(username: str) -> dict:
         if s["approver"] == username and s["report_id"]
     }
     line_kind_map = {(l["task_id"], l["dept_id"]): l["kind"] for l in line_rows}
+    line_status_map = {(l["task_id"], l["dept_id"]): l["line_status"] for l in line_rows}
 
-    # 本周应办周期单（截止日落在本周，或当前处于 open/flow 的在途周期单）与整体按时反馈健康度
+    # 本周应办周期单（仅限在办 active 任务，剔除已作废及已归档/已结项支线的残留空单）与整体按时反馈健康度
     due_this_week = []
     total_sched_reps = 0
     on_time_reps = 0
@@ -297,9 +296,18 @@ def _collect_cockpit_slice(username: str) -> dict:
 
     for rp in rep_rows:
         tid = rp["task_id"]
-        if tid not in vis_task_ids or rp["period_kind"] == "import":
+        if (
+            tid not in vis_task_ids
+            or rp["period_kind"] == "import"
+            or rp["status"] == "voided"
+            or rp.get("report_status") == "已作废"
+        ):
             continue
         if scope_type == "dept" and rp["dept_id"] not in lock_depts:
+            continue
+        tk = task_map[tid]
+        l_st = line_status_map.get((tid, rp["dept_id"]), "")
+        if rp["status"] == "open" and (tk["stage"] != "active" or l_st != "active"):
             continue
         total_sched_reps += 1
         if rp["late"]:
@@ -309,9 +317,12 @@ def _collect_cockpit_slice(username: str) -> dict:
         elif rp["period_end"] >= today_iso:
             on_time_reps += 1
 
+        if tk["stage"] != "active":
+            continue
+
         pe = _safe_date(rp["period_end"])
         ps = _safe_date(rp["period_start"])
-        sub_d = _safe_date(str(rp.get("submitted_at") or "")[:10])
+        sub_d = _safe_date(date_str_cn(rp.get("submitted_at")))
         in_this_week = bool(
             (pe and week_start <= pe <= week_end)
             or (ps and week_start <= ps <= week_end)
@@ -319,7 +330,6 @@ def _collect_cockpit_slice(username: str) -> dict:
         )
         is_pending_cycle = rp["status"] in ("open", "flow")
         if in_this_week or is_pending_cycle:
-            tk = task_map[tid]
             reported = bool(rp["status"] in ("flow", "done") or rp["submitted_at"])
             due_this_week.append(
                 {
@@ -429,6 +439,8 @@ def sup_cockpit_dataset(request: Request):
     if view_mode == "mine" and ds["scope_type"] in ("leader", "company"):
         tasks = [t for t in tasks if t["is_my_lead"]]
     if req_scope == "dept" and want_dept:
+        if not str(want_dept).isdigit():
+            return JSONResponse({"error": "dept_id 参数格式非法"}, status_code=400)
         did = int(want_dept)
         tasks = [t for t in tasks if did in t["resp_dept_ids"] or did in t["coop_dept_ids"]]
 
@@ -754,7 +766,8 @@ async def sup_cockpit_qa(request: Request):
     }
 
     try:
-        parsed = call_gateway_json(
+        parsed = await asyncio.to_thread(
+            call_gateway_json,
             "你是国网信通公司督办驾驶舱的「督办智能问答」决策参谋。请严格依据给定的实时督办台账 JSON（含唯一任务编号 code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）回答问题：\n"
             "1. 严禁编造任何不在台账中的任务编号或虚假数字；\n"
             "2. 提及具体任务时，必须在正文中用方括号引用其固定任务编号，例如 `[G0S78Q2KQPKW]`；\n"
