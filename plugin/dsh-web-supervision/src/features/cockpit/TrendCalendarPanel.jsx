@@ -117,7 +117,7 @@ export function TrendCalendarPanel({
             </div>
 
             {tab === 'trend' ? (
-                <EChartBox height={236} option={trendOption} />
+                <EChartBox height={196} option={trendOption} />
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div className="sup-cal-grid">

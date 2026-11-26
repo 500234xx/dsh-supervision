@@ -1264,7 +1264,7 @@ function PolishDiffView({ originalText = "", suggestedText = "", title = "\u667A
 }
 
 // src/sup.css
-var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\uFF09 */\n\n.sup-shell {\n  min-height: 100%;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 20px 28px 0;\n  border-bottom: 1px solid var(--q-line);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: baseline;\n  gap: 20px;\n  min-width: 0;\n  flex-wrap: wrap;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  padding-bottom: 12px;\n}\n\n.sup-head__scope {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding-bottom: 12px;\n}\n\n.sup-head .q-tabs {\n  border-bottom: none;\n  margin-bottom: -1px;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 32px;\n  max-width: 1440px;\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: none;\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  border-radius: var(--q-r-lg);\n}\n\n.sup-cockpit[data-theme="command"] {\n  padding: 20px 24px 24px;\n  margin: -8px -12px 0;\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 960px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-lg);\n  padding: 16px 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  min-width: 0;\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 12px 20px;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-qa-bar {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-lg);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 40px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n';
+var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\uFF09 */\n\n.sup-shell {\n  min-height: 100%;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 20px 28px 0;\n  border-bottom: 1px solid var(--q-line);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: baseline;\n  gap: 20px;\n  min-width: 0;\n  flex-wrap: wrap;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  padding-bottom: 12px;\n}\n\n.sup-head__scope {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding-bottom: 12px;\n}\n\n.sup-head .q-tabs {\n  border-bottom: none;\n  margin-bottom: -1px;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 32px;\n  max-width: 1440px;\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: none;\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  border-radius: var(--q-r-lg);\n}\n\n.sup-cockpit[data-theme="command"] {\n  padding: 20px 24px 24px;\n  margin: -8px -12px 0;\n}\n\n.sup-ck-grid-mid {\n  display: grid;\n  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.96fr) minmax(0, 1.06fr);\n  gap: 14px;\n}\n\n.sup-ck-dock {\n  display: grid;\n  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);\n  gap: 14px;\n  align-items: stretch;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid-mid,\n  .sup-ck-dock {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 12px 20px;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-qa-win {\n  justify-content: space-between;\n}\n\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip {\n  border: 1px solid var(--q-line);\n  background: var(--q-bg);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 3px 10px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-win__body {\n  flex: 1;\n  min-height: 76px;\n  max-height: 180px;\n  overflow-y: auto;\n  background: var(--q-bg);\n  border-radius: var(--q-r-md);\n  padding: 10px 12px;\n}\n\n.sup-qa-win__form {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n';
 
 // src/locale/zh.js
 var NS = "dsh-web-supervision";
@@ -77560,6 +77560,7 @@ function RankingPanel({
   tasks = [],
   depts = [],
   roleMode = "resp",
+  onRoleModeChange,
   scopeDeptId = null,
   selectedDeptId = null,
   selectedExecutor = null,
@@ -77669,13 +77670,27 @@ function RankingPanel({
   }, [rows, tokens]);
   return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-ranking", children: [
     /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u90E8\u95E8\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : roleMode === "coop" ? "\u90E8\u95E8\u914D\u5408\u534F\u540C\u6392\u884C" : "\u90E8\u95E8\u4E3B\u529E\u5C65\u7EA6\u6392\u884C" }),
-      selectedDeptId && !scopeDeptId && onDrillDept ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => onDrillDept(selectedDeptId), children: "\u8FDB\u5165\u8BE5\u90E8\u95E8\u89C6\u56FE" }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u67F1\u6761\u4EA4\u53C9\u7B5B\u9009" })
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u90E8\u95E8\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : "\u90E8\u95E8\u5C65\u7EA6\u6392\u884C" }),
+      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+        selectedDeptId && !scopeDeptId && onDrillDept ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => onDrillDept(selectedDeptId), children: "\u4E0B\u94BB\u90E8\u95E8" }) : null,
+        onRoleModeChange ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          Segmented,
+          {
+            items: [
+              { value: "resp", label: "\u4E3B\u529E\u5C65\u7EA6" },
+              { value: "coop", label: "\u914D\u5408\u534F\u540C" }
+            ],
+            value: roleMode,
+            onChange: onRoleModeChange,
+            testId: "sup-ck-role-mode"
+          }
+        ) : null
+      ] })
     ] }),
     rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(EmptyState, { icon: "inbox", title: "\u5F53\u524D\u8303\u56F4\u6682\u65E0\u652F\u7EBF\u6570\u636E" }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       EChartBox,
       {
-        height: 236,
+        height: 196,
         option,
         onBarOrSliceClick: (params) => {
           const key = params?.data?.rawKey;
@@ -77727,9 +77742,9 @@ function CategoryDonutPanel({
       },
       legend: {
         orient: "vertical",
-        right: 8,
+        right: 0,
         top: "middle",
-        textStyle: { color: tokens.text2, fontSize: 12 },
+        textStyle: { color: tokens.text2, fontSize: 11.5 },
         icon: "circle",
         itemWidth: 8,
         itemHeight: 8
@@ -77737,19 +77752,19 @@ function CategoryDonutPanel({
       graphic: [
         {
           type: "text",
-          left: "28%",
-          top: "44%",
+          left: "24%",
+          top: "42%",
           style: {
             text: `${total}`,
             textAlign: "center",
             fill: tokens.text1,
-            fontSize: 22,
+            fontSize: 20,
             fontWeight: 600
           }
         },
         {
           type: "text",
-          left: "28%",
+          left: "24%",
           top: "56%",
           style: {
             text: "\u4E8B\u9879\u603B\u6570",
@@ -77763,8 +77778,8 @@ function CategoryDonutPanel({
         {
           name: "\u4EFB\u52A1\u7C7B\u522B",
           type: "pie",
-          radius: ["52%", "74%"],
-          center: ["32%", "50%"],
+          radius: ["50%", "72%"],
+          center: ["28%", "50%"],
           avoidLabelOverlap: true,
           label: { show: false },
           data: data.map((d) => {
@@ -77794,7 +77809,7 @@ function CategoryDonutPanel({
     data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(EmptyState, { icon: "inbox", title: "\u6682\u65E0\u7EDF\u8BA1\u4EFB\u52A1" }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       EChartBox,
       {
-        height: 236,
+        height: 196,
         option,
         onBarOrSliceClick: (params) => {
           const cid = params?.data?.catId;
@@ -77919,7 +77934,7 @@ function TrendCalendarPanel({
         }
       )
     ] }),
-    tab === "trend" ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(EChartBox, { height: 236, option: trendOption }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "sup-cal-grid", children: [
+    tab === "trend" ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(EChartBox, { height: 196, option: trendOption }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "sup-cal-grid", children: [
       ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"].map((w) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "q-subtle", style: { textAlign: "center" }, children: [
         "\u5468",
         w
@@ -77953,7 +77968,11 @@ function TrendCalendarPanel({
 // src/features/cockpit/PriorityPanel.jsx
 var import_react16 = __toESM(require("react"), 1);
 var import_jsx_runtime13 = require("react/jsx-runtime");
-function PriorityPanel({ tasks = [], onOpenTask, onOpenAll }) {
+function PriorityPanel({ tasks = [], me, onOpenTask, onOpenAll, onDirectiveSent }) {
+  const toast = useToast();
+  const [cmdTask, setCmdTask] = (0, import_react16.useState)(null);
+  const [cmdText, setCmdText] = (0, import_react16.useState)("");
+  const [cmdBusy, setCmdBusy] = (0, import_react16.useState)(false);
   const activeTasks = (0, import_react16.useMemo)(() => tasks.filter((t) => !t.done), [tasks]);
   const top4 = (0, import_react16.useMemo)(() => {
     return [...activeTasks].sort((a, b) => {
@@ -77963,52 +77982,147 @@ function PriorityPanel({ tasks = [], onOpenTask, onOpenAll }) {
       return String(a.deadline || "9999").localeCompare(String(b.deadline || "9999"));
     }).slice(0, 4);
   }, [activeTasks]);
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-priority", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-panel__title", children: "\u91CD\u70B9\u5173\u6CE8\u4E8B\u9879 Top 4" }),
-      activeTasks.length > 4 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
-        Button,
-        {
-          size: "sm",
-          variant: "ghost",
-          onClick: () => onOpenAll?.("\u5F53\u524D\u7B5B\u9009\u5728\u529E\u4E8B\u9879", activeTasks),
-          children: [
-            "\u67E5\u770B\u5168\u90E8 ",
-            activeTasks.length,
-            " \u9879"
-          ]
-        }
-      ) : null
+  const canDirectTask = (tk) => {
+    const u = me?.username;
+    if (!u) return false;
+    if (me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0) return true;
+    if ((tk.issue_leaders || []).includes(u) || (tk.lead_leaders || []).includes(u)) return true;
+    if ((tk.resp_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
+    if ((tk.coop_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
+    return false;
+  };
+  const submitDirective = async () => {
+    if (!cmdTask || !cmdText.trim()) return;
+    setCmdBusy(true);
+    try {
+      await supApi(`/tasks/${cmdTask.id}/directives`, {
+        method: "POST",
+        body: { note: cmdText.trim() }
+      });
+      toast?.(`\u5DF2\u5411\u300C${cmdTask.code}\u300D\u7763\u529E\u4E13\u8D23\u53CA\u5404\u652F\u7EBF\u6267\u884C\u4EBA\u540C\u6B65\u4E0B\u8FBE\u6700\u65B0\u8981\u6C42`);
+      setCmdTask(null);
+      setCmdText("");
+      if (onDirectiveSent) await onDirectiveSent();
+    } catch (err) {
+      toast?.(err.message || "\u4E0B\u8FBE\u8981\u6C42\u5931\u8D25", "danger");
+    } finally {
+      setCmdBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-priority", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-panel__head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-panel__title", children: "\u91CD\u70B9\u5173\u6CE8\u4E8B\u9879 Top 4" }),
+        activeTasks.length > 4 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+          Button,
+          {
+            size: "sm",
+            variant: "ghost",
+            onClick: () => onOpenAll?.("\u5F53\u524D\u7B5B\u9009\u5728\u529E\u4E8B\u9879", activeTasks),
+            children: [
+              "\u67E5\u770B\u5168\u90E8 ",
+              activeTasks.length,
+              " \u9879"
+            ]
+          }
+        ) : null
+      ] }),
+      top4.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(EmptyState, { icon: "checkCircle", title: "\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u5728\u529E\u98CE\u9669\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-flat-list", children: top4.map((t) => {
+        const tone = t.overdue ? "danger" : (t.coop_lag_depts || []).length > 0 ? "warn" : "active";
+        const label = t.overdue ? "\u4E3B\u529E\u8D85\u671F" : (t.coop_lag_depts || []).length > 0 ? "\u914D\u5408\u6EDE\u540E" : t.status || "\u63A8\u8FDB\u4E2D";
+        return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+          "div",
+          {
+            className: "sup-todo-row",
+            style: { padding: "9px 6px" },
+            onClick: () => onOpenTask(t.id),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-title", children: t.title }),
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-mono", children: t.code }),
+                  t.resp_dept_label ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { children: [
+                    "\xB7 ",
+                    t.resp_dept_label
+                  ] }) : null,
+                  t.deadline ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { children: [
+                    "\xB7 \u65F6\u9650 ",
+                    t.deadline
+                  ] }) : null
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+                "div",
+                {
+                  style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 },
+                  onClick: (e2) => e2.stopPropagation(),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(StatusDot, { tone, label }),
+                    canDirectTask(t) ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+                      Button,
+                      {
+                        size: "sm",
+                        variant: "ghost",
+                        "data-testid": `sup-prio-cmd-${t.code}`,
+                        onClick: () => {
+                          setCmdTask(t);
+                          setCmdText("");
+                        },
+                        children: "\u4E0B\u8FBE\u8981\u6C42"
+                      }
+                    ) : null
+                  ]
+                }
+              )
+            ]
+          },
+          t.id
+        );
+      }) })
     ] }),
-    top4.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(EmptyState, { icon: "checkCircle", title: "\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u5728\u529E\u98CE\u9669\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-flat-list", children: top4.map((t) => {
-      const tone = t.overdue ? "danger" : (t.coop_lag_depts || []).length > 0 ? "warn" : "active";
-      const label = t.overdue ? "\u4E3B\u529E\u8D85\u671F" : (t.coop_lag_depts || []).length > 0 ? "\u914D\u5408\u6EDE\u540E" : t.status || "\u63A8\u8FDB\u4E2D";
-      return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
-        "div",
-        {
-          className: "sup-todo-row",
-          onClick: () => onOpenTask(t.id),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-title", children: t.title }),
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-mono", children: t.code }),
-                t.resp_dept_label ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { children: [
-                  "\xB7 ",
-                  t.resp_dept_label
-                ] }) : null,
-                t.deadline ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { children: [
-                  "\xB7 \u65F6\u9650 ",
-                  t.deadline
-                ] }) : null
-              ] })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(StatusDot, { tone, label })
-          ]
-        },
-        t.id
-      );
-    }) })
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+      Modal,
+      {
+        open: Boolean(cmdTask),
+        size: "s",
+        title: cmdTask ? `\u4E0B\u8FBE\u6700\u65B0\u8981\u6C42 \xB7 ${cmdTask.code}` : "\u4E0B\u8FBE\u6700\u65B0\u8981\u6C42",
+        onClose: () => setCmdTask(null),
+        footer: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "ghost", onClick: () => setCmdTask(null), children: "\u53D6\u6D88" }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+            Button,
+            {
+              variant: "primary",
+              icon: "send",
+              busy: cmdBusy,
+              disabled: !cmdText.trim(),
+              onClick: submitDirective,
+              children: "\u786E\u8BA4\u53CC\u63A8\u4E0B\u53D1"
+            }
+          )
+        ] }),
+        children: cmdTask ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-subtle", children: cmdTask.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+            Field,
+            {
+              label: "\u6700\u65B0\u8981\u6C42\u5185\u5BB9",
+              hint: "\u786E\u8BA4\u540E\u5C06\u540C\u6B65\u63A8\u9001\u81F3\u7763\u529E\u4E13\u8D23\u4E0E\u5404\u652F\u7EBF\u5177\u4F53\u6267\u884C\u4EBA\u5F85\u529E",
+              required: true,
+              children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+                Textarea,
+                {
+                  rows: 3,
+                  value: cmdText,
+                  onChange: (e2) => setCmdText(e2.target.value),
+                  placeholder: "\u8BF7\u8F93\u5165\u5177\u4F53\u63A8\u8FDB\u8981\u6C42\u6216\u6574\u6539\u6307\u793A\u2026"
+                }
+              )
+            }
+          )
+        ] }) : null
+      }
+    )
   ] });
 }
 
@@ -78016,12 +78130,13 @@ function PriorityPanel({ tasks = [], onOpenTask, onOpenAll }) {
 var import_react17 = __toESM(require("react"), 1);
 var import_jsx_runtime14 = require("react/jsx-runtime");
 var PRESET_QUESTIONS = [
-  "\u5F53\u524D\u8D85\u671F\u4E0E\u914D\u5408\u6EDE\u540E\u98CE\u9669\u96C6\u4E2D\u5728\u54EA\u4E9B\u90E8\u95E8\uFF1F",
-  "\u672C\u6708\u5373\u5C06\u5230\u671F\u7684\u91CD\u70B9\u4E8B\u9879\u6709\u54EA\u4E9B\uFF1F",
-  "\u901A\u4FE1\u4E2D\u5FC3\u4E0E\u6280\u53D1\u90E8\u627F\u529E\u8FDB\u5C55\u5982\u4F55\uFF1F"
+  "\u54EA\u4E9B\u90E8\u95E8\u4E3B\u529E\u4EFB\u52A1\u5B58\u5728\u8D85\u671F\uFF1F",
+  "\u5404\u90E8\u95E8\u914D\u5408\u534F\u540C\u6EDE\u540E\u60C5\u51B5\u5982\u4F55\uFF1F",
+  "\u672C\u6708\u5373\u5C06\u5230\u671F\u7684\u91CD\u70B9\u4E8B\u9879\u6709\u54EA\u4E9B\uFF1F"
 ];
 function QaBar({ viewMode, roleMode, scope, deptId, filter: filter2, onOpenTask }) {
   const [question, setQuestion] = (0, import_react17.useState)("");
+  const [askedText, setAskedText] = (0, import_react17.useState)("");
   const [busy, setBusy] = (0, import_react17.useState)(false);
   const [err, setErr] = (0, import_react17.useState)(null);
   const [result, setResult] = (0, import_react17.useState)(null);
@@ -78029,6 +78144,7 @@ function QaBar({ viewMode, roleMode, scope, deptId, filter: filter2, onOpenTask 
     const q = String(qText ?? question).trim();
     if (!q) return;
     setQuestion(q);
+    setAskedText(q);
     setBusy(true);
     setErr(null);
     try {
@@ -78050,73 +78166,91 @@ function QaBar({ viewMode, roleMode, scope, deptId, filter: filter2, onOpenTask 
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-qa-bar", "data-testid": "sup-ck-qa", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
-      "form",
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-panel sup-qa-win", "data-testid": "sup-ck-qa", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-panel__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-panel__title", children: "\u7763\u529E\u667A\u80FD\u95EE\u7B54" }),
+      result || err ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+        Button,
+        {
+          size: "sm",
+          variant: "ghost",
+          onClick: () => {
+            setResult(null);
+            setErr(null);
+            setAskedText("");
+          },
+          children: "\u6E05\u7A7A\u56DE\u7B54"
+        }
+      ) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-subtle", children: "\u5B9E\u65F6\u53F0\u8D26\u7A7F\u900F \xB7 \u7F16\u53F7\u76F4\u8FBE" })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-qa-win__presets", children: PRESET_QUESTIONS.map((pq) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+      "button",
       {
-        onSubmit: (e2) => {
-          e2.preventDefault();
-          ask(question);
-        },
-        style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { style: { fontWeight: 600, fontSize: "var(--q-fs-body-sm)", whiteSpace: "nowrap" }, children: "\u95EE\u7763\u529E" }),
-          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
-            Input,
-            {
-              value: question,
-              onChange: (e2) => setQuestion(e2.target.value),
-              placeholder: "\u57FA\u4E8E\u5F53\u524D\u7B5B\u9009\u53E3\u5F84\u63D0\u95EE\uFF08\u5982\uFF1A\u54EA\u4E9B\u4E8B\u9879\u5B58\u5728\u914D\u5408\u6EDE\u540E\uFF1F\uFF09\u2026",
-              style: { flex: 1, minWidth: 220 },
-              "data-testid": "sup-ck-qa-input"
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: PRESET_QUESTIONS.map((pq) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "ghost",
-              disabled: busy,
-              onClick: () => ask(pq),
-              children: pq
-            },
-            pq
-          )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { type: "submit", variant: "primary", icon: "send", busy, "data-testid": "sup-ck-qa-submit", children: "\u63D0\u95EE" })
-        ]
-      }
-    ),
-    err ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+        type: "button",
+        className: "sup-qa-chip",
+        disabled: busy,
+        onClick: () => ask(pq),
+        children: pq
+      },
+      pq
+    )) }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-qa-win__body", "data-testid": "sup-ck-qa-ans", children: err ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       InlineNotice,
       {
         tone: "danger",
         title: "\u95EE\u7B54\u8BF7\u6C42\u672A\u6210\u529F",
-        action: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "secondary", busy, onClick: () => ask(question), children: "\u91CD\u8BD5" }),
+        action: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "secondary", busy, onClick: () => ask(askedText || question), children: "\u91CD\u8BD5" }),
         children: err
       }
-    ) : null,
-    result ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8, paddingTop: 4, borderTop: "1px solid var(--q-line)" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-prose", children: result.answer }),
-      result.truncated ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", children: "\u63D0\u793A\uFF1A\u5F53\u524D\u53F0\u8D26\u89C4\u6A21\u8F83\u5927\uFF0C\u5DF2\u6309\u95EE\u9898\u5173\u952E\u8BCD\u4F18\u5148\u9009\u53D6\u524D 120 \u9879\u5173\u8054\u4E8B\u9879\u751F\u6210\u5206\u6790\u3002" }) : null,
-      (result.related_tasks || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-subtle", children: "\u5F15\u7528\u4E8B\u9879\uFF1A" }),
+    ) : busy ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", style: { padding: "18px 4px" }, children: "\u6B63\u5728\u7ED3\u5408\u5F53\u524D\u7B5B\u9009\u53E3\u5F84\u4E0B\u7684\u5B9E\u65F6\u53F0\u8D26\u751F\u6210\u5206\u6790\u2026" }) : result ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+      askedText ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-subtle", style: { fontWeight: 500 }, children: [
+        "\u95EE\uFF1A",
+        askedText
+      ] }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-prose", style: { whiteSpace: "pre-wrap" }, children: result.answer }),
+      result.truncated ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", children: "\u63D0\u793A\uFF1A\u5DF2\u6309\u5173\u952E\u8BCD\u4F18\u5148\u9009\u53D6\u524D 120 \u9879\u5173\u8054\u4E8B\u9879\u751F\u6210\u5206\u6790\u3002" }) : null,
+      (result.related_tasks || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", paddingTop: 4 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-subtle", children: "\u5173\u8054\u4E8B\u9879\uFF1A" }),
         result.related_tasks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
           Button,
           {
             size: "sm",
             variant: "secondary",
+            "data-testid": `sup-ck-qa-cite-${t.code}`,
             onClick: () => onOpenTask(t.id),
             children: [
               t.code,
               " \xB7 ",
-              t.title.slice(0, 16)
+              (t.title || "").slice(0, 14)
             ]
           },
           t.code
-        )),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => setResult(null), children: "\u6536\u8D77\u56DE\u7B54" })
+        ))
       ] }) : null
-    ] }) : null
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", style: { lineHeight: 1.65 }, children: "\u70B9\u51FB\u4E0A\u65B9\u5FEB\u6377\u95EE\u9898\u6216\u8F93\u5165\u7BA1\u7406\u95EE\u9898\uFF0C\u7CFB\u7EDF\u5C06\u7ED3\u5408\u5F53\u524D\u6743\u9650\u4E0E\u56FE\u8868\u7B5B\u9009\u53E3\u5F84\u6C47\u603B\u4E3B\u529E/\u914D\u5408\u8FDB\u5EA6\uFF0C\u5E76\u9644\u53EF\u70B9\u51FB\u7A7F\u900F\u7684\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u3002" }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+      "form",
+      {
+        className: "sup-qa-win__form",
+        onSubmit: (e2) => {
+          e2.preventDefault();
+          ask(question);
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+            Input,
+            {
+              value: question,
+              onChange: (e2) => setQuestion(e2.target.value),
+              placeholder: "\u8F93\u5165\u95EE\u9898\uFF0C\u5982\uFF1A\u6280\u672F\u53D1\u5C55\u90E8\u5728\u529E\u4EFB\u52A1\u8FDB\u5C55\u5982\u4F55\uFF1F",
+              style: { flex: 1, minWidth: 0 },
+              "data-testid": "sup-ck-qa-input"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { type: "submit", variant: "primary", icon: "send", busy, "data-testid": "sup-ck-qa-submit", children: "\u63D0\u95EE" })
+        ]
+      }
+    )
   ] });
 }
 
@@ -78244,7 +78378,7 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
 // src/features/cockpit/CockpitView.jsx
 var import_jsx_runtime16 = require("react/jsx-runtime");
 function CockpitView() {
-  const { refreshTick, openTask, openTaskList } = useSupData();
+  const { me, refreshTick, reload, openTask, openTaskList } = useSupData();
   const hostTheme = useHostTheme();
   const [ds, setDs] = (0, import_react19.useState)(null);
   const [loading, setLoading] = (0, import_react19.useState)(true);
@@ -78515,50 +78649,33 @@ function CockpitView() {
       "data-testid": "sup-view-body-cockpit",
       children: [
         /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-subhead", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
-            drillDeptId ? /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)(
-              Button,
-              {
-                size: "sm",
-                variant: "secondary",
-                icon: "arrowLeft",
-                onClick: () => {
-                  setDrillDeptId(null);
-                  setFilter((p) => ({ ...p, executor: null }));
-                },
-                children: [
-                  "\u8FD4\u56DE\u5168\u516C\u53F8 \xB7 \u5F53\u524D\uFF1A",
-                  drilledDeptName
-                ]
-              }
-            ) : ds?.scope_type === "leader" ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
-              Segmented,
-              {
-                items: [
-                  { value: "mine", label: "\u6211\u5206\u7BA1 / \u7275\u5934" },
-                  { value: "all", label: "\u5168\u516C\u53F8\u603B\u89C8" }
-                ],
-                value: effectiveViewMode,
-                onChange: setViewMode,
-                testId: "sup-ck-leader-scope"
-              }
-            ) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
-              Segmented,
-              {
-                items: [
-                  { value: "resp", label: "\u4E3B\u529E\u5C65\u7EA6" },
-                  { value: "coop", label: "\u914D\u5408\u534F\u540C" }
-                ],
-                value: roleMode,
-                onChange: (v) => {
-                  setRoleMode(v);
-                  setFilter((p) => ({ ...p, deptId: null, executor: null }));
-                },
-                testId: "sup-ck-role-mode"
-              }
-            )
-          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: drillDeptId ? /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)(
+            Button,
+            {
+              size: "sm",
+              variant: "secondary",
+              icon: "arrowLeft",
+              onClick: () => {
+                setDrillDeptId(null);
+                setFilter((p) => ({ ...p, executor: null }));
+              },
+              children: [
+                "\u8FD4\u56DE\u5168\u516C\u53F8 \xB7 \u5F53\u524D\uFF1A",
+                drilledDeptName
+              ]
+            }
+          ) : ds?.scope_type === "leader" ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+            Segmented,
+            {
+              items: [
+                { value: "mine", label: "\u6211\u5206\u7BA1 / \u7275\u5934" },
+                { value: "all", label: "\u5168\u516C\u53F8\u603B\u89C8" }
+              ],
+              value: effectiveViewMode,
+              onChange: setViewMode,
+              testId: "sup-ck-leader-scope"
+            }
+          ) : null }),
           /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
               DropdownMenu,
@@ -78613,13 +78730,17 @@ function CockpitView() {
             }
           )
         ] }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-ck-grid", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-ck-grid-mid", children: [
           /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
             RankingPanel,
             {
               tasks: filteredTasks,
               depts: ds?.departments || [],
               roleMode,
+              onRoleModeChange: (v) => {
+                setRoleMode(v);
+                setFilter((p) => ({ ...p, deptId: null, executor: null }));
+              },
               scopeDeptId: drillDeptId,
               selectedDeptId: filter2.deptId,
               selectedExecutor: filter2.executor,
@@ -78653,31 +78774,37 @@ function CockpitView() {
               onSelectDueDate: (dt) => setFilter((p) => ({ ...p, dueDate: dt })),
               chartTheme
             }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-ck-dock", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+            QaBar,
+            {
+              viewMode: effectiveViewMode,
+              roleMode,
+              scope: drillDeptId ? "dept" : ds?.scope,
+              deptId: drillDeptId,
+              filter: {
+                ...filter2,
+                roleMode,
+                visibleCatIds: [...visibleCatIds]
+              },
+              onOpenTask: openTask
+            }
           ),
           /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
             PriorityPanel,
             {
               tasks: filteredTasks,
+              me,
               onOpenTask: openTask,
-              onOpenAll: openTaskList
+              onOpenAll: openTaskList,
+              onDirectiveSent: async () => {
+                await Promise.all([loadDataset(), reload()]);
+              }
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
-          QaBar,
-          {
-            viewMode: effectiveViewMode,
-            roleMode,
-            scope: drillDeptId ? "dept" : ds?.scope,
-            deptId: drillDeptId,
-            filter: {
-              ...filter2,
-              roleMode,
-              visibleCatIds: [...visibleCatIds]
-            },
-            onOpenTask: openTask
-          }
-        ),
         /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
           WeeklyDueDrawer,
           {

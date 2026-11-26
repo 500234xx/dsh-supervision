@@ -19,7 +19,7 @@ import { QaBar } from './QaBar.jsx';
 import { WeeklyDueDrawer } from './WeeklyDueDrawer.jsx';
 
 export function CockpitView() {
-    const { refreshTick, openTask, openTaskList } = useSupData();
+    const { me, refreshTick, reload, openTask, openTaskList } = useSupData();
     const hostTheme = useHostTheme();
 
     const [ds, setDs] = useState(null);
@@ -342,19 +342,6 @@ export function CockpitView() {
                             testId="sup-ck-leader-scope"
                         />
                     ) : null}
-
-                    <Segmented
-                        items={[
-                            { value: 'resp', label: '主办履约' },
-                            { value: 'coop', label: '配合协同' },
-                        ]}
-                        value={roleMode}
-                        onChange={(v) => {
-                            setRoleMode(v);
-                            setFilter((p) => ({ ...p, deptId: null, executor: null }));
-                        }}
-                        testId="sup-ck-role-mode"
-                    />
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -410,11 +397,15 @@ export function CockpitView() {
                 </div>
             ) : null}
 
-            <div className="sup-ck-grid">
+            <div className="sup-ck-grid-mid">
                 <RankingPanel
                     tasks={filteredTasks}
                     depts={ds?.departments || []}
                     roleMode={roleMode}
+                    onRoleModeChange={(v) => {
+                        setRoleMode(v);
+                        setFilter((p) => ({ ...p, deptId: null, executor: null }));
+                    }}
                     scopeDeptId={drillDeptId}
                     selectedDeptId={filter.deptId}
                     selectedExecutor={filter.executor}
@@ -444,26 +435,32 @@ export function CockpitView() {
                     onSelectDueDate={(dt) => setFilter((p) => ({ ...p, dueDate: dt }))}
                     chartTheme={chartTheme}
                 />
+            </div>
+
+            <div className="sup-ck-dock">
+                <QaBar
+                    viewMode={effectiveViewMode}
+                    roleMode={roleMode}
+                    scope={drillDeptId ? 'dept' : ds?.scope}
+                    deptId={drillDeptId}
+                    filter={{
+                        ...filter,
+                        roleMode,
+                        visibleCatIds: [...visibleCatIds],
+                    }}
+                    onOpenTask={openTask}
+                />
 
                 <PriorityPanel
                     tasks={filteredTasks}
+                    me={me}
                     onOpenTask={openTask}
                     onOpenAll={openTaskList}
+                    onDirectiveSent={async () => {
+                        await Promise.all([loadDataset(), reload()]);
+                    }}
                 />
             </div>
-
-            <QaBar
-                viewMode={effectiveViewMode}
-                roleMode={roleMode}
-                scope={drillDeptId ? 'dept' : ds?.scope}
-                deptId={drillDeptId}
-                filter={{
-                    ...filter,
-                    roleMode,
-                    visibleCatIds: [...visibleCatIds],
-                }}
-                onOpenTask={openTask}
-            />
 
             <WeeklyDueDrawer
                 open={weeklyDrawerOpen}

@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import { Button, EmptyState, getChartTokens } from '@dsh-web/ui';
+import { Button, EmptyState, Segmented, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
 
 export function RankingPanel({
     tasks = [],
     depts = [],
     roleMode = 'resp',
+    onRoleModeChange,
     scopeDeptId = null,
     selectedDeptId = null,
     selectedExecutor = null,
@@ -124,21 +125,32 @@ export function RankingPanel({
         <div className="sup-panel" data-testid="sup-ck-ranking">
             <div className="sup-panel__head">
                 <span className="sup-panel__title">
-                    {scopeDeptId ? '部门执行人承接分布' : roleMode === 'coop' ? '部门配合协同排行' : '部门主办履约排行'}
+                    {scopeDeptId ? '部门执行人承接分布' : '部门履约排行'}
                 </span>
-                {selectedDeptId && !scopeDeptId && onDrillDept ? (
-                    <Button size="sm" variant="ghost" onClick={() => onDrillDept(selectedDeptId)}>
-                        进入该部门视图
-                    </Button>
-                ) : (
-                    <span className="q-subtle">点击柱条交叉筛选</span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {selectedDeptId && !scopeDeptId && onDrillDept ? (
+                        <Button size="sm" variant="ghost" onClick={() => onDrillDept(selectedDeptId)}>
+                            下钻部门
+                        </Button>
+                    ) : null}
+                    {onRoleModeChange ? (
+                        <Segmented
+                            items={[
+                                { value: 'resp', label: '主办履约' },
+                                { value: 'coop', label: '配合协同' },
+                            ]}
+                            value={roleMode}
+                            onChange={onRoleModeChange}
+                            testId="sup-ck-role-mode"
+                        />
+                    ) : null}
+                </div>
             </div>
             {rows.length === 0 ? (
                 <EmptyState icon="inbox" title="当前范围暂无支线数据" />
             ) : (
                 <EChartBox
-                    height={236}
+                    height={196}
                     option={option}
                     onBarOrSliceClick={(params) => {
                         const key = params?.data?.rawKey;

@@ -41,9 +41,9 @@ export function CategoryDonutPanel({
             },
             legend: {
                 orient: 'vertical',
-                right: 8,
+                right: 0,
                 top: 'middle',
-                textStyle: { color: tokens.text2, fontSize: 12 },
+                textStyle: { color: tokens.text2, fontSize: 11.5 },
                 icon: 'circle',
                 itemWidth: 8,
                 itemHeight: 8,
@@ -51,19 +51,19 @@ export function CategoryDonutPanel({
             graphic: [
                 {
                     type: 'text',
-                    left: '28%',
-                    top: '44%',
+                    left: '24%',
+                    top: '42%',
                     style: {
                         text: `${total}`,
                         textAlign: 'center',
                         fill: tokens.text1,
-                        fontSize: 22,
+                        fontSize: 20,
                         fontWeight: 600,
                     },
                 },
                 {
                     type: 'text',
-                    left: '28%',
+                    left: '24%',
                     top: '56%',
                     style: {
                         text: '事项总数',
@@ -77,8 +77,8 @@ export function CategoryDonutPanel({
                 {
                     name: '任务类别',
                     type: 'pie',
-                    radius: ['52%', '74%'],
-                    center: ['32%', '50%'],
+                    radius: ['50%', '72%'],
+                    center: ['28%', '50%'],
                     avoidLabelOverlap: true,
                     label: { show: false },
                     data: data.map((d) => {
@@ -111,7 +111,7 @@ export function CategoryDonutPanel({
                 <EmptyState icon="inbox" title="暂无统计任务" />
             ) : (
                 <EChartBox
-                    height={236}
+                    height={196}
                     option={option}
                     onBarOrSliceClick={(params) => {
                         const cid = params?.data?.catId;

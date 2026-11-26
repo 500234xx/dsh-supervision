@@ -44,7 +44,7 @@ flowchart LR
         subgraph WebApp["dsh-web-supervision 前端插件（青衡 DS + 领域模块化 src/）"]
             SHELL["app/ + vendor/ui-kit (@dsh-web/ui)<br/>QinghengRoot / Panel 角色自适应顶栏 / DataProvider / warmPlatformSession"]
             FEAT_CORE["features/{ledger,todo,task,create-import}<br/>首屏满宽台账 + 单行关注条 / 三组待办合并 / HoldBar + MyActionCard 统一抽屉"]
-            CKP_UI["features/cockpit/<br/>无框 MetricStrip + 2×2 联动面板 + data-theme=command 大屏 + 通栏问督办"]
+            CKP_UI["features/cockpit/<br/>无框 MetricStrip + 三列联动图表(排行内聚主配切换) + 首屏督办智能问答小窗口 + 大屏模式"]
             CFG_MR["features/{mreport,admin}<br/>960px 宽屏周月报创作抽屉(预览采纳+乐观锁) / 第5页签配置(类别·词库·模板) / 组织与权限"]
         end
     end
