@@ -3583,6 +3583,12 @@ def sup_attachment_serve(attachment_id: int, request: Request):
         ):
             return JSONResponse({"error": "附件不存在"}, status_code=404)
     raw = base64.b64decode(att["file_data"])
+    if request.query_params.get("preview_text") == "1":
+        try:
+            extracted = extract_text(att["file_name"], raw)
+        except Exception as exc:
+            return JSONResponse({"error": f"未能提取文档正文：{exc}"}, status_code=422)
+        return {"file_name": att["file_name"], "mime_type": att["mime_type"], "text": extracted}
     return _build_safe_file_response(
         raw, att["file_name"], att["mime_type"], want_download=download
     )

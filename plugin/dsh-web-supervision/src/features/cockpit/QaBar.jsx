@@ -20,7 +20,7 @@ export function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
         const onKeyDown = (e) => {
             if (e.key !== 'Escape') return;
             if (hasOverlayOpen) return;
-            if (document.querySelector('.q-drawer-backdrop, .q-modal-backdrop')) return;
+            if (document.querySelector('.q-scrim, .q-modal-wrap, .q-pop')) return;
             setOpen(false);
         };
         window.addEventListener('keydown', onKeyDown);
@@ -50,8 +50,13 @@ export function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
         }
         setBusy(true);
         try {
+            const recentHistory = turns
+                .filter((t) => !t.pending && !t.err && t.answer && t.id !== retryTurnId)
+                .slice(-4)
+                .map((t) => ({ q: t.q, answer: t.answer }));
             const payload = {
                 question: q,
+                history: recentHistory,
                 ...(qaCtx
                     ? {
                           view_mode: qaCtx.viewMode,

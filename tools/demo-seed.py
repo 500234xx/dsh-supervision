@@ -922,6 +922,85 @@ def main() -> None:
         assert rass.status_code == 201, rass.text
         approve_all_active(sess, t12_id, "steps")
 
+    # ---------------- Task 13: 双主办 + 双配合跨分管领导协同 + 中途修改演练 ----------------
+    t13_id, _, t13_new = ensure_task(
+        "建设全域信通设备数字孪生台账与跨专业告警闭环机制",
+        {
+            "category_id": cats["年度目标任务"],
+            "l1_cat": "数智赋能",
+            "l2_cat": "平台建设",
+            "l3_cat": "数字孪生",
+            "assign_date": LAST_MONDAY.isoformat(),
+            "resp_dept_ids": [depts["技术发展部"], depts["数字平台架构中心"]],
+            "coop_dept_ids": [depts["通信建设运维中心"], depts["安全监察部"]],
+            "issue_leaders": ["heyingchun"],
+            "included": True,
+            "remark": "多主多配与中途调整演练 · 双主办（技发部+平台中心）+ 双配合（通信中心+安监部先完免催），支持专责实测中途增删协办部门、改派经办人与取主办最晚时限",
+        },
+    )
+    if t13_new:
+        sess["lidehui"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['技术发展部']}/assign",
+            json={"executor": "liwenxin"},
+            timeout=15,
+        ).raise_for_status()
+        sess["shenzhenghua"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['数字平台架构中心']}/assign",
+            json={"executor": "linjing"},
+            timeout=15,
+        ).raise_for_status()
+        sess["liyou"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['通信建设运维中心']}/assign",
+            json={"executor": "zhouhang"},
+            timeout=15,
+        ).raise_for_status()
+        sess["chenyu"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['安全监察部']}/assign",
+            json={"executor": "wangrui"},
+            timeout=15,
+        ).raise_for_status()
+        ddl13_a = (TODAY + datetime.timedelta(days=18)).isoformat()
+        ddl13_b = (TODAY + datetime.timedelta(days=22)).isoformat()
+        sess["liwenxin"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['技术发展部']}/plan",
+            json={"standard": "完成核心机房与传输网元数字孪生模型标准字典及主数据贯通", "deadline": ddl13_a, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["linjing"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['数字平台架构中心']}/plan",
+            json={"standard": "建成跨专业告警统一汇聚总线与可视化拓扑联动看板", "deadline": ddl13_b, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["zhouhang"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['通信建设运维中心']}/plan",
+            json={"standard": "完成光传输网告警采集接口映射联调", "deadline": ddl13_a, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        sess["wangrui"].post(
+            f"{SUP}/tasks/{t13_id}/branches/{depts['安全监察部']}/plan",
+            json={"standard": "完成模型接口访问控制策略与脱敏合规审查", "deadline": ddl13_a, "freq": "weekly"},
+            timeout=15,
+        ).raise_for_status()
+        approve_all_active(sess, t13_id, "accept_steps")
+        s_admin.post(f"{SUP}/_cycle", json={"date": LAST_MONDAY.isoformat()}, timeout=20).raise_for_status()
+        det13 = s_insp.get(f"{SUP}/tasks/{t13_id}", timeout=15).json()
+        for rp in det13.get("reports", []):
+            if rp["state"] != "open":
+                continue
+            if rp["dept_id"] == depts["安全监察部"]:
+                sess["wangrui"].post(
+                    f"{SUP}/reports/{rp['id']}/submit",
+                    json={"report_status": "已完成", "progress_note": "已完成安全边界与接口脱敏策略审查备案，本配合支线先行结项。", "progress_pct": 100},
+                    timeout=15,
+                ).raise_for_status()
+            elif rp["dept_id"] == depts["技术发展部"]:
+                sess["liwenxin"].post(
+                    f"{SUP}/reports/{rp['id']}/submit",
+                    json={"report_status": "推进中", "progress_note": "已完成8类核心网元数字孪生主数据映射（完成率65%）。", "progress_pct": 65},
+                    timeout=15,
+                ).raise_for_status()
+        approve_all_active(sess, t13_id, "report_steps")
+
     # ==================== 第二轮拨期（本周一 + 今日）：生成本周待填报单并刷新超期/配合滞后标记 ====================
     s_admin.post(f"{SUP}/_cycle", json={"date": MONDAY.isoformat()}, timeout=20).raise_for_status()
     s_admin.post(f"{SUP}/_cycle", json={"date": TODAY.isoformat()}, timeout=20).raise_for_status()

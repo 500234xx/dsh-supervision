@@ -6,6 +6,7 @@ import {
     FileDropzone,
     Input,
     Modal,
+    Segmented,
     StatusDot,
     Tag,
     Textarea,
@@ -53,6 +54,7 @@ export function ChangesAssessSection({
     const [chBusy, setChBusy] = useState(false);
 
     // 考核表单状态
+    const [asType, setAsType] = useState('正向激励');
     const [asNote, setAsNote] = useState('');
     const [asFiles, setAsFiles] = useState([]);
     const [asBusy, setAsBusy] = useState(false);
@@ -105,17 +107,19 @@ export function ChangesAssessSection({
         }
         setAsBusy(true);
         try {
-            await supApi(`/tasks/${detail.id}/assess`, {
+            const rawNote = asNote.trim();
+            const prefixedNote = rawNote.startsWith('【') ? rawNote : `【${asType}】${rawNote}`;
+            const res = await supApi(`/tasks/${detail.id}/assess`, {
                 method: 'POST',
                 body: {
-                    note: asNote.trim(),
+                    note: prefixedNote,
                     attachments: asFiles,
                 },
             });
             setAsNote('');
             setAsFiles([]);
             onCloseAssessModal();
-            toast?.('任务考核已发起');
+            toast?.(res?.status === 'archived' ? '任务考核已备案归档' : '任务考核已提交逐级签批');
             await onReload();
         } catch (err) {
             toast?.(err.message || '发起考核失败', 'danger');
@@ -150,6 +154,21 @@ export function ChangesAssessSection({
                                 {c.new_freq ? <span>新频率：{FREQ_LABELS[c.new_freq] || c.new_freq}</span> : null}
                                 {c.new_criteria ? <span>新标准：{c.new_criteria}</span> : null}
                             </div>
+                            {(c.attachments || []).length > 0 ? (
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                                    {c.attachments.map((att) => (
+                                        <Button
+                                            key={att.id}
+                                            size="sm"
+                                            variant="secondary"
+                                            icon="paperclip"
+                                            onClick={() => onPreviewAttachment(att)}
+                                        >
+                                            {att.file_name}
+                                        </Button>
+                                    ))}
+                                </div>
+                            ) : null}
                         </div>
                     ))}
                 </section>
@@ -299,6 +318,17 @@ export function ChangesAssessSection({
                 }
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Field label="考核性质">
+                        <Segmented
+                            items={[
+                                { value: '正向激励', label: '正向激励（通报表扬）' },
+                                { value: '负向问责', label: '负向问责（督办通报）' },
+                            ]}
+                            value={asType}
+                            onChange={setAsType}
+                            testId="sup-assess-type"
+                        />
+                    </Field>
                     <Field label="考核说明" required>
                         <Textarea
                             rows={3}

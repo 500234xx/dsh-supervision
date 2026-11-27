@@ -490,7 +490,7 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
 def test_decision_a2_seed_titles_deprefixed_and_match_trial_kit_excel_1to1():
     seed_src = (REPO_ROOT / "tools/demo-seed.py").read_text(encoding="utf-8")
     seed_titles = re.findall(r'ensure_task\(\s*"([^"]+)"', seed_src)
-    assert len(seed_titles) == 12, f"demo-seed.py 应包含 12 条预置任务，实际 {len(seed_titles)}"
+    assert len(seed_titles) == 13, f"demo-seed.py 应包含 13 条预置任务，实际 {len(seed_titles)}"
     for t in seed_titles:
         assert not t.startswith("【"), f"预置任务标题严禁保留【...】前缀: {t}"
         assert not re.search(r"\b[12]\.[123]\b", t), f"预置任务标题严禁出现 1.1~2.3 规格编号: {t}"
@@ -514,8 +514,8 @@ def test_decision_a2_seed_titles_deprefixed_and_match_trial_kit_excel_1to1():
         seq_tag = str(ws_tasks.cell(r, 1).value or "")
         if re.fullmatch(r"T\d+(?:\s*·\s*G[A-Z0-9]{11})?", seq_tag):
             excel_titles.append(ws_tasks.cell(r, 5).value)
-    assert len(excel_titles) == 12
-    assert set(excel_titles) == set(seed_titles), "速查表 Excel 中的 T1~T12 标题集合必须与 demo-seed.py 1:1 完全一致"
+    assert len(excel_titles) == 13
+    assert set(excel_titles) == set(seed_titles), "速查表 Excel 中的 T1~T13 标题集合必须与 demo-seed.py 1:1 完全一致"
 
 
 def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_export_ids():

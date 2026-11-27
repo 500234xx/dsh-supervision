@@ -1,13 +1,13 @@
 # dsh-supervision
 
-平级底座仓 `/Users/D/Desktop/dsh-web-intranet`（「信通千问」）之上的独立业务应用仓：**「智能督察督办」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、唯一模型池网关、资料库/工具箱/数字员工与静态合规审计；本仓作为独立 GUI **「业务应用」** 按 ISC 组织授权直挂侧栏，负责督办全生命周期（一二级分类词库与自定义类别字段、Fail-Loud 纪要识文与固定任务编号立项、1.2 主配同构落实与后置合并审批、定时周期填报与 AI 质检、变更/专责直改/双推最新要求/专项考核、两级交叉联动驾驶舱与内嵌问数发令、免锁周月报汇编导出）。
+平级底座仓 `/Users/D/Desktop/dsh-web-intranet`（「信通千问」）之上的独立业务应用仓：**「智能督察督办」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、唯一模型池网关、资料库/工具箱/数字员工与静态合规审计；本仓作为独立 GUI **「业务应用」** 按 ISC 组织授权直挂侧栏，负责督办全生命周期（一二级分类词库与自定义类别字段、Fail-Loud 纪要识文与固定任务编号立项、1.2 主配同构落实与后置合并审批、定时周期填报与 AI 质检、变更/专责直改/双推最新要求/专项考核、两级交叉联动驾驶舱与悬浮智能问答、免锁周月报汇编导出）。
 
 ## 与底座的挂载契约及跨仓联调规矩
 
 1. **三大标准挂载契约（零侵入底座）**：
    - **服务与路由**：经 `compose.yml` 的 `DSH_SEED_SERVICES` 向底座自注册，统一从 `:8000/services/supervision/*` 同源暴露。
-   - **身份与名录**：不自建账号体系，复用底座签发的 `dsh-platform-session` 共用 Cookie 与实例 `JUPYTERHUB_API_TOKEN`；**严禁直连底座表 SQL 或越界调 `/hub/api-ext/*`**，100% 经底座标准只读接口 `GET /api/idp/directory` 与 `/api/idp/user_groups` 消费组织及人员。
-   - **业务应用组织级装载**：`tools/toolbox/` 内每类包**仅保留唯一现行最新版本 `.tgz`**，其中 `dsh-web-supervision` 作为业务应用经底座 `/ops` 按 ISC 组织子树授权并在实例启动期自动履约挂载侧栏（督办智能问答内聚于驾驶舱页，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
+   - **身份与名录**：不自建账号体系，复用底座签发的 `dsh-platform-session` 共用 Cookie 与宿主代理 `Symbol.for('dsh.hostHubToken')`；**严禁直连底座表 SQL 或越界调 `/hub/api-ext/*`**，100% 经底座标准只读接口 `GET /api/idp/directory` 与 `/api/idp/user_groups` 消费组织及人员。
+   - **业务应用组织级装载**：`tools/toolbox/` 内每类包**仅保留唯一现行最新版本 `.tgz`**，其中 `dsh-web-supervision` 作为业务应用经底座 `/ops` 按 ISC 组织子树授权并在实例启动期自动履约挂载侧栏（督办智能问答以右下角悬浮小窗内聚于本应用全局，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
 2. **跨仓边界与联调**：
    - 本仓会话可**只读查阅**底座仓 `/Users/D/Desktop/dsh-web-intranet/GLOSSARY.md`、`docs/specs/platform.md`、`docs/adr/` 对齐契约，但**严禁在本仓会话中跨仓修改底座代码**；若需底座调整或新增通用契约，先向维护者提出契约需求由底座仓先行落地。
    - 本机只有一套 `:8000` Docker 栈（项目名 `dsh-web`），联调时必须用下方双 `-f` 命令叠加底座编排起栈（勿与底座会话并发抢占启停）；凡改动 `plugin/` 前端或 MCP 包，须重跑构建、`npm pack` 替换 `tools/toolbox/` 旧包、重新上架并 `docker restart dsh-web-<账号>` 让 `fulfill-plugins.sh` 升级生效后再走浏览器验证。

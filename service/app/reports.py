@@ -353,7 +353,8 @@ def sup_attention(request: Request):
                 " JOIN sup_tasks t ON t.id = c.task_id"
                 " JOIN sup_reports r ON r.id = c.report_id"
                 " LEFT JOIN sup_task_depts d ON d.task_id = r.task_id AND d.dept_id = r.dept_id"
-                " WHERE c.has_issue ORDER BY c.id DESC"
+                " WHERE c.has_issue AND t.stage != 'archived' AND r.status != 'voided'"
+                " ORDER BY c.id DESC"
             )
         ).mappings().all()
     return {

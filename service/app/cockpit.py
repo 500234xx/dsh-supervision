@@ -862,17 +862,29 @@ async def sup_cockpit_qa(request: Request):
         ),
     }
 
+    raw_history = (body or {}).get("history") if isinstance((body or {}).get("history"), list) else []
+    clean_history = [
+        {"q": str(h.get("q") or "")[:200], "answer": str(h.get("answer") or "")[:400]}
+        for h in raw_history[-4:]
+        if isinstance(h, dict) and str(h.get("q") or "").strip()
+    ]
+
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            "你是国网信通公司督办驾驶舱的「督办智能问答」决策参谋。请严格依据给定的实时督办台账 JSON（含唯一任务编号 code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）回答问题：\n"
+            "你是国网信通公司督办驾驶舱的「督办智能问答」决策参谋。请严格依据给定的实时督办台账 JSON（含唯一任务编号 code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
             "1. 严禁编造任何不在台账中的任务编号或虚假数字；\n"
             "2. 提及具体任务时，必须在正文中用方括号引用其固定任务编号，例如 `[G0S78Q2KQPKW]`；\n"
             "3. 统计口径严守：全盘按唯一任务编号去重，部门主办与配合分账表述；\n"
             "4. 严格只返回合法 JSON 对象：\n"
             '{"answer":"简练专业的 Markdown 分析结论（250字以内，含 [任务编号] 引用）","cited_codes":["命中的任务编号1","命中的任务编号2"]}',
             json.dumps(
-                {"question": question, "summary": summary, "ledger_tasks": compact_tasks},
+                {
+                    "question": question,
+                    **({"history": clean_history} if clean_history else {}),
+                    "summary": summary,
+                    "ledger_tasks": compact_tasks,
+                },
                 ensure_ascii=False,
             ),
             expect_type=dict,

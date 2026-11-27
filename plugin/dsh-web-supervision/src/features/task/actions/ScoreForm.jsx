@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Field, Segmented, StatusDot, Tag, Textarea, useToast } from '@dsh-web/ui';
+import { Button, Field, Segmented, StatusDot, Tag, Textarea, useConfirm, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { SCORE_TIERS } from '../../../lib/status.js';
 
 export function ScoreForm({ action, lines = [], onDone }) {
     const toast = useToast();
+    const confirm = useConfirm();
     const scoreRequired = Boolean(action.score_required);
 
     const initialScores = useMemo(() => {
@@ -28,6 +29,21 @@ export function ScoreForm({ action, lines = [], onDone }) {
             toast?.('评定含「未完成」或退回时必须填写具体整改要求', 'danger');
             return;
         }
+        if (decision === 'approve' && scoreRequired && confirm) {
+            const summaryLines = lines
+                .map((l) => {
+                    const sc = l.score_locked ? `${l.score}（前轮已锁）` : branchScores[String(l.dept_id)] || '优秀';
+                    return `· [${l.kind === 'resp' ? '主办' : '配合'}] ${l.dept_name}：${sc}`;
+                })
+                .join('\n');
+            const ok = await confirm({
+                title: hasIncomplete ? '确认评定并退回未完成支线整改？' : '确认四档销项评定结果并归档？',
+                body: `${summaryLines}\n\n${hasIncomplete ? '未完成支线将退回继续整改，已达标支线评分自动锁定。' : '全部支线均已达标，确认后本督办事项正式归档结项。'}`,
+                confirmText: hasIncomplete ? '确认并局部退回' : '确认归档',
+                cancelText: '返回核对',
+            });
+            if (!ok) return;
+        }
         setBusy(decision);
         try {
             let payload;
@@ -38,13 +54,13 @@ export function ScoreForm({ action, lines = [], onDone }) {
                         comment: comment.trim(),
                     };
                 } else {
-                    const unlockedRespScores = lines
-                        .filter((l) => !l.score_locked && l.kind === 'resp')
-                        .map((l) => branchScores[String(l.dept_id)])
+                    const allRespScores = lines
+                        .filter((l) => l.kind === 'resp')
+                        .map((l) => (l.score_locked ? l.score : branchScores[String(l.dept_id)]))
                         .filter(Boolean);
                     const mainScore = hasIncomplete
                         ? '未完成'
-                        : unlockedRespScores[0] || Object.values(branchScores)[0] || '优秀';
+                        : allRespScores[0] || Object.values(branchScores)[0] || '优秀';
                     payload = {
                         action: 'approve',
                         score: mainScore,

@@ -92,19 +92,21 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                 </div>
             ) : null}
 
-            {isInspector && latestRep?.check?.has_issue ? (
+            {latestRep?.check?.has_issue ? (
                 <InlineNotice
                     tone="warn"
                     title={`质量诊断 · ${latestRep.check.category || '需关注'}`}
                     action={
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            busy={qcBusyId === latestRep.id}
-                            onClick={() => triggerManualQc(latestRep.id)}
-                        >
-                            重新检测
-                        </Button>
+                        isInspector ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                busy={qcBusyId === latestRep.id}
+                                onClick={() => triggerManualQc(latestRep.id)}
+                            >
+                                重新检测
+                            </Button>
+                        ) : null
                     }
                 >
                     {latestRep.check.opinion || latestRep.check.note}
