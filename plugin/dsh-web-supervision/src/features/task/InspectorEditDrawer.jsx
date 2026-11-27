@@ -133,6 +133,12 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
             toast?.('请至少保留一个主办部门', 'danger');
             return;
         }
+        for (const cf of customFields) {
+            if (cf.required && !String(extra[cf.key] ?? '').trim()) {
+                toast?.(`请填写必填项「${cf.label}」`, 'danger');
+                return;
+            }
+        }
         setBusy(true);
         try {
             await supApi(`/tasks/${detail.id}`, {

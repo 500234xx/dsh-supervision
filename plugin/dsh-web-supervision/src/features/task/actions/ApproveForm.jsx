@@ -1,6 +1,36 @@
 import React, { useState } from 'react';
-import { Button, Field, Textarea, useToast } from '@dsh-web/ui';
+import { Button, Field, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
+
+function SummaryGroupBlock({ label, tagLabel, items = [] }) {
+    if (!items.length) return null;
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="q-subtle" style={{ fontWeight: 600 }}>{label}</div>
+            {items.map((it) => (
+                <div
+                    key={it.dept_id || it.dept_name}
+                    style={{
+                        background: 'var(--q-bg)',
+                        padding: '8px 12px',
+                        borderRadius: 'var(--q-r-md)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                    }}
+                >
+                    <div className="q-cell-meta">
+                        <Tag>{tagLabel}</Tag>
+                        <strong>{it.dept_name}</strong>
+                        {it.deadline ? <span>· 时限 {it.deadline}</span> : null}
+                        {it.freq_label ? <span>· {it.freq_label}反馈</span> : null}
+                    </div>
+                    {it.standard ? <div className="q-prose">{it.standard}</div> : null}
+                </div>
+            ))}
+        </div>
+    );
+}
 
 export function ApproveForm({ action, onDone }) {
     const toast = useToast();
@@ -30,9 +60,55 @@ export function ApproveForm({ action, onDone }) {
         }
     };
 
+    const summaryGroups = action.summary_groups;
+    const planSummary = action.plan_summary;
+    const changeSummary = action.change_summary;
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {action.prefill_note ? (
+            {summaryGroups ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <SummaryGroupBlock label="责任部门承接方案" tagLabel="主办" items={summaryGroups.resp} />
+                    <SummaryGroupBlock label="配合部门协同方案" tagLabel="配合" items={summaryGroups.coop} />
+                </div>
+            ) : planSummary ? (
+                <div
+                    style={{
+                        background: 'var(--q-bg)',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--q-r-md)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                    }}
+                >
+                    <div className="q-cell-meta">
+                        {planSummary.dept_name ? <strong>{planSummary.dept_name}</strong> : null}
+                        {planSummary.deadline ? <span>时限：{planSummary.deadline}</span> : null}
+                        {planSummary.freq_label ? <span>频率：{planSummary.freq_label}</span> : null}
+                    </div>
+                    {planSummary.standard ? <div className="q-prose">{planSummary.standard}</div> : null}
+                </div>
+            ) : changeSummary ? (
+                <div
+                    style={{
+                        background: 'var(--q-bg)',
+                        padding: '10px 12px',
+                        borderRadius: 'var(--q-r-md)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                    }}
+                >
+                    <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                        {changeSummary.dept_name ? <strong>{changeSummary.dept_name}</strong> : null}
+                        {changeSummary.new_deadline ? <span>新时限：{changeSummary.new_deadline}</span> : null}
+                        {changeSummary.new_freq_label ? <span>新频率：{changeSummary.new_freq_label}</span> : null}
+                    </div>
+                    {changeSummary.new_criteria ? <div className="q-prose">新标准：{changeSummary.new_criteria}</div> : null}
+                    {changeSummary.reason ? <div className="q-prose">变更理由：{changeSummary.reason}</div> : null}
+                </div>
+            ) : action.prefill_note ? (
                 <div className="q-prose" style={{ background: 'var(--q-bg)', padding: '10px 12px', borderRadius: 'var(--q-r-md)' }}>
                     {action.prefill_status ? <strong style={{ marginRight: 8 }}>[{action.prefill_status}]</strong> : null}
                     {action.prefill_note}

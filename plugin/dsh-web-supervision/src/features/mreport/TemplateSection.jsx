@@ -10,6 +10,7 @@ import {
     StatusDot,
     Switch,
     TableSkeleton,
+    Textarea,
     useToast,
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
@@ -96,6 +97,21 @@ export function TemplateSection({ canEdit = true }) {
                 .map((c) => c.trim())
                 .filter(Boolean),
         }));
+        for (let i = 0; i < tables.length; i += 1) {
+            const tb = tables[i];
+            if (!tb.name) {
+                toast?.(`请填写附表 ${i + 1} 名称`, 'danger');
+                return;
+            }
+            if (tb.columns.length === 0) {
+                toast?.(`请为「${tb.name}」至少配置 1 个列头`, 'danger');
+                return;
+            }
+            if (tb.columns.length > 6) {
+                toast?.(`「${tb.name}」最多支持 6 列（当前 ${tb.columns.length} 列）`, 'danger');
+                return;
+            }
+        }
         setBusy(true);
         try {
             if (editing.id) {
@@ -223,8 +239,7 @@ export function TemplateSection({ canEdit = true }) {
                             />
                         </Field>
                         <Field label="正文章节（每行一个章节标题）" required>
-                            <textarea
-                                className="q-textarea"
+                            <Textarea
                                 rows={4}
                                 value={editing.sectionsText}
                                 onChange={(e) => setEditing((p) => ({ ...p, sectionsText: e.target.value }))}

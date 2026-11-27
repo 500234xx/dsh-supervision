@@ -192,7 +192,10 @@ export function OrgAdminView() {
     };
 
     const handleCreateDept = async () => {
-        if (!newDeptName.trim()) return;
+        if (!newDeptName.trim()) {
+            toast?.('请输入部门名称', 'danger');
+            return;
+        }
         setDeptBusy(true);
         try {
             await rootApi('/admin/departments', {

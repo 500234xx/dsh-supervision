@@ -127,6 +127,20 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             toast?.('候选清单为空，无法发布', 'danger');
             return;
         }
+        for (let i = 0; i < candidates.length; i += 1) {
+            const c = candidates[i] || {};
+            if (!String(c.title || '').trim()) {
+                toast?.(`事项 #${i + 1} 的任务内容不能为空`, 'danger');
+                return;
+            }
+            const hasResp =
+                (c.resp_dept_ids && c.resp_dept_ids.length > 0) ||
+                (c.dept_names && c.dept_names.length > 0);
+            if (!c.code && !hasResp) {
+                toast?.(`事项 #${i + 1} 尚未选择主办部门，请核对补齐后再确认发布`, 'danger');
+                return;
+            }
+        }
         setConfirmBusy(true);
         try {
             const res = await supApi(`/imports/${importId}/confirm`, {

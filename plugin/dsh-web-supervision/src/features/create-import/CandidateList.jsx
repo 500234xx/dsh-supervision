@@ -106,13 +106,18 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     multiple
                                     searchable
                                     value={cand.resp_dept_ids || []}
-                                    onChange={(vals) =>
+                                    onChange={(vals) => {
+                                        const nextResp = vals.map(Number);
+                                        const nextRespSet = new Set(nextResp);
                                         updateAt(idx, {
-                                            resp_dept_ids: vals.map(Number),
+                                            resp_dept_ids: nextResp,
+                                            coop_dept_ids: (cand.coop_dept_ids || []).filter(
+                                                (id) => !nextRespSet.has(Number(id)),
+                                            ),
                                             dept_names: undefined,
                                             unresolved_resp_depts: [],
-                                        })
-                                    }
+                                        });
+                                    }}
                                     options={deptOptions}
                                     placeholder="选择主办部门"
                                 />
@@ -124,12 +129,16 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     value={cand.coop_dept_ids || []}
                                     onChange={(vals) =>
                                         updateAt(idx, {
-                                            coop_dept_ids: vals.map(Number),
+                                            coop_dept_ids: vals
+                                                .map(Number)
+                                                .filter((id) => !(cand.resp_dept_ids || []).includes(id)),
                                             assist_names: undefined,
                                             unresolved_coop_depts: [],
                                         })
                                     }
-                                    options={deptOptions}
+                                    options={deptOptions.filter(
+                                        (o) => !(cand.resp_dept_ids || []).includes(Number(o.value)),
+                                    )}
                                     placeholder="可选配合部门"
                                 />
                             </Field>

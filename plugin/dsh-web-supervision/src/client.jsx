@@ -33,11 +33,22 @@ function SideBadge({ anchorRef, compact }) {
                     if (alive && b) setCount((b.todos || []).length);
                 })
                 .catch(() => {});
+        const onSync = (e) => {
+            if (alive && typeof e?.detail?.count === 'number') {
+                setCount(e.detail.count);
+            }
+        };
         poll();
         const iv = setInterval(poll, 20000);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('dsh-sup-todos-sync', onSync);
+        }
         return () => {
             alive = false;
             clearInterval(iv);
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('dsh-sup-todos-sync', onSync);
+            }
         };
     }, []);
 

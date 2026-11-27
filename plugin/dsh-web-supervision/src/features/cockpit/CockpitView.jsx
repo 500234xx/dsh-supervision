@@ -107,21 +107,13 @@ export function CockpitView() {
         });
     }, [ds?.tasks, ds?.scope_type, visibleCatIds, effectiveViewMode]);
 
-    // 交叉图表联动过滤后的最终任务集
-    const filteredTasks = useMemo(() => {
+    // 排行面板数据源：应用除部门/执行人自身点击外的联动条件，保持全部对比柱条可见并通过透明度高亮选中柱条
+    const rankingScopedTasks = useMemo(() => {
         const today = ds?.bounds?.today || '';
         const monthEnd = ds?.bounds?.month_end || '';
         return baseScopedTasks.filter((tk) => {
             if (filter.categoryId != null && Number(tk.category_id) !== Number(filter.categoryId)) {
                 return false;
-            }
-            if (filter.deptId != null) {
-                const targetList = roleMode === 'coop' ? tk.coop_dept_ids || [] : tk.resp_dept_ids || [];
-                if (!targetList.includes(Number(filter.deptId))) return false;
-            }
-            if (filter.executor != null) {
-                const brs = roleMode === 'coop' ? tk.coop_branches || [] : tk.resp_branches || [];
-                if (!brs.some((b) => (b.executor || '__unassigned__') === filter.executor)) return false;
             }
             if (filter.dueDate != null) {
                 if (roleMode === 'coop') {
@@ -130,8 +122,8 @@ export function CockpitView() {
                     return false;
                 }
             }
-            if (filter.kpiMode === 'overdue' && !tk.overdue) return false;
-            if (filter.kpiMode === 'coop_lag' && !(tk.coop_lag_depts || []).length) return false;
+            if (filter.kpiMode === 'overdue' && (tk.done || !tk.overdue)) return false;
+            if (filter.kpiMode === 'coop_lag' && (tk.done || !(tk.coop_lag_depts || []).length)) return false;
             if (
                 filter.kpiMode === 'due_month' &&
                 (tk.done || !tk.deadline || tk.deadline < today || tk.deadline > monthEnd)
@@ -140,7 +132,22 @@ export function CockpitView() {
             }
             return true;
         });
-    }, [baseScopedTasks, filter, roleMode, ds?.bounds]);
+    }, [baseScopedTasks, filter.categoryId, filter.dueDate, filter.kpiMode, roleMode, ds?.bounds]);
+
+    // 交叉图表联动过滤后的最终任务集
+    const filteredTasks = useMemo(() => {
+        return rankingScopedTasks.filter((tk) => {
+            if (filter.deptId != null) {
+                const targetList = roleMode === 'coop' ? tk.coop_dept_ids || [] : tk.resp_dept_ids || [];
+                if (!targetList.includes(Number(filter.deptId))) return false;
+            }
+            if (filter.executor != null) {
+                const brs = roleMode === 'coop' ? tk.coop_branches || [] : tk.resp_branches || [];
+                if (!brs.some((b) => (b.executor || '__unassigned__') === filter.executor)) return false;
+            }
+            return true;
+        });
+    }, [rankingScopedTasks, filter.deptId, filter.executor, roleMode]);
 
     const filteredTaskIds = useMemo(() => new Set(filteredTasks.map((t) => t.id)), [filteredTasks]);
 
@@ -404,7 +411,7 @@ export function CockpitView() {
 
             <div className="sup-ck-grid">
                 <RankingPanel
-                    tasks={filteredTasks}
+                    tasks={rankingScopedTasks}
                     depts={ds?.departments || []}
                     roleMode={roleMode}
                     onRoleModeChange={(v) => {
@@ -418,7 +425,7 @@ export function CockpitView() {
                     onSelectDept={(did) => setFilter((p) => ({ ...p, deptId: did }))}
                     onDrillDept={(did) => {
                         setDrillDeptId(did);
-                        setFilter((p) => ({ ...p, deptId: null }));
+                        setFilter((p) => ({ ...p, deptId: null, executor: null }));
                     }}
                     onSelectExecutor={(ex) => setFilter((p) => ({ ...p, executor: ex }))}
                     chartTheme={hostTheme}

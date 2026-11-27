@@ -3,13 +3,13 @@ export const PANEL_ID = 'dsh-web-supervision/panel';
 
 const ZH_DICT = {
     panel: '督办',
-    needLogin: '登录状态已过期，请先完成统一身份认证：',
+    needLogin: '请重新完成统一身份认证后再进入督办工作台。',
     loginPlatform: '前往登录',
 };
 
 const EN_DICT = {
     panel: '督办',
-    needLogin: '登录状态已过期，请先完成统一身份认证：',
+    needLogin: '请重新完成统一身份认证后再进入督办工作台。',
     loginPlatform: '前往登录',
 };
 

@@ -88,6 +88,15 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
             toast?.('状态选为「延期」时必须填写延期情况说明', 'danger');
             return;
         }
+        let parsedPct = null;
+        if (showPct && progressPct !== '') {
+            const pctNum = Number(progressPct);
+            if (!Number.isFinite(pctNum) || pctNum < 0 || pctNum > 100) {
+                toast?.('形象进度须在 0–100% 之间', 'danger');
+                return;
+            }
+            parsedPct = Math.round(pctNum);
+        }
         setSubmitBusy(true);
         try {
             await supApi(`/reports/${action.report_id}/submit`, {
@@ -95,7 +104,7 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
                 body: {
                     report_status: reportStatus,
                     progress_note: progressNote.trim(),
-                    progress_pct: showPct && progressPct !== '' ? Number(progressPct) : null,
+                    progress_pct: parsedPct,
                     delay_note: delayNote.trim(),
                     attachments,
                     sync_linked: syncLinked,

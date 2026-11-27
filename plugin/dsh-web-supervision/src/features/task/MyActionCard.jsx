@@ -77,6 +77,7 @@ export function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
                     taskId={detail.id}
                     action={cur}
                     catFields={catFields}
+                    initialLinkedCodes={(detail.links || []).map((l) => l.code).filter(Boolean)}
                     onDone={onDone}
                     onDirtyChange={onDirtyChange}
                 />

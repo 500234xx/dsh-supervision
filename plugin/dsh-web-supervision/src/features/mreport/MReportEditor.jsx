@@ -5,7 +5,6 @@ import {
     Drawer,
     EmptyState,
     Field,
-    Input,
     InlineNotice,
     Modal,
     StatusDot,
@@ -415,12 +414,13 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                                                     return (
                                                                         <td key={c}>
                                                                             {isEditableProg ? (
-                                                                                <Input
-                                                                                    size="sm"
+                                                                                <Textarea
+                                                                                    rows={2}
                                                                                     value={row[c] || ''}
                                                                                     onChange={(e) =>
                                                                                         updateTableCell(tIdx, rIdx, c, e.target.value)
                                                                                     }
+                                                                                    style={{ minHeight: 52, minWidth: 200 }}
                                                                                 />
                                                                             ) : (
                                                                                 <span className={isLockedCode ? 'q-mono' : undefined}>

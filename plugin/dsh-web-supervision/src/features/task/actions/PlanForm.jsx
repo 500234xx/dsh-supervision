@@ -4,13 +4,15 @@ import { supApi } from '../../../app/api.js';
 import { FREQ_OPTIONS } from '../../../lib/status.js';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
-export function PlanForm({ taskId, action, catFields, onDone, onDirtyChange }) {
+export function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], onDone, onDirtyChange }) {
     const toast = useToast();
     const needStandard = catFields?.standard !== false;
     const [standard, setStandard] = useState(action.prefill_note || '');
     const [deadline, setDeadline] = useState(action.prefill_deadline || '');
     const [freq, setFreq] = useState(action.prefill_freq || 'weekly');
-    const [similarCodes, setSimilarCodes] = useState([]);
+    const [similarCodes, setSimilarCodes] = useState(() =>
+        Array.from(new Set((initialLinkedCodes || []).filter(Boolean))),
+    );
     const [simOpen, setSimOpen] = useState(false);
     const [busy, setBusy] = useState(false);
 
@@ -100,7 +102,10 @@ export function PlanForm({ taskId, action, catFields, onDone, onDirtyChange }) {
                         <Tag
                             key={cd}
                             icon="link"
-                            onRemove={() => setSimilarCodes((prev) => prev.filter((x) => x !== cd))}
+                            onRemove={() => {
+                                setSimilarCodes((prev) => prev.filter((x) => x !== cd));
+                                markDirty();
+                            }}
                         >
                             {cd}
                         </Tag>
@@ -119,6 +124,7 @@ export function PlanForm({ taskId, action, catFields, onDone, onDirtyChange }) {
                     selectedCodes={similarCodes}
                     onSelectCode={(cd) => {
                         setSimilarCodes((prev) => (prev.includes(cd) ? prev : [...prev, cd]));
+                        markDirty();
                     }}
                     onClose={() => setSimOpen(false)}
                 />

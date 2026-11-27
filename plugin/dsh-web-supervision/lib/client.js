@@ -1389,12 +1389,12 @@ var NS = "dsh-web-supervision";
 var PANEL_ID = "dsh-web-supervision/panel";
 var ZH_DICT = {
   panel: "\u7763\u529E",
-  needLogin: "\u767B\u5F55\u72B6\u6001\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5148\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\uFF1A",
+  needLogin: "\u8BF7\u91CD\u65B0\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u7763\u529E\u5DE5\u4F5C\u53F0\u3002",
   loginPlatform: "\u524D\u5F80\u767B\u5F55"
 };
 var EN_DICT = {
   panel: "\u7763\u529E",
-  needLogin: "\u767B\u5F55\u72B6\u6001\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5148\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\uFF1A",
+  needLogin: "\u8BF7\u91CD\u65B0\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u7763\u529E\u5DE5\u4F5C\u53F0\u3002",
   loginPlatform: "\u524D\u5F80\u767B\u5F55"
 };
 var LOCALE_MESSAGES = {
@@ -1537,7 +1537,7 @@ function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn()) {
     return { tone: "danger", label: "\u9000\u56DE\u6574\u6539\u4E2D" };
   }
   if (branch.deadline && branch.deadline < refToday) {
-    return { tone: "danger", label: branch.kind === "coop" ? "\u914D\u5408\u6EDE\u540E" : "\u8D85\u671F\u672A\u7ED3" };
+    return branch.kind === "coop" ? { tone: "warn", label: "\u914D\u5408\u6EDE\u540E" } : { tone: "danger", label: "\u8D85\u671F\u672A\u7ED3" };
   }
   if (branch.report_status === "\u5EF6\u671F") {
     return { tone: "warn", label: "\u5EF6\u671F" };
@@ -1714,6 +1714,7 @@ function DataProvider({ children }) {
   const [scopeDenied, setScopeDenied] = (0, import_react4.useState)(false);
   const [unauthorized, setUnauthorized] = (0, import_react4.useState)(false);
   const [refreshTick, setRefreshTick] = (0, import_react4.useState)(0);
+  const reqSeqRef = (0, import_react4.useRef)(0);
   const [activeTaskId, setActiveTaskId] = (0, import_react4.useState)(null);
   const [createState, setCreateState] = (0, import_react4.useState)(null);
   const [importState, setImportState] = (0, import_react4.useState)(null);
@@ -1721,6 +1722,7 @@ function DataProvider({ children }) {
   const [jumpMReportId, setJumpMReportId] = (0, import_react4.useState)(null);
   const [cockpitQaCtx, setCockpitQaCtx] = (0, import_react4.useState)(null);
   const reload = (0, import_react4.useCallback)(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setLoadError(null);
     setScopeDenied(false);
@@ -1738,6 +1740,7 @@ function DataProvider({ children }) {
         supApi("/depts"),
         rootApi("/directory")
       ]);
+      if (seq !== reqSeqRef.current) return;
       const all = [rMe, rCats, rTasks, rTodos, rDir];
       const unauth = all.find((r) => r.status === "rejected" && r.reason?.status === 401);
       if (unauth) {
@@ -1760,7 +1763,15 @@ function DataProvider({ children }) {
       if (rCats.status === "fulfilled") setCats(rCats.value.categories || []);
       if (rDict.status === "fulfilled") setDictItems(rDict.value.items || []);
       if (rTasks.status === "fulfilled") setTasks(rTasks.value.tasks || []);
-      if (rTodos.status === "fulfilled") setTodos(rTodos.value.todos || []);
+      if (rTodos.status === "fulfilled") {
+        const nextTodos = rTodos.value.todos || [];
+        setTodos(nextTodos);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("dsh-sup-todos-sync", { detail: { count: nextTodos.length } })
+          );
+        }
+      }
       if (rStats.status === "fulfilled") setStats(rStats.value || null);
       if (rDepts.status === "fulfilled") setDepts(rDepts.value.departments || []);
       if (rDir.status === "fulfilled") {
@@ -1774,26 +1785,30 @@ function DataProvider({ children }) {
         setLoadError(errReason?.message || "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
       }
       if (meVal?.inspector) {
-        Promise.allSettled([supApi("/attention"), supApi("/imports")]).then(([rAtt, rImp]) => {
-          if (rAtt.status === "fulfilled") setAttention(rAtt.value.items || []);
-          else setAttention([]);
-          if (rImp.status === "fulfilled") {
-            const pend = (rImp.value.imports || []).filter(
-              (x) => x.status === "pending" || x.status === "candidates"
-            );
-            setPendingImports(pend);
-          } else {
-            setPendingImports([]);
-          }
-        });
+        const [rAtt, rImp] = await Promise.allSettled([supApi("/attention"), supApi("/imports")]);
+        if (seq !== reqSeqRef.current) return;
+        if (rAtt.status === "fulfilled") setAttention(rAtt.value.items || []);
+        else setAttention([]);
+        if (rImp.status === "fulfilled") {
+          const pend = (rImp.value.imports || []).filter(
+            (x) => x.status === "pending" || x.status === "candidates"
+          );
+          setPendingImports(pend);
+        } else {
+          setPendingImports([]);
+        }
       } else {
         setAttention([]);
         setPendingImports([]);
       }
     } catch (err) {
-      setLoadError(err?.message || "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+      if (seq === reqSeqRef.current) {
+        setLoadError(err?.message || "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+      }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
   (0, import_react4.useEffect)(() => {
@@ -77762,6 +77777,17 @@ function RankingPanel({
   }, [tasks, depts, roleMode, scopeDeptId, restrictToDepts]);
   const option = (0, import_react13.useMemo)(() => {
     const rev = [...rows].reverse();
+    const isDimmed = (rowKey) => {
+      if (scopeDeptId) {
+        return selectedExecutor != null && selectedExecutor !== rowKey;
+      }
+      return selectedDeptId != null && Number(selectedDeptId) !== Number(rowKey);
+    };
+    const mapSeriesData = (field) => rev.map((r) => ({
+      value: r[field],
+      rawKey: r.key,
+      itemStyle: { opacity: isDimmed(r.key) ? 0.35 : 1 }
+    }));
     return {
       animationDuration: 220,
       grid: { top: 8, right: 24, bottom: 20, left: 108 },
@@ -77797,7 +77823,7 @@ function RankingPanel({
           stack: "total",
           barMaxWidth: 16,
           itemStyle: { color: tokens.brand },
-          data: rev.map((r) => ({ value: r.done, rawKey: r.key }))
+          data: mapSeriesData("done")
         },
         {
           name: "\u63A8\u8FDB\u4E2D",
@@ -77805,7 +77831,7 @@ function RankingPanel({
           stack: "total",
           barMaxWidth: 16,
           itemStyle: { color: tokens.coop },
-          data: rev.map((r) => ({ value: r.normal, rawKey: r.key }))
+          data: mapSeriesData("normal")
         },
         {
           name: "\u8D85\u671F\u6EDE\u540E",
@@ -77813,11 +77839,11 @@ function RankingPanel({
           stack: "total",
           barMaxWidth: 16,
           itemStyle: { color: tokens.danger },
-          data: rev.map((r) => ({ value: r.overdue, rawKey: r.key }))
+          data: mapSeriesData("overdue")
         }
       ]
     };
-  }, [rows, tokens]);
+  }, [rows, tokens, scopeDeptId, selectedDeptId, selectedExecutor]);
   return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-ranking", children: [
     /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-panel__head", children: [
       /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u90E8\u95E8\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : "\u90E8\u95E8\u5C65\u7EA6\u6392\u884C" }),
@@ -78284,10 +78310,44 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
   const { reload } = useSupData();
   const [busyId, setBusyId] = (0, import_react17.useState)(null);
   const [batchBusy, setBatchBusy] = (0, import_react17.useState)(false);
+  const [expandedCats, setExpandedCats] = (0, import_react17.useState)(() => /* @__PURE__ */ new Set());
   const myApprovable = (0, import_react17.useMemo)(
     () => items.filter((r) => r.my_step_id),
     [items]
   );
+  const { directItems, collapsedGroups } = (0, import_react17.useMemo)(() => {
+    const direct = [];
+    const grpMap = /* @__PURE__ */ new Map();
+    for (const r of items) {
+      if (r.cockpit_collapse) {
+        const key = String(r.category_id || r.category_name || "group");
+        if (!grpMap.has(key)) {
+          grpMap.set(key, {
+            key,
+            categoryName: r.category_name || "\u957F\u5468\u671F\u7763\u529E\u4EFB\u52A1",
+            rows: [],
+            reportedCount: 0,
+            approvableIds: []
+          });
+        }
+        const g = grpMap.get(key);
+        g.rows.push(r);
+        if (r.reported) g.reportedCount += 1;
+        if (r.my_step_id) g.approvableIds.push(r.my_step_id);
+      } else {
+        direct.push(r);
+      }
+    }
+    return { directItems: direct, collapsedGroups: [...grpMap.values()] };
+  }, [items]);
+  const toggleGroup = (key) => {
+    setExpandedCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
   const handleApproveOne = async (e2, stepId) => {
     e2.stopPropagation();
     setBusyId(stepId);
@@ -78305,18 +78365,18 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
       setBusyId(null);
     }
   };
-  const handleBatchApprove = async () => {
-    if (!myApprovable.length) return;
+  const runBatchSteps = async (stepIds) => {
+    if (!stepIds.length) return;
     setBatchBusy(true);
     try {
       await supApi("/steps/batch-approve", {
         method: "POST",
         body: {
-          step_ids: myApprovable.map((r) => r.my_step_id),
+          step_ids: stepIds,
           comment: "\u6279\u91CF\u5BA1\u9605\u540C\u610F"
         }
       });
-      toast?.(`\u5DF2\u6279\u91CF\u7B7E\u6279 ${myApprovable.length} \u6761\u5468\u671F\u586B\u62A5`);
+      toast?.(`\u5DF2\u6279\u91CF\u7B7E\u6279 ${stepIds.length} \u6761\u5468\u671F\u586B\u62A5`);
       await reload();
       if (onRefresh) await onRefresh();
     } catch (err) {
@@ -78324,6 +78384,52 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
     } finally {
       setBatchBusy(false);
     }
+  };
+  const renderRow = (r) => {
+    const statusText = r.status === "done" ? "\u672C\u671F\u5DF2\u5BA1\u7ED3" : r.status === "flow" ? "\u7B7E\u6279\u5BA1\u6838\u4E2D" : r.late ? "\u903E\u671F\u672A\u586B\u62A5" : "\u5F85\u6267\u884C\u4EBA\u586B\u62A5";
+    const tone = r.status === "done" ? "done" : r.late ? "danger" : r.status === "flow" ? "active" : "warn";
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+      "div",
+      {
+        className: "sup-todo-row",
+        onClick: () => {
+          onClose();
+          onOpenTask(r.task_id);
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-cell-title", children: r.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-cell-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-mono", children: r.code }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: "\xB7" }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Tag, { children: r.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: r.dept_name }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: "\xB7" }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { children: [
+                "\u622A\u6B62 ",
+                r.period_end
+              ] })
+            ] }),
+            r.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", children: r.progress_note }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone, label: statusText }),
+            r.my_step_id ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "secondary",
+                busy: busyId === r.my_step_id,
+                onClick: (e2) => handleApproveOne(e2, r.my_step_id),
+                children: "\u901A\u8FC7"
+              }
+            ) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "ghost", children: "\u67E5\u770B" })
+          ] })
+        ]
+      },
+      r.report_id
+    );
   };
   return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
     Drawer,
@@ -78338,7 +78444,7 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
         {
           variant: "primary",
           busy: batchBusy,
-          onClick: handleBatchApprove,
+          onClick: () => runBatchSteps(myApprovable.map((r) => r.my_step_id)),
           "data-testid": "sup-weekly-batch-approve",
           children: [
             "\u6279\u91CF\u7B7E\u6279\u5F85\u6211\u5BA1\uFF08",
@@ -78347,52 +78453,72 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
           ]
         }
       ) : null,
-      children: items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(EmptyState, { icon: "checkCircle", title: "\u672C\u5468\u6682\u65E0\u5F85\u529E\u5468\u671F\u53CD\u9988\u5355" }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-flat-list", children: items.map((r) => {
-        const statusText = r.status === "done" ? "\u672C\u671F\u5DF2\u5BA1\u7ED3" : r.status === "flow" ? "\u7B7E\u6279\u5BA1\u6838\u4E2D" : r.late ? "\u903E\u671F\u672A\u586B\u62A5" : "\u5F85\u6267\u884C\u4EBA\u586B\u62A5";
-        const tone = r.status === "done" ? "done" : r.late ? "danger" : r.status === "flow" ? "active" : "warn";
-        return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
-          "div",
-          {
-            className: "sup-todo-row",
-            onClick: () => {
-              onClose();
-              onOpenTask(r.task_id);
-            },
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-cell-title", children: r.title }),
-                /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-cell-meta", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-mono", children: r.code }),
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: "\xB7" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Tag, { children: r.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: r.dept_name }),
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: "\xB7" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { children: [
-                    "\u622A\u6B62 ",
-                    r.period_end
-                  ] })
-                ] }),
-                r.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", children: r.progress_note }) : null
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone, label: statusText }),
-                r.my_step_id ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
-                  Button,
-                  {
-                    size: "sm",
-                    variant: "secondary",
-                    busy: busyId === r.my_step_id,
-                    onClick: (e2) => handleApproveOne(e2, r.my_step_id),
-                    children: "\u901A\u8FC7"
-                  }
-                ) : null,
-                /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "ghost", children: "\u67E5\u770B" })
-              ] })
-            ]
-          },
-          r.report_id
-        );
-      }) })
+      children: items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(EmptyState, { icon: "checkCircle", title: "\u672C\u5468\u6682\u65E0\u5F85\u529E\u5468\u671F\u53CD\u9988\u5355" }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+        directItems.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          collapsedGroups.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-section-title", children: [
+            "\u91CD\u70B9\u90E8\u7F72\u4E0E\u6279\u793A\u4E8B\u9879 \xB7 ",
+            directItems.length,
+            " \u5355"
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-flat-list", children: directItems.map(renderRow) })
+        ] }) : null,
+        collapsedGroups.map((grp) => {
+          const expanded = expandedCats.has(grp.key);
+          return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-branch-card", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  cursor: "pointer"
+                },
+                onClick: () => toggleGroup(grp.key),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Icon, { name: expanded ? "chevronDown" : "chevronRight", size: 15 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { style: { fontWeight: 600 }, children: grp.categoryName }),
+                    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "q-subtle", children: [
+                      "\u5DF2\u63D0\u62A5 ",
+                      grp.reportedCount,
+                      "/",
+                      grp.rows.length,
+                      " \u5355"
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+                    "div",
+                    {
+                      style: { display: "flex", alignItems: "center", gap: 8 },
+                      onClick: (e2) => e2.stopPropagation(),
+                      children: [
+                        grp.approvableIds.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+                          Button,
+                          {
+                            size: "sm",
+                            variant: "secondary",
+                            busy: batchBusy,
+                            onClick: () => runBatchSteps(grp.approvableIds),
+                            children: [
+                              "\u672C\u7C7B\u6279\u91CF\u7B7E\u6279\uFF08",
+                              grp.approvableIds.length,
+                              "\uFF09"
+                            ]
+                          }
+                        ) : null,
+                        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => toggleGroup(grp.key), children: expanded ? "\u6536\u8D77" : "\u5C55\u5F00\u660E\u7EC6" })
+                      ]
+                    }
+                  )
+                ]
+              }
+            ),
+            expanded ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-flat-list", children: grp.rows.map(renderRow) }) : null
+          ] }, grp.key);
+        })
+      ] })
     }
   );
 }
@@ -78474,20 +78600,12 @@ function CockpitView() {
       return true;
     });
   }, [ds?.tasks, ds?.scope_type, visibleCatIds, effectiveViewMode]);
-  const filteredTasks = (0, import_react18.useMemo)(() => {
+  const rankingScopedTasks = (0, import_react18.useMemo)(() => {
     const today = ds?.bounds?.today || "";
     const monthEnd = ds?.bounds?.month_end || "";
     return baseScopedTasks.filter((tk) => {
       if (filter2.categoryId != null && Number(tk.category_id) !== Number(filter2.categoryId)) {
         return false;
-      }
-      if (filter2.deptId != null) {
-        const targetList = roleMode === "coop" ? tk.coop_dept_ids || [] : tk.resp_dept_ids || [];
-        if (!targetList.includes(Number(filter2.deptId))) return false;
-      }
-      if (filter2.executor != null) {
-        const brs = roleMode === "coop" ? tk.coop_branches || [] : tk.resp_branches || [];
-        if (!brs.some((b) => (b.executor || "__unassigned__") === filter2.executor)) return false;
       }
       if (filter2.dueDate != null) {
         if (roleMode === "coop") {
@@ -78496,14 +78614,27 @@ function CockpitView() {
           return false;
         }
       }
-      if (filter2.kpiMode === "overdue" && !tk.overdue) return false;
-      if (filter2.kpiMode === "coop_lag" && !(tk.coop_lag_depts || []).length) return false;
+      if (filter2.kpiMode === "overdue" && (tk.done || !tk.overdue)) return false;
+      if (filter2.kpiMode === "coop_lag" && (tk.done || !(tk.coop_lag_depts || []).length)) return false;
       if (filter2.kpiMode === "due_month" && (tk.done || !tk.deadline || tk.deadline < today || tk.deadline > monthEnd)) {
         return false;
       }
       return true;
     });
-  }, [baseScopedTasks, filter2, roleMode, ds?.bounds]);
+  }, [baseScopedTasks, filter2.categoryId, filter2.dueDate, filter2.kpiMode, roleMode, ds?.bounds]);
+  const filteredTasks = (0, import_react18.useMemo)(() => {
+    return rankingScopedTasks.filter((tk) => {
+      if (filter2.deptId != null) {
+        const targetList = roleMode === "coop" ? tk.coop_dept_ids || [] : tk.resp_dept_ids || [];
+        if (!targetList.includes(Number(filter2.deptId))) return false;
+      }
+      if (filter2.executor != null) {
+        const brs = roleMode === "coop" ? tk.coop_branches || [] : tk.resp_branches || [];
+        if (!brs.some((b) => (b.executor || "__unassigned__") === filter2.executor)) return false;
+      }
+      return true;
+    });
+  }, [rankingScopedTasks, filter2.deptId, filter2.executor, roleMode]);
   const filteredTaskIds = (0, import_react18.useMemo)(() => new Set(filteredTasks.map((t) => t.id)), [filteredTasks]);
   const weeklyItems = (0, import_react18.useMemo)(() => {
     return (ds?.weekly_due_reports || []).filter((r) => filteredTaskIds.has(r.task_id));
@@ -78753,7 +78884,7 @@ function CockpitView() {
       /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
         RankingPanel,
         {
-          tasks: filteredTasks,
+          tasks: rankingScopedTasks,
           depts: ds?.departments || [],
           roleMode,
           onRoleModeChange: (v) => {
@@ -78767,7 +78898,7 @@ function CockpitView() {
           onSelectDept: (did) => setFilter((p) => ({ ...p, deptId: did })),
           onDrillDept: (did) => {
             setDrillDeptId(did);
-            setFilter((p) => ({ ...p, deptId: null }));
+            setFilter((p) => ({ ...p, deptId: null, executor: null }));
           },
           onSelectExecutor: (ex) => setFilter((p) => ({ ...p, executor: ex })),
           chartTheme: hostTheme
@@ -79157,11 +79288,12 @@ ${v}`).join("\n\n");
                     const isLockedCode = c === "\u4EFB\u52A1\u7F16\u53F7";
                     const isEditableProg = canEdit && (c === "\u5DE5\u4F5C\u8FDB\u5C55" || c === "\u914D\u5408\u8FDB\u5C55");
                     return /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("td", { children: isEditableProg ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
-                      Input,
+                      Textarea,
                       {
-                        size: "sm",
+                        rows: 2,
                         value: row[c] || "",
-                        onChange: (e2) => updateTableCell(tIdx, rIdx, c, e2.target.value)
+                        onChange: (e2) => updateTableCell(tIdx, rIdx, c, e2.target.value),
+                        style: { minHeight: 52, minWidth: 200 }
                       }
                     ) : /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: isLockedCode ? "q-mono" : void 0, children: row[c] || "\u2014" }) }, c);
                   }) }, row._code || rIdx)) })
@@ -80156,6 +80288,21 @@ function TemplateSection({ canEdit = true }) {
       role_kind: t.role_kind,
       columns: t.columnsText.split(/[、,，\s]+/).map((c) => c.trim()).filter(Boolean)
     }));
+    for (let i = 0; i < tables.length; i += 1) {
+      const tb = tables[i];
+      if (!tb.name) {
+        toast?.(`\u8BF7\u586B\u5199\u9644\u8868 ${i + 1} \u540D\u79F0`, "danger");
+        return;
+      }
+      if (tb.columns.length === 0) {
+        toast?.(`\u8BF7\u4E3A\u300C${tb.name}\u300D\u81F3\u5C11\u914D\u7F6E 1 \u4E2A\u5217\u5934`, "danger");
+        return;
+      }
+      if (tb.columns.length > 6) {
+        toast?.(`\u300C${tb.name}\u300D\u6700\u591A\u652F\u6301 6 \u5217\uFF08\u5F53\u524D ${tb.columns.length} \u5217\uFF09`, "danger");
+        return;
+      }
+    }
     setBusy(true);
     try {
       if (editing.id) {
@@ -80274,9 +80421,8 @@ function TemplateSection({ canEdit = true }) {
             }
           ) }),
           /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Field, { label: "\u6B63\u6587\u7AE0\u8282\uFF08\u6BCF\u884C\u4E00\u4E2A\u7AE0\u8282\u6807\u9898\uFF09", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-            "textarea",
+            Textarea,
             {
-              className: "q-textarea",
               rows: 4,
               value: editing.sectionsText,
               onChange: (e2) => setEditing((p) => ({ ...p, sectionsText: e2.target.value }))
@@ -80516,7 +80662,10 @@ function OrgAdminView() {
     }
   };
   const handleCreateDept = async () => {
-    if (!newDeptName.trim()) return;
+    if (!newDeptName.trim()) {
+      toast?.("\u8BF7\u8F93\u5165\u90E8\u95E8\u540D\u79F0", "danger");
+      return;
+    }
     setDeptBusy(true);
     try {
       await rootApi("/admin/departments", {
@@ -80969,13 +81118,15 @@ function SimilarSearchModal({
 
 // src/features/task/actions/PlanForm.jsx
 var import_jsx_runtime27 = require("react/jsx-runtime");
-function PlanForm({ taskId, action, catFields, onDone, onDirtyChange }) {
+function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], onDone, onDirtyChange }) {
   const toast = useToast();
   const needStandard = catFields?.standard !== false;
   const [standard, setStandard] = (0, import_react30.useState)(action.prefill_note || "");
   const [deadline, setDeadline] = (0, import_react30.useState)(action.prefill_deadline || "");
   const [freq, setFreq] = (0, import_react30.useState)(action.prefill_freq || "weekly");
-  const [similarCodes, setSimilarCodes] = (0, import_react30.useState)([]);
+  const [similarCodes, setSimilarCodes] = (0, import_react30.useState)(
+    () => Array.from(new Set((initialLinkedCodes || []).filter(Boolean)))
+  );
   const [simOpen, setSimOpen] = (0, import_react30.useState)(false);
   const [busy, setBusy] = (0, import_react30.useState)(false);
   const markDirty = () => {
@@ -81058,7 +81209,10 @@ function PlanForm({ taskId, action, catFields, onDone, onDirtyChange }) {
           Tag,
           {
             icon: "link",
-            onRemove: () => setSimilarCodes((prev) => prev.filter((x) => x !== cd)),
+            onRemove: () => {
+              setSimilarCodes((prev) => prev.filter((x) => x !== cd));
+              markDirty();
+            },
             children: cd
           },
           cd
@@ -81075,6 +81229,7 @@ function PlanForm({ taskId, action, catFields, onDone, onDirtyChange }) {
         selectedCodes: similarCodes,
         onSelectCode: (cd) => {
           setSimilarCodes((prev) => prev.includes(cd) ? prev : [...prev, cd]);
+          markDirty();
         },
         onClose: () => setSimOpen(false)
       }
@@ -81151,6 +81306,15 @@ function ReportForm({ action, catFields, linkedTasks = [], priorReport = null, o
       toast?.("\u72B6\u6001\u9009\u4E3A\u300C\u5EF6\u671F\u300D\u65F6\u5FC5\u987B\u586B\u5199\u5EF6\u671F\u60C5\u51B5\u8BF4\u660E", "danger");
       return;
     }
+    let parsedPct = null;
+    if (showPct && progressPct !== "") {
+      const pctNum = Number(progressPct);
+      if (!Number.isFinite(pctNum) || pctNum < 0 || pctNum > 100) {
+        toast?.("\u5F62\u8C61\u8FDB\u5EA6\u987B\u5728 0\u2013100% \u4E4B\u95F4", "danger");
+        return;
+      }
+      parsedPct = Math.round(pctNum);
+    }
     setSubmitBusy(true);
     try {
       await supApi(`/reports/${action.report_id}/submit`, {
@@ -81158,7 +81322,7 @@ function ReportForm({ action, catFields, linkedTasks = [], priorReport = null, o
         body: {
           report_status: reportStatus,
           progress_note: progressNote.trim(),
-          progress_pct: showPct && progressPct !== "" ? Number(progressPct) : null,
+          progress_pct: parsedPct,
           delay_note: delayNote.trim(),
           attachments,
           sync_linked: syncLinked
@@ -81342,6 +81506,42 @@ function ReportForm({ action, catFields, linkedTasks = [], priorReport = null, o
 // src/features/task/actions/ApproveForm.jsx
 var import_react32 = __toESM(require("react"), 1);
 var import_jsx_runtime29 = require("react/jsx-runtime");
+function SummaryGroupBlock({ label, tagLabel, items = [] }) {
+  if (!items.length) return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "q-subtle", style: { fontWeight: 600 }, children: label }),
+    items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+      "div",
+      {
+        style: {
+          background: "var(--q-bg)",
+          padding: "8px 12px",
+          borderRadius: "var(--q-r-md)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-cell-meta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Tag, { children: tagLabel }),
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("strong", { children: it.dept_name }),
+            it.deadline ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
+              "\xB7 \u65F6\u9650 ",
+              it.deadline
+            ] }) : null,
+            it.freq_label ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
+              "\xB7 ",
+              it.freq_label,
+              "\u53CD\u9988"
+            ] }) : null
+          ] }),
+          it.standard ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "q-prose", children: it.standard }) : null
+        ]
+      },
+      it.dept_id || it.dept_name
+    ))
+  ] });
+}
 function ApproveForm({ action, onDone }) {
   const toast = useToast();
   const [comment, setComment] = (0, import_react32.useState)("");
@@ -81368,8 +81568,73 @@ function ApproveForm({ action, onDone }) {
       setBusyAction("");
     }
   };
+  const summaryGroups = action.summary_groups;
+  const planSummary = action.plan_summary;
+  const changeSummary = action.change_summary;
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-    action.prefill_note ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-prose", style: { background: "var(--q-bg)", padding: "10px 12px", borderRadius: "var(--q-r-md)" }, children: [
+    summaryGroups ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(SummaryGroupBlock, { label: "\u8D23\u4EFB\u90E8\u95E8\u627F\u63A5\u65B9\u6848", tagLabel: "\u4E3B\u529E", items: summaryGroups.resp }),
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(SummaryGroupBlock, { label: "\u914D\u5408\u90E8\u95E8\u534F\u540C\u65B9\u6848", tagLabel: "\u914D\u5408", items: summaryGroups.coop })
+    ] }) : planSummary ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+      "div",
+      {
+        style: {
+          background: "var(--q-bg)",
+          padding: "10px 12px",
+          borderRadius: "var(--q-r-md)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-cell-meta", children: [
+            planSummary.dept_name ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("strong", { children: planSummary.dept_name }) : null,
+            planSummary.deadline ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
+              "\u65F6\u9650\uFF1A",
+              planSummary.deadline
+            ] }) : null,
+            planSummary.freq_label ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
+              "\u9891\u7387\uFF1A",
+              planSummary.freq_label
+            ] }) : null
+          ] }),
+          planSummary.standard ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "q-prose", children: planSummary.standard }) : null
+        ]
+      }
+    ) : changeSummary ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+      "div",
+      {
+        style: {
+          background: "var(--q-bg)",
+          padding: "10px 12px",
+          borderRadius: "var(--q-r-md)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 4
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
+            changeSummary.dept_name ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("strong", { children: changeSummary.dept_name }) : null,
+            changeSummary.new_deadline ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
+              "\u65B0\u65F6\u9650\uFF1A",
+              changeSummary.new_deadline
+            ] }) : null,
+            changeSummary.new_freq_label ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
+              "\u65B0\u9891\u7387\uFF1A",
+              changeSummary.new_freq_label
+            ] }) : null
+          ] }),
+          changeSummary.new_criteria ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-prose", children: [
+            "\u65B0\u6807\u51C6\uFF1A",
+            changeSummary.new_criteria
+          ] }) : null,
+          changeSummary.reason ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-prose", children: [
+            "\u53D8\u66F4\u7406\u7531\uFF1A",
+            changeSummary.reason
+          ] }) : null
+        ]
+      }
+    ) : action.prefill_note ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "q-prose", style: { background: "var(--q-bg)", padding: "10px 12px", borderRadius: "var(--q-r-md)" }, children: [
       action.prefill_status ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("strong", { style: { marginRight: 8 }, children: [
         "[",
         action.prefill_status,
@@ -81493,40 +81758,57 @@ ${hasIncomplete ? "\u672A\u5B8C\u6210\u652F\u7EBF\u5C06\u9000\u56DE\u7EE7\u7EED\
       setBusy("");
     }
   };
+  const respLines = (0, import_react33.useMemo)(() => lines.filter((l) => l.kind === "resp"), [lines]);
+  const coopLines = (0, import_react33.useMemo)(() => lines.filter((l) => l.kind !== "resp"), [lines]);
+  const renderScoreRow = (ln) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+    "div",
+    {
+      style: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+        padding: "8px 12px",
+        background: "var(--q-bg)",
+        borderRadius: "var(--q-r-md)",
+        flexWrap: "wrap"
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: "1 1 200px" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Tag, { children: ln.kind === "resp" ? "\u4E3B\u529E" : "\u914D\u5408" }),
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: { fontWeight: 500 }, children: ln.dept_name }),
+            ln.deadline ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "q-subtle", children: [
+              "\u65F6\u9650 ",
+              ln.deadline
+            ] }) : null
+          ] }),
+          ln.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "q-subtle", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: ln.progress_note }) : null
+        ] }),
+        ln.score_locked ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(StatusDot, { tone: "done", label: `\u524D\u8F6E\u5DF2\u9501\u5B9A \xB7 ${ln.score}` }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+          Segmented,
+          {
+            items: SCORE_TIERS.map((s) => ({ value: s, label: s })),
+            value: branchScores[String(ln.dept_id)] || "\u4F18\u79C0",
+            onChange: (v) => setBranchScores((prev) => ({ ...prev, [String(ln.dept_id)]: v })),
+            testId: `sup-score-${ln.dept_id}`
+          }
+        )
+      ]
+    },
+    ln.dept_id
+  );
   return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
     scoreRequired ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "q-subtle", children: "\u8BF7\u5BF9\u5404\u627F\u529E\u652F\u7EBF\u72EC\u7ACB\u8BC4\u5B9A\u56DB\u6863\u7ED3\u679C\uFF08\u8BC4\u4E3A\u300C\u672A\u5B8C\u6210\u300D\u4EC5\u9000\u56DE\u5BF9\u5E94\u652F\u7EBF\u7EE7\u7EED\u6574\u6539\uFF0C\u5DF2\u8FBE\u6807\u652F\u7EBF\u81EA\u52A8\u9501\u5B9A\u4E0D\u8FDE\u5750\uFF09\uFF1A" }),
-      lines.map((ln) => /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
-        "div",
-        {
-          style: {
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            padding: "8px 12px",
-            background: "var(--q-bg)",
-            borderRadius: "var(--q-r-md)",
-            flexWrap: "wrap"
-          },
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Tag, { children: ln.kind === "resp" ? "\u4E3B\u529E" : "\u914D\u5408" }),
-              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: { fontWeight: 500 }, children: ln.dept_name })
-            ] }),
-            ln.score_locked ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(StatusDot, { tone: "done", label: `\u524D\u8F6E\u5DF2\u9501\u5B9A \xB7 ${ln.score}` }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
-              Segmented,
-              {
-                items: SCORE_TIERS.map((s) => ({ value: s, label: s })),
-                value: branchScores[String(ln.dept_id)] || "\u4F18\u79C0",
-                onChange: (v) => setBranchScores((prev) => ({ ...prev, [String(ln.dept_id)]: v })),
-                testId: `sup-score-${ln.dept_id}`
-              }
-            )
-          ]
-        },
-        ln.dept_id
-      ))
+      respLines.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+        coopLines.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "q-subtle", style: { fontWeight: 600 }, children: "\u8D23\u4EFB\u90E8\u95E8\uFF08\u4E3B\u529E\uFF09" }) : null,
+        respLines.map(renderScoreRow)
+      ] }) : null,
+      coopLines.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "q-subtle", style: { fontWeight: 600 }, children: "\u914D\u5408\u90E8\u95E8\uFF08\u534F\u529E\uFF09" }),
+        coopLines.map(renderScoreRow)
+      ] }) : null
     ] }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Field, { label: hasIncomplete ? "\u5C40\u90E8\u9000\u56DE\u6574\u6539\u610F\u89C1\uFF08\u5FC5\u586B\uFF09" : "\u9500\u9879\u8BC4\u8BED\uFF08\u53EF\u9009\uFF09", required: hasIncomplete, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       Textarea,
@@ -81655,6 +81937,7 @@ function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
         taskId: detail.id,
         action: cur,
         catFields,
+        initialLinkedCodes: (detail.links || []).map((l) => l.code).filter(Boolean),
         onDone,
         onDirtyChange
       },
@@ -82157,13 +82440,24 @@ function ChangesAssessSection({
   const [chReason, setChReason] = (0, import_react39.useState)("");
   const [chFiles, setChFiles] = (0, import_react39.useState)([]);
   const [chBusy, setChBusy] = (0, import_react39.useState)(false);
+  const allowStandard = detail.category_config?.fields?.standard !== false;
+  const selectedBranch = myEditableLines.find((l) => String(l.dept_id) === String(chDeptId)) || myEditableLines[0] || null;
+  const pendingChangeForBranch = selectedBranch ? changes.find((c) => c.status === "flow" && Number(c.dept_id) === Number(selectedBranch.dept_id)) : changes.find((c) => c.status === "flow");
   const [asType, setAsType] = (0, import_react39.useState)("\u6B63\u5411\u6FC0\u52B1");
   const [asNote, setAsNote] = (0, import_react39.useState)("");
   const [asFiles, setAsFiles] = (0, import_react39.useState)([]);
   const [asBusy, setAsBusy] = (0, import_react39.useState)(false);
   const submitChange = async () => {
-    if (!newCriteria.trim() && !newDeadline && !newFreq) {
-      toast?.("\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u9879\u53D8\u66F4\u5185\u5BB9\uFF08\u5B8C\u6210\u6807\u51C6 / \u5B8C\u6210\u65F6\u9650 / \u53CD\u9988\u9891\u7387\uFF09", "danger");
+    if (pendingChangeForBranch) {
+      toast?.("\u5F53\u524D\u652F\u7EBF\u5DF2\u6709\u7B7E\u6279\u4E2D\u7684\u53D8\u66F4\u7533\u8BF7\uFF0C\u8BF7\u5F85\u5BA1\u6279\u5B8C\u6210\u540E\u518D\u63D0\u4EA4", "danger");
+      return;
+    }
+    const effCriteria = allowStandard ? newCriteria.trim() : "";
+    if (!effCriteria && !newDeadline && !newFreq) {
+      toast?.(
+        allowStandard ? "\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u9879\u53D8\u66F4\u5185\u5BB9\uFF08\u5B8C\u6210\u6807\u51C6 / \u5B8C\u6210\u65F6\u9650 / \u53CD\u9988\u9891\u7387\uFF09" : "\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u9879\u53D8\u66F4\u5185\u5BB9\uFF08\u5B8C\u6210\u65F6\u9650 / \u53CD\u9988\u9891\u7387\uFF09",
+        "danger"
+      );
       return;
     }
     if (!chReason.trim()) {
@@ -82176,7 +82470,7 @@ function ChangesAssessSection({
         method: "POST",
         body: {
           dept_id: chDeptId ? Number(chDeptId) : void 0,
-          new_criteria: newCriteria.trim(),
+          new_criteria: effCriteria,
           new_deadline: newDeadline,
           new_freq: newFreq,
           reason: chReason.trim(),
@@ -82342,6 +82636,7 @@ function ChangesAssessSection({
           /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Button, { variant: "primary", busy: chBusy, onClick: submitChange, "data-testid": "sup-change-submit", children: "\u63D0\u4EA4\u53D8\u66F4\u7533\u8BF7" })
         ] }),
         children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+          pendingChangeForBranch ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(InlineNotice, { tone: "warn", title: "\u5F53\u524D\u652F\u7EBF\u5DF2\u6709\u7B7E\u6279\u4E2D\u7684\u53D8\u66F4\u7533\u8BF7", children: "\u8BF7\u7B49\u5F85\u4E0A\u4E00\u7B14\u53D8\u66F4\u7533\u8BF7\u7B7E\u6279\u5B8C\u6210\u540E\u518D\u53D1\u8D77\u65B0\u7684\u53D8\u66F4\u3002" }) : null,
           myEditableLines.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field, { label: "\u9009\u62E9\u53D8\u66F4\u652F\u7EBF", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
             Combobox,
             {
@@ -82353,6 +82648,13 @@ function ChangesAssessSection({
               }))
             }
           ) }) : null,
+          selectedBranch ? /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "q-subtle", children: [
+            "\u5F53\u524D\u652F\u7EBF\u57FA\u51C6\uFF1A\u65F6\u9650 ",
+            selectedBranch.deadline || detail.deadline || "\u2014",
+            " \xB7 \u9891\u7387",
+            " ",
+            FREQ_LABELS[selectedBranch.freq] || "\u6309\u5468"
+          ] }) : null,
           /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "sup-kv-grid", children: [
             /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field, { label: "\u8C03\u6574\u5B8C\u6210\u65F6\u9650\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Input, { type: "date", value: newDeadline, onChange: (e2) => setNewDeadline(e2.target.value) }) }),
             /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field, { label: "\u8C03\u6574\u53CD\u9988\u9891\u7387\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
@@ -82366,7 +82668,7 @@ function ChangesAssessSection({
               }
             ) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field, { label: "\u8C03\u6574\u5B8C\u6210\u6807\u51C6\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+          allowStandard ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field, { label: "\u8C03\u6574\u5B8C\u6210\u6807\u51C6\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
             Textarea,
             {
               rows: 2,
@@ -82374,7 +82676,7 @@ function ChangesAssessSection({
               onChange: (e2) => setNewCriteria(e2.target.value),
               placeholder: "\u5982\u9700\u8C03\u6574\u91CF\u5316\u5B8C\u6210\u6807\u51C6\u8BF7\u5728\u6B64\u586B\u5199\u2026"
             }
-          ) }),
+          ) }) : null,
           /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field, { label: "\u53D8\u66F4\u7406\u7531", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
             Textarea,
             {
@@ -82390,8 +82692,12 @@ function ChangesAssessSection({
               label: "\u4E0A\u4F20\u53D8\u66F4\u4F9D\u636E\u9644\u4EF6\uFF08\u53EF\u9009\uFF09",
               multiple: true,
               onFiles: async (fs) => {
-                const items = await readFilesAsAttachments(fs);
-                setChFiles((prev) => [...prev, ...items]);
+                try {
+                  const items = await readFilesAsAttachments(fs);
+                  setChFiles((prev) => [...prev, ...items]);
+                } catch (err) {
+                  toast?.(err.message || "\u8BFB\u53D6\u9644\u4EF6\u5931\u8D25", "danger");
+                }
               }
             }
           ),
@@ -82448,8 +82754,12 @@ function ChangesAssessSection({
               label: "\u4E0A\u4F20\u8003\u6838\u4F50\u8BC1\u6587\u4EF6\uFF08\u5FC5\u586B\uFF09",
               hint: "\u652F\u6301\u901A\u62A5\u6587\u4EF6\u3001\u9A8C\u6536\u8BB0\u5F55\u6216\u8FC7\u7A0B\u53F0\u8D26",
               onFiles: async (fs) => {
-                const items = await readFilesAsAttachments(fs);
-                setAsFiles(items);
+                try {
+                  const items = await readFilesAsAttachments(fs);
+                  setAsFiles(items);
+                } catch (err) {
+                  toast?.(err.message || "\u8BFB\u53D6\u9644\u4EF6\u5931\u8D25", "danger");
+                }
               },
               testId: "sup-assess-file"
             }
@@ -82484,8 +82794,22 @@ function AttachmentsSection({ detail, onPreview }) {
       }
     }
     for (const a of detail.assessments || []) {
-      for (const att of a.attachments || []) {
-        push2(att, "\u4EFB\u52A1\u8003\u6838");
+      if ((a.attachments || []).length > 0) {
+        for (const att of a.attachments) {
+          push2(att, "\u4EFB\u52A1\u8003\u6838");
+        }
+      } else if (a.file_name) {
+        push2(
+          {
+            id: `assess-legacy-${a.id}`,
+            file_name: a.file_name,
+            url: `/assessments/${a.id}/file`,
+            uploaded_by: a.created_by,
+            created_at: a.created_at,
+            legacyOnlyDownload: true
+          },
+          "\u4EFB\u52A1\u8003\u6838"
+        );
       }
     }
     return list;
@@ -82517,14 +82841,17 @@ function AttachmentsSection({ detail, onPreview }) {
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Button, { size: "sm", variant: "ghost", icon: "eye", onClick: () => onPreview(att), children: "\u9884\u89C8" }),
+        !att.legacyOnlyDownload ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Button, { size: "sm", variant: "ghost", icon: "eye", onClick: () => onPreview(att), children: "\u9884\u89C8" }) : null,
         /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
           Button,
           {
             size: "sm",
             variant: "secondary",
             icon: "download",
-            onClick: () => window.open(buildSupDownloadUrl(`${att.url}?download=1`), "_blank", "noopener"),
+            onClick: () => {
+              const dlPath = String(att.url || "").includes("?") ? `${att.url}&download=1` : `${att.url}?download=1`;
+              window.open(buildSupDownloadUrl(dlPath), "_blank", "noopener");
+            },
             children: "\u4E0B\u8F7D"
           }
         )
@@ -82642,6 +82969,12 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
     if (respSpecs.length === 0) {
       toast?.("\u8BF7\u81F3\u5C11\u4FDD\u7559\u4E00\u4E2A\u4E3B\u529E\u90E8\u95E8", "danger");
       return;
+    }
+    for (const cf of customFields) {
+      if (cf.required && !String(extra[cf.key] ?? "").trim()) {
+        toast?.(`\u8BF7\u586B\u5199\u5FC5\u586B\u9879\u300C${cf.label}\u300D`, "danger");
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -83463,6 +83796,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
   const [deadline, setDeadline] = (0, import_react45.useState)("");
   const [respIds, setRespIds] = (0, import_react45.useState)([]);
   const [coopIds, setCoopIds] = (0, import_react45.useState)([]);
+  const [branchLeaders, setBranchLeaders] = (0, import_react45.useState)({});
   const [issueLeaders, setIssueLeaders] = (0, import_react45.useState)([]);
   const [included, setIncluded] = (0, import_react45.useState)(true);
   const [remark, setRemark] = (0, import_react45.useState)("");
@@ -83474,6 +83808,15 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
   const catFields = activeCat.config?.fields || {};
   const customFields = activeCat.config?.custom_fields || [];
   const enabledDepts = (0, import_react45.useMemo)(() => (depts || []).filter((d) => d.enabled !== false), [depts]);
+  const deptsById = (0, import_react45.useMemo)(() => {
+    const m2 = {};
+    for (const d of enabledDepts) m2[d.id] = d;
+    return m2;
+  }, [enabledDepts]);
+  const getDefaultLeaders = (did) => {
+    const ldr = deptsById[did]?.roles?.leader;
+    return ldr ? [ldr] : [];
+  };
   const l1Suggestions = (0, import_react45.useMemo)(
     () => [...new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean))],
     [dictItems]
@@ -83487,13 +83830,18 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
     setRespIds((prev) => {
       if (prev.includes(did)) return prev.filter((x) => x !== did);
       setCoopIds((c) => c.filter((x) => x !== did));
+      setBranchLeaders((bl) => did in bl ? bl : { ...bl, [did]: getDefaultLeaders(did) });
       return [...prev, did];
     });
   };
   const toggleCoop = (did) => {
     if (respIds.includes(did)) return;
     setDirty(true);
-    setCoopIds((prev) => prev.includes(did) ? prev.filter((x) => x !== did) : [...prev, did]);
+    setCoopIds((prev) => {
+      if (prev.includes(did)) return prev.filter((x) => x !== did);
+      setBranchLeaders((bl) => did in bl ? bl : { ...bl, [did]: getDefaultLeaders(did) });
+      return [...prev, did];
+    });
   };
   const handleSubmit = async (e2) => {
     if (e2) e2.preventDefault();
@@ -83509,6 +83857,16 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
       toast?.("\u8BF7\u81F3\u5C11\u9009\u62E9\u4E00\u4E2A\u4E3B\u529E\u90E8\u95E8", "danger");
       return;
     }
+    for (const cf of customFields) {
+      if (cf.required && (extra[cf.key] == null || String(extra[cf.key]).trim() === "")) {
+        toast?.(`\u8BF7\u586B\u5199\u5FC5\u586B\u5B57\u6BB5\u300C${cf.label}\u300D`, "danger");
+        return;
+      }
+    }
+    const buildSpec = (did) => ({
+      dept_id: did,
+      ...catFields.lead_leader !== false ? { lead_leaders: branchLeaders[did] ?? getDefaultLeaders(did) } : {}
+    });
     setBusy(true);
     try {
       const res = await supApi("/tasks", {
@@ -83523,6 +83881,8 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
           deadline,
           resp_dept_ids: respIds,
           coop_dept_ids: coopIds,
+          resp_depts: respIds.map(buildSpec),
+          coop_depts: coopIds.map(buildSpec),
           issue_leaders: issueLeaders,
           included,
           remark: remark.trim(),
@@ -83733,6 +84093,26 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
             d.id
           );
         }) }) }) : null,
+        catFields.lead_leader !== false && (respIds.length > 0 || coopIds.length > 0) ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u5404\u652F\u7EBF\u7275\u5934\u9886\u5BFC\uFF08\u9ED8\u8BA4\u5E26\u51FA\u90E8\u95E8\u5206\u7BA1\u9886\u5BFC\uFF0C\u53EF\u6309\u652F\u7EBF\u6539\u6D3E\u6216\u591A\u4EBA\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("div", { className: "sup-kv-grid", children: [
+          ...respIds.map((did) => ({ did, tag: "\u4E3B\u529E" })),
+          ...coopIds.map((did) => ({ did, tag: "\u914D\u5408" }))
+        ].map(({ did, tag }) => {
+          const dName = deptsById[did]?.name || `#${did}`;
+          return /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: `${tag} \xB7 ${dName}`, children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+            PersonPicker,
+            {
+              multiple: true,
+              users: personList,
+              value: branchLeaders[did] ?? getDefaultLeaders(did),
+              onChange: (v) => {
+                setBranchLeaders((prev) => ({ ...prev, [did]: v }));
+                setDirty(true);
+              },
+              placeholder: "\u9009\u62E9\u672C\u652F\u7EBF\u7275\u5934\u9886\u5BFC",
+              testId: `sup-create-lead-${did}`
+            }
+          ) }, `${tag}-${did}`);
+        }) }) }) : null,
         catFields.issue_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u53EF\u9009\uFF0C\u591A\u4EBA\u6309\u9009\u62E9\u987A\u5E8F\u4E32\u884C\u7EC8\u5BA1\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
           PersonPicker,
           {
@@ -83915,11 +84295,18 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
               multiple: true,
               searchable: true,
               value: cand.resp_dept_ids || [],
-              onChange: (vals) => updateAt(idx, {
-                resp_dept_ids: vals.map(Number),
-                dept_names: void 0,
-                unresolved_resp_depts: []
-              }),
+              onChange: (vals) => {
+                const nextResp = vals.map(Number);
+                const nextRespSet = new Set(nextResp);
+                updateAt(idx, {
+                  resp_dept_ids: nextResp,
+                  coop_dept_ids: (cand.coop_dept_ids || []).filter(
+                    (id) => !nextRespSet.has(Number(id))
+                  ),
+                  dept_names: void 0,
+                  unresolved_resp_depts: []
+                });
+              },
               options: deptOptions,
               placeholder: "\u9009\u62E9\u4E3B\u529E\u90E8\u95E8"
             }
@@ -83931,11 +84318,13 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
               searchable: true,
               value: cand.coop_dept_ids || [],
               onChange: (vals) => updateAt(idx, {
-                coop_dept_ids: vals.map(Number),
+                coop_dept_ids: vals.map(Number).filter((id) => !(cand.resp_dept_ids || []).includes(id)),
                 assist_names: void 0,
                 unresolved_coop_depts: []
               }),
-              options: deptOptions,
+              options: deptOptions.filter(
+                (o) => !(cand.resp_dept_ids || []).includes(Number(o.value))
+              ),
               placeholder: "\u53EF\u9009\u914D\u5408\u90E8\u95E8"
             }
           ) })
@@ -84084,6 +84473,18 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
     if (!importId || candidates.length === 0) {
       toast?.("\u5019\u9009\u6E05\u5355\u4E3A\u7A7A\uFF0C\u65E0\u6CD5\u53D1\u5E03", "danger");
       return;
+    }
+    for (let i = 0; i < candidates.length; i += 1) {
+      const c = candidates[i] || {};
+      if (!String(c.title || "").trim()) {
+        toast?.(`\u4E8B\u9879 #${i + 1} \u7684\u4EFB\u52A1\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A`, "danger");
+        return;
+      }
+      const hasResp = c.resp_dept_ids && c.resp_dept_ids.length > 0 || c.dept_names && c.dept_names.length > 0;
+      if (!c.code && !hasResp) {
+        toast?.(`\u4E8B\u9879 #${i + 1} \u5C1A\u672A\u9009\u62E9\u4E3B\u529E\u90E8\u95E8\uFF0C\u8BF7\u6838\u5BF9\u8865\u9F50\u540E\u518D\u786E\u8BA4\u53D1\u5E03`, "danger");
+        return;
+      }
     }
     setConfirmBusy(true);
     try {
@@ -84311,6 +84712,124 @@ var PRESET_QUESTIONS = [
   "\u5404\u90E8\u95E8\u914D\u5408\u534F\u540C\u6EDE\u540E\u60C5\u51B5\u5982\u4F55\uFF1F",
   "\u672C\u6708\u5373\u5C06\u5230\u671F\u7684\u91CD\u70B9\u4E8B\u9879\u6709\u54EA\u4E9B\uFF1F"
 ];
+function renderCodeAndCites(text, keyPrefix) {
+  const clean = String(text || "").replace(/\*\*/g, "");
+  if (!clean) return null;
+  const parts = [];
+  const re = /(`([^`]+?)`|\[([A-Z0-9_-]{6,24})\])/g;
+  let last = 0;
+  let m2;
+  let idx = 0;
+  while ((m2 = re.exec(clean)) !== null) {
+    if (m2.index > last) {
+      parts.push(clean.slice(last, m2.index));
+    }
+    const codeText = m2[2] != null ? m2[2] : `[${m2[3]}]`;
+    parts.push(
+      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+        "code",
+        {
+          className: "q-mono",
+          style: { padding: "1px 5px", borderRadius: 4, background: "var(--q-bg)" },
+          children: codeText
+        },
+        `${keyPrefix}-c-${idx}`
+      )
+    );
+    idx += 1;
+    last = m2.index + m2[0].length;
+  }
+  if (last < clean.length) {
+    parts.push(clean.slice(last));
+  }
+  return parts;
+}
+function renderInlineMarkdown(line, keyPrefix) {
+  const src = String(line || "");
+  const out2 = [];
+  const boldRe = /(\*\*(.+?)\*\*|__(.+?)__)/g;
+  let last = 0;
+  let m2;
+  let idx = 0;
+  while ((m2 = boldRe.exec(src)) !== null) {
+    if (m2.index > last) {
+      out2.push(renderCodeAndCites(src.slice(last, m2.index), `${keyPrefix}-t-${idx}`));
+    }
+    const inner23 = m2[2] != null ? m2[2] : m2[3];
+    out2.push(
+      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("strong", { children: renderCodeAndCites(inner23, `${keyPrefix}-bi-${idx}`) }, `${keyPrefix}-b-${idx}`)
+    );
+    idx += 1;
+    last = m2.index + m2[0].length;
+  }
+  if (last < src.length) {
+    out2.push(renderCodeAndCites(src.slice(last), `${keyPrefix}-tail`));
+  }
+  return out2;
+}
+function renderQaMarkdown(answer) {
+  const lines = String(answer || "").replace(/\r\n/g, "\n").split("\n");
+  const blocks = [];
+  let listType = null;
+  let listItems = [];
+  const flushList = (keySuffix) => {
+    if (!listItems.length) return;
+    const TagName = listType === "ol" ? "ol" : "ul";
+    blocks.push(
+      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+        TagName,
+        {
+          style: {
+            margin: "2px 0",
+            paddingLeft: listType === "ol" ? 20 : 18,
+            display: "flex",
+            flexDirection: "column",
+            gap: 4
+          },
+          children: listItems.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("li", { children: renderInlineMarkdown(it, `li-${keySuffix}-${i}`) }, i))
+        },
+        `lst-${keySuffix}`
+      )
+    );
+    listType = null;
+    listItems = [];
+  };
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushList(idx);
+      return;
+    }
+    const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
+    if (headingMatch) {
+      flushList(idx);
+      blocks.push(
+        /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { style: { fontWeight: 600, marginTop: blocks.length ? 4 : 0 }, children: renderInlineMarkdown(headingMatch[1], `h-${idx}`) }, `h-${idx}`)
+      );
+      return;
+    }
+    const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+    if (ulMatch) {
+      if (listType && listType !== "ul") flushList(idx);
+      listType = "ul";
+      listItems.push(ulMatch[1]);
+      return;
+    }
+    const olMatch = trimmed.match(/^\d+[.)、]\s*(.+)$/);
+    if (olMatch) {
+      if (listType && listType !== "ol") flushList(idx);
+      listType = "ol";
+      listItems.push(olMatch[1]);
+      return;
+    }
+    flushList(idx);
+    blocks.push(
+      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { children: renderInlineMarkdown(trimmed, `p-${idx}`) }, `p-${idx}`)
+    );
+  });
+  flushList("end");
+  return blocks;
+}
 function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
   const [open, setOpen] = (0, import_react49.useState)(false);
   const [question, setQuestion] = (0, import_react49.useState)("");
@@ -84459,7 +84978,14 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
             children: turn.err
           }
         ) : /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)(import_jsx_runtime46.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "q-prose", style: { whiteSpace: "pre-wrap" }, children: turn.answer }),
+          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+            "div",
+            {
+              className: "q-prose",
+              style: { display: "flex", flexDirection: "column", gap: 6 },
+              children: renderQaMarkdown(turn.answer)
+            }
+          ),
           turn.truncated ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "q-subtle", children: "\u63D0\u793A\uFF1A\u5DF2\u6309\u5173\u952E\u8BCD\u4F18\u5148\u9009\u53D6\u524D 120 \u9879\u5173\u8054\u4E8B\u9879\u751F\u6210\u5206\u6790\u3002" }) : null,
           (turn.related_tasks || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", paddingTop: 2 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("span", { className: "q-subtle", children: "\u5173\u8054\u4E8B\u9879\uFF1A" }),
@@ -84497,11 +85023,23 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
               value: question,
               onChange: (e2) => setQuestion(e2.target.value),
               placeholder: "\u8F93\u5165\u95EE\u9898\uFF0C\u5982\uFF1A\u6280\u672F\u53D1\u5C55\u90E8\u5728\u529E\u4EFB\u52A1\u8FDB\u5C55\u5982\u4F55\uFF1F",
+              autoFocus: !hasOverlayOpen,
               style: { flex: 1, minWidth: 0 },
               "data-testid": "sup-ck-qa-input"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(Button, { type: "submit", variant: "primary", icon: "send", busy, "data-testid": "sup-ck-qa-submit", children: "\u63D0\u95EE" })
+          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+            Button,
+            {
+              type: "submit",
+              variant: "primary",
+              icon: "send",
+              busy,
+              disabled: !question.trim(),
+              "data-testid": "sup-ck-qa-submit",
+              children: "\u63D0\u95EE"
+            }
+          )
         ]
       }
     )
@@ -84662,11 +85200,22 @@ function SideBadge({ anchorRef, compact }) {
       if (alive && b) setCount((b.todos || []).length);
     }).catch(() => {
     });
+    const onSync = (e2) => {
+      if (alive && typeof e2?.detail?.count === "number") {
+        setCount(e2.detail.count);
+      }
+    };
     poll();
     const iv = setInterval(poll, 2e4);
+    if (typeof window !== "undefined") {
+      window.addEventListener("dsh-sup-todos-sync", onSync);
+    }
     return () => {
       alive = false;
       clearInterval(iv);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("dsh-sup-todos-sync", onSync);
+      }
     };
   }, []);
   (0, import_react51.useEffect)(() => {

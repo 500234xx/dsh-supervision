@@ -619,3 +619,263 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
     assert wb_none.active.max_row == 3
     sheets_none = normalize_xlsx(resp_none.body)
     assert sheets_none == [] or len(sheets_none[0]["rows"]) == 0
+
+
+def test_polish_action_summaries_cockpit_qa_guard_and_mreport_live_export():
+    import docx
+
+    # 1) task_actions.build_my_actions：承接汇总终审带出主配分组方案，变更签批带出结构化变更摘要
+    task_accept = {"id": 41, "stage": "pending_accept", "deadline": "2026-12-30", "feedback_freq": "weekly"}
+    dept_lines = [
+        {
+            "dept_id": 10,
+            "dept_name": "技术发展部",
+            "kind": "resp",
+            "line_status": "branch_approved",
+            "standard": "完成核心网关灰度",
+            "deadline": "2026-12-25",
+            "freq": "weekly",
+        },
+        {
+            "dept_id": 20,
+            "dept_name": "通信建设运维中心",
+            "kind": "coop",
+            "line_status": "branch_approved",
+            "standard": "完成链路联调",
+            "deadline": "2026-12-20",
+            "freq": "monthly",
+        },
+    ]
+    steps_summary = [
+        {
+            "id": 601,
+            "stage": "accept",
+            "step_group": "summary",
+            "dept_id": None,
+            "report_id": None,
+            "round": 1,
+            "step_no": 1,
+            "role": "issue_leader",
+            "approver": "heyingchun",
+            "kind": "approve",
+            "status": "active",
+        }
+    ]
+    acts_sum = task_actions.build_my_actions(
+        task_accept,
+        dept_lines,
+        steps_summary,
+        [],
+        [],
+        [],
+        caller="heyingchun",
+        dept_roles_me=set(),
+        member_depts=set(),
+    )
+    assert len(acts_sum) == 1
+    sg = acts_sum[0]["summary_groups"]
+    assert len(sg["resp"]) == 1 and sg["resp"][0]["dept_name"] == "技术发展部"
+    assert len(sg["coop"]) == 1 and sg["coop"][0]["freq_label"] == "按月"
+
+    steps_chg = [
+        {
+            "id": 602,
+            "stage": "change",
+            "step_group": "branch",
+            "dept_id": 10,
+            "report_id": 91,
+            "round": 1,
+            "step_no": 1,
+            "role": "dept_head",
+            "approver": "lidehui",
+            "kind": "approve",
+            "status": "active",
+        }
+    ]
+    changes_out = [
+        {
+            "id": 91,
+            "dept_id": 10,
+            "dept_name": "技术发展部",
+            "new_deadline": "2027-01-15",
+            "new_freq": "monthly",
+            "new_criteria": "补充压测报告",
+            "reason": "配合上游联调窗口顺延",
+        }
+    ]
+    acts_chg = task_actions.build_my_actions(
+        {"id": 41, "stage": "active"},
+        dept_lines,
+        steps_chg,
+        changes_out,
+        [],
+        [],
+        caller="lidehui",
+        dept_roles_me={10},
+        member_depts={10},
+    )
+    assert len(acts_chg) == 1
+    cs = acts_chg[0]["change_summary"]
+    assert cs["new_deadline"] == "2027-01-15"
+    assert cs["new_freq_label"] == "按月"
+    assert cs["new_criteria"] == "补充压测报告"
+    assert cs["reason"] == "配合上游联调窗口顺延"
+
+    # 2) cockpit.sup_cockpit_qa：非法 dept_id 返回 400；kpiMode="overdue" 与驾驶舱口径一致且剔除已归档任务
+    fake_slice = {
+        "scope_type": "company",
+        "departments": [{"id": 10, "name": "技术发展部"}],
+        "categories": [{"id": 1, "name": "周月会部署任务"}],
+        "bounds": {"today": "2026-11-27", "month_end": "2026-11-30"},
+        "tasks": [
+            {
+                "id": 1,
+                "code": "GQAOVERDUE01",
+                "title": "整单超期事项",
+                "category_id": 1,
+                "category_name": "周月会部署任务",
+                "l1_name": "",
+                "l2_name": "",
+                "l3_name": "",
+                "resp_dept_ids": [10],
+                "coop_dept_ids": [],
+                "resp_dept_label": "技术发展部",
+                "coop_dept_label": "",
+                "resp_branches": [{"dept_id": 10, "dept_name": "技术发展部", "overdue": False, "executor": "liwenxin"}],
+                "coop_branches": [],
+                "deadline": "2026-11-20",
+                "status": "推进中",
+                "done": False,
+                "overdue": True,
+                "overdue_resp_depts": [],
+                "coop_lag_depts": [],
+                "progress_pct": 60,
+                "coop_progress_pct": None,
+                "progress": "60%",
+                "is_my_lead": True,
+            },
+            {
+                "id": 2,
+                "code": "GQAARCHIVED2",
+                "title": "已归档旧事项",
+                "category_id": 1,
+                "category_name": "周月会部署任务",
+                "l1_name": "",
+                "l2_name": "",
+                "l3_name": "",
+                "resp_dept_ids": [10],
+                "coop_dept_ids": [],
+                "resp_dept_label": "技术发展部",
+                "coop_dept_label": "",
+                "resp_branches": [],
+                "coop_branches": [],
+                "deadline": "2026-11-10",
+                "status": "已归档",
+                "done": True,
+                "overdue": True,
+                "overdue_resp_depts": [],
+                "coop_lag_depts": [],
+                "progress_pct": 100,
+                "coop_progress_pct": None,
+                "progress": "100%",
+                "is_my_lead": True,
+            },
+        ],
+    }
+    with patch.object(cockpit, "_require_user", return_value=("yikedeng", None)), \
+         patch.object(cockpit, "_collect_cockpit_slice", return_value=fake_slice):
+        bad_qa = asyncio.run(
+            cockpit.sup_cockpit_qa(_FakeReq(json_body={"question": "有多少项？", "scope": "dept", "dept_id": "bad"}))
+        )
+        assert bad_qa.status_code == 400
+
+        captured_payload = {}
+
+        def _fake_qa_llm(_sys_p, usr_p, **_kw):
+            captured_payload.update(json.loads(usr_p))
+            return {"answer": "当前有 1 项超期 `[GQAOVERDUE01]`。", "cited_codes": ["GQAOVERDUE01"]}
+
+        with patch.object(cockpit, "call_gateway_json", side_effect=_fake_qa_llm):
+            ok_qa = asyncio.run(
+                cockpit.sup_cockpit_qa(
+                    _FakeReq(json_body={"question": "请汇总当前卡片任务", "filter": {"kpiMode": "overdue"}})
+                )
+            )
+        assert ok_qa["ok"] is True
+        assert [t["code"] for t in captured_payload["ledger_tasks"]] == ["GQAOVERDUE01"]
+
+    # 3) mreports.sup_mreport_export 未提交草稿动态同步新增任务与统计句 + sup_mreport_urge_batch 过滤停用部门
+    eng = _make_full_sqlite_engine()
+    with eng.begin() as conn:
+        conn.execute(text("INSERT INTO departments (id, name, enabled, sort_no) VALUES (30, '已停用历史部门', 0, 9)"))
+        conn.execute(text("INSERT INTO sup_mreport_issues (id, month) VALUES (2, '2026-11')"))
+        conn.execute(
+            text(
+                "INSERT INTO sup_mreports (id, issue_id, dept_id, sections, tables, status, version)"
+                " VALUES"
+                " (11, 2, 10, :secs, :tbs, 'editing', 2),"
+                " (12, 2, 30, '{}', '[]', 'draft', 1)"
+            ),
+            {
+                "secs": json.dumps({"上月工作开展情况": "人工撰写的重点总结段落", "本月工作计划": "下月计划"}, ensure_ascii=False),
+                "tbs": json.dumps(
+                    [
+                        {
+                            "name": "一、本部门主办重点工作开展情况表",
+                            "role_kind": "resp",
+                            "columns": ["任务编号", "任务内容", "工作进展"],
+                            "rows": [{"_code": "GMRLIVE00001", "任务编号": "GMRLIVE00001", "任务内容": "旧标题", "工作进展": "人工精修进展85%"}],
+                        }
+                    ],
+                    ensure_ascii=False,
+                ),
+            },
+        )
+        conn.execute(
+            text(
+                "INSERT INTO sup_tasks (id, category_id, seq, seq_no, code, assign_date, title, stage, status, deadline, included)"
+                " VALUES"
+                " (51, 1, 51, 51, 'GMRLIVE00001', '2026-11-05', '存量主办任务', 'active', '推进中', '2026-11-28', 1),"
+                " (52, 1, 52, 52, 'GMRLIVE00002', '2026-11-18', '期次发起后新增任务', 'active', '推进中', '2026-11-30', 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO sup_task_depts (task_id, dept_id, kind, executor, deadline, freq, line_status, progress_note)"
+                " VALUES"
+                " (51, 10, 'resp', 'liwenxin', '2026-11-28', 'weekly', 'active', '台账原始进展'),"
+                " (52, 10, 'resp', 'liwenxin', '2026-11-30', 'weekly', 'active', '新增任务实时进展')"
+            )
+        )
+
+    with patch.object(auth_org, "engine", eng), \
+         patch.object(mreports, "engine", eng), \
+         patch.object(mreports, "_require_inspector", return_value=("yikedeng", None)), \
+         patch.object(mreports, "_require_user", return_value=("yikedeng", None)), \
+         patch.object(mreports, "_is_inspector", return_value=True):
+        urge_res = asyncio.run(mreports.sup_mreport_urge_batch(_FakeReq(json_body={"month": "2026-11"})))
+        assert urge_res["urged_count"] == 1
+        with eng.connect() as conn:
+            u11 = conn.execute(text("SELECT urged_at FROM sup_mreports WHERE id = 11")).scalar()
+            u12 = conn.execute(text("SELECT urged_at FROM sup_mreports WHERE id = 12")).scalar()
+            assert u11 and "T" in u11
+            assert u12 is None, "已停用部门的残留月报记录不得计入催办"
+
+        exp_docx = mreports.sup_mreport_export(11, _FakeReq())
+        doc = docx.Document(io.BytesIO(exp_docx.body))
+        full_text = "\n".join(p.text for p in doc.paragraphs)
+        assert "本期本部门共承担主办重点任务2项" in full_text
+        assert "人工撰写的重点总结段落" in full_text
+        t0_cells = [cell.text for row in doc.tables[0].rows for cell in row.cells]
+        assert "GMRLIVE00001" in t0_cells
+        assert "人工精修进展85%" in t0_cells
+        assert "GMRLIVE00002" in t0_cells
+        assert "新增任务实时进展" in t0_cells
+
+    # 4) QaBar 回复正文支持 Markdown 加粗（**文本** -> <strong>）与列表换行渲染，杜绝裸露 ** 星号
+    qabar_src = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/QaBar.jsx").read_text(encoding="utf-8")
+    assert "export function renderQaMarkdown(" in qabar_src
+    assert "{renderQaMarkdown(turn.answer)}" in qabar_src
+    assert "<strong" in qabar_src
+
+

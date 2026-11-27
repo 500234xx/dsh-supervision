@@ -698,6 +698,8 @@ async def sup_cockpit_qa(request: Request):
     ):
         tasks = [t for t in tasks if t["is_my_lead"]]
     if req_scope == "dept" and want_dept:
+        if not str(want_dept).isdigit():
+            return JSONResponse({"error": "dept_id 参数格式非法"}, status_code=400)
         did_sc = int(want_dept)
         tasks = [t for t in tasks if did_sc in t["resp_dept_ids"] or did_sc in t["coop_dept_ids"]]
 
@@ -710,7 +712,7 @@ async def sup_cockpit_qa(request: Request):
     if view_filter.get("categoryId"):
         tasks = [t for t in tasks if str(t["category_id"]) == str(view_filter["categoryId"])]
     rmode = view_filter.get("roleMode") or top_role_mode or "resp"
-    if view_filter.get("deptId"):
+    if view_filter.get("deptId") and str(view_filter["deptId"]).isdigit():
         did = int(view_filter["deptId"])
         tasks = [
             t
@@ -739,9 +741,9 @@ async def sup_cockpit_qa(request: Request):
             tasks = [t for t in tasks if t["deadline"] == due_d]
     kpi_mode = view_filter.get("kpiMode")
     if kpi_mode == "overdue":
-        tasks = [t for t in tasks if len(t["overdue_resp_depts"]) > 0]
+        tasks = [t for t in tasks if not t["done"] and t["overdue"]]
     elif kpi_mode == "coop_lag":
-        tasks = [t for t in tasks if len(t["coop_lag_depts"]) > 0]
+        tasks = [t for t in tasks if not t["done"] and len(t["coop_lag_depts"]) > 0]
     elif kpi_mode == "due_month":
         tasks = [
             t

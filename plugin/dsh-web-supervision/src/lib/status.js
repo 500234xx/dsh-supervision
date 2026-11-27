@@ -120,7 +120,9 @@ export function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn
         return { tone: 'danger', label: '退回整改中' };
     }
     if (branch.deadline && branch.deadline < refToday) {
-        return { tone: 'danger', label: branch.kind === 'coop' ? '配合滞后' : '超期未结' };
+        return branch.kind === 'coop'
+            ? { tone: 'warn', label: '配合滞后' }
+            : { tone: 'danger', label: '超期未结' };
     }
     if (branch.report_status === '延期') {
         return { tone: 'warn', label: '延期' };

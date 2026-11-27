@@ -66,6 +66,18 @@ export function RankingPanel({
 
     const option = useMemo(() => {
         const rev = [...rows].reverse();
+        const isDimmed = (rowKey) => {
+            if (scopeDeptId) {
+                return selectedExecutor != null && selectedExecutor !== rowKey;
+            }
+            return selectedDeptId != null && Number(selectedDeptId) !== Number(rowKey);
+        };
+        const mapSeriesData = (field) =>
+            rev.map((r) => ({
+                value: r[field],
+                rawKey: r.key,
+                itemStyle: { opacity: isDimmed(r.key) ? 0.35 : 1 },
+            }));
         return {
             animationDuration: 220,
             grid: { top: 8, right: 24, bottom: 20, left: 108 },
@@ -101,7 +113,7 @@ export function RankingPanel({
                     stack: 'total',
                     barMaxWidth: 16,
                     itemStyle: { color: tokens.brand },
-                    data: rev.map((r) => ({ value: r.done, rawKey: r.key })),
+                    data: mapSeriesData('done'),
                 },
                 {
                     name: '推进中',
@@ -109,7 +121,7 @@ export function RankingPanel({
                     stack: 'total',
                     barMaxWidth: 16,
                     itemStyle: { color: tokens.coop },
-                    data: rev.map((r) => ({ value: r.normal, rawKey: r.key })),
+                    data: mapSeriesData('normal'),
                 },
                 {
                     name: '超期滞后',
@@ -117,11 +129,11 @@ export function RankingPanel({
                     stack: 'total',
                     barMaxWidth: 16,
                     itemStyle: { color: tokens.danger },
-                    data: rev.map((r) => ({ value: r.overdue, rawKey: r.key })),
+                    data: mapSeriesData('overdue'),
                 },
             ],
         };
-    }, [rows, tokens]);
+    }, [rows, tokens, scopeDeptId, selectedDeptId, selectedExecutor]);
 
     return (
         <div className="sup-panel" data-testid="sup-ck-ranking">

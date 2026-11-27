@@ -87,6 +87,50 @@ export function ScoreForm({ action, lines = [], onDone }) {
         }
     };
 
+    const respLines = useMemo(() => lines.filter((l) => l.kind === 'resp'), [lines]);
+    const coopLines = useMemo(() => lines.filter((l) => l.kind !== 'resp'), [lines]);
+
+    const renderScoreRow = (ln) => (
+        <div
+            key={ln.dept_id}
+            style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '8px 12px',
+                background: 'var(--q-bg)',
+                borderRadius: 'var(--q-r-md)',
+                flexWrap: 'wrap',
+            }}
+        >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 200px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Tag>{ln.kind === 'resp' ? '主办' : '配合'}</Tag>
+                    <span style={{ fontWeight: 500 }}>{ln.dept_name}</span>
+                    {ln.deadline ? <span className="q-subtle">时限 {ln.deadline}</span> : null}
+                </div>
+                {ln.progress_note ? (
+                    <div className="q-subtle" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {ln.progress_note}
+                    </div>
+                ) : null}
+            </div>
+            {ln.score_locked ? (
+                <StatusDot tone="done" label={`前轮已锁定 · ${ln.score}`} />
+            ) : (
+                <Segmented
+                    items={SCORE_TIERS.map((s) => ({ value: s, label: s }))}
+                    value={branchScores[String(ln.dept_id)] || '优秀'}
+                    onChange={(v) =>
+                        setBranchScores((prev) => ({ ...prev, [String(ln.dept_id)]: v }))
+                    }
+                    testId={`sup-score-${ln.dept_id}`}
+                />
+            )}
+        </div>
+    );
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {scoreRequired ? (
@@ -94,38 +138,18 @@ export function ScoreForm({ action, lines = [], onDone }) {
                     <div className="q-subtle">
                         请对各承办支线独立评定四档结果（评为「未完成」仅退回对应支线继续整改，已达标支线自动锁定不连坐）：
                     </div>
-                    {lines.map((ln) => (
-                        <div
-                            key={ln.dept_id}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 12,
-                                padding: '8px 12px',
-                                background: 'var(--q-bg)',
-                                borderRadius: 'var(--q-r-md)',
-                                flexWrap: 'wrap',
-                            }}
-                        >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <Tag>{ln.kind === 'resp' ? '主办' : '配合'}</Tag>
-                                <span style={{ fontWeight: 500 }}>{ln.dept_name}</span>
-                            </div>
-                            {ln.score_locked ? (
-                                <StatusDot tone="done" label={`前轮已锁定 · ${ln.score}`} />
-                            ) : (
-                                <Segmented
-                                    items={SCORE_TIERS.map((s) => ({ value: s, label: s }))}
-                                    value={branchScores[String(ln.dept_id)] || '优秀'}
-                                    onChange={(v) =>
-                                        setBranchScores((prev) => ({ ...prev, [String(ln.dept_id)]: v }))
-                                    }
-                                    testId={`sup-score-${ln.dept_id}`}
-                                />
-                            )}
+                    {respLines.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {coopLines.length > 0 ? <div className="q-subtle" style={{ fontWeight: 600 }}>责任部门（主办）</div> : null}
+                            {respLines.map(renderScoreRow)}
                         </div>
-                    ))}
+                    ) : null}
+                    {coopLines.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div className="q-subtle" style={{ fontWeight: 600 }}>配合部门（协办）</div>
+                            {coopLines.map(renderScoreRow)}
+                        </div>
+                    ) : null}
                 </div>
             ) : null}
 

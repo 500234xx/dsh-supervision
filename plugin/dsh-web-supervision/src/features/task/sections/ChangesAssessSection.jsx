@@ -4,6 +4,7 @@ import {
     Combobox,
     Field,
     FileDropzone,
+    InlineNotice,
     Input,
     Modal,
     Segmented,
@@ -53,6 +54,13 @@ export function ChangesAssessSection({
     const [chFiles, setChFiles] = useState([]);
     const [chBusy, setChBusy] = useState(false);
 
+    const allowStandard = detail.category_config?.fields?.standard !== false;
+    const selectedBranch =
+        myEditableLines.find((l) => String(l.dept_id) === String(chDeptId)) || myEditableLines[0] || null;
+    const pendingChangeForBranch = selectedBranch
+        ? changes.find((c) => c.status === 'flow' && Number(c.dept_id) === Number(selectedBranch.dept_id))
+        : changes.find((c) => c.status === 'flow');
+
     // 考核表单状态
     const [asType, setAsType] = useState('正向激励');
     const [asNote, setAsNote] = useState('');
@@ -60,8 +68,18 @@ export function ChangesAssessSection({
     const [asBusy, setAsBusy] = useState(false);
 
     const submitChange = async () => {
-        if (!newCriteria.trim() && !newDeadline && !newFreq) {
-            toast?.('请至少填写一项变更内容（完成标准 / 完成时限 / 反馈频率）', 'danger');
+        if (pendingChangeForBranch) {
+            toast?.('当前支线已有签批中的变更申请，请待审批完成后再提交', 'danger');
+            return;
+        }
+        const effCriteria = allowStandard ? newCriteria.trim() : '';
+        if (!effCriteria && !newDeadline && !newFreq) {
+            toast?.(
+                allowStandard
+                    ? '请至少填写一项变更内容（完成标准 / 完成时限 / 反馈频率）'
+                    : '请至少填写一项变更内容（完成时限 / 反馈频率）',
+                'danger',
+            );
             return;
         }
         if (!chReason.trim()) {
@@ -74,7 +92,7 @@ export function ChangesAssessSection({
                 method: 'POST',
                 body: {
                     dept_id: chDeptId ? Number(chDeptId) : undefined,
-                    new_criteria: newCriteria.trim(),
+                    new_criteria: effCriteria,
                     new_deadline: newDeadline,
                     new_freq: newFreq,
                     reason: chReason.trim(),
@@ -236,6 +254,11 @@ export function ChangesAssessSection({
                 }
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {pendingChangeForBranch ? (
+                        <InlineNotice tone="warn" title="当前支线已有签批中的变更申请">
+                            请等待上一笔变更申请签批完成后再发起新的变更。
+                        </InlineNotice>
+                    ) : null}
                     {myEditableLines.length > 1 ? (
                         <Field label="选择变更支线">
                             <Combobox
@@ -247,6 +270,12 @@ export function ChangesAssessSection({
                                 }))}
                             />
                         </Field>
+                    ) : null}
+                    {selectedBranch ? (
+                        <div className="q-subtle">
+                            当前支线基准：时限 {selectedBranch.deadline || detail.deadline || '—'} · 频率{' '}
+                            {FREQ_LABELS[selectedBranch.freq] || '按周'}
+                        </div>
                     ) : null}
                     <div className="sup-kv-grid">
                         <Field label="调整完成时限（可选）">
@@ -262,14 +291,16 @@ export function ChangesAssessSection({
                             />
                         </Field>
                     </div>
-                    <Field label="调整完成标准（可选）">
-                        <Textarea
-                            rows={2}
-                            value={newCriteria}
-                            onChange={(e) => setNewCriteria(e.target.value)}
-                            placeholder="如需调整量化完成标准请在此填写…"
-                        />
-                    </Field>
+                    {allowStandard ? (
+                        <Field label="调整完成标准（可选）">
+                            <Textarea
+                                rows={2}
+                                value={newCriteria}
+                                onChange={(e) => setNewCriteria(e.target.value)}
+                                placeholder="如需调整量化完成标准请在此填写…"
+                            />
+                        </Field>
+                    ) : null}
                     <Field label="变更理由" required>
                         <Textarea
                             rows={3}
@@ -282,8 +313,12 @@ export function ChangesAssessSection({
                         label="上传变更依据附件（可选）"
                         multiple
                         onFiles={async (fs) => {
-                            const items = await readFilesAsAttachments(fs);
-                            setChFiles((prev) => [...prev, ...items]);
+                            try {
+                                const items = await readFilesAsAttachments(fs);
+                                setChFiles((prev) => [...prev, ...items]);
+                            } catch (err) {
+                                toast?.(err.message || '读取附件失败', 'danger');
+                            }
                         }}
                     />
                     {chFiles.length > 0 ? (
@@ -342,8 +377,12 @@ export function ChangesAssessSection({
                         label="上传考核佐证文件（必填）"
                         hint="支持通报文件、验收记录或过程台账"
                         onFiles={async (fs) => {
-                            const items = await readFilesAsAttachments(fs);
-                            setAsFiles(items);
+                            try {
+                                const items = await readFilesAsAttachments(fs);
+                                setAsFiles(items);
+                            } catch (err) {
+                                toast?.(err.message || '读取附件失败', 'danger');
+                            }
                         }}
                         testId="sup-assess-file"
                     />

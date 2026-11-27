@@ -23,8 +23,22 @@ export function AttachmentsSection({ detail, onPreview }) {
             }
         }
         for (const a of detail.assessments || []) {
-            for (const att of a.attachments || []) {
-                push(att, '任务考核');
+            if ((a.attachments || []).length > 0) {
+                for (const att of a.attachments) {
+                    push(att, '任务考核');
+                }
+            } else if (a.file_name) {
+                push(
+                    {
+                        id: `assess-legacy-${a.id}`,
+                        file_name: a.file_name,
+                        url: `/assessments/${a.id}/file`,
+                        uploaded_by: a.created_by,
+                        created_at: a.created_at,
+                        legacyOnlyDownload: true,
+                    },
+                    '任务考核',
+                );
             }
         }
         return list;
@@ -59,16 +73,21 @@ export function AttachmentsSection({ detail, onPreview }) {
                             </div>
                         </div>
                         <div style={{ display: 'flex', gap: 6 }}>
-                            <Button size="sm" variant="ghost" icon="eye" onClick={() => onPreview(att)}>
-                                预览
-                            </Button>
+                            {!att.legacyOnlyDownload ? (
+                                <Button size="sm" variant="ghost" icon="eye" onClick={() => onPreview(att)}>
+                                    预览
+                                </Button>
+                            ) : null}
                             <Button
                                 size="sm"
                                 variant="secondary"
                                 icon="download"
-                                onClick={() =>
-                                    window.open(buildSupDownloadUrl(`${att.url}?download=1`), '_blank', 'noopener')
-                                }
+                                onClick={() => {
+                                    const dlPath = String(att.url || '').includes('?')
+                                        ? `${att.url}&download=1`
+                                        : `${att.url}?download=1`;
+                                    window.open(buildSupDownloadUrl(dlPath), '_blank', 'noopener');
+                                }}
                             >
                                 下载
                             </Button>

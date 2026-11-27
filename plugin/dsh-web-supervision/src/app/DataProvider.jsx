@@ -1,5 +1,5 @@
 // 督办全局数据与全局抽屉调度上下文
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { rootApi, supApi, warmSupSession } from './api.js';
 import { setDirectoryUsers } from '../lib/helpers.js';
 
@@ -23,6 +23,7 @@ export function DataProvider({ children }) {
     const [scopeDenied, setScopeDenied] = useState(false);
     const [unauthorized, setUnauthorized] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
+    const reqSeqRef = useRef(0);
 
     // 全局抽屉与浮窗上下文状态（任何页面点击任务/导入/新建均可原位唤起）
     const [activeTaskId, setActiveTaskId] = useState(null);
@@ -33,6 +34,7 @@ export function DataProvider({ children }) {
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
 
     const reload = useCallback(async () => {
+        const seq = ++reqSeqRef.current;
         setLoading(true);
         setLoadError(null);
         setScopeDenied(false);
@@ -51,6 +53,7 @@ export function DataProvider({ children }) {
                 supApi('/depts'),
                 rootApi('/directory'),
             ]);
+            if (seq !== reqSeqRef.current) return;
 
             const all = [rMe, rCats, rTasks, rTodos, rDir];
             const unauth = all.find((r) => r.status === 'rejected' && r.reason?.status === 401);
@@ -79,7 +82,15 @@ export function DataProvider({ children }) {
             if (rCats.status === 'fulfilled') setCats(rCats.value.categories || []);
             if (rDict.status === 'fulfilled') setDictItems(rDict.value.items || []);
             if (rTasks.status === 'fulfilled') setTasks(rTasks.value.tasks || []);
-            if (rTodos.status === 'fulfilled') setTodos(rTodos.value.todos || []);
+            if (rTodos.status === 'fulfilled') {
+                const nextTodos = rTodos.value.todos || [];
+                setTodos(nextTodos);
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(
+                        new CustomEvent('dsh-sup-todos-sync', { detail: { count: nextTodos.length } }),
+                    );
+                }
+            }
             if (rStats.status === 'fulfilled') setStats(rStats.value || null);
             if (rDepts.status === 'fulfilled') setDepts(rDepts.value.departments || []);
             if (rDir.status === 'fulfilled') {
@@ -95,26 +106,30 @@ export function DataProvider({ children }) {
             }
 
             if (meVal?.inspector) {
-                Promise.allSettled([supApi('/attention'), supApi('/imports')]).then(([rAtt, rImp]) => {
-                    if (rAtt.status === 'fulfilled') setAttention(rAtt.value.items || []);
-                    else setAttention([]);
-                    if (rImp.status === 'fulfilled') {
-                        const pend = (rImp.value.imports || []).filter(
-                            (x) => x.status === 'pending' || x.status === 'candidates',
-                        );
-                        setPendingImports(pend);
-                    } else {
-                        setPendingImports([]);
-                    }
-                });
+                const [rAtt, rImp] = await Promise.allSettled([supApi('/attention'), supApi('/imports')]);
+                if (seq !== reqSeqRef.current) return;
+                if (rAtt.status === 'fulfilled') setAttention(rAtt.value.items || []);
+                else setAttention([]);
+                if (rImp.status === 'fulfilled') {
+                    const pend = (rImp.value.imports || []).filter(
+                        (x) => x.status === 'pending' || x.status === 'candidates',
+                    );
+                    setPendingImports(pend);
+                } else {
+                    setPendingImports([]);
+                }
             } else {
                 setAttention([]);
                 setPendingImports([]);
             }
         } catch (err) {
-            setLoadError(err?.message || '加载督办数据失败，请重试');
+            if (seq === reqSeqRef.current) {
+                setLoadError(err?.message || '加载督办数据失败，请重试');
+            }
         } finally {
-            setLoading(false);
+            if (seq === reqSeqRef.current) {
+                setLoading(false);
+            }
         }
     }, []);
 

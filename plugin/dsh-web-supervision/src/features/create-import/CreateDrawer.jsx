@@ -32,6 +32,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const [deadline, setDeadline] = useState('');
     const [respIds, setRespIds] = useState([]);
     const [coopIds, setCoopIds] = useState([]);
+    const [branchLeaders, setBranchLeaders] = useState({});
     const [issueLeaders, setIssueLeaders] = useState([]);
     const [included, setIncluded] = useState(true);
     const [remark, setRemark] = useState('');
@@ -44,6 +45,16 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const catFields = activeCat.config?.fields || {};
     const customFields = activeCat.config?.custom_fields || [];
     const enabledDepts = useMemo(() => (depts || []).filter((d) => d.enabled !== false), [depts]);
+    const deptsById = useMemo(() => {
+        const m = {};
+        for (const d of enabledDepts) m[d.id] = d;
+        return m;
+    }, [enabledDepts]);
+
+    const getDefaultLeaders = (did) => {
+        const ldr = deptsById[did]?.roles?.leader;
+        return ldr ? [ldr] : [];
+    };
 
     const l1Suggestions = useMemo(
         () => [...new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean))],
@@ -59,6 +70,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
         setRespIds((prev) => {
             if (prev.includes(did)) return prev.filter((x) => x !== did);
             setCoopIds((c) => c.filter((x) => x !== did));
+            setBranchLeaders((bl) => (did in bl ? bl : { ...bl, [did]: getDefaultLeaders(did) }));
             return [...prev, did];
         });
     };
@@ -66,7 +78,11 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const toggleCoop = (did) => {
         if (respIds.includes(did)) return;
         setDirty(true);
-        setCoopIds((prev) => (prev.includes(did) ? prev.filter((x) => x !== did) : [...prev, did]));
+        setCoopIds((prev) => {
+            if (prev.includes(did)) return prev.filter((x) => x !== did);
+            setBranchLeaders((bl) => (did in bl ? bl : { ...bl, [did]: getDefaultLeaders(did) }));
+            return [...prev, did];
+        });
     };
 
     const handleSubmit = async (e) => {
@@ -83,6 +99,18 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
             toast?.('请至少选择一个主办部门', 'danger');
             return;
         }
+        for (const cf of customFields) {
+            if (cf.required && (extra[cf.key] == null || String(extra[cf.key]).trim() === '')) {
+                toast?.(`请填写必填字段「${cf.label}」`, 'danger');
+                return;
+            }
+        }
+        const buildSpec = (did) => ({
+            dept_id: did,
+            ...(catFields.lead_leader !== false
+                ? { lead_leaders: branchLeaders[did] ?? getDefaultLeaders(did) }
+                : {}),
+        });
         setBusy(true);
         try {
             const res = await supApi('/tasks', {
@@ -97,6 +125,8 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                     deadline,
                     resp_dept_ids: respIds,
                     coop_dept_ids: coopIds,
+                    resp_depts: respIds.map(buildSpec),
+                    coop_depts: coopIds.map(buildSpec),
                     issue_leaders: issueLeaders,
                     included,
                     remark: remark.trim(),
@@ -310,6 +340,34 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                         </label>
                                     );
                                 })}
+                        </div>
+                    </Field>
+                ) : null}
+
+                {catFields.lead_leader !== false && (respIds.length > 0 || coopIds.length > 0) ? (
+                    <Field label="各支线牵头领导（默认带出部门分管领导，可按支线改派或多人串行）">
+                        <div className="sup-kv-grid">
+                            {[
+                                ...respIds.map((did) => ({ did, tag: '主办' })),
+                                ...coopIds.map((did) => ({ did, tag: '配合' })),
+                            ].map(({ did, tag }) => {
+                                const dName = deptsById[did]?.name || `#${did}`;
+                                return (
+                                    <Field key={`${tag}-${did}`} label={`${tag} · ${dName}`}>
+                                        <PersonPicker
+                                            multiple
+                                            users={personList}
+                                            value={branchLeaders[did] ?? getDefaultLeaders(did)}
+                                            onChange={(v) => {
+                                                setBranchLeaders((prev) => ({ ...prev, [did]: v }));
+                                                setDirty(true);
+                                            }}
+                                            placeholder="选择本支线牵头领导"
+                                            testId={`sup-create-lead-${did}`}
+                                        />
+                                    </Field>
+                                );
+                            })}
                         </div>
                     </Field>
                 ) : null}

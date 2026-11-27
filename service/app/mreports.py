@@ -802,19 +802,30 @@ async def sup_mreport_urge_batch(request: Request):
         return err
     body = await request.json()
     month = str(body.get("month") or "").strip()
+    now_iso = _now_iso()
     with engine.begin() as conn:
+        has_depts = sa.inspect(conn).has_table("departments")
+        dept_clause = (
+            " AND dept_id IN (SELECT id FROM departments WHERE enabled = true)"
+            if has_depts
+            else ""
+        )
         if month:
             res = conn.execute(
                 text(
-                    "UPDATE sup_mreports SET urged_at = CAST(CURRENT_TIMESTAMP AS TEXT)"
+                    "UPDATE sup_mreports SET urged_at = :now"
                     " WHERE issue_id IN (SELECT id FROM sup_mreport_issues WHERE month = :m)"
-                    " AND status != 'submitted'"
+                    f" AND status != 'submitted'{dept_clause}"
                 ),
-                {"m": month},
+                {"now": now_iso, "m": month},
             )
         else:
             res = conn.execute(
-                text("UPDATE sup_mreports SET urged_at = CAST(CURRENT_TIMESTAMP AS TEXT) WHERE status != 'submitted'")
+                text(
+                    "UPDATE sup_mreports SET urged_at = :now"
+                    f" WHERE status != 'submitted'{dept_clause}"
+                ),
+                {"now": now_iso},
             )
     cnt = int(res.rowcount or 0)
     return {"ok": True, "urged_count": cnt, "urged": cnt}
@@ -953,8 +964,16 @@ def sup_mreport_export(report_id: int, request: Request):
         cfg = _mr_template_cfg(conn, mr["template_id"])
         secs_order = cfg.get("sections") or _MR_DEFAULT_TEMPLATE["sections"]
         raw_secs = _jload_dict(mr["sections"])
-        sections = {s: raw_secs.get(s, "") for s in secs_order}
         tables = _jload_list(mr["tables"])
+        if mr["status"] != "submitted":
+            tables = _mr_fill_tables(
+                conn, cfg, mr["dept_id"], mr["month"], mr["dept_name"], prev_tables=tables
+            )
+            stats = _mr_stats_sentence(conn, mr["dept_id"], mr["month"])
+            raw_secs = _mr_guard_stats(
+                raw_secs, stats, secs_order[0] if secs_order else None
+            )
+        sections = {s: raw_secs.get(s, "") for s in secs_order}
 
     from app.xexport import export_mreport_docx
 

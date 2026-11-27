@@ -8,6 +8,133 @@ const PRESET_QUESTIONS = [
     '本月即将到期的重点事项有哪些？',
 ];
 
+function renderCodeAndCites(text, keyPrefix) {
+    const clean = String(text || '').replace(/\*\*/g, '');
+    if (!clean) return null;
+    const parts = [];
+    const re = /(`([^`]+?)`|\[([A-Z0-9_-]{6,24})\])/g;
+    let last = 0;
+    let m;
+    let idx = 0;
+    while ((m = re.exec(clean)) !== null) {
+        if (m.index > last) {
+            parts.push(clean.slice(last, m.index));
+        }
+        const codeText = m[2] != null ? m[2] : `[${m[3]}]`;
+        parts.push(
+            <code
+                key={`${keyPrefix}-c-${idx}`}
+                className="q-mono"
+                style={{ padding: '1px 5px', borderRadius: 4, background: 'var(--q-bg)' }}
+            >
+                {codeText}
+            </code>,
+        );
+        idx += 1;
+        last = m.index + m[0].length;
+    }
+    if (last < clean.length) {
+        parts.push(clean.slice(last));
+    }
+    return parts;
+}
+
+function renderInlineMarkdown(line, keyPrefix) {
+    const src = String(line || '');
+    const out = [];
+    const boldRe = /(\*\*(.+?)\*\*|__(.+?)__)/g;
+    let last = 0;
+    let m;
+    let idx = 0;
+    while ((m = boldRe.exec(src)) !== null) {
+        if (m.index > last) {
+            out.push(renderCodeAndCites(src.slice(last, m.index), `${keyPrefix}-t-${idx}`));
+        }
+        const inner = m[2] != null ? m[2] : m[3];
+        out.push(
+            <strong key={`${keyPrefix}-b-${idx}`}>
+                {renderCodeAndCites(inner, `${keyPrefix}-bi-${idx}`)}
+            </strong>,
+        );
+        idx += 1;
+        last = m.index + m[0].length;
+    }
+    if (last < src.length) {
+        out.push(renderCodeAndCites(src.slice(last), `${keyPrefix}-tail`));
+    }
+    return out;
+}
+
+export function renderQaMarkdown(answer) {
+    const lines = String(answer || '').replace(/\r\n/g, '\n').split('\n');
+    const blocks = [];
+    let listType = null;
+    let listItems = [];
+
+    const flushList = (keySuffix) => {
+        if (!listItems.length) return;
+        const TagName = listType === 'ol' ? 'ol' : 'ul';
+        blocks.push(
+            <TagName
+                key={`lst-${keySuffix}`}
+                style={{
+                    margin: '2px 0',
+                    paddingLeft: listType === 'ol' ? 20 : 18,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                }}
+            >
+                {listItems.map((it, i) => (
+                    <li key={i}>{renderInlineMarkdown(it, `li-${keySuffix}-${i}`)}</li>
+                ))}
+            </TagName>,
+        );
+        listType = null;
+        listItems = [];
+    };
+
+    lines.forEach((rawLine, idx) => {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            flushList(idx);
+            return;
+        }
+        const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
+        if (headingMatch) {
+            flushList(idx);
+            blocks.push(
+                <div key={`h-${idx}`} style={{ fontWeight: 600, marginTop: blocks.length ? 4 : 0 }}>
+                    {renderInlineMarkdown(headingMatch[1], `h-${idx}`)}
+                </div>,
+            );
+            return;
+        }
+        const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+        if (ulMatch) {
+            if (listType && listType !== 'ul') flushList(idx);
+            listType = 'ul';
+            listItems.push(ulMatch[1]);
+            return;
+        }
+        const olMatch = trimmed.match(/^\d+[.)、]\s*(.+)$/);
+        if (olMatch) {
+            if (listType && listType !== 'ol') flushList(idx);
+            listType = 'ol';
+            listItems.push(olMatch[1]);
+            return;
+        }
+        flushList(idx);
+        blocks.push(
+            <div key={`p-${idx}`}>
+                {renderInlineMarkdown(trimmed, `p-${idx}`)}
+            </div>,
+        );
+    });
+    flushList('end');
+    return blocks;
+}
+
 export function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
     const [open, setOpen] = useState(false);
     const [question, setQuestion] = useState('');
@@ -178,8 +305,11 @@ export function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
                                     </InlineNotice>
                                 ) : (
                                     <>
-                                        <div className="q-prose" style={{ whiteSpace: 'pre-wrap' }}>
-                                            {turn.answer}
+                                        <div
+                                            className="q-prose"
+                                            style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                                        >
+                                            {renderQaMarkdown(turn.answer)}
                                         </div>
                                         {turn.truncated ? (
                                             <div className="q-subtle">
@@ -221,10 +351,18 @@ export function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
                     placeholder="输入问题，如：技术发展部在办任务进展如何？"
+                    autoFocus={!hasOverlayOpen}
                     style={{ flex: 1, minWidth: 0 }}
                     data-testid="sup-ck-qa-input"
                 />
-                <Button type="submit" variant="primary" icon="send" busy={busy} data-testid="sup-ck-qa-submit">
+                <Button
+                    type="submit"
+                    variant="primary"
+                    icon="send"
+                    busy={busy}
+                    disabled={!question.trim()}
+                    data-testid="sup-ck-qa-submit"
+                >
                     提问
                 </Button>
             </form>

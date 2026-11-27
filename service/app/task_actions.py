@@ -19,6 +19,12 @@ ROLE_LABELS: dict[str, str] = {
     "inspector": "督办专责",
 }
 
+FREQ_LABELS: dict[str, str] = {
+    "weekly": "按周",
+    "monthly": "按月",
+    "quarterly": "按季",
+}
+
 STEP_ACTION_LABELS: dict[tuple[str, str], str] = {
     ("accept", "summary"): "终审承接方案",
     ("accept", "branch"): "签批承接方案",
@@ -535,6 +541,51 @@ def build_my_actions(
         ch_obj = change_by_id.get(st.get("report_id")) if stg == "change" else None
         as_obj = assess_by_id.get(st.get("report_id")) if stg == "assess" else None
 
+        summary_groups = None
+        plan_summary = None
+        change_summary = None
+        if stg == "accept":
+            if (st.get("step_group") or "branch") == "summary":
+                summary_groups = {
+                    "resp": [
+                        {
+                            "dept_id": l["dept_id"],
+                            "dept_name": l["dept_name"],
+                            "standard": l.get("standard") or "",
+                            "deadline": l.get("deadline") or "",
+                            "freq_label": FREQ_LABELS.get(l.get("freq") or "weekly", "按周"),
+                        }
+                        for l in dept_lines
+                        if l.get("kind") == "resp"
+                    ],
+                    "coop": [
+                        {
+                            "dept_id": l["dept_id"],
+                            "dept_name": l["dept_name"],
+                            "standard": l.get("standard") or "",
+                            "deadline": l.get("deadline") or "",
+                            "freq_label": FREQ_LABELS.get(l.get("freq") or "weekly", "按周"),
+                        }
+                        for l in dept_lines
+                        if l.get("kind") == "coop"
+                    ],
+                }
+            elif dl:
+                plan_summary = {
+                    "dept_name": dl["dept_name"],
+                    "standard": dl.get("standard") or "",
+                    "deadline": dl.get("deadline") or "",
+                    "freq_label": FREQ_LABELS.get(dl.get("freq") or "weekly", "按周"),
+                }
+        elif stg == "change" and ch_obj:
+            change_summary = {
+                "dept_name": ch_obj.get("dept_name") or (dl["dept_name"] if dl else ""),
+                "new_deadline": ch_obj.get("new_deadline") or "",
+                "new_freq_label": FREQ_LABELS.get(ch_obj.get("new_freq") or "", ch_obj.get("new_freq") or ""),
+                "new_criteria": ch_obj.get("new_criteria") or "",
+                "reason": ch_obj.get("reason") or "",
+            }
+
         actions.append(
             _base_item(
                 act_kind,
@@ -549,6 +600,9 @@ def build_my_actions(
                 role_label=ROLE_LABELS.get(st.get("role") or "", ""),
                 step_group=st.get("step_group") or "branch",
                 score_required=bool(stg == "completion" and not has_later),
+                summary_groups=summary_groups,
+                plan_summary=plan_summary,
+                change_summary=change_summary,
                 prefill_note=(
                     (rep_obj.get("progress_note") if rep_obj else "")
                     or (ch_obj.get("reason") if ch_obj else "")
