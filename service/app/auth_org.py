@@ -335,6 +335,37 @@ def _is_sup_admin(username: str) -> bool:
     return username in _sup_admins()
 
 
+def _verify_same_origin(request: Request) -> JSONResponse | None:
+    """浏览器写操作同源校验：若请求携带 Origin 或 Referer 头，必须匹配平台公开源或当前 Host，拦截跨站 CSRF。"""
+    method = str(getattr(request, "method", "POST") or "POST").upper()
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    headers = getattr(request, "headers", None) or {}
+    origin = (headers.get("origin") or "").strip()
+    referer = (headers.get("referer") or "").strip()
+    if not origin and not referer:
+        return None
+    candidate = origin or referer
+    if candidate.lower() == "null":
+        return JSONResponse({"error": "拒绝跨站请求来源"}, status_code=403)
+    parsed = urllib.parse.urlparse(candidate)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return JSONResponse({"error": "拒绝跨站请求来源"}, status_code=403)
+    allowed_hosts: set[str] = set()
+    pub_netloc = urllib.parse.urlparse(PUBLIC_ORIGIN).netloc.lower()
+    if pub_netloc:
+        allowed_hosts.add(pub_netloc)
+    xfh = (headers.get("x-forwarded-host") or "").split(",")[0].strip().lower()
+    if xfh:
+        allowed_hosts.add(xfh)
+    req_host = (headers.get("host") or "").split(",")[0].strip().lower()
+    if req_host:
+        allowed_hosts.add(req_host)
+    if not allowed_hosts or parsed.netloc.lower() not in allowed_hosts:
+        return JSONResponse({"error": "拒绝跨站请求来源"}, status_code=403)
+    return None
+
+
 def _require_platform_admin(request: Request):
     """底座平台管理员专属（最高权：授/撤督办场景管理员）。"""
     name, source = _identify(request)
@@ -344,6 +375,9 @@ def _require_platform_admin(request: Request):
         return None, JSONResponse(
             {"error": "admin actions require browser session"}, 403
         )
+    origin_err = _verify_same_origin(request)
+    if origin_err is not None:
+        return None, origin_err
     if not _is_admin(name):
         return None, JSONResponse({"error": "not a platform admin"}, 403)
     return name, None
@@ -358,6 +392,9 @@ def _require_admin(request: Request):
         return None, JSONResponse(
             {"error": "admin actions require browser session"}, 403
         )
+    origin_err = _verify_same_origin(request)
+    if origin_err is not None:
+        return None, origin_err
     if not (_is_admin(name) or _is_sup_admin(name)):
         return None, JSONResponse({"error": "not a supervision admin"}, 403)
     return name, None
@@ -1159,7 +1196,7 @@ def _require_user(request: Request):
 
 
 def _require_browser(request: Request):
-    """写操作只认“人在页面”且必须属于当前接入组织范围：实例通道一律 403。"""
+    """写操作只认“人在页面”且必须属于当前接入组织范围：实例通道与跨站来源一律 403。"""
     name, source = _identify(request)
     if not name:
         return None, JSONResponse({"error": "请先登录平台"}, 401)
@@ -1167,6 +1204,9 @@ def _require_browser(request: Request):
         return None, JSONResponse(
             {"error": "该业务操作须在浏览器页面人工发起"}, 403
         )
+    origin_err = _verify_same_origin(request)
+    if origin_err is not None:
+        return None, origin_err
     if not _is_in_supervision_scope(name):
         return None, JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
     return name, None

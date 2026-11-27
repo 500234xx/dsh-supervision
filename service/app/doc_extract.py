@@ -12,6 +12,27 @@ import re
 from markitdown import MarkItDown
 
 _DOC_EXTS = {".docx", ".pdf", ".txt", ".md"}
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_UNSAFE_FS_RE = re.compile(r'[<>:"|?*]+')
+
+
+def sanitize_filename(raw_name: str | None, fallback: str = "attachment") -> str:
+    """安全清洗上传/下载文件名：剥离控制字符、目录路径分隔符与 '..' 段，防路径穿越与响应头注入。"""
+    cleaned = _CTRL_CHARS_RE.sub("", str(raw_name or "")).replace("\\", "/")
+    base = cleaned.split("/")[-1].strip()
+    base = base.strip(". ")
+    base = _UNSAFE_FS_RE.sub("_", base)
+    base = re.sub(r"\s+", " ", base).strip()
+    if not base or base in {".", ".."}:
+        return fallback
+    if len(base) > 180:
+        if "." in base:
+            stem, ext = base.rsplit(".", 1)
+            ext_part = "." + ext[:20]
+            base = stem[: max(1, 180 - len(ext_part))] + ext_part
+        else:
+            base = base[:180]
+    return base
 
 _MD_DATA_IMAGE_RE = re.compile(
     r"!\[[^\]]*\]\(\s*data:[^)]+\)", flags=re.IGNORECASE | re.DOTALL

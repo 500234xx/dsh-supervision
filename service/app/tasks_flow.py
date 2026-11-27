@@ -44,7 +44,7 @@ from app.db import (
     generate_task_code,
     today_cn,
 )
-from app.doc_extract import NoTextExtracted, extract_text, is_doc_name
+from app.doc_extract import NoTextExtracted, extract_text, is_doc_name, sanitize_filename
 from app.llm import LLMServiceError, llm_similar_tasks
 from app.task_actions import (
     build_my_actions,
@@ -712,10 +712,11 @@ def _save_attachments(
     for att in attachments or []:
         if not isinstance(att, dict):
             continue
-        fname = str(att.get("file_name") or att.get("filename") or "").strip()
+        raw_fn = str(att.get("file_name") or att.get("filename") or "").strip()
         fdata = str(att.get("file_data") or att.get("data_base64") or "").strip()
-        if not fname or not fdata:
+        if not raw_fn or not fdata:
             continue
+        fname = sanitize_filename(raw_fn, "attachment")
         if "," in fdata and fdata.startswith("data:"):
             fdata = fdata.split(",", 1)[1]
         mime = str(att.get("mime_type") or att.get("content_type") or "").strip()
@@ -3426,6 +3427,7 @@ async def sup_assess_create(task_id: int, request: Request):
         return JSONResponse({"error": "请填写任务考核说明"}, status_code=400)
     if not file_name or not file_data:
         return JSONResponse({"error": "发起任务考核必须上传任务考核佐证文件"}, status_code=400)
+    file_name = sanitize_filename(file_name, "evidence")
     if isinstance(file_data, str) and "," in file_data and file_data.startswith("data:"):
         file_data = file_data.split(",", 1)[1]
 
@@ -3526,7 +3528,7 @@ def _build_safe_file_response(
     want_download: bool = False,
 ) -> Response:
     """统一安全附件输出：严格 nosniff + sandbox CSP，仅白名单允许 inline，HTML/SVG/XML/JS 强制 attachment + text/plain。"""
-    clean_name = (file_name or "attachment").strip() or "attachment"
+    clean_name = sanitize_filename(file_name, "attachment")
     fn_low = clean_name.lower()
     raw_mime = (declared_mime or "").split(";")[0].strip().lower()
     guessed_mime = (mimetypes.guess_type(clean_name)[0] or "").lower()
@@ -3583,14 +3585,15 @@ def sup_attachment_serve(attachment_id: int, request: Request):
         ):
             return JSONResponse({"error": "附件不存在"}, status_code=404)
     raw = base64.b64decode(att["file_data"])
+    safe_fn = sanitize_filename(att["file_name"], "attachment")
     if request.query_params.get("preview_text") == "1":
         try:
-            extracted = extract_text(att["file_name"], raw)
+            extracted = extract_text(safe_fn, raw)
         except Exception as exc:
             return JSONResponse({"error": f"未能提取文档正文：{exc}"}, status_code=422)
-        return {"file_name": att["file_name"], "mime_type": att["mime_type"], "text": extracted}
+        return {"file_name": safe_fn, "mime_type": att["mime_type"], "text": extracted}
     return _build_safe_file_response(
-        raw, att["file_name"], att["mime_type"], want_download=download
+        raw, safe_fn, att["mime_type"], want_download=download
     )
 
 
@@ -4512,7 +4515,7 @@ async def sup_import_create(request: Request):
         return JSONResponse({"error": "请上传文件"}, status_code=400)
 
     data = await f.read()
-    fname = f.filename
+    fname = sanitize_filename(f.filename, "import_file")
     if is_doc_name(fname):
         kind, source = "doc", "upload"
     elif fname.lower().endswith((".xlsx", ".xlsm")):

@@ -507,3 +507,113 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
         det2 = mreports.sup_mreport_detail(mr10["id"], _FakeReq())
         saved_row = next(r for r in det2["tables"][0]["rows"] if r["任务编号"] == edited_tables[0]["rows"][0]["任务编号"])
         assert saved_row["工作进展"] == "【人工精修月报定稿】已完成全量指标联调闭环"
+
+
+def test_write_origin_csrf_guard_and_filename_path_traversal_sanitization():
+    from app.doc_extract import sanitize_filename
+
+    # 1) 文件名路径穿越、Windows 反斜杠、尾部点号绕过与控制字符注入清洗
+    assert sanitize_filename("../../../etc/passwd") == "passwd"
+    assert sanitize_filename("C:\\fakepath\\..\\..\\secret_plan.docx") == "secret_plan.docx"
+    assert sanitize_filename("evil.html.\r\nX-Injected: 1") == "evil.html.X-Injected_ 1"
+    assert sanitize_filename("..\\..\\payload.html.") == "payload.html"
+    assert sanitize_filename("..") == "attachment"
+    assert sanitize_filename("   /   ", "fallback.txt") == "fallback.txt"
+
+    # 尾部带点号的危险扩展名清洗后仍强制触发 attachment + text/plain + nosniff
+    resp_dot_html = tasks_flow._build_safe_file_response(
+        b"<script>alert(1)</script>", "..\\..\\payload.html.", "application/octet-stream"
+    )
+    cd_hdr = resp_dot_html.headers.get("content-disposition") or ""
+    assert cd_hdr.startswith("attachment;")
+    assert "payload.html" in cd_hdr and ".." not in cd_hdr
+    assert (resp_dot_html.headers.get("content-type") or "").startswith("text/plain")
+    assert resp_dot_html.headers.get("x-content-type-options") == "nosniff"
+
+    # _save_attachments 落库前剥离路径穿越前缀
+    eng = _make_phase1_engine()
+    with eng.begin() as conn:
+        saved = tasks_flow._save_attachments(
+            conn,
+            task_id=1,
+            task_code="GSAFEATT0001",
+            entity_type="change",
+            entity_id=1,
+            attachments=[
+                {
+                    "file_name": "../../etc/延期说明函.docx",
+                    "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "file_data": base64.b64encode(b"docx-bytes").decode("ascii"),
+                }
+            ],
+            uploaded_by="liwenxin",
+        )
+        db_fn = conn.execute(text("SELECT file_name FROM sup_attachments WHERE id = :i"), {"i": saved[0]["id"]}).scalar()
+    assert saved[0]["file_name"] == "延期说明函.docx"
+    assert db_fn == "延期说明函.docx"
+
+    # 2) 全部写接口同源校验（拦截跨站 Origin/Referer 与 null Origin，拒绝实例通道，拦截跨组织 chengxiao）
+    with patch.object(auth_org, "_identify", return_value=("yikedeng", "instance")):
+        _, inst_err = auth_org._require_browser(_FakeReq())
+        assert inst_err is not None and inst_err.status_code == 403
+
+    with patch.object(auth_org, "_identify", return_value=("yikedeng", "browser")), \
+         patch.object(auth_org, "_is_in_supervision_scope", return_value=True), \
+         patch.object(auth_org, "PUBLIC_ORIGIN", "https://dsh.500234.cn"):
+        _, evil_origin_err = auth_org._require_browser(
+            _FakeReq(headers={"origin": "https://evil.example.com"})
+        )
+        assert evil_origin_err is not None and evil_origin_err.status_code == 403
+
+        _, null_origin_err = auth_org._require_browser(
+            _FakeReq(headers={"origin": "null"})
+        )
+        assert null_origin_err is not None and null_origin_err.status_code == 403
+
+        _, evil_ref_err = auth_org._require_browser(
+            _FakeReq(headers={"referer": "https://evil.example.com/csrf.html"})
+        )
+        assert evil_ref_err is not None and evil_ref_err.status_code == 403
+
+        ok_u, ok_err = auth_org._require_browser(
+            _FakeReq(headers={"origin": "https://dsh.500234.cn"})
+        )
+        assert ok_err is None and ok_u == "yikedeng"
+
+    # 外单位 chengxiao 调用写操作同样 403 拦截
+    with patch.object(auth_org, "_identify", return_value=("chengxiao", "browser")), \
+         patch.object(auth_org, "_is_in_supervision_scope", return_value=False), \
+         patch.object(auth_org, "PUBLIC_ORIGIN", "https://dsh.500234.cn"):
+        _, cx_err = auth_org._require_browser(
+            _FakeReq(headers={"origin": "https://dsh.500234.cn"})
+        )
+        assert cx_err is not None and cx_err.status_code == 403
+
+
+def test_single_tester_feedback_workbook_structure_and_validations():
+    import openpyxl
+
+    fb_path = REPO_ROOT / "docs/trial-kit/01_智能督办全流程试用走查与优化反馈表.xlsx"
+    assert fb_path.exists()
+    wb = openpyxl.load_workbook(fb_path, data_only=False)
+    ws = wb["单人6站全流程测试与反馈表"]
+    assert ws.freeze_panes == "A7"
+    headers = [ws.cell(6, c).value for c in range(1, 9)]
+    assert headers == [
+        "通关站次与登录账号",
+        "测试环节与边界场景",
+        "具体操作步骤与配套样件（精确到任务名与文件名）",
+        "预期效果与合规校验点",
+        "试用结果（下拉：顺畅通过 / 体验一般 / 存在问题 / 未测）",
+        "顺滑度评分（1-5分下拉）",
+        "不好用/卡顿/表意不清的地方",
+        "您的具体优化建议",
+    ]
+    rows = [ws.cell(r, 1).value for r in range(7, ws.max_row + 1) if ws.cell(r, 2).value]
+    assert 18 <= len(rows) <= 22
+    for station_no in range(1, 7):
+        assert any(f"第 {station_no} 站" in (s or "") for s in rows)
+    assert len(ws.data_validations.dataValidation) >= 2
+    assert str(ws["A4"].value).startswith("=COUNTA(")
+
+

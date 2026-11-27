@@ -935,6 +935,8 @@ def sup_export_tasks(request: Request):
     if err:
         return err
     cat_id = request.query_params.get("category_id")
+    if cat_id and not str(cat_id).isdigit():
+        return JSONResponse({"error": "category_id 参数格式非法"}, status_code=400)
     org = _org_map()
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
     real_names = _build_real_names()
