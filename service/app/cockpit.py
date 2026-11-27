@@ -955,6 +955,15 @@ def sup_export_tasks(request: Request):
                 text("SELECT * FROM sup_tasks ORDER BY category_id, id")
             ).mappings().all()
 
+        t_ids_filter = request.query_params.get("ids")
+        if t_ids_filter is not None:
+            wanted_ids = {
+                int(tok.strip())
+                for tok in str(t_ids_filter).split(",")
+                if tok.strip().isdigit()
+            }
+            tasks = [t for t in tasks if t["id"] in wanted_ids]
+
         t_ids = [t["id"] for t in tasks] or [-1]
         line_rows = conn.execute(
             text(

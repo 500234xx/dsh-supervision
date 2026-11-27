@@ -14,7 +14,7 @@ import { supApi } from '../../app/api.js';
 import { CandidateList } from './CandidateList.jsx';
 
 export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
-    const { cats, depts, personList, reload } = useSupData();
+    const { cats, depts, dictItems, personList, reload } = useSupData();
     const toast = useToast();
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
@@ -151,6 +151,8 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
 
     const activeCat = enabledCats.find((c) => String(c.id) === String(categoryId)) || {};
     const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
+    const previewText = importMeta?.text || importMeta?.normalized?.text || '';
+    const effectiveDictItems = importMeta?.dict_items || dictItems || [];
 
     return (
         <Drawer
@@ -246,7 +248,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                                 智能抽取事项
                             </Button>
                         </div>
-                        {importMeta?.text ? (
+                        {previewText ? (
                             <div
                                 className="q-prose"
                                 style={{
@@ -257,7 +259,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                                     borderRadius: 'var(--q-r-md)',
                                 }}
                             >
-                                {importMeta.text}
+                                {previewText}
                             </div>
                         ) : null}
                     </div>
@@ -279,6 +281,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                         <CandidateList
                             candidates={candidates}
                             depts={depts}
+                            dictItems={effectiveDictItems}
                             onChange={(next) => {
                                 setCandidates(next);
                                 setDirty(true);

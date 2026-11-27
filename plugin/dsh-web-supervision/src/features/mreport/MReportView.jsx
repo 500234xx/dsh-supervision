@@ -124,6 +124,7 @@ export function MReportView() {
 
             <MReportList
                 items={items}
+                me={me}
                 loading={loading}
                 isInspector={isInspector}
                 onOpenEditor={setEditorId}

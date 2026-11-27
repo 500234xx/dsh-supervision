@@ -111,7 +111,7 @@ export function CategoryDonutPanel({
                 <EmptyState icon="inbox" title="暂无统计任务" />
             ) : (
                 <EChartBox
-                    height={196}
+                    height={220}
                     option={option}
                     onBarOrSliceClick={(params) => {
                         const cid = params?.data?.catId;

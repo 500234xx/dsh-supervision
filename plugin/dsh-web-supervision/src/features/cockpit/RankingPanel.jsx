@@ -8,6 +8,7 @@ export function RankingPanel({
     roleMode = 'resp',
     onRoleModeChange,
     scopeDeptId = null,
+    restrictToDepts = false,
     selectedDeptId = null,
     selectedExecutor = null,
     onSelectDept,
@@ -47,6 +48,7 @@ export function RankingPanel({
             const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
             for (const b of brs) {
                 if (!byDept.has(b.dept_id)) {
+                    if (restrictToDepts) continue;
                     byDept.set(b.dept_id, { key: b.dept_id, name: b.dept_name, done: 0, normal: 0, overdue: 0, total: 0 });
                 }
                 const rec = byDept.get(b.dept_id);
@@ -60,7 +62,7 @@ export function RankingPanel({
             .filter((r) => r.total > 0)
             .sort((a, b) => b.total - a.total || b.overdue - a.overdue)
             .slice(0, 8);
-    }, [tasks, depts, roleMode, scopeDeptId]);
+    }, [tasks, depts, roleMode, scopeDeptId, restrictToDepts]);
 
     const option = useMemo(() => {
         const rev = [...rows].reverse();
@@ -150,7 +152,7 @@ export function RankingPanel({
                 <EmptyState icon="inbox" title="当前范围暂无支线数据" />
             ) : (
                 <EChartBox
-                    height={196}
+                    height={220}
                     option={option}
                     onBarOrSliceClick={(params) => {
                         const key = params?.data?.rawKey;

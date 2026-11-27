@@ -105,6 +105,7 @@ from app.tasks_flow import (
     sup_me,
     sup_similar_recommend,
     sup_step_act,
+    sup_step_batch_approve,
     sup_task_detail,
     sup_tasks,
     sup_todos,
@@ -164,6 +165,7 @@ def _register_routes() -> None:
         ("/api/supervision/tasks/{task_id}/assess", sup_assess_create, ["POST"]),
         ("/api/supervision/assessments/{assessment_id}/file", sup_assessment_file, ["GET"]),
         ("/api/supervision/attachments/{attachment_id}", sup_attachment_serve, ["GET"]),
+        ("/api/supervision/steps/batch-approve", sup_step_batch_approve, ["POST"]),
         ("/api/supervision/steps/{step_id}", sup_step_act, ["POST"]),
         ("/api/supervision/todos", sup_todos, ["GET"]),
         # 两级高交互驾驶舱与导出

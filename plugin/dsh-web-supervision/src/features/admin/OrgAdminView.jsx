@@ -43,15 +43,34 @@ export function OrgAdminView() {
             setOrgData(oRes);
             setScopeTree(sRes.orgs || []);
             setScopeOrgId(sRes.scope?.scope_org_id || '');
+            const memberDeptsByUser = new Map();
+            for (const d of oRes.departments || []) {
+                if (!d?.name) continue;
+                for (const un of d.members || []) {
+                    if (!memberDeptsByUser.has(un)) memberDeptsByUser.set(un, new Set());
+                    memberDeptsByUser.get(un).add(d.name);
+                }
+            }
             setAdminUsers(
                 (dRes.users || [])
                     .filter((u) => u.authorized !== false)
-                    .map((u) => ({
-                        username: u.username,
-                        display_name: u.real_name || u.username,
-                        dept_name: String(u.dept_path || '').split('/').pop() || u.company_name || '',
-                        title: u.position_name || u.duty || '',
-                    })),
+                    .map((u) => {
+                        const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
+                        const paths = [u.dept_path, ...(u.dept_paths || [])].filter(Boolean);
+                        for (const p of paths) {
+                            for (const seg of String(p).split('/')) {
+                                const s = seg.trim();
+                                if (s) nameSet.add(s);
+                            }
+                        }
+                        return {
+                            username: u.username,
+                            display_name: u.real_name || u.username,
+                            dept_name: String(u.dept_path || '').split('/').pop() || u.company_name || '',
+                            dept_names: [...nameSet],
+                            title: u.position_name || u.duty || '',
+                        };
+                    }),
             );
         } catch (err) {
             toast?.(err.message || '加载组织与权限数据失败', 'danger');

@@ -123,8 +123,15 @@ export function LedgerView() {
     }, [attention.length, pendingImports.length]);
 
     const handleExport = () => {
-        const qs = catFilter !== 'all' ? `?category_id=${encodeURIComponent(catFilter)}` : '';
-        window.open(buildSupDownloadUrl(`/export/tasks${qs}`), '_blank', 'noopener');
+        const params = new URLSearchParams();
+        if (catFilter !== 'all') {
+            params.set('category_id', String(catFilter));
+        }
+        if (kw || deptId || stage || quickFilter) {
+            params.set('ids', filteredRows.length > 0 ? filteredRows.map((r) => r.id).join(',') : 'none');
+        }
+        const qs = params.toString();
+        window.open(buildSupDownloadUrl(`/export/tasks${qs ? `?${qs}` : ''}`), '_blank', 'noopener');
     };
 
     const resetFilters = () => {

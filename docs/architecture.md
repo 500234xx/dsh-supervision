@@ -23,7 +23,7 @@ flowchart TB
     end
 
     subgraph 指挥与汇编["两级青衡驾驶舱 & 创作态周月报"]
-        CKP["无框指标条 + 2×2 无框面板两级驾驶舱（light / dark / command 纯深底三主题）<br/>类别环图·部门主配分账排行·趋势与日历·重点关注全局交叉联动<br/>本周应办 Portal 抽屉批量审批 + 底部通栏问督办"]
+        CKP["无框指标条 + 2×2 无框面板两级驾驶舱（自动跟随宿主 light / dark 主题）<br/>类别环图·部门主配分账排行·趋势与日历·重点关注全局交叉联动<br/>本周应办 Portal 抽屉批量审批 + 右下角督办问答悬浮胶囊与多轮浮窗"]
         MR["周月报创作工作台（左 240 目录 + 右 760 版心 + 满宽双附表）<br/>按章节 version 乐观锁保存 + 智能汇编预览采纳 + 公文 Word 导出"]
     end
 
@@ -44,7 +44,7 @@ flowchart LR
         subgraph WebApp["dsh-web-supervision 前端插件（青衡 DS + 领域模块化 src/）"]
             SHELL["app/ + vendor/ui-kit (@dsh-web/ui)<br/>QinghengRoot / Panel 角色自适应顶栏 / DataProvider / warmPlatformSession"]
             FEAT_CORE["features/{ledger,todo,task,create-import}<br/>首屏满宽台账 + 单行关注条 / 三组待办合并 / HoldBar + MyActionCard 统一抽屉"]
-            CKP_UI["features/cockpit/<br/>无框 MetricStrip + 三列联动图表(排行内聚主配切换) + 首屏督办智能问答小窗口 + 大屏模式"]
+            CKP_UI["features/cockpit/<br/>无框 MetricStrip + 2×2 联动面板(排行内聚主配切换) + 右下角悬浮弹出督办问答小窗"]
             CFG_MR["features/{mreport,admin}<br/>960px 宽屏周月报创作抽屉(预览采纳+乐观锁) / 第5页签配置(类别·词库·模板) / 组织与权限"]
         end
     end

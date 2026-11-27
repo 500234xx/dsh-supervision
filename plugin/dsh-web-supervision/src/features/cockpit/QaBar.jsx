@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Button, InlineNotice, Input } from '@dsh-web/ui';
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Icon, IconButton, InlineNotice, Input } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 
 const PRESET_QUESTIONS = [
@@ -8,133 +8,205 @@ const PRESET_QUESTIONS = [
     '本月即将到期的重点事项有哪些？',
 ];
 
-export function QaBar({ viewMode, roleMode, scope, deptId, filter, onOpenTask }) {
+export function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
+    const [open, setOpen] = useState(false);
     const [question, setQuestion] = useState('');
-    const [askedText, setAskedText] = useState('');
     const [busy, setBusy] = useState(false);
-    const [err, setErr] = useState(null);
-    const [result, setResult] = useState(null);
+    const [turns, setTurns] = useState([]);
+    const bodyRef = useRef(null);
 
-    const ask = async (qText) => {
+    useEffect(() => {
+        if (!open) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key !== 'Escape') return;
+            if (hasOverlayOpen) return;
+            if (document.querySelector('.q-drawer-backdrop, .q-modal-backdrop')) return;
+            setOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [open, hasOverlayOpen]);
+
+    useEffect(() => {
+        if (open && bodyRef.current) {
+            bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+        }
+    }, [turns, open]);
+
+    const ask = async (qText, retryTurnId = null) => {
         const q = String(qText ?? question).trim();
-        if (!q) return;
-        setQuestion(q);
-        setAskedText(q);
+        if (!q || busy) return;
+        const turnId = retryTurnId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        if (!retryTurnId) {
+            setQuestion('');
+            setTurns((prev) => [
+                ...prev,
+                { id: turnId, q, answer: '', related_tasks: [], truncated: false, err: null, pending: true },
+            ]);
+        } else {
+            setTurns((prev) =>
+                prev.map((t) => (t.id === turnId ? { ...t, err: null, pending: true } : t)),
+            );
+        }
         setBusy(true);
-        setErr(null);
         try {
+            const payload = {
+                question: q,
+                ...(qaCtx
+                    ? {
+                          view_mode: qaCtx.viewMode,
+                          role_mode: qaCtx.roleMode,
+                          scope: qaCtx.scope,
+                          dept_id: qaCtx.deptId || undefined,
+                          filter: qaCtx.filter,
+                      }
+                    : {}),
+            };
             const res = await supApi('/cockpit/qa', {
                 method: 'POST',
-                body: {
-                    question: q,
-                    view_mode: viewMode,
-                    role_mode: roleMode,
-                    scope,
-                    dept_id: deptId || undefined,
-                    filter,
-                },
+                body: payload,
             });
-            setResult(res);
+            setTurns((prev) =>
+                prev.map((t) =>
+                    t.id === turnId
+                        ? {
+                              ...t,
+                              answer: res.answer || '',
+                              related_tasks: res.related_tasks || [],
+                              truncated: Boolean(res.truncated),
+                              err: null,
+                              pending: false,
+                          }
+                        : t,
+                ),
+            );
         } catch (e) {
-            setErr(e.message || '督办智能问答服务暂时不可用，请重试');
+            const msg = e.message || '督办智能问答服务暂时不可用，请重试';
+            setTurns((prev) =>
+                prev.map((t) => (t.id === turnId ? { ...t, err: msg, pending: false } : t)),
+            );
         } finally {
             setBusy(false);
         }
     };
 
+    if (!open) {
+        return (
+            <button
+                type="button"
+                className="sup-qa-fab"
+                onClick={() => setOpen(true)}
+                data-testid="sup-qa-fab"
+            >
+                <Icon name="message" size={16} />
+                <span>督办问答</span>
+            </button>
+        );
+    }
+
     return (
-        <div className="sup-panel sup-qa-win" data-testid="sup-ck-qa">
-            <div className="sup-panel__head">
+        <div className="sup-qa-pop" role="dialog" aria-label="督办智能问答" data-testid="sup-ck-qa">
+            <div className="sup-qa-pop__head">
                 <span className="sup-panel__title">督办智能问答</span>
-                {result || err ? (
-                    <Button
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {turns.length > 0 ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => setTurns([])}
+                        >
+                            清空
+                        </Button>
+                    ) : null}
+                    <IconButton
+                        icon="minus"
                         size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            setResult(null);
-                            setErr(null);
-                            setAskedText('');
-                        }}
-                    >
-                        清空回答
-                    </Button>
-                ) : (
-                    <span className="q-subtle">实时台账穿透 · 编号直达</span>
-                )}
+                        label="收起督办问答"
+                        onClick={() => setOpen(false)}
+                    />
+                </div>
             </div>
 
-            <div className="sup-qa-win__presets">
-                {PRESET_QUESTIONS.map((pq) => (
-                    <button
-                        key={pq}
-                        type="button"
-                        className="sup-qa-chip"
-                        disabled={busy}
-                        onClick={() => ask(pq)}
-                    >
-                        {pq}
-                    </button>
-                ))}
-            </div>
+            <div ref={bodyRef} className="sup-qa-pop__body" data-testid="sup-ck-qa-ans">
+                <div className="sup-qa-win__presets">
+                    {PRESET_QUESTIONS.map((pq) => (
+                        <button
+                            key={pq}
+                            type="button"
+                            className="sup-qa-chip"
+                            disabled={busy}
+                            onClick={() => ask(pq)}
+                        >
+                            {pq}
+                        </button>
+                    ))}
+                </div>
 
-            <div className="sup-qa-win__body" data-testid="sup-ck-qa-ans">
-                {err ? (
-                    <InlineNotice
-                        tone="danger"
-                        title="问答请求未成功"
-                        action={
-                            <Button size="sm" variant="secondary" busy={busy} onClick={() => ask(askedText || question)}>
-                                重试
-                            </Button>
-                        }
-                    >
-                        {err}
-                    </InlineNotice>
-                ) : busy ? (
-                    <div className="q-subtle" style={{ padding: '18px 4px' }}>
-                        正在结合当前筛选口径下的实时台账生成分析…
+                {turns.length === 0 ? (
+                    <div className="q-subtle" style={{ lineHeight: 1.65, paddingTop: 4 }}>
+                        点击上方快捷问题或输入管理问题，系统将结合您的组织权限与当前筛选口径实时穿透督办台账，并附可点击直达的唯一任务编号。
                     </div>
-                ) : result ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {askedText ? (
-                            <div className="q-subtle" style={{ fontWeight: 500 }}>
-                                问：{askedText}
-                            </div>
-                        ) : null}
-                        <div className="q-prose" style={{ whiteSpace: 'pre-wrap' }}>
-                            {result.answer}
-                        </div>
-                        {result.truncated ? (
-                            <div className="q-subtle">
-                                提示：已按关键词优先选取前 120 项关联事项生成分析。
-                            </div>
-                        ) : null}
-                        {(result.related_tasks || []).length > 0 ? (
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', paddingTop: 4 }}>
-                                <span className="q-subtle">关联事项：</span>
-                                {result.related_tasks.map((t) => (
-                                    <Button
-                                        key={t.code}
-                                        size="sm"
-                                        variant="secondary"
-                                        data-testid={`sup-ck-qa-cite-${t.code}`}
-                                        onClick={() => onOpenTask(t.id)}
+                ) : (
+                    turns.map((turn) => (
+                        <div key={turn.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div className="sup-qa-turn__q">{turn.q}</div>
+                            <div className="sup-qa-turn">
+                                {turn.pending ? (
+                                    <div className="q-subtle">正在结合实时台账生成分析…</div>
+                                ) : turn.err ? (
+                                    <InlineNotice
+                                        tone="danger"
+                                        title="问答请求未成功"
+                                        action={
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                busy={busy}
+                                                onClick={() => ask(turn.q, turn.id)}
+                                            >
+                                                重试
+                                            </Button>
+                                        }
                                     >
-                                        {t.code} · {(t.title || '').slice(0, 14)}
-                                    </Button>
-                                ))}
+                                        {turn.err}
+                                    </InlineNotice>
+                                ) : (
+                                    <>
+                                        <div className="q-prose" style={{ whiteSpace: 'pre-wrap' }}>
+                                            {turn.answer}
+                                        </div>
+                                        {turn.truncated ? (
+                                            <div className="q-subtle">
+                                                提示：已按关键词优先选取前 120 项关联事项生成分析。
+                                            </div>
+                                        ) : null}
+                                        {(turn.related_tasks || []).length > 0 ? (
+                                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', paddingTop: 2 }}>
+                                                <span className="q-subtle">关联事项：</span>
+                                                {turn.related_tasks.map((t) => (
+                                                    <Button
+                                                        key={t.code}
+                                                        size="sm"
+                                                        variant="secondary"
+                                                        data-testid={`sup-ck-qa-cite-${t.code}`}
+                                                        onClick={() => onOpenTask?.(t.id)}
+                                                    >
+                                                        {t.code} · {(t.title || '').slice(0, 12)}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                    </>
+                                )}
                             </div>
-                        ) : null}
-                    </div>
-                ) : (
-                    <div className="q-subtle" style={{ lineHeight: 1.65 }}>
-                        点击上方快捷问题或输入管理问题，系统将结合当前权限与图表筛选口径汇总主办/配合进度，并附可点击穿透的唯一任务编号。
-                    </div>
+                        </div>
+                    ))
                 )}
             </div>
 
             <form
-                className="sup-qa-win__form"
+                className="sup-qa-pop__form"
                 onSubmit={(e) => {
                     e.preventDefault();
                     ask(question);

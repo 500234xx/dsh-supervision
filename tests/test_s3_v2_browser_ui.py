@@ -71,15 +71,16 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             assert page.locator(f"[data-testid='sup-branch-{d_coop}']").is_visible()
             page.locator("button[aria-label='关闭']").first.click()
 
-            # 4. 切换到两级高交互驾驶舱：校验去重 KPI、大屏指挥舱 command 主题切换、本周应办抽屉
+            # 4. 切换到两级高交互驾驶舱：校验去重 KPI、右下角督办智能问答浮窗唤醒、本周应办抽屉
             page.locator("[data-testid='sup-view-cockpit']").click()
             ck = page.locator("[data-testid='sup-view-body-cockpit']")
             ck.wait_for(timeout=20_000)
             assert page.locator("[data-testid='sup-ck-kpis']").is_visible()
 
-            page.locator("[data-testid='sup-ck-dark-toggle']").click()
-            assert ck.get_attribute("data-theme") == "command"
-            page.locator("[data-testid='sup-ck-dark-toggle']").click()
+            qa_fab = page.locator("[data-testid='sup-qa-fab']")
+            assert qa_fab.is_visible()
+            qa_fab.click()
+            page.wait_for_selector("[data-testid='sup-ck-qa']", timeout=10_000)
 
             page.locator("[data-testid='sup-ck-weekly-due']").click()
             page.wait_for_selector("[data-testid='sup-weekly-due-drawer']", timeout=15_000)

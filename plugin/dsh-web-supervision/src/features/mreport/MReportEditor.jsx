@@ -16,6 +16,18 @@ import {
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
 
+export function canUserEditMReport(me, deptId, status) {
+    if (!me || !deptId || status === 'submitted') return false;
+    if (me.inspector || me.sup_admin || me.platform_admin) return true;
+    const did = Number(deptId);
+    return (
+        (me.dept_head_of || []).includes(did) ||
+        (me.dept_admin_of || []).includes(did) ||
+        (me.member_dept_ids || []).includes(did) ||
+        (me.supervisor_dept_ids || []).includes(did)
+    );
+}
+
 export function MReportEditor({ reportId, me, onClose, onSavedList }) {
     const toast = useToast();
     const [detail, setDetail] = useState(null);
@@ -60,6 +72,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
 
     const isInspector = Boolean(me?.inspector);
     const isSubmitted = detail?.status === 'submitted';
+    const canEdit = Boolean(detail && canUserEditMReport(me, detail.dept_id, detail.status));
     const canSubmit = Boolean(
         detail &&
             !isSubmitted &&
@@ -84,6 +97,15 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
             });
             setSections(res.sections || overrideSections);
             setBaseVersion(Number(res.version || baseVersion + 1));
+            setDetail((d) =>
+                d
+                    ? {
+                          ...d,
+                          status: d.status === 'draft' ? 'editing' : d.status,
+                          stats: res.stats || d.stats,
+                      }
+                    : d,
+            );
             setDirty(false);
             toast?.(`草稿已保存（v${res.version || baseVersion + 1}）`);
             if (onSavedList) onSavedList();
@@ -187,7 +209,10 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
             .map(([k, v]) => `【${k}】\n${v}`)
             .join('\n\n');
         if (navigator.clipboard?.writeText) {
-            navigator.clipboard.writeText(text).then(() => toast?.('已复制本地草稿全文至剪贴板'));
+            navigator.clipboard
+                .writeText(text)
+                .then(() => toast?.('已复制本地草稿全文至剪贴板'))
+                .catch(() => {});
         }
     };
 
@@ -212,7 +237,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                 tools={
                     detail ? (
                         <>
-                            {!isSubmitted ? (
+                            {canEdit ? (
                                 <Button
                                     size="sm"
                                     variant="secondary"
@@ -250,7 +275,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                 </Button>
                             ) : null}
                             <div style={{ flex: 1 }} />
-                            {!isSubmitted ? (
+                            {canEdit ? (
                                 <Button
                                     variant="secondary"
                                     busy={saveBusy}
@@ -348,11 +373,12 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                     hint={idx === 0 ? '首段主配分账统计句由系统根据实时台账自动核定保护' : undefined}
                                 >
                                     <Textarea
-                                        mode={isSubmitted ? 'read' : 'doc'}
-                                        readOnly={isSubmitted}
+                                        mode={canEdit ? 'doc' : 'read'}
+                                        readOnly={!canEdit}
                                         rows={idx === 0 ? 6 : 4}
                                         value={sections[secName] || ''}
                                         onChange={(e) => {
+                                            if (!canEdit) return;
                                             setSections((p) => ({ ...p, [secName]: e.target.value }));
                                             setDirty(true);
                                         }}
@@ -385,7 +411,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                                                 {cols.map((c) => {
                                                                     const isLockedCode = c === '任务编号';
                                                                     const isEditableProg =
-                                                                        !isSubmitted && (c === '工作进展' || c === '配合进展');
+                                                                        canEdit && (c === '工作进展' || c === '配合进展');
                                                                     return (
                                                                         <td key={c}>
                                                                             {isEditableProg ? (

@@ -107,7 +107,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                         </Button>
                     }
                 >
-                    {latestRep.check.note}
+                    {latestRep.check.opinion || latestRep.check.note}
                 </InlineNotice>
             ) : null}
 

@@ -21,7 +21,7 @@ export function ScoreForm({ action, lines = [], onDone }) {
     const [comment, setComment] = useState('');
     const [busy, setBusy] = useState('');
 
-    const hasIncomplete = Object.values(branchScores).some((v) => v === '未完成');
+    const hasIncomplete = scoreRequired && Object.values(branchScores).some((v) => v === '未完成');
 
     const handleSubmit = async (decision) => {
         if ((decision === 'reject' || hasIncomplete) && !comment.trim()) {
@@ -30,18 +30,34 @@ export function ScoreForm({ action, lines = [], onDone }) {
         }
         setBusy(decision);
         try {
-            const payload =
-                decision === 'approve'
-                    ? {
-                          action: 'approve',
-                          score: hasIncomplete ? '未完成' : Object.values(branchScores)[0] || '优秀',
-                          branch_scores: branchScores,
-                          comment: comment.trim(),
-                      }
-                    : {
-                          action: 'reject',
-                          comment: comment.trim(),
-                      };
+            let payload;
+            if (decision === 'approve') {
+                if (!scoreRequired) {
+                    payload = {
+                        action: 'approve',
+                        comment: comment.trim(),
+                    };
+                } else {
+                    const unlockedRespScores = lines
+                        .filter((l) => !l.score_locked && l.kind === 'resp')
+                        .map((l) => branchScores[String(l.dept_id)])
+                        .filter(Boolean);
+                    const mainScore = hasIncomplete
+                        ? '未完成'
+                        : unlockedRespScores[0] || Object.values(branchScores)[0] || '优秀';
+                    payload = {
+                        action: 'approve',
+                        score: mainScore,
+                        branch_scores: branchScores,
+                        comment: comment.trim(),
+                    };
+                }
+            } else {
+                payload = {
+                    action: 'reject',
+                    comment: comment.trim(),
+                };
+            }
             await supApi(`/steps/${action.step_id}`, {
                 method: 'POST',
                 body: payload,

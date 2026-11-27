@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     Button,
     Combobox,
@@ -34,6 +34,17 @@ export function ChangesAssessSection({
     const [chDeptId, setChDeptId] = useState(
         myEditableLines[0]?.dept_id ? String(myEditableLines[0].dept_id) : '',
     );
+
+    useEffect(() => {
+        if (myEditableLines.length === 0) {
+            if (chDeptId !== '') setChDeptId('');
+            return;
+        }
+        const valid = myEditableLines.some((l) => String(l.dept_id) === String(chDeptId));
+        if (!valid) {
+            setChDeptId(String(myEditableLines[0].dept_id));
+        }
+    }, [myEditableLines, chDeptId]);
     const [newCriteria, setNewCriteria] = useState('');
     const [newDeadline, setNewDeadline] = useState('');
     const [newFreq, setNewFreq] = useState('');

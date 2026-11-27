@@ -386,6 +386,16 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                         />
                                     </Field>
                                 </div>
+                                {catFields.standard !== false ? (
+                                    <Field label="完成标准">
+                                        <Textarea
+                                            rows={2}
+                                            value={sp.standard || ''}
+                                            onChange={(e) => updateBranch('resp', sp.dept_id, { standard: e.target.value })}
+                                            placeholder="本部门量化完成标准…"
+                                        />
+                                    </Field>
+                                ) : null}
                             </div>
                         );
                     })}
@@ -428,6 +438,16 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                                 onChange={(v) => updateBranch('coop', sp.dept_id, { executor: v })}
                                             />
                                         </Field>
+                                        {catFields.supervisor_head !== false ? (
+                                            <Field label="任务监管主任">
+                                                <PersonPicker
+                                                    users={personList}
+                                                    preferDeptName={dName}
+                                                    value={sp.supervisor_head}
+                                                    onChange={(v) => updateBranch('coop', sp.dept_id, { supervisor_head: v })}
+                                                />
+                                            </Field>
+                                        ) : null}
                                         {catFields.dept_head !== false ? (
                                             <Field label="部门负责人">
                                                 <PersonPicker
@@ -439,7 +459,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                             </Field>
                                         ) : null}
                                         {catFields.lead_leader !== false ? (
-                                            <Field label="牵头领导">
+                                            <Field label="牵头领导（可多人串行）">
                                                 <PersonPicker
                                                     multiple
                                                     users={personList}
@@ -455,7 +475,24 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                                 onChange={(e) => updateBranch('coop', sp.dept_id, { deadline: e.target.value })}
                                             />
                                         </Field>
+                                        <Field label="反馈频率">
+                                            <Combobox
+                                                value={sp.freq}
+                                                onChange={(v) => updateBranch('coop', sp.dept_id, { freq: v })}
+                                                options={FREQ_OPTIONS}
+                                            />
+                                        </Field>
                                     </div>
+                                    {catFields.standard !== false ? (
+                                        <Field label="完成标准">
+                                            <Textarea
+                                                rows={2}
+                                                value={sp.standard || ''}
+                                                onChange={(e) => updateBranch('coop', sp.dept_id, { standard: e.target.value })}
+                                                placeholder="本配合部门量化完成标准…"
+                                            />
+                                        </Field>
+                                    ) : null}
                                 </div>
                             );
                         })}
@@ -468,12 +505,33 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                             <Field key={cf.key} label={cf.label} required={cf.required}>
                                 {cf.type === 'select' ? (
                                     <Combobox
+                                        allowClear={!cf.required}
                                         value={extra[cf.key] || ''}
                                         onChange={(v) => {
                                             setExtra((p) => ({ ...p, [cf.key]: v }));
                                             setDirty(true);
                                         }}
                                         options={(cf.options || []).map((o) => ({ value: o, label: o }))}
+                                    />
+                                ) : cf.type === 'user' ? (
+                                    <PersonPicker
+                                        users={personList}
+                                        value={extra[cf.key] || ''}
+                                        onChange={(v) => {
+                                            setExtra((p) => ({ ...p, [cf.key]: v }));
+                                            setDirty(true);
+                                        }}
+                                    />
+                                ) : cf.type === 'dept' ? (
+                                    <Combobox
+                                        allowClear={!cf.required}
+                                        searchable
+                                        value={extra[cf.key] != null ? String(extra[cf.key]) : ''}
+                                        onChange={(v) => {
+                                            setExtra((p) => ({ ...p, [cf.key]: v }));
+                                            setDirty(true);
+                                        }}
+                                        options={enabledDepts.map((d) => ({ value: String(d.id), label: d.name }))}
                                     />
                                 ) : (
                                     <Input

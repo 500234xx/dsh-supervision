@@ -516,3 +516,106 @@ def test_decision_a2_seed_titles_deprefixed_and_match_trial_kit_excel_1to1():
             excel_titles.append(ws_tasks.cell(r, 5).value)
     assert len(excel_titles) == 12
     assert set(excel_titles) == set(seed_titles), "速查表 Excel 中的 T1~T12 标题集合必须与 demo-seed.py 1:1 完全一致"
+
+
+def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_export_ids():
+    eng = _make_full_sqlite_engine()
+    with eng.begin() as conn:
+        conn.execute(text("INSERT INTO platform_roles (role, username) VALUES ('principal', 'heyingchun')"))
+        conn.execute(text("""
+            INSERT INTO sup_tasks (
+                id, category_id, seq, seq_no, code, assign_date, title,
+                issue_leaders, deadline, status, stage, included
+            ) VALUES
+              (31, 1, 31, 31, 'GBATCH000031', '2026-11-20', '批量签批与清空执行人测试A', '["temp_leader"]', '2026-12-20', '推进中', 'active', 1),
+              (32, 1, 32, 32, 'GBATCH000032', '2026-11-21', '批量签批与筛选导出测试B', '[]', '2026-12-25', '待承接', 'pending_accept', 1)
+        """))
+        conn.execute(text("""
+            INSERT INTO sup_task_depts (
+                task_id, dept_id, kind, dept_head, lead_leaders, executor, deadline, freq, line_status
+            ) VALUES
+              (31, 10, 'resp', 'lidehui', '["hechuang"]', 'liwenxin', '2026-12-20', 'weekly', 'active'),
+              (32, 10, 'resp', 'lidehui', '["hechuang"]', 'liwenxin', '2026-12-25', 'weekly', 'pending_plan')
+        """))
+        conn.execute(text("""
+            INSERT INTO sup_reports (id, task_id, dept_id, period_kind, period_start, period_end, status, report_status, progress_note, progress_pct)
+            VALUES (401, 31, 10, 'weekly', '2026-11-23', '2026-11-29', 'flow', '推进中', '本周已完成70%', 70)
+        """))
+        conn.execute(text("""
+            INSERT INTO sup_steps (id, task_id, stage, report_id, dept_id, step_group, round, step_no, role, approver, kind, status)
+            VALUES
+              (501, 31, 'report', 401, 10, 'branch', 1, 1, 'dept_head', 'lidehui', 'approve', 'active'),
+              (502, 31, 'completion', NULL, NULL, 'summary', 1, 1, 'issue_leader', 'lidehui', 'approve', 'active'),
+              (503, 31, 'report', 401, 10, 'branch', 1, 2, 'lead_leader', 'hechuang', 'approve', 'pending')
+        """))
+
+    # 1) POST /api/supervision/steps/batch-approve：批准常规待我审步骤 501，自动跳过最终四档打分步 502，并激活下一步 503
+    req_batch = _FakeReq(json_body={"step_ids": [501, 502], "comment": "批量同意"})
+    with patch.object(tasks_flow, "engine", eng), \
+         patch.object(tasks_flow, "_require_browser", return_value=("lidehui", None)):
+        b_res = asyncio.run(tasks_flow.sup_step_batch_approve(req_batch))
+    assert b_res == {"ok": True, "approved_count": 1}
+
+    with eng.begin() as conn:
+        st501 = conn.execute(text("SELECT status FROM sup_steps WHERE id = 501")).scalar()
+        st502 = conn.execute(text("SELECT status FROM sup_steps WHERE id = 502")).scalar()
+        st503 = conn.execute(text("SELECT status FROM sup_steps WHERE id = 503")).scalar()
+        assert st501 == "approved"
+        assert st502 == "active", "最终四档销项打分节点不得被无分值批量跳过"
+        assert st503 == "active"
+
+    # 2) PUT /api/admin/org/principal 支持 {"username": None} 清空单位主要负责人
+    req_adm = _FakeReq()
+    with patch.object(auth_org, "engine", eng), \
+         patch.object(auth_org, "_require_admin", return_value=("dengjunlin", None)):
+        clr_res = auth_org.admin_set_principal(req_adm, {"username": None})
+    assert clr_res == {"ok": True, "principal": None}
+    with eng.begin() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM platform_roles WHERE role = 'principal'")).scalar() == 0
+
+    # 3) PATCH /api/supervision/tasks/{id} 清空支线 executor="" -> 数据库置 NULL 且 pending_plan 回退为 pending_assign
+    fake_org = {"departments": [{"id": 10, "name": "技术发展部", "enabled": True}]}
+    req_clr_exec = _FakeReq(json_body={
+        "resp_depts": [{"dept_id": 10, "executor": "", "deadline": "2026-12-25", "freq": "weekly"}],
+    })
+    with patch.object(tasks_flow, "engine", eng), \
+         patch.object(tasks_flow, "_org_map", return_value=fake_org), \
+         patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)):
+        u_res = asyncio.run(tasks_flow.sup_update_task(32, req_clr_exec))
+    assert u_res["ok"] is True
+    with eng.begin() as conn:
+        ln32 = conn.execute(text("SELECT executor, line_status FROM sup_task_depts WHERE task_id = 32 AND dept_id = 10")).mappings().first()
+        assert ln32["executor"] is None
+        assert ln32["line_status"] == "pending_assign"
+
+    # 4) GET /api/supervision/me 返回 task_leader=True 给任务级指定下达/牵头领导
+    with patch.object(auth_org, "engine", eng), \
+         patch.object(tasks_flow, "engine", eng), \
+         patch.object(tasks_flow, "_require_user", return_value=("temp_leader", None)):
+        me_leader = tasks_flow.sup_me(_FakeReq())
+    assert me_leader["task_leader"] is True
+
+    with patch.object(auth_org, "engine", eng), \
+         patch.object(tasks_flow, "engine", eng), \
+         patch.object(tasks_flow, "_require_user", return_value=("nobody_u", None)):
+        me_plain = tasks_flow.sup_me(_FakeReq())
+    assert me_plain["task_leader"] is False
+
+    # 5) GET /api/supervision/export/tasks?ids=... 仅导出当前筛选命中的任务行
+    req_exp_one = _FakeReq(query_params={"ids": "31"})
+    req_exp_none = _FakeReq(query_params={"ids": "none"})
+    with patch.object(cockpit, "engine", eng), \
+         patch.object(cockpit, "_org_map", return_value=fake_org), \
+         patch.object(cockpit, "_build_real_names", return_value={}), \
+         patch.object(cockpit, "_require_inspector", return_value=("yikedeng", None)):
+        resp_one = cockpit.sup_export_tasks(req_exp_one)
+        resp_none = cockpit.sup_export_tasks(req_exp_none)
+
+    sheets_one = normalize_xlsx(resp_one.body)
+    assert len(sheets_one[0]["rows"]) == 1
+    assert sheets_one[0]["rows"][0][0] == "GBATCH000031"
+
+    wb_none = openpyxl.load_workbook(io.BytesIO(resp_none.body))
+    assert wb_none.active.max_row == 3
+    sheets_none = normalize_xlsx(resp_none.body)
+    assert sheets_none == [] or len(sheets_none[0]["rows"]) == 0

@@ -14,6 +14,9 @@ import { TaskDrawer } from '../features/task/TaskDrawer.jsx';
 import { CreateDrawer } from '../features/create-import/CreateDrawer.jsx';
 import { ImportDrawer } from '../features/create-import/ImportDrawer.jsx';
 import { TaskListDrawer } from '../features/create-import/TaskListDrawer.jsx';
+import { QaBar } from '../features/cockpit/QaBar.jsx';
+
+const QA_TABS = new Set(['cockpit', 'ledger', 'todo', 'mreport']);
 
 function ShellInner({ t }) {
     const {
@@ -35,6 +38,7 @@ function ShellInner({ t }) {
         closeImport,
         taskListModal,
         closeTaskList,
+        cockpitQaCtx,
     } = useSupData();
 
     const roleProfile = useRoles(me, (todos || []).length);
@@ -129,8 +133,16 @@ function ShellInner({ t }) {
                 {currentTab === 'manage' ? <OrgAdminView /> : null}
             </main>
 
+            {QA_TABS.has(currentTab) ? (
+                <QaBar
+                    qaCtx={currentTab === 'cockpit' ? cockpitQaCtx : null}
+                    hasOverlayOpen={Boolean(activeTaskId || createState || importState || taskListModal)}
+                    onOpenTask={openTask}
+                />
+            ) : null}
+
             {activeTaskId ? (
-                <TaskDrawer taskId={activeTaskId} onClose={closeTask} />
+                <TaskDrawer key={activeTaskId} taskId={activeTaskId} onClose={closeTask} />
             ) : null}
 
             {createState ? (

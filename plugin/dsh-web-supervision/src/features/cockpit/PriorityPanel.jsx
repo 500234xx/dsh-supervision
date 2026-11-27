@@ -25,7 +25,7 @@ export function PriorityPanel({ tasks = [], me, onOpenTask, onOpenAll, onDirecti
         const u = me?.username;
         if (!u) return false;
         if (me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0) return true;
-        if ((tk.issue_leaders || []).includes(u) || (tk.lead_leaders || []).includes(u)) return true;
+        if ((tk.issue_leaders || []).includes(u)) return true;
         if ((tk.resp_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
         if ((tk.coop_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
         return false;

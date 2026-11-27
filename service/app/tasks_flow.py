@@ -777,6 +777,49 @@ def _attachments_by_entity(conn, task_id: int) -> dict[tuple[str, int], list[dic
 # ==================== 面板身份与任务主干接口 ====================
 
 
+def _has_task_leadership(username: str) -> bool:
+    """检查用户是否在任意任务上被指定为任务下达领导或支线牵头领导。"""
+    if not username:
+        return False
+    with engine.connect() as conn:
+        t_rows = conn.execute(
+            text(
+                "SELECT issue_leader, issue_leaders FROM sup_tasks"
+                " WHERE issue_leader IS NOT NULL OR issue_leaders IS NOT NULL"
+            )
+        ).mappings().all()
+        for r in t_rows:
+            if r.get("issue_leader") == username or username in _jload_list(r.get("issue_leaders")):
+                return True
+        d_rows = conn.execute(
+            text(
+                "SELECT lead_leader, lead_leaders FROM sup_task_depts"
+                " WHERE lead_leader IS NOT NULL OR lead_leaders IS NOT NULL"
+            )
+        ).mappings().all()
+        for r in d_rows:
+            if r.get("lead_leader") == username or username in _jload_list(r.get("lead_leaders")):
+                return True
+    return False
+
+
+def _has_task_execution(username: str) -> bool:
+    """检查用户是否在任意任务或支线上被指定为具体执行人。"""
+    if not username:
+        return False
+    with engine.connect() as conn:
+        hit = conn.execute(
+            text(
+                "SELECT 1 FROM sup_task_depts WHERE executor = :u"
+                " UNION ALL"
+                " SELECT 1 FROM sup_tasks WHERE executor = :u"
+                " LIMIT 1"
+            ),
+            {"u": username},
+        ).first()
+        return bool(hit)
+
+
 def sup_me(request: Request):
     """返回当前登录人全量督办业务身份快照。"""
     name, err = _require_user(request)
@@ -788,6 +831,7 @@ def sup_me(request: Request):
         "principal": _is_principal(name),
         "platform_admin": _is_admin(name),
         "sup_admin": _is_sup_admin(name),
+        "task_leader": _has_task_leadership(name),
         "dept_admin_of": sorted(_my_admin_depts(name)),
         "dept_head_of": sorted(_my_head_depts(name)),
         "dept_leader_of": sorted(_my_leader_depts(name)),
@@ -1203,6 +1247,7 @@ def sup_task_detail(task_id: int, request: Request):
             "passed": not bool(ck["has_issue"]),
             "has_issue": bool(ck["has_issue"]),
             "category": ck.get("category") or "",
+            "opinion": ck.get("opinion") or "",
             "note": (
                 f"[{ck['category']}] {ck['opinion']}"
                 if ck.get("category")
@@ -1586,6 +1631,7 @@ def _normalize_branch_specs(
             if fq not in VALID_FREQS:
                 fq = default_freq
             raw_sh = obj.get("supervisor_head") if "supervisor_head" in obj else None
+            raw_ex = obj.get("executor") if "executor" in obj else None
             specs.append(
                 {
                     "dept_id": did,
@@ -1593,7 +1639,7 @@ def _normalize_branch_specs(
                     "supervisor_head": None if raw_sh is None else str(raw_sh).strip(),
                     "dept_head": str(obj.get("dept_head") or roles.get("head") or "").strip() or None,
                     "lead_leaders": lls,
-                    "executor": str(obj.get("executor") or "").strip() or None,
+                    "executor": None if raw_ex is None else str(raw_ex).strip(),
                     "standard": str(obj.get("standard") or "").strip(),
                     "deadline": str(obj.get("deadline") or "").strip(),
                     "freq": fq,
@@ -1945,7 +1991,7 @@ def create_or_update_task_record(
             "ils": json.dumps(issue_leaders, ensure_ascii=False),
             "lei": lead_eq_issue,
             "prin": principal_user,
-            "exec": primary_resp["executor"],
+            "exec": primary_resp["executor"] or None,
             "fq": default_freq,
             "dl": deadline,
             "inc": included,
@@ -1980,7 +2026,7 @@ def create_or_update_task_record(
                     "dh": sp["dept_head"],
                     "ll": sp["lead_leaders"][0] if sp["lead_leaders"] else None,
                     "lls": json.dumps(sp["lead_leaders"], ensure_ascii=False),
-                    "ex": sp["executor"],
+                    "ex": sp["executor"] or None,
                     "std": sp["standard"],
                     "dl": br_dl,
                     "fq": sp["freq"],
@@ -2741,12 +2787,18 @@ def _sync_task_branches_on_edit(
             ll_first = eff_lls[0] if eff_lls else None
             eff_da = cur["dept_admin"] if preserve_roles_when_omitted else sp.get("dept_admin")
             eff_dh = cur["dept_head"] if preserve_roles_when_omitted else sp.get("dept_head")
-            new_exec = cur["executor"] if preserve_roles_when_omitted else (
-                sp["executor"] if sp.get("executor") is not None else cur["executor"]
-            )
+            raw_ex = None if preserve_roles_when_omitted else sp.get("executor")
+            if raw_ex is None:
+                new_exec = cur["executor"]
+            elif raw_ex == "":
+                new_exec = None
+            else:
+                new_exec = raw_ex
             new_ls = cur["line_status"]
             if new_ls == "pending_assign" and new_exec:
                 new_ls = "pending_plan"
+            elif new_ls == "pending_plan" and not new_exec:
+                new_ls = "pending_assign"
             raw_sh = None if preserve_roles_when_omitted else sp.get("supervisor_head")
             sh_clear = 1 if raw_sh == "" else 0
             sh_val = raw_sh if raw_sh else None
@@ -2809,7 +2861,7 @@ def _sync_task_branches_on_edit(
                     "dh": sp.get("dept_head"),
                     "ll": ll_first,
                     "lls": lls_json,
-                    "ex": sp.get("executor"),
+                    "ex": sp.get("executor") or None,
                     "std": sp.get("standard") or "",
                     "dl": sp.get("deadline") or task_deadline or "",
                     "fq": sp.get("freq") or "weekly",
@@ -3019,7 +3071,7 @@ async def sup_update_task(task_id: int, request: Request):
                     "da": p0["dept_admin"],
                     "dh": p0["dept_head"],
                     "ll": p0["lead_leaders"][0] if p0["lead_leaders"] else None,
-                    "ex": p0["executor"],
+                    "ex": p0["executor"] or None,
                 }
             )
         elif "deadline" in body and params.get("deadline"):
@@ -3716,6 +3768,165 @@ def _finish_completion_scoring(
     recompute_task_aggregates(conn, task_id)
 
 
+def _has_later_pending_step(conn, step) -> bool:
+    return bool(
+        conn.execute(
+            text(
+                "SELECT 1 FROM sup_steps"
+                " WHERE task_id = :t AND stage = :s AND step_group = :sg"
+                " AND (report_id = :rid OR (report_id IS NULL AND :rid IS NULL))"
+                " AND (dept_id = :d OR (dept_id IS NULL AND :d IS NULL))"
+                " AND round = :r AND step_no > :n"
+                " AND status = 'pending' AND kind = 'approve' LIMIT 1"
+            ),
+            {
+                "t": step["task_id"],
+                "s": step["stage"],
+                "sg": step["step_group"],
+                "rid": step["report_id"],
+                "d": step["dept_id"],
+                "r": step["round"],
+                "n": step["step_no"],
+            },
+        ).first()
+    )
+
+
+def _execute_step_approve_in_tx(
+    conn,
+    step,
+    *,
+    comment: str,
+    score: str = "",
+    branch_scores: dict | None = None,
+    now_iso: str,
+) -> dict | JSONResponse:
+    """在事务内执行单个 active 审批步骤通过及后续阶段推进（供单审与批量审共用）。"""
+    bs_clean = {str(k): str(v).strip() for k, v in (branch_scores or {}).items() if str(v).strip()}
+    has_later_pending = _has_later_pending_step(conn, step)
+
+    if step["stage"] == "completion" and not has_later_pending:
+        lines = _task_lines(conn, step["task_id"])
+        unapproved_depts = _unapproved_report_depts(conn, step["task_id"])
+        unlocked_lines = [l for l in lines if not _is_branch_score_locked(l, unapproved_depts)]
+        if (
+            len(unlocked_lines) == 1
+            and str(unlocked_lines[0]["dept_id"]) not in bs_clean
+            and score in SCORE_TIERS
+        ):
+            bs_clean[str(unlocked_lines[0]["dept_id"])] = score
+        for ul in unlocked_lines:
+            if bs_clean.get(str(ul["dept_id"])) not in SCORE_TIERS:
+                return JSONResponse(
+                    {"error": "请为所有待评定部门选择四档结果（优秀 / 良好 / 合格 / 未完成）"},
+                    status_code=400,
+                )
+        eff_vals = [
+            str(l.get("score") or "").strip()
+            if _is_branch_score_locked(l, unapproved_depts)
+            else bs_clean[str(l["dept_id"])]
+            for l in lines
+        ]
+        resp_unlocked_vals = [
+            bs_clean[str(l["dept_id"])]
+            for l in unlocked_lines
+            if l.get("kind") == "resp" and bs_clean.get(str(l["dept_id"])) in SCORE_TIERS
+        ]
+        if score not in SCORE_TIERS:
+            if "未完成" in eff_vals:
+                score = "未完成"
+            elif resp_unlocked_vals:
+                score = resp_unlocked_vals[0]
+            elif eff_vals:
+                score = eff_vals[0]
+            else:
+                return JSONResponse(
+                    {"error": "请为所有待评定部门选择四档结果（优秀 / 良好 / 合格 / 未完成）"},
+                    status_code=400,
+                )
+
+    upd = conn.execute(
+        text(
+            "UPDATE sup_steps SET status = 'approved', score = COALESCE(:sc, score),"
+            " comment = :c, acted_at = :now"
+            " WHERE id = :i AND status = 'active'"
+        ),
+        {"sc": score or None, "c": comment, "now": now_iso, "i": step["id"]},
+    )
+    if upd.rowcount != 1:
+        return JSONResponse({"error": "该步骤已处理，请刷新"}, status_code=409)
+    if _activate_next_step_in_chain(conn, step):
+        return {"ok": True, "next": "step"}
+
+    st = step["stage"]
+    if st == "accept":
+        if step["step_group"] == "branch" and step["dept_id"]:
+            conn.execute(
+                text(
+                    "UPDATE sup_task_depts SET line_status = 'branch_approved'"
+                    " WHERE task_id = :t AND dept_id = :d"
+                ),
+                {"t": step["task_id"], "d": step["dept_id"]},
+            )
+            _advance_accept_convergence(conn, step["task_id"])
+        else:
+            _activate_task(conn, step["task_id"])
+    elif st == "report" and step["report_id"]:
+        _finish_report_approval(conn, step["report_id"])
+    elif st == "completion":
+        _finish_completion_scoring(conn, step["task_id"], score, bs_clean)
+    elif st == "change" and step["report_id"]:
+        _apply_approved_change(conn, step["report_id"])
+    elif st == "assess" and step["report_id"]:
+        conn.execute(
+            text(
+                "UPDATE sup_assessments SET status = 'archived',"
+                " decided_at = :now WHERE id = :i"
+            ),
+            {"now": now_iso, "i": step["report_id"]},
+        )
+    return {"ok": True}
+
+
+async def sup_step_batch_approve(request: Request):
+    """批量签批通过当前登录人名下的常规审批步骤（自动跳过需人工四档评定的最终销项节点）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    raw_ids = (body or {}).get("step_ids")
+    if not isinstance(raw_ids, list):
+        return JSONResponse({"error": "step_ids 必须为数组"}, status_code=400)
+    comment = str((body or {}).get("comment") or "批量审阅同意").strip()
+    seen_ids: list[int] = []
+    for raw in raw_ids:
+        try:
+            sid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if sid > 0 and sid not in seen_ids:
+            seen_ids.append(sid)
+
+    now_iso = _now_iso()
+    approved_count = 0
+    with engine.begin() as conn:
+        for sid in seen_ids:
+            step = conn.execute(
+                text("SELECT * FROM sup_steps WHERE id = :i"), {"i": sid}
+            ).mappings().first()
+            if not step or step["approver"] != actor or step["status"] != "active" or step["kind"] != "approve":
+                continue
+            if step["stage"] == "completion" and not _has_later_pending_step(conn, step):
+                continue
+            res = _execute_step_approve_in_tx(conn, step, comment=comment, now_iso=now_iso)
+            if isinstance(res, dict) and res.get("ok"):
+                approved_count += 1
+    return {"ok": True, "approved_count": approved_count}
+
+
 async def sup_step_act(step_id: int, request: Request):
     """执行单步审批动作：approve（通过）/ reject（退回对应支线具体执行人重提），严格原子防重。"""
     actor, err = _require_browser(request)
@@ -3742,105 +3953,14 @@ async def sup_step_act(step_id: int, request: Request):
         if action == "approve":
             score = str(body.get("score") or "").strip()
             raw_bs = body.get("branch_scores") if isinstance(body.get("branch_scores"), dict) else {}
-            branch_scores = {str(k): str(v).strip() for k, v in raw_bs.items() if str(v).strip()}
-
-            # 判断是否为销项打分最后一步
-            has_later_pending = bool(
-                conn.execute(
-                    text(
-                        "SELECT 1 FROM sup_steps"
-                        " WHERE task_id = :t AND stage = :s AND step_group = :sg"
-                        " AND (report_id = :rid OR (report_id IS NULL AND :rid IS NULL))"
-                        " AND (dept_id = :d OR (dept_id IS NULL AND :d IS NULL))"
-                        " AND round = :r AND step_no > :n"
-                        " AND status = 'pending' AND kind = 'approve' LIMIT 1"
-                    ),
-                    {
-                        "t": step["task_id"],
-                        "s": step["stage"],
-                        "sg": step["step_group"],
-                        "rid": step["report_id"],
-                        "d": step["dept_id"],
-                        "r": step["round"],
-                        "n": step["step_no"],
-                    },
-                ).first()
+            return _execute_step_approve_in_tx(
+                conn,
+                step,
+                comment=comment,
+                score=score,
+                branch_scores=raw_bs,
+                now_iso=now_iso,
             )
-            if step["stage"] == "completion" and not has_later_pending:
-                lines = _task_lines(conn, step["task_id"])
-                unapproved_depts = _unapproved_report_depts(conn, step["task_id"])
-                unlocked_lines = [l for l in lines if not _is_branch_score_locked(l, unapproved_depts)]
-                if (
-                    len(unlocked_lines) == 1
-                    and str(unlocked_lines[0]["dept_id"]) not in branch_scores
-                    and score in SCORE_TIERS
-                ):
-                    branch_scores[str(unlocked_lines[0]["dept_id"])] = score
-                for ul in unlocked_lines:
-                    if branch_scores.get(str(ul["dept_id"])) not in SCORE_TIERS:
-                        return JSONResponse(
-                            {"error": "请为所有待评定部门选择四档结果（优秀 / 良好 / 合格 / 未完成）"},
-                            status_code=400,
-                        )
-                eff_vals = [
-                    str(l.get("score") or "").strip()
-                    if _is_branch_score_locked(l, unapproved_depts)
-                    else branch_scores[str(l["dept_id"])]
-                    for l in lines
-                ]
-                if score not in SCORE_TIERS:
-                    if "未完成" in eff_vals:
-                        score = "未完成"
-                    elif eff_vals:
-                        score = eff_vals[0]
-                    else:
-                        return JSONResponse(
-                            {"error": "请为所有待评定部门选择四档结果（优秀 / 良好 / 合格 / 未完成）"},
-                            status_code=400,
-                        )
-
-            upd = conn.execute(
-                text(
-                    "UPDATE sup_steps SET status = 'approved', score = COALESCE(:sc, score),"
-                    " comment = :c, acted_at = :now"
-                    " WHERE id = :i AND status = 'active'"
-                ),
-                {"sc": score or None, "c": comment, "now": now_iso, "i": step_id},
-            )
-            if upd.rowcount != 1:
-                return JSONResponse({"error": "该步骤已处理，请刷新"}, status_code=409)
-            if _activate_next_step_in_chain(conn, step):
-                return {"ok": True, "next": "step"}
-
-            # 本链全部通过：推进对应业务阶段
-            st = step["stage"]
-            if st == "accept":
-                if step["step_group"] == "branch" and step["dept_id"]:
-                    conn.execute(
-                        text(
-                            "UPDATE sup_task_depts SET line_status = 'branch_approved'"
-                            " WHERE task_id = :t AND dept_id = :d"
-                        ),
-                        {"t": step["task_id"], "d": step["dept_id"]},
-                    )
-                    _advance_accept_convergence(conn, step["task_id"])
-                else:
-                    _activate_task(conn, step["task_id"])
-            elif st == "report" and step["report_id"]:
-                _finish_report_approval(conn, step["report_id"])
-            elif st == "completion":
-                _finish_completion_scoring(conn, step["task_id"], score, branch_scores)
-            elif st == "change" and step["report_id"]:
-                _apply_approved_change(conn, step["report_id"])
-            elif st == "assess" and step["report_id"]:
-                conn.execute(
-                    text(
-                        "UPDATE sup_assessments SET status = 'archived',"
-                        " decided_at = :now WHERE id = :i"
-                    ),
-                    {"now": now_iso, "i": step["report_id"]},
-                )
-            return {"ok": True}
 
         if action == "reject":
             upd = conn.execute(
@@ -3959,6 +4079,8 @@ def _my_todos(name: str) -> list[dict]:
         or dept_roles_me
         or _my_leader_depts(name)
         or _my_supervisor_depts(name)
+        or _has_task_leadership(name)
+        or _has_task_execution(name)
     )
     if is_pure_sys_admin:
         return []
@@ -4505,6 +4627,7 @@ def sup_import_detail(import_id: int, request: Request):
         "filename": r["filename"],
         "status": r["status"],
         "kind": "doc" if isinstance(norm, dict) else "sheet",
+        "text": norm.get("text") if isinstance(norm, dict) else None,
         "normalized": norm,
         "candidates": _jload_list(r["candidates"]),
         "custom_fields": (cat or {}).get("config", {}).get("custom_fields", []),

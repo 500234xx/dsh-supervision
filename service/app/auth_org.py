@@ -759,9 +759,15 @@ def admin_set_principal(request: Request, body: dict):
     _, err = _require_admin(request)
     if err:
         return err
+    if "username" not in body:
+        return JSONResponse({"error": "username required"}, 400)
     username = (body.get("username") or "").strip()
     if not username:
-        return JSONResponse({"error": "username required"}, 400)
+        with engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM platform_roles WHERE role = 'principal'")
+            )
+        return {"ok": True, "principal": None}
     err = _check_selectable(username)
     if err:
         return err

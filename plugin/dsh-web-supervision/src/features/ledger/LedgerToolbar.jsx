@@ -89,7 +89,7 @@ export function LedgerToolbar({
                                 onClick={() => onQuickFilterChange(pressed ? '' : p.key)}
                             >
                                 <span>{p.label}</span>
-                                <span className="q-count-filter__num">{p.count}</span>
+                                <b>{p.count}</b>
                             </button>
                         );
                     })}

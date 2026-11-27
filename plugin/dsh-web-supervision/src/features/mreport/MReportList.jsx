@@ -3,9 +3,11 @@ import { Button, DataTable, StatusDot, fmtTime } from '@dsh-web/ui';
 import { buildSupDownloadUrl } from '../../app/api.js';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
 import { uName } from '../../lib/helpers.js';
+import { canUserEditMReport } from './MReportEditor.jsx';
 
 export function MReportList({
     items = [],
+    me,
     loading,
     isInspector,
     onOpenEditor,
@@ -107,13 +109,13 @@ export function MReportList({
                             onClick={() => onOpenEditor(row.id)}
                             data-testid={`sup-mr-open-${row.id}`}
                         >
-                            {row.status === 'submitted' ? '查阅' : '编写'}
+                            {canUserEditMReport(me, row.dept_id, row.status) ? '编写' : '查阅'}
                         </Button>
                     </div>
                 ),
             },
         ],
-        [isInspector, onOpenEditor, onUrgeSingle, urgingId],
+        [isInspector, me, onOpenEditor, onUrgeSingle, urgingId],
     );
 
     return (

@@ -5,7 +5,7 @@ import { useSupData } from '../../app/DataProvider.jsx';
 
 export function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
     const toast = useToast();
-    const { refreshAll } = useSupData();
+    const { reload } = useSupData();
     const [busyId, setBusyId] = useState(null);
     const [batchBusy, setBatchBusy] = useState(false);
 
@@ -23,7 +23,7 @@ export function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefre
                 body: { action: 'approve', comment: '同意' },
             });
             toast?.('已签批通过');
-            await refreshAll();
+            await reload();
             if (onRefresh) await onRefresh();
         } catch (err) {
             toast?.(err.message || '签批失败', 'danger');
@@ -44,7 +44,7 @@ export function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefre
                 },
             });
             toast?.(`已批量签批 ${myApprovable.length} 条周期填报`);
-            await refreshAll();
+            await reload();
             if (onRefresh) await onRefresh();
         } catch (err) {
             toast?.(err.message || '批量签批失败', 'danger');

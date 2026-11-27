@@ -1,10 +1,15 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Combobox, Field, IconButton, Input, InlineNotice, Switch, Tag, Textarea } from '@dsh-web/ui';
 
-export function CandidateList({ candidates = [], onChange, depts = [] }) {
+export function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }) {
     const deptOptions = depts
         .filter((d) => d.enabled !== false)
         .map((d) => ({ value: d.id, label: d.name }));
+
+    const l1Suggestions = useMemo(
+        () => [...new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean))],
+        [dictItems],
+    );
 
     const updateAt = (idx, patch) => {
         const next = candidates.map((c, i) => (i === idx ? { ...c, ...patch } : c));
@@ -17,11 +22,23 @@ export function CandidateList({ candidates = [], onChange, depts = [] }) {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="sup-import-candidates">
+            <datalist id="sup-cand-l1-list">
+                {l1Suggestions.map((s) => (
+                    <option key={s} value={s} />
+                ))}
+            </datalist>
+
             {candidates.map((cand, idx) => {
                 const badDepts = [
                     ...(cand.unresolved_resp_depts || []),
                     ...(cand.unresolved_coop_depts || []),
                 ];
+                const l2Subset = cand.l1_name
+                    ? (dictItems || []).filter((d) => d.l1_name === cand.l1_name)
+                    : dictItems || [];
+                const l2Suggestions = [...new Set(l2Subset.map((d) => d.l2_name).filter(Boolean))];
+                const l2ListId = `sup-cand-l2-list-${idx}`;
+
                 return (
                     <div key={idx} className="sup-branch-card">
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -58,15 +75,22 @@ export function CandidateList({ candidates = [], onChange, depts = [] }) {
                         <div className="sup-kv-grid">
                             <Field label="Ⅰ级分类">
                                 <Input
+                                    list="sup-cand-l1-list"
                                     value={cand.l1_name || ''}
                                     onChange={(e) => updateAt(idx, { l1_name: e.target.value })}
                                 />
                             </Field>
                             <Field label="Ⅱ级分类">
                                 <Input
+                                    list={l2ListId}
                                     value={cand.l2_name || ''}
                                     onChange={(e) => updateAt(idx, { l2_name: e.target.value })}
                                 />
+                                <datalist id={l2ListId}>
+                                    {l2Suggestions.map((s) => (
+                                        <option key={s} value={s} />
+                                    ))}
+                                </datalist>
                             </Field>
                             <Field label="Ⅲ级分类">
                                 <Input
@@ -86,6 +110,7 @@ export function CandidateList({ candidates = [], onChange, depts = [] }) {
                                         updateAt(idx, {
                                             resp_dept_ids: vals.map(Number),
                                             dept_names: undefined,
+                                            unresolved_resp_depts: [],
                                         })
                                     }
                                     options={deptOptions}
@@ -101,6 +126,7 @@ export function CandidateList({ candidates = [], onChange, depts = [] }) {
                                         updateAt(idx, {
                                             coop_dept_ids: vals.map(Number),
                                             assist_names: undefined,
+                                            unresolved_coop_depts: [],
                                         })
                                     }
                                     options={deptOptions}
@@ -134,6 +160,14 @@ export function CandidateList({ candidates = [], onChange, depts = [] }) {
                                 </div>
                             </Field>
                         </div>
+
+                        <Field label="备注（可选）">
+                            <Input
+                                value={cand.remark || ''}
+                                onChange={(e) => updateAt(idx, { remark: e.target.value })}
+                                placeholder="补充说明或来源备注…"
+                            />
+                        </Field>
                     </div>
                 );
             })}

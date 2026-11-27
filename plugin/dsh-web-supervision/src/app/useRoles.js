@@ -19,7 +19,7 @@ export function computeRoleProfile(me, todoCount = 0) {
 
     const isAnyAdmin = Boolean(me.platform_admin || me.sup_admin);
     const isInspector = Boolean(me.inspector);
-    const isLeader = Boolean(me.principal || (me.dept_leader_of || []).length > 0);
+    const isLeader = Boolean(me.principal || me.task_leader || (me.dept_leader_of || []).length > 0);
     const isDeptHead = Boolean((me.dept_head_of || []).length > 0);
     const isDeptAdmin = Boolean((me.dept_admin_of || []).length > 0);
     const isSupervisorHead = Boolean((me.supervisor_dept_ids || []).length > 0);
@@ -61,7 +61,7 @@ export function computeRoleProfile(me, todoCount = 0) {
             cockpitTab,
             todoTab,
             ledgerTab,
-            ...(isDeptHead || isDeptAdmin ? [mreportTab] : []),
+            ...(isDeptHead || isDeptAdmin || isSupervisorHead ? [mreportTab] : []),
             ...(isAnyAdmin ? [manageTab] : []),
         ];
         defaultTab = 'cockpit';

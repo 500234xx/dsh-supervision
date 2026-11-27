@@ -24,12 +24,13 @@ export function DataProvider({ children }) {
     const [unauthorized, setUnauthorized] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
 
-    // 全局抽屉状态（任何页面点击任务/导入/新建均可原位唤起）
+    // 全局抽屉与浮窗上下文状态（任何页面点击任务/导入/新建均可原位唤起）
     const [activeTaskId, setActiveTaskId] = useState(null);
     const [createState, setCreateState] = useState(null); // null | { categoryId?: number }
     const [importState, setImportState] = useState(null); // null | { importId?: number, categoryId?: number }
     const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
     const [jumpMReportId, setJumpMReportId] = useState(null);
+    const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
 
     const reload = useCallback(async () => {
         setLoading(true);
@@ -130,15 +131,34 @@ export function DataProvider({ children }) {
     }, [depts]);
 
     const personList = useMemo(() => {
+        const memberDeptsByUser = new Map();
+        for (const d of depts || []) {
+            if (!d?.name) continue;
+            for (const un of d.members || []) {
+                if (!memberDeptsByUser.has(un)) memberDeptsByUser.set(un, new Set());
+                memberDeptsByUser.get(un).add(d.name);
+            }
+        }
         return (dirUsers || [])
             .filter((u) => u.authorized !== false && u.in_scope !== false)
-            .map((u) => ({
-                username: u.username,
-                display_name: u.real_name || u.username,
-                dept_name: String(u.dept_path || '').split('/').pop() || '',
-                title: u.position_name || u.duty || '',
-            }));
-    }, [dirUsers]);
+            .map((u) => {
+                const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
+                const paths = [u.dept_path, ...(u.dept_paths || [])].filter(Boolean);
+                for (const p of paths) {
+                    for (const seg of String(p).split('/')) {
+                        const s = seg.trim();
+                        if (s) nameSet.add(s);
+                    }
+                }
+                return {
+                    username: u.username,
+                    display_name: u.real_name || u.username,
+                    dept_name: String(u.dept_path || '').split('/').pop() || '',
+                    dept_names: [...nameSet],
+                    title: u.position_name || u.duty || '',
+                };
+            });
+    }, [dirUsers, depts]);
 
     const value = useMemo(
         () => ({
@@ -178,6 +198,8 @@ export function DataProvider({ children }) {
             closeTaskList: () => setTaskListModal(null),
             jumpMReportId,
             setJumpMReportId,
+            cockpitQaCtx,
+            setCockpitQaCtx,
         }),
         [
             me,
@@ -204,6 +226,7 @@ export function DataProvider({ children }) {
             importState,
             taskListModal,
             jumpMReportId,
+            cockpitQaCtx,
         ],
     );
 

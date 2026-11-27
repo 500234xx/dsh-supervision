@@ -1,12 +1,21 @@
 import React, { useState } from 'react';
 import { Button, IconButton, StatusDot, Tag, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
-import { uNames } from '../../../lib/helpers.js';
+import { useSupData } from '../../../app/DataProvider.jsx';
+import { uName, uNames } from '../../../lib/helpers.js';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
 export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onReloadDetail }) {
     const toast = useToast();
+    const { deptNames } = useSupData();
     const [simOpen, setSimOpen] = useState(false);
+
+    const formatExtraVal = (cf, rawVal) => {
+        if (rawVal == null || rawVal === '') return '—';
+        if (cf.type === 'user') return uName(rawVal);
+        if (cf.type === 'dept') return deptNames?.[rawVal] || deptNames?.[Number(rawVal)] || String(rawVal);
+        return String(rawVal);
+    };
 
     const catFields = detail.category_config?.fields || {};
     const customFields = detail.category_config?.custom_fields || [];
@@ -88,7 +97,7 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                 {customFields.map((cf) => (
                     <div key={cf.key}>
                         <div className="sup-kv__label">{cf.label}</div>
-                        <div className="sup-kv__val">{detail.extra?.[cf.key] || '—'}</div>
+                        <div className="sup-kv__val">{formatExtraVal(cf, detail.extra?.[cf.key])}</div>
                     </div>
                 ))}
             </div>

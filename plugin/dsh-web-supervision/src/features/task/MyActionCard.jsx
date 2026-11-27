@@ -88,6 +88,11 @@ export function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
                     action={cur}
                     catFields={catFields}
                     linkedTasks={detail.links || []}
+                    priorReport={
+                        (detail.resp_lines || [])
+                            .concat(detail.coop_lines || [])
+                            .find((l) => Number(l.dept_id) === Number(cur.dept_id))?.prior || null
+                    }
                     onDone={onDone}
                     onDirtyChange={onDirtyChange}
                 />

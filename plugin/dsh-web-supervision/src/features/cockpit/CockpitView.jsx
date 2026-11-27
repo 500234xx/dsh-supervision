@@ -11,15 +11,15 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
+import { uName } from '../../lib/helpers.js';
 import { RankingPanel } from './RankingPanel.jsx';
 import { CategoryDonutPanel } from './CategoryDonutPanel.jsx';
 import { TrendCalendarPanel } from './TrendCalendarPanel.jsx';
 import { PriorityPanel } from './PriorityPanel.jsx';
-import { QaBar } from './QaBar.jsx';
 import { WeeklyDueDrawer } from './WeeklyDueDrawer.jsx';
 
 export function CockpitView() {
-    const { me, refreshTick, reload, openTask, openTaskList } = useSupData();
+    const { me, refreshTick, reload, openTask, openTaskList, setCockpitQaCtx } = useSupData();
     const hostTheme = useHostTheme();
 
     const [ds, setDs] = useState(null);
@@ -29,7 +29,6 @@ export function CockpitView() {
     const [viewMode, setViewMode] = useState(null); // 'mine' | 'all'
     const [roleMode, setRoleMode] = useState('resp'); // 'resp' | 'coop'
     const [drillDeptId, setDrillDeptId] = useState(null);
-    const [commandMode, setCommandMode] = useState(false);
     const [weeklyDrawerOpen, setWeeklyDrawerOpen] = useState(false);
 
     // 跨图表联动筛选状态
@@ -76,6 +75,25 @@ export function CockpitView() {
     }, [ds?.categories, hiddenCatIds]);
 
     const effectiveViewMode = viewMode || ds?.default_leader_filter || 'all';
+    const effectiveScopeDeptId =
+        drillDeptId ||
+        (ds?.scope_type === 'dept' && (ds?.my_dept_ids || []).length === 1 ? ds.my_dept_ids[0] : null);
+
+    useEffect(() => {
+        if (!setCockpitQaCtx) return undefined;
+        setCockpitQaCtx({
+            viewMode: effectiveViewMode,
+            roleMode,
+            scope: drillDeptId ? 'dept' : ds?.scope,
+            deptId: effectiveScopeDeptId,
+            filter: {
+                ...filter,
+                roleMode,
+                visibleCatIds: [...visibleCatIds],
+            },
+        });
+        return () => setCockpitQaCtx(null);
+    }, [setCockpitQaCtx, effectiveViewMode, roleMode, drillDeptId, ds?.scope, effectiveScopeDeptId, filter, visibleCatIds]);
 
     // 第一层基础范围过滤（与环图同源，保证顶部第 1 格督办事项总数 === 类别环图扇区之和）
     const baseScopedTasks = useMemo(() => {
@@ -248,7 +266,7 @@ export function CockpitView() {
         if (filter.executor != null) {
             list.push({
                 key: 'exec',
-                label: `执行人筛选`,
+                label: `执行人：${filter.executor === '__unassigned__' ? '待指派' : uName(filter.executor)}`,
                 clear: () => setFilter((p) => ({ ...p, executor: null })),
             });
         }
@@ -291,8 +309,6 @@ export function CockpitView() {
             });
     }, [ds?.categories, hiddenCatIds, visibleCatIds.size]);
 
-    const chartTheme = commandMode ? 'command' : hostTheme;
-
     if (loading && !ds) {
         return <TableSkeleton rows={6} />;
     }
@@ -307,19 +323,17 @@ export function CockpitView() {
         );
     }
 
-    const drilledDeptName = drillDeptId
-        ? (ds?.departments || []).find((d) => Number(d.id) === Number(drillDeptId))?.name || '部门视图'
-        : null;
+    const drilledDeptName =
+        drillDeptId != null
+            ? (ds?.departments || []).find((d) => Number(d.id) === Number(drillDeptId))?.name || '部门视图'
+            : null;
+    const drillBackPrefix = ds?.scope_type === 'dept' ? '返回所辖部门' : '返回全公司';
 
     return (
-        <div
-            className={`sup-cockpit ${commandMode ? 'dark' : ''}`.trim()}
-            data-theme={commandMode ? 'command' : undefined}
-            data-testid="sup-view-body-cockpit"
-        >
+        <div className="sup-cockpit" data-testid="sup-view-body-cockpit">
             <div className="sup-subhead">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {drillDeptId ? (
+                    {drillDeptId != null ? (
                         <Button
                             size="sm"
                             variant="secondary"
@@ -329,7 +343,7 @@ export function CockpitView() {
                                 setFilter((p) => ({ ...p, executor: null }));
                             }}
                         >
-                            返回全公司 · 当前：{drilledDeptName}
+                            {drillBackPrefix} · 当前：{drilledDeptName}
                         </Button>
                     ) : ds?.scope_type === 'leader' ? (
                         <Segmented
@@ -354,15 +368,6 @@ export function CockpitView() {
                         }
                         items={catToggleMenu}
                     />
-                    <Button
-                        size="sm"
-                        variant={commandMode ? 'primary' : 'secondary'}
-                        icon="monitor"
-                        onClick={() => setCommandMode((p) => !p)}
-                        data-testid="sup-ck-dark-toggle"
-                    >
-                        {commandMode ? '退出大屏' : '大屏'}
-                    </Button>
                 </div>
             </div>
 
@@ -397,7 +402,7 @@ export function CockpitView() {
                 </div>
             ) : null}
 
-            <div className="sup-ck-grid-mid">
+            <div className="sup-ck-grid">
                 <RankingPanel
                     tasks={filteredTasks}
                     depts={ds?.departments || []}
@@ -406,7 +411,8 @@ export function CockpitView() {
                         setRoleMode(v);
                         setFilter((p) => ({ ...p, deptId: null, executor: null }));
                     }}
-                    scopeDeptId={drillDeptId}
+                    scopeDeptId={effectiveScopeDeptId}
+                    restrictToDepts={ds?.scope_type === 'dept'}
                     selectedDeptId={filter.deptId}
                     selectedExecutor={filter.executor}
                     onSelectDept={(did) => setFilter((p) => ({ ...p, deptId: did }))}
@@ -415,7 +421,7 @@ export function CockpitView() {
                         setFilter((p) => ({ ...p, deptId: null }));
                     }}
                     onSelectExecutor={(ex) => setFilter((p) => ({ ...p, executor: ex }))}
-                    chartTheme={chartTheme}
+                    chartTheme={hostTheme}
                 />
 
                 <CategoryDonutPanel
@@ -423,7 +429,7 @@ export function CockpitView() {
                     categories={ds?.categories || []}
                     selectedCategoryId={filter.categoryId}
                     onSelectCategory={(cid) => setFilter((p) => ({ ...p, categoryId: cid }))}
-                    chartTheme={chartTheme}
+                    chartTheme={hostTheme}
                 />
 
                 <TrendCalendarPanel
@@ -433,22 +439,7 @@ export function CockpitView() {
                     roleMode={roleMode}
                     selectedDueDate={filter.dueDate}
                     onSelectDueDate={(dt) => setFilter((p) => ({ ...p, dueDate: dt }))}
-                    chartTheme={chartTheme}
-                />
-            </div>
-
-            <div className="sup-ck-dock">
-                <QaBar
-                    viewMode={effectiveViewMode}
-                    roleMode={roleMode}
-                    scope={drillDeptId ? 'dept' : ds?.scope}
-                    deptId={drillDeptId}
-                    filter={{
-                        ...filter,
-                        roleMode,
-                        visibleCatIds: [...visibleCatIds],
-                    }}
-                    onOpenTask={openTask}
+                    chartTheme={hostTheme}
                 />
 
                 <PriorityPanel

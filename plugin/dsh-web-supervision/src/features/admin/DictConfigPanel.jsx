@@ -6,6 +6,7 @@ import {
     FileDropzone,
     IconButton,
     Input,
+    Modal,
     SearchInput,
     useToast,
 } from '@dsh-web/ui';
@@ -20,6 +21,13 @@ export function DictConfigPanel() {
     const [l2, setL2] = useState('');
     const [sortNo, setSortNo] = useState('100');
     const [busy, setBusy] = useState(false);
+
+    // 在线编辑词条弹窗状态
+    const [editRow, setEditRow] = useState(null);
+    const [editL1, setEditL1] = useState('');
+    const [editL2, setEditL2] = useState('');
+    const [editSortNo, setEditSortNo] = useState('100');
+    const [editBusy, setEditBusy] = useState(false);
 
     const filtered = useMemo(() => {
         const q = kw.trim().toLowerCase();
@@ -46,6 +54,39 @@ export function DictConfigPanel() {
             toast?.(err.message || '新增失败', 'danger');
         } finally {
             setBusy(false);
+        }
+    };
+
+    const openEdit = (row) => {
+        setEditRow(row);
+        setEditL1(row.l1_name || '');
+        setEditL2(row.l2_name || '');
+        setEditSortNo(String(row.sort_no ?? 100));
+    };
+
+    const handleSaveEdit = async () => {
+        if (!editRow) return;
+        if (!editL1.trim() || !editL2.trim()) {
+            toast?.('Ⅰ级分类与Ⅱ级分类均不能为空', 'danger');
+            return;
+        }
+        setEditBusy(true);
+        try {
+            await supApi(`/dict/${editRow.id}`, {
+                method: 'PATCH',
+                body: {
+                    l1_name: editL1.trim(),
+                    l2_name: editL2.trim(),
+                    sort_no: Number(editSortNo) || 100,
+                },
+            });
+            setEditRow(null);
+            toast?.('已更新分类词条');
+            await reload();
+        } catch (err) {
+            toast?.(err.message || '更新词条失败', 'danger');
+        } finally {
+            setEditBusy(false);
         }
     };
 
@@ -89,15 +130,23 @@ export function DictConfigPanel() {
             {
                 key: 'actions',
                 title: '',
-                width: 80,
+                width: 112,
                 isActions: true,
                 render: (row) => (
-                    <IconButton
-                        icon="trash"
-                        label="删除词条"
-                        size="sm"
-                        onClick={() => handleDelete(row.id)}
-                    />
+                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                        <IconButton
+                            icon="pencil"
+                            label="编辑词条"
+                            size="sm"
+                            onClick={() => openEdit(row)}
+                        />
+                        <IconButton
+                            icon="trash"
+                            label="删除词条"
+                            size="sm"
+                            onClick={() => handleDelete(row.id)}
+                        />
+                    </div>
                 ),
             },
         ],
@@ -167,6 +216,37 @@ export function DictConfigPanel() {
                 emptyDesc="可在上方新增词条，或上传标准模板批量导入。"
                 ariaLabel="标准分类词库列表"
             />
+
+            <Modal
+                open={Boolean(editRow)}
+                size="s"
+                title="编辑分类词条"
+                onClose={() => setEditRow(null)}
+                footer={
+                    <>
+                        <Button variant="ghost" onClick={() => setEditRow(null)}>取消</Button>
+                        <Button variant="primary" busy={editBusy} onClick={handleSaveEdit} data-testid="sup-dict-edit-save">
+                            保存修改
+                        </Button>
+                    </>
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Field label="Ⅰ级分类" required>
+                        <Input value={editL1} onChange={(e) => setEditL1(e.target.value)} />
+                    </Field>
+                    <Field label="Ⅱ级分类" required>
+                        <Input value={editL2} onChange={(e) => setEditL2(e.target.value)} />
+                    </Field>
+                    <Field label="排序号">
+                        <Input
+                            type="number"
+                            value={editSortNo}
+                            onChange={(e) => setEditSortNo(e.target.value)}
+                        />
+                    </Field>
+                </div>
+            </Modal>
         </div>
     );
 }

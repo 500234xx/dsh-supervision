@@ -13,7 +13,7 @@
 
 1. **构建期接入底座 `@dsh-web/ui` 青衡设计系统**：
    - 删除 `constants.js` 内联样式墙与全部 Emoji 装饰符，全部组件切换至 `var(--q-*)` 语义令牌与线性 SVG 图标；
-   - 驾驶舱大屏模式统一采用 `[data-theme="command"]` 纯深底令牌，抽屉与弹窗经 `Portal` 挂载至 `.q-root` 宿主主题层。
+   - 自动跟随宿主 `[data-theme="light|dark"]` 浅色/深色主题（不设独立装饰性大屏模式），抽屉、弹窗与下拉浮层经 `Portal` 挂载至 `.q-root` 宿主主题层，智能问答收口为右下角悬浮胶囊与多轮浮窗。
 2. **前端 `plugin/dsh-web-supervision/src/` 按功能域模块化**：
    - `app/`（`Panel`、`DataProvider`、`useRoles`、`api`）、`features/ledger/`、`features/todo/`、`features/task/`（含 `HoldBar`、`MyActionCard`、各动作表单与阅读页签）、`features/create-import/`、`features/cockpit/`、`features/mreport/`、`features/admin/`（含专责「配置」页签与督办管理员「组织与权限」视图）。
 3. **后端契约增强与职责收敛**：

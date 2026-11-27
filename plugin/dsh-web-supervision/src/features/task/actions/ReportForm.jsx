@@ -15,9 +15,10 @@ import { supApi } from '../../../app/api.js';
 import { REPORT_STATUS_OPTIONS } from '../../../lib/status.js';
 import { readFilesAsAttachments } from '../../../lib/helpers.js';
 
-export function ReportForm({ action, catFields, linkedTasks = [], onDone, onDirtyChange }) {
+export function ReportForm({ action, catFields, linkedTasks = [], priorReport = null, onDone, onDirtyChange }) {
     const toast = useToast();
     const showPct = catFields?.progress_pct !== false;
+    const firstLinkedWithNote = linkedTasks.find((l) => l.latest?.progress_note);
 
     const [reportStatus, setReportStatus] = useState(action.prefill_status || '推进中');
     const [progressNote, setProgressNote] = useState(action.prefill_note || '');
@@ -154,7 +155,42 @@ export function ReportForm({ action, catFields, linkedTasks = [], onDone, onDirt
                 required
                 hint="可先输入关键事实要点，点击右侧「智能润色」生成规范汇报并对比采纳"
             >
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                    {priorReport?.progress_note ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                                setProgressNote(priorReport.progress_note);
+                                if (priorReport.report_status) setReportStatus(priorReport.report_status);
+                                if (showPct && priorReport.progress_pct != null) {
+                                    setProgressPct(String(Math.round(priorReport.progress_pct)));
+                                }
+                                markDirty();
+                            }}
+                            data-testid="sup-report-fill-prior"
+                        >
+                            带入上期填报
+                        </Button>
+                    ) : null}
+                    {firstLinkedWithNote ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                                const lt = firstLinkedWithNote.latest;
+                                setProgressNote(lt.progress_note);
+                                if (lt.report_status) setReportStatus(lt.report_status);
+                                if (showPct && lt.progress_pct != null) {
+                                    setProgressPct(String(Math.round(lt.progress_pct)));
+                                }
+                                markDirty();
+                            }}
+                            data-testid="sup-report-fill-linked"
+                        >
+                            带入关联任务进展
+                        </Button>
+                    ) : null}
                     <Button
                         size="sm"
                         variant="secondary"
