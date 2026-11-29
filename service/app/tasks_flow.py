@@ -4,7 +4,6 @@ import asyncio
 import base64
 import datetime
 import json
-import math
 import mimetypes
 import re
 import urllib.parse
@@ -27,6 +26,7 @@ from app.auth_org import (
     _my_supervisor_depts,
     _org_map,
     _platform_directory,
+    _real_names_map,
     _require_browser,
     _require_inspector,
     _require_inspector_or_admin,
@@ -864,15 +864,6 @@ def sup_depts(request: Request):
     }
 
 
-def _real_names_lookup() -> dict[str, str]:
-    pdir = _platform_directory() or {}
-    return {
-        u["username"]: (u.get("real_name") or u["username"])
-        for u in (pdir.get("users") or [])
-        if u.get("username")
-    }
-
-
 def _serialize_task_row(
     r,
     cat_map: dict,
@@ -994,17 +985,6 @@ def _serialize_task_row(
     }
 
 
-def _compute_held_info(task, lines: list, active_steps: list, open_reps: list) -> tuple[str | None, str]:
-    """同时计算当前卡点责任人账号串（held_by）与精细环节说明（held_label）。"""
-    held_by, held_lbl, _ = compute_held_detail(task, lines, active_steps, open_reps)
-    return held_by, held_lbl
-
-
-def _compute_held_by(task, lines: list, active_steps: list, open_reps: list) -> str | None:
-    held, _ = _compute_held_info(task, lines, active_steps, open_reps)
-    return held
-
-
 def sup_tasks(request: Request):
     """查询当前用户可见范围内的督办任务列表。"""
     name, err = _require_user(request)
@@ -1014,7 +994,7 @@ def sup_tasks(request: Request):
     is_prin = _is_principal(name)
     is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = _my_dept_roles(name)
-    real_names = _real_names_lookup()
+    real_names = _real_names_map()
     cat_id = request.query_params.get("category_id")
     inc = request.query_params.get("included")
 
@@ -1172,7 +1152,7 @@ def sup_task_detail(task_id: int, request: Request):
     member_depts = _user_member_depts(name)
     is_insp = _is_inspector(name)
     is_adm = bool(_is_sup_admin(name) or _is_admin(name))
-    real_names = _real_names_lookup()
+    real_names = _real_names_map()
 
     with engine.connect() as conn:
         r = conn.execute(
@@ -2696,8 +2676,6 @@ def _rebuild_unapproved_chain_steps(
             int(r["id"]) for r in c_rows if r["status"] in ("active", "pending", "merged")
         ]
         if unapproved_ids:
-            from sqlalchemy import bindparam
-
             conn.execute(
                 text("DELETE FROM sup_steps WHERE id IN :ids").bindparams(
                     bindparam("ids", expanding=True)
@@ -2963,8 +2941,8 @@ async def sup_update_task(task_id: int, request: Request):
             sets.append("remark = :rm")
             params["rm"] = str(body.get("remark") or "").strip()
         if "extra" in body and isinstance(body["extra"], dict):
-            sets.append("extra = :ex")
-            params["ex"] = json.dumps(body["extra"], ensure_ascii=False)
+            sets.append("extra = :extra_json")
+            params["extra_json"] = json.dumps(body["extra"], ensure_ascii=False)
 
         if not cat_fields.get("issue_leader", True):
             ils = []
@@ -3065,14 +3043,14 @@ async def sup_update_task(task_id: int, request: Request):
                 preserve_roles_when_omitted=preserve_roles_edit,
             )
             p0 = resp_specs[0]
-            sets.extend(["dept_id = :did", "dept_admin = :da", "dept_head = :dh", "lead_leader = :ll", "executor = :ex"])
+            sets.extend(["dept_id = :did", "dept_admin = :da", "dept_head = :dh", "lead_leader = :ll", "executor = :exec_u"])
             params.update(
                 {
                     "did": p0["dept_id"],
                     "da": p0["dept_admin"],
                     "dh": p0["dept_head"],
                     "ll": p0["lead_leaders"][0] if p0["lead_leaders"] else None,
-                    "ex": p0["executor"] or None,
+                    "exec_u": p0["executor"] or None,
                 }
             )
         elif "deadline" in body and params.get("deadline"):
@@ -3305,9 +3283,7 @@ async def sup_directive_create(task_id: int, request: Request):
         elif actor in _jload_list(task.get("issue_leaders")) or task["issue_leader"] == actor:
             role = "issue_leader"
         elif any(
-            actor in _jload_list(l.get("lead_leaders"))
-            or l.get("lead_leader") == actor
-            or l["dept_id"] in leader_depts
+            actor in line_leaders(l) or l["dept_id"] in leader_depts
             for l in lines
         ):
             role = "lead_leader"
@@ -3444,10 +3420,8 @@ async def sup_assess_create(task_id: int, request: Request):
         raw_pairs: list[tuple[str, str]] = []
         if cat_fields.get("lead_leader", True):
             for l in lines:
-                for u in _clean_user_list(_jload_list(l.get("lead_leaders"))):
+                for u in line_leaders(l):
                     raw_pairs.append(("lead_leader", u))
-                if not _jload_list(l.get("lead_leaders")) and l.get("lead_leader"):
-                    raw_pairs.append(("lead_leader", l["lead_leader"]))
         for u in _task_issue_leaders(cat_fields, task):
             raw_pairs.append(("issue_leader", u))
 
@@ -3560,6 +3534,22 @@ def _build_safe_file_response(
     )
 
 
+def _can_access_task_file(conn, task_id: int, username: str) -> bool:
+    task = conn.execute(
+        text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+    ).mappings().first()
+    if not task:
+        return False
+    lines = _task_lines(conn, task_id)
+    involved = {l["dept_id"] for l in lines}
+    ppl = _task_people(task, lines)
+    return bool(
+        _task_visible(task, username, _inspectors(), _my_dept_roles(username), involved, ppl)
+        or _has_global_task_view(username)
+        or ((_user_member_depts(username) | _my_leader_depts(username)) & involved)
+    )
+
+
 def sup_attachment_serve(attachment_id: int, request: Request):
     """通用佐证附件在线高清预览与下载端点（含严格防存储型 XSS 头）。"""
     name, err = _require_user(request)
@@ -3570,19 +3560,7 @@ def sup_attachment_serve(attachment_id: int, request: Request):
         att = conn.execute(
             text("SELECT * FROM sup_attachments WHERE id = :i"), {"i": attachment_id}
         ).mappings().first()
-        if not att:
-            return JSONResponse({"error": "附件不存在"}, status_code=404)
-        task = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": att["task_id"]}
-        ).mappings().first()
-        lines = _task_lines(conn, att["task_id"]) if task else []
-        involved = {l["dept_id"] for l in lines}
-        ppl = _task_people(task, lines)
-        if not task or (
-            not _task_visible(task, name, _inspectors(), _my_dept_roles(name), involved, ppl)
-            and not _has_global_task_view(name)
-            and not bool((_user_member_depts(name) | _my_leader_depts(name)) & involved)
-        ):
+        if not att or not _can_access_task_file(conn, att["task_id"], name):
             return JSONResponse({"error": "附件不存在"}, status_code=404)
     raw = base64.b64decode(att["file_data"])
     safe_fn = sanitize_filename(att["file_name"], "attachment")
@@ -3617,19 +3595,7 @@ def sup_assessment_file(assessment_id: int, request: Request):
             {"i": assessment_id},
         ).mappings().first()
         raw_b64 = (att["file_data"] if att else None) or a.get("file_data")
-        if not raw_b64:
-            return JSONResponse({"error": "文件不存在"}, status_code=404)
-        task = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": a["task_id"]}
-        ).mappings().first()
-        lines = _task_lines(conn, a["task_id"]) if task else []
-        involved = {l["dept_id"] for l in lines}
-        ppl = _task_people(task, lines)
-        if not task or (
-            not _task_visible(task, name, _inspectors(), _my_dept_roles(name), involved, ppl)
-            and not _has_global_task_view(name)
-            and not bool((_user_member_depts(name) | _my_leader_depts(name)) & involved)
-        ):
+        if not raw_b64 or not _can_access_task_file(conn, a["task_id"], name):
             return JSONResponse({"error": "文件不存在"}, status_code=404)
     out_name = (att["file_name"] if att else None) or a.get("file_name") or "evidence"
     decl_mime = att["mime_type"] if att and att.get("mime_type") else None
@@ -4394,10 +4360,10 @@ def _extract_structured_sheet_candidates(
         idx_l3 = _col("Ⅲ级分类", "三级分类", "III级分类")
         idx_issue = _col("任务下达领导", "下达领导")
         idx_lead = _col("牵头领导", "分管领导")
-        idx_resp = _col("责任部门", "主办部门", "牵头部门")
-        idx_coop = _col("配合部门", "协办部门")
+        idx_resp = _col("责任部门", "主办部门", "牵头部门", "主办单位", "责任单位", "牵头单位", "主办处室")
+        idx_coop = _col("配合部门", "协办部门", "协办单位", "配合单位", "协办处室", "配合处室")
         idx_assign = _col("交办时间", "下达时间", "印发日期")
-        idx_dl = _col("完成时限", "截止日期", "计划完成时间")
+        idx_dl = _col("完成时限", "截止日期", "计划完成时间", "要求时限", "办理时限")
         idx_rm = _col("备注")
         idx_inc = _col("是否纳入督办", "纳入督办")
 
@@ -4696,6 +4662,21 @@ async def sup_import_confirm(import_id: int, request: Request):
         cat = get_category_row(conn, r["category_id"])
         if not cat:
             return JSONResponse({"error": "目标任务类别不存在"}, status_code=404)
+
+        for idx, cand in enumerate(cands, start=1):
+            bad_resp = [str(x).strip() for x in (cand.get("unresolved_resp_depts") or []) if str(x).strip()]
+            bad_coop = [str(x).strip() for x in (cand.get("unresolved_coop_depts") or []) if str(x).strip()]
+            bad_all = bad_resp + [x for x in bad_coop if x not in bad_resp]
+            if bad_all:
+                return JSONResponse(
+                    {
+                        "error": (
+                            f"第 {idx} 条候选存在未识别的外部或未知单位（{'、'.join(bad_all)}），"
+                            "请先在行内修正为合法部门或移除未知单位后再确认发布"
+                        )
+                    },
+                    status_code=400,
+                )
 
         claimed = conn.execute(
             text(

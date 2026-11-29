@@ -456,7 +456,6 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(tasks_flow, "_is_admin", return_value=False), \
          patch.object(cockpit, "_require_user", return_value=("heyingchun", None)), \
          patch.object(cockpit, "_is_principal", return_value=True), \
-         patch.object(cockpit, "_is_inspector", return_value=False), \
          patch.object(cockpit, "_is_admin", return_value=False), \
          patch.object(cockpit, "_is_sup_admin", return_value=False):
         chart_data = cockpit.sup_charts(_FakeReq())

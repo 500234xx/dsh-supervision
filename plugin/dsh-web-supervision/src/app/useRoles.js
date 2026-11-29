@@ -1,7 +1,7 @@
 // 角色自适应导航页签矩阵（严守 Decision A1 / A4：一线执行人单页隐藏页签栏；督办专责第5页签「配置」；管理员可见「组织与权限 · 驾驶舱 · 台账」）
 import { useMemo } from 'react';
 
-export function computeRoleProfile(me, todoCount = 0) {
+function computeRoleProfile(me, todoCount = 0) {
     if (!me) {
         return {
             isInspector: false,

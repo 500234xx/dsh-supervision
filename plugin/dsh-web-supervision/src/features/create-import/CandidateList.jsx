@@ -29,10 +29,9 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
             </datalist>
 
             {candidates.map((cand, idx) => {
-                const badDepts = [
-                    ...(cand.unresolved_resp_depts || []),
-                    ...(cand.unresolved_coop_depts || []),
-                ];
+                const badResp = (cand.unresolved_resp_depts || []).filter(Boolean);
+                const badCoop = (cand.unresolved_coop_depts || []).filter(Boolean);
+                const badDepts = [...badResp, ...badCoop.filter((u) => !badResp.includes(u))];
                 const l2Subset = cand.l1_name
                     ? (dictItems || []).filter((d) => d.l1_name === cand.l1_name)
                     : dictItems || [];
@@ -59,8 +58,12 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                         </div>
 
                         {badDepts.length > 0 ? (
-                            <InlineNotice tone="warn" title={`存在未自动匹配的部门简称：${badDepts.join('、')}`}>
-                                请在下方主办或配合部门下拉框中手工确认对应部门。
+                            <InlineNotice
+                                tone="danger"
+                                title={`存在未识别的外部或未知单位：${badDepts.join('、')}`}
+                                testId={`sup-cand-unknown-notice-${idx}`}
+                            >
+                                请在下方主办或配合部门下拉框中改选本单位合法部门，或点击未知单位胶囊右侧关闭按钮移除后方可发布。
                             </InlineNotice>
                         ) : null}
 
@@ -121,6 +124,24 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     options={deptOptions}
                                     placeholder="选择主办部门"
                                 />
+                                {badResp.length > 0 ? (
+                                    <div className="sup-unknown-tags" data-testid={`sup-cand-unknown-resp-${idx}`}>
+                                        {badResp.map((u) => (
+                                            <Tag
+                                                key={u}
+                                                icon="alert"
+                                                className="sup-unknown-tag"
+                                                onRemove={() =>
+                                                    updateAt(idx, {
+                                                        unresolved_resp_depts: badResp.filter((x) => x !== u),
+                                                    })
+                                                }
+                                            >
+                                                {`未知主办：${u}`}
+                                            </Tag>
+                                        ))}
+                                    </div>
+                                ) : null}
                             </Field>
                             <Field label="配合部门">
                                 <Combobox
@@ -141,6 +162,24 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     )}
                                     placeholder="可选配合部门"
                                 />
+                                {badCoop.length > 0 ? (
+                                    <div className="sup-unknown-tags" data-testid={`sup-cand-unknown-coop-${idx}`}>
+                                        {badCoop.map((u) => (
+                                            <Tag
+                                                key={u}
+                                                icon="alert"
+                                                className="sup-unknown-tag"
+                                                onRemove={() =>
+                                                    updateAt(idx, {
+                                                        unresolved_coop_depts: badCoop.filter((x) => x !== u),
+                                                    })
+                                                }
+                                            >
+                                                {`未知协办：${u}`}
+                                            </Tag>
+                                        ))}
+                                    </div>
+                                ) : null}
                             </Field>
                         </div>
 

@@ -5,8 +5,6 @@
 3. 一键打包生成 docs/智能督办试用资料包.zip（内含 00_ 手册 Word、01_ 预填反馈表 Excel、02_ 13条预置任务速查表 Excel
    及 03~09 号会议纪要 Word、领导批示 Word、标准与合并大标题异常 Excel、延期考核依据 Word、复制粘贴素材 txt、分类词库导入 Excel）。
 """
-from __future__ import annotations
-
 import shutil
 import zipfile
 from pathlib import Path

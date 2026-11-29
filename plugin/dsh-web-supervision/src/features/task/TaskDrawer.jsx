@@ -141,7 +141,9 @@ export function TaskDrawer({ taskId, onClose }) {
                     维护任务
                 </Button>
             ) : null}
-            <DropdownMenu items={moreMenuItems} testId="sup-detail-more" />
+            {moreMenuItems.length > 0 ? (
+                <DropdownMenu items={moreMenuItems} testId="sup-detail-more" />
+            ) : null}
         </>
     ) : null;
 
@@ -174,6 +176,7 @@ export function TaskDrawer({ taskId, onClose }) {
                             personList={personList}
                             onDone={handleActionDone}
                             onDirtyChange={setDirty}
+                            onPreviewAttachment={setPreviewAtt}
                         />
 
                         <OverviewSection

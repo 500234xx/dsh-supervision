@@ -2,8 +2,6 @@
 - 输出路径：docs/督办操作手册.docx（并由 build_trial_kit.py 同步打入 智能督办试用资料包.zip）
 - 严格执行 Fail-Loud 校验全部实机截图完整性，零宣传口号、100% 覆盖督办全部 47 个前端功能组件与安全边界。
 """
-from __future__ import annotations
-
 import os
 from pathlib import Path
 

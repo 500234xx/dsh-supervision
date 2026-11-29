@@ -1,7 +1,6 @@
 """督办场景身份鉴权、底座标准名录消费（/api/idp/directory）与组织/角色管理。"""
 
 import html
-import json
 import time
 import urllib.parse
 
@@ -199,23 +198,6 @@ def _hub_get(path: str) -> httpx.Response:
     )
 
 
-def _hub_user(username: str) -> dict | None:
-    try:
-        r = _hub_get("/users/" + urllib.parse.quote(username, safe=""))
-    except httpx.HTTPError:
-        return None
-    if r.status_code != 200:
-        return None
-    return r.json()
-
-
-def _roles_of(username: str) -> set:
-    user = _hub_user(username)
-    if not user:
-        return set()
-    return set(user.get("roles") or [])
-
-
 _DIR_CACHE: dict = {"at": 0.0, "fail_at": 0.0, "data": None}
 _USERS_DIR_CACHE: dict = {"at": 0.0, "data": None}
 
@@ -251,6 +233,16 @@ def _platform_directory(force: bool = False) -> dict | None:
     except httpx.HTTPError:
         _DIR_CACHE["fail_at"] = now
     return _DIR_CACHE["data"]
+
+
+def _real_names_map() -> dict[str, str]:
+    """统一构建 username -> 真实姓名（回退账号名）映射表。"""
+    pdir = _platform_directory() or {}
+    return {
+        u["username"]: (u.get("real_name") or u["username"])
+        for u in (pdir.get("users") or [])
+        if u.get("username")
+    }
 
 
 _ADMIN_CACHE: dict[str, tuple[float, bool]] = {}

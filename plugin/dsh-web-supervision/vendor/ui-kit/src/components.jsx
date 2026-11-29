@@ -234,13 +234,18 @@ export function Combobox({
       if (!inWrap && !inPop) setOpen(false);
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        setOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
   }, [open]);
 
@@ -456,13 +461,18 @@ export function DropdownMenu({ items = [], trigger, align = 'right', label = 'æ›
       if (!inWrap && !inPop) setOpen(false);
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        setOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
   }, [open]);
 
@@ -751,7 +761,7 @@ export function Drawer({
   useEffect(() => {
     if (!open || typeof document === 'undefined') return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (document.querySelector('.q-pop, .q-modal-wrap')) return;
       requestClose(false);
     };
@@ -802,7 +812,7 @@ export function Modal({
   useEffect(() => {
     if (!open || !dismissible || typeof document === 'undefined') return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape' || !onClose) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || !onClose) return;
       if (document.querySelector('.q-pop')) return;
       const allModals = document.querySelectorAll('.q-modal');
       if (allModals.length > 1 && modalRef.current && allModals[allModals.length - 1] !== modalRef.current) {

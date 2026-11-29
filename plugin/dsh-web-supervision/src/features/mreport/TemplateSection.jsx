@@ -35,6 +35,7 @@ export function TemplateSection({ canEdit = true }) {
     const [loading, setLoading] = useState(true);
     const [editing, setEditing] = useState(null); // null | { id?, name, sectionsText, tables }
     const [busy, setBusy] = useState(false);
+    const [rowBusyId, setRowBusyId] = useState(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -137,6 +138,8 @@ export function TemplateSection({ canEdit = true }) {
     };
 
     const handleToggleEnabled = async (tpl) => {
+        if (rowBusyId) return;
+        setRowBusyId(tpl.id);
         try {
             await supApi(`/mreport/templates/${tpl.id}`, {
                 method: 'PUT',
@@ -145,16 +148,22 @@ export function TemplateSection({ canEdit = true }) {
             await load();
         } catch (err) {
             toast?.(err.message || '更新状态失败', 'danger');
+        } finally {
+            setRowBusyId(null);
         }
     };
 
     const handleDelete = async (tpl) => {
+        if (rowBusyId) return;
+        setRowBusyId(tpl.id);
         try {
             const res = await supApi(`/mreport/templates/${tpl.id}`, { method: 'DELETE' });
             toast?.(res.disabled ? '该模板已被历史期次引用，已自动停用' : '已删除模板');
             await load();
         } catch (err) {
             toast?.(err.message || '删除模板失败', 'danger');
+        } finally {
+            setRowBusyId(null);
         }
     };
 
@@ -199,16 +208,18 @@ export function TemplateSection({ canEdit = true }) {
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     <Switch
                                         checked={tpl.enabled !== false}
+                                        disabled={rowBusyId === tpl.id}
                                         onChange={() => handleToggleEnabled(tpl)}
                                         label="启用模板"
                                     />
-                                    <Button size="sm" variant="ghost" onClick={() => openEdit(tpl)}>
+                                    <Button size="sm" variant="ghost" disabled={rowBusyId === tpl.id} onClick={() => openEdit(tpl)}>
                                         编辑
                                     </Button>
                                     <IconButton
                                         icon="trash"
                                         label="删除模板"
                                         size="sm"
+                                        disabled={rowBusyId === tpl.id}
                                         onClick={() => handleDelete(tpl)}
                                     />
                                 </div>

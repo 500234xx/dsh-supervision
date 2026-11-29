@@ -16,7 +16,7 @@ export function TaskListDrawer({ modal, onClose, onOpenTask }) {
             testId="sup-task-list-drawer"
         >
             {list.length === 0 ? (
-                <EmptyState icon="inbox" title="当前分类下暂无事项" />
+                <EmptyState icon="inbox" title="当前分类下暂无事项" desc="可关闭抽屉后调整筛选条件查看更多督办事项。" />
             ) : (
                 <div className="sup-flat-list">
                     {list.map((t) => {

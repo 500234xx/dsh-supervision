@@ -9,7 +9,7 @@
 6. 1.2/2.1 同人跨级后置合并（build_deduped_steps）状态机；
 7. 2.1 严格定时推送窗口（周=周一、月=20日、季=3/6/9/12月20日，非触发日绝不提前生成）；
 8. 台账 Excel 导出首列固定任务编号及重导幂等提取回环、周月报双表 Word 导出；
-9. 独立业务应用包 package.json 元数据契约（1.0.0 + business-app + 督办）与 FastAPI 路由表。
+9. 独立业务应用包 package.json 元数据契约（1.0.4 + business-app + 督办）与 FastAPI 路由表。
 """
 import datetime
 import io
@@ -279,9 +279,11 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "1.0.3"
+    assert pkg["version"] == "1.0.4"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "督办"
+    tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
+    assert [p.name for p in tgz_files] == ["dsh-web-supervision-1.0.4.tgz"]
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():

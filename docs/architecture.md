@@ -54,7 +54,7 @@ flowchart LR
         AUTH_M["auth_org.py<br/>共用会话验签 + ISC 单根锚点名录同步 + 角色鉴权(含管理员全局巡检)"]
         CAT_M["categories.py<br/>一二级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵"]
         TASK_M["tasks_flow.py + task_actions.py<br/>固定任务编号 / 零损台账导入导出 / held_info 与 my_actions 动作单点收口 / 专责可改时限直改"]
-        REP_M["reports.py<br/>周·月(1日)·季(季初)定时生单 / 多期合并待办 / 退回草稿自动带入与四档打分"]
+        REP_M["reports.py<br/>周(周一)·月(20日)·季(季末月20日)定时生单 / 多期合并待办 / 退回草稿自动带入与四档打分"]
         CKP_M["cockpit.py + xexport.py<br/>统一指标算法(on_time_rate_nullable) / 关键词预筛问督办 / 全字段零损台账导出"]
         MR_M["mreports.py<br/>一部门一模板 / base_version 乐观并发锁 / preview_only 智能汇编预览与公文导出"]
         AI_M["ai_assist.py + doc_extract.py + llm.py<br/>去 base64 全文解析 + Fail-Loud 纪要抽取 / 相似推荐 / 填报质检"]

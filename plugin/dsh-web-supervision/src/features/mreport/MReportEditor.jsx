@@ -242,6 +242,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                     variant="secondary"
                                     icon="penLine"
                                     busy={aiBusy}
+                                    disabled={saveBusy || submitBusy}
                                     onClick={handleAiDraftPreview}
                                     data-testid="sup-mr-ai-btn"
                                 >
@@ -278,6 +279,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                 <Button
                                     variant="secondary"
                                     busy={saveBusy}
+                                    disabled={submitBusy || aiBusy}
                                     onClick={() => saveDraft()}
                                     data-testid="sup-mr-save-btn"
                                 >
@@ -289,6 +291,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                     variant="primary"
                                     icon="check"
                                     busy={submitBusy}
+                                    disabled={saveBusy || aiBusy}
                                     onClick={handleSubmitReport}
                                     data-testid="sup-mr-submit-btn"
                                 >
@@ -305,7 +308,11 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                 {loading && !detail ? (
                     <TableSkeleton rows={5} />
                 ) : !detail ? (
-                    <EmptyState icon="alert" title="未找到该月报记录" />
+                    <EmptyState
+                        icon="alert"
+                        title="未找到该月报记录"
+                        desc="该期部门月报可能已被移除或当前账号不在可见部门范围内。"
+                    />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                         {detail.status === 'rejected' && detail.reject_reason ? (

@@ -15,6 +15,7 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { rootApi } from '../../app/api.js';
+import { buildPersonOptions } from '../../lib/helpers.js';
 
 export function OrgAdminView() {
     const { me, reload } = useSupData();
@@ -43,34 +44,8 @@ export function OrgAdminView() {
             setOrgData(oRes);
             setScopeTree(sRes.orgs || []);
             setScopeOrgId(sRes.scope?.scope_org_id || '');
-            const memberDeptsByUser = new Map();
-            for (const d of oRes.departments || []) {
-                if (!d?.name) continue;
-                for (const un of d.members || []) {
-                    if (!memberDeptsByUser.has(un)) memberDeptsByUser.set(un, new Set());
-                    memberDeptsByUser.get(un).add(d.name);
-                }
-            }
             setAdminUsers(
-                (dRes.users || [])
-                    .filter((u) => u.authorized !== false)
-                    .map((u) => {
-                        const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
-                        const paths = [u.dept_path, ...(u.dept_paths || [])].filter(Boolean);
-                        for (const p of paths) {
-                            for (const seg of String(p).split('/')) {
-                                const s = seg.trim();
-                                if (s) nameSet.add(s);
-                            }
-                        }
-                        return {
-                            username: u.username,
-                            display_name: u.real_name || u.username,
-                            dept_name: String(u.dept_path || '').split('/').pop() || u.company_name || '',
-                            dept_names: [...nameSet],
-                            title: u.position_name || u.duty || '',
-                        };
-                    }),
+                buildPersonOptions(dRes.users || [], oRes.departments || [], { respectScope: false }),
             );
         } catch (err) {
             toast?.(err.message || '加载组织与权限数据失败', 'danger');
@@ -291,7 +266,16 @@ export function OrgAdminView() {
     );
 
     if (loading && !orgData) return <TableSkeleton rows={5} />;
-    if (!orgData) return <EmptyState icon="alert" title="无法读取组织配置" />;
+    if (!orgData) {
+        return (
+            <EmptyState
+                icon="alert"
+                title="无法读取组织配置"
+                desc="请检查网络连接或确认当前账号具备督办组织管理权限后重试。"
+                action={<Button size="sm" onClick={loadAll}>重试</Button>}
+            />
+        );
+    }
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }} data-testid="sup-view-body-manage">
@@ -374,6 +358,7 @@ export function OrgAdminView() {
                     rows={orgData.departments || []}
                     rowKey="id"
                     emptyTitle="尚未同步承办部门"
+                    emptyDesc="请先在上方选定督办业务接入组织锚点并点击「保存接入范围」，或手工新增承办部门。"
                     ariaLabel="承办部门角色矩阵"
                     testId="sup-admin-dept-table"
                 />

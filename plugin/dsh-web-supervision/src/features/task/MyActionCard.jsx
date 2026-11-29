@@ -19,7 +19,7 @@ const ACTION_TITLES = {
     ack_directive: '签收领导最新要求',
 };
 
-export function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
+export function MyActionCard({ detail, personList, onDone, onDirtyChange, onPreviewAttachment }) {
     const actions = detail?.my_actions || [];
     const [activeIdx, setActiveIdx] = useState('0');
 
@@ -103,7 +103,12 @@ export function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
                 cur.kind === 'approve_report' ||
                 cur.kind === 'approve_change' ||
                 cur.kind === 'approve_assess') ? (
-                <ApproveForm key={`approve-${cur.step_id}`} action={cur} onDone={onDone} />
+                <ApproveForm
+                    key={`approve-${cur.step_id}`}
+                    action={cur}
+                    onDone={onDone}
+                    onPreviewAttachment={onPreviewAttachment}
+                />
             ) : null}
 
             {cur.kind === 'score_completion' ? (

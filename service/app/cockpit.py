@@ -13,16 +13,14 @@ from sqlalchemy import bindparam, text
 from app.auth_org import (
     _inspectors,
     _is_admin,
-    _is_inspector,
     _is_principal,
     _is_sup_admin,
     _my_admin_depts,
-    _my_dept_roles,
     _my_head_depts,
     _my_leader_depts,
     _my_supervisor_depts,
     _org_map,
-    _platform_directory,
+    _real_names_map,
     _require_inspector,
     _require_user,
     _user_member_depts,
@@ -30,7 +28,7 @@ from app.auth_org import (
 from app.categories import get_l1_l2_dict_rows, normalize_category_config
 from app.db import _jload_dict, _jload_list, _safe_date, date_str_cn, engine, today_cn
 from app.llm import LLMServiceError, call_gateway_json
-from app.tasks_flow import DEPT_ABBREV_MAP, _my_todos, _task_people, _task_visible, line_leaders
+from app.tasks_flow import DEPT_ABBREV_MAP, _my_todos, line_leaders
 
 
 def compute_cockpit_metrics(
@@ -77,15 +75,6 @@ def compute_cockpit_metrics(
     }
 
 
-def _build_real_names() -> dict[str, str]:
-    pdir = _platform_directory() or {}
-    return {
-        u["username"]: (u.get("real_name") or u["username"])
-        for u in (pdir.get("users") or [])
-        if u.get("username")
-    }
-
-
 def _collect_cockpit_slice(username: str) -> dict:
     """构建两级驾驶舱一屏六区完整切片：
     - 全盘任务严格以唯一固定 `code` 去重（1 单 = 1 项），included=false 自动排除；
@@ -106,7 +95,7 @@ def _collect_cockpit_slice(username: str) -> dict:
         if d.get("enabled", True)
     ]
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
-    real_names = _build_real_names()
+    real_names = _real_names_map()
 
     inspectors = _inspectors()
     is_comp = (username in inspectors) or _is_principal(username) or _is_sup_admin(username) or _is_admin(username)
@@ -939,7 +928,7 @@ def sup_export_tasks(request: Request):
         return JSONResponse({"error": "category_id 参数格式非法"}, status_code=400)
     org = _org_map()
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
-    real_names = _build_real_names()
+    real_names = _real_names_map()
 
     with engine.connect() as conn:
         all_cats = conn.execute(

@@ -14,7 +14,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.auth_org import (
-    _require_inspector,
     _require_inspector_or_admin,
     _require_user,
 )
@@ -43,19 +42,6 @@ SEED_L1_L2_DICT = [
     ("党建引领", "群团工会", 190),
     ("党建引领", "宣传文化", 200),
 ]
-
-FIELD_MATRIX_KEYS = (
-    "assign_date",
-    "l1_l2_l3",
-    "standard",
-    "progress_pct",
-    "supervisor_head",
-    "dept_head",
-    "lead_leader",
-    "issue_leader",
-    "coop_depts",
-    "remark",
-)
 
 CUSTOM_FIELD_TYPES = ("text", "number", "date", "select", "user", "dept")
 VALID_FREQS = ("weekly", "monthly", "quarterly")

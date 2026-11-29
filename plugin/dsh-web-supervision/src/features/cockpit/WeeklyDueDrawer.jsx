@@ -73,14 +73,14 @@ export function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefre
         if (!stepIds.length) return;
         setBatchBusy(true);
         try {
-            await supApi('/steps/batch-approve', {
+            const res = await supApi('/steps/batch-approve', {
                 method: 'POST',
                 body: {
                     step_ids: stepIds,
                     comment: '批量审阅同意',
                 },
             });
-            toast?.(`已批量签批 ${stepIds.length} 条周期填报`);
+            toast?.(`已批量签批 ${res?.approved_count ?? stepIds.length} 条周期填报`);
             await reload();
             if (onRefresh) await onRefresh();
         } catch (err) {
@@ -167,7 +167,7 @@ export function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefre
             }
         >
             {items.length === 0 ? (
-                <EmptyState icon="checkCircle" title="本周暂无待办周期反馈单" />
+                <EmptyState icon="checkCircle" title="本周暂无待办周期反馈单" desc="当期在办支线暂无待填报或待审阅的周期反馈事项。" />
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     {directItems.length > 0 ? (

@@ -10,7 +10,7 @@
    - **业务应用组织级装载**：`tools/toolbox/` 内每类包**仅保留唯一现行最新版本 `.tgz`**，其中 `dsh-web-supervision` 作为业务应用经底座 `/ops` 按 ISC 组织子树授权并在实例启动期自动履约挂载侧栏（督办智能问答以右下角悬浮小窗内聚于本应用全局，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
 2. **跨仓边界与联调**：
    - 本仓会话可**只读查阅**底座仓 `/Users/D/Desktop/dsh-web-intranet/GLOSSARY.md`、`docs/specs/platform.md`、`docs/adr/` 对齐契约，但**严禁在本仓会话中跨仓修改底座代码**；若需底座调整或新增通用契约，先向维护者提出契约需求由底座仓先行落地。
-   - 本机只有一套 `:8000` Docker 栈（项目名 `dsh-web`），联调时必须用下方双 `-f` 命令叠加底座编排起栈（勿与底座会话并发抢占启停）；凡改动 `plugin/` 前端或 MCP 包，须重跑构建、`npm pack` 替换 `tools/toolbox/` 旧包、重新上架并 `docker restart dsh-web-<账号>` 让 `fulfill-plugins.sh` 升级生效后再走浏览器验证。
+   - 本机只有一套 `:8000` Docker 栈（项目名 `dsh-web`），联调时必须用下方双 `-f` 命令叠加底座编排起栈（勿与底座会话并发抢占启停）；凡改动 `plugin/` 前端包，须递增 `package.json` 版本号（当前 `1.0.4`）、重跑构建、`npm pack` 替换 `tools/toolbox/` 旧包、重新上架并 `docker restart dsh-web-<账号>` 让 `fulfill-plugins.sh` 升级生效后再走浏览器验证。
 
 ## Workflow & 铁律（与底座仓完全同标）
 

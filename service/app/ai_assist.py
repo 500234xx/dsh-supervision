@@ -22,7 +22,7 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import get_category_row, get_l1_l2_dict_rows
-from app.db import _jload_list, _safe_date, engine
+from app.db import _jload_list, _now_iso, _safe_date, engine
 from app.llm import LLMServiceError, call_gateway_json
 from app.mreports import (
     _MR_DEFAULT_TEMPLATE,
@@ -30,6 +30,7 @@ from app.mreports import (
     _mr_guard_stats,
     _mr_stats_sentence,
     _mr_template_cfg,
+    _mr_version_sets,
     get_dept_mreport_branches,
 )
 from app.tasks_flow import (
@@ -449,32 +450,18 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             "version": int(mr.get("version") or 1),
         }
 
-    import sqlalchemy as sa
-    from app.db import _now_iso
-
     new_ver = int(mr.get("version") or 1) + 1
     now_iso = _now_iso()
     with engine.begin() as conn:
-        mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
-        extra_sets = []
-        params = {"s": json.dumps(sections, ensure_ascii=False), "i": report_id}
-        if "version" in mr_cols:
-            extra_sets.append("version = :ver")
-            params["ver"] = new_ver
-        if "updated_by" in mr_cols:
-            extra_sets.append("updated_by = :uby")
-            params["uby"] = actor
-        if "updated_at" in mr_cols:
-            extra_sets.append("updated_at = :uat")
-            params["uat"] = now_iso
-        extra_sql = (", " + ", ".join(extra_sets)) if extra_sets else ""
+        ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
+        extra_sql = (", " + ", ".join(ver_sets)) if ver_sets else ""
         conn.execute(
             text(
                 f"UPDATE sup_mreports SET sections = :s, urged_at = NULL{extra_sql},"
                 " status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END"
                 " WHERE id = :i"
             ),
-            params,
+            {"s": json.dumps(sections, ensure_ascii=False), "i": report_id, **ver_params},
         )
     return {
         "ok": True,

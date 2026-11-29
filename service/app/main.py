@@ -9,6 +9,10 @@
 
 import os
 import sys
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app.ai_assist import (
     sup_import_ai_extract,
@@ -54,7 +58,7 @@ from app.cockpit import (
     sup_export_tasks,
     sup_stats,
 )
-from app.db import CN_TZ, SERVICE_PATH, app, today_cn
+from app.db import CN_TZ, SERVICE_PATH, _AuthDenied, today_cn
 from app.mreports import (
     sup_mreport_detail,
     sup_mreport_export,
@@ -215,20 +219,10 @@ def _register_routes() -> None:
             app.add_api_route(prefix + path, fn, methods=methods)
 
 
-_register_routes()
-
-
-@app.on_event("startup")
-def _seed_preset_categories():
-    """初装/升级启动时补齐 5 大预置任务类别与一二级分类标准词库。"""
-    _seed_presets()
-
-
-@app.on_event("startup")
 def _start_scheduler():
     """严格按周期（周=周一、月=20日、季=季末月20日）自动推送填报单。"""
     if os.environ.get("DSH_SUPERVISION_SCHEDULER", "1") != "1":
-        return
+        return None
     try:
         from apscheduler.schedulers.background import BackgroundScheduler
     except ImportError:
@@ -237,7 +231,7 @@ def _start_scheduler():
             "可通过 DSH_SUPERVISION_TEST_HOOKS 拨期触发",
             file=sys.stderr,
         )
-        return
+        return None
     sch = BackgroundScheduler(timezone=CN_TZ)
     sch.add_job(
         lambda: _run_report_cycle(today_cn()),
@@ -252,3 +246,27 @@ def _start_scheduler():
         _run_report_cycle(today_cn())
     except Exception as exc:
         print(f"[supervision] startup report-cycle skipped: {exc}", file=sys.stderr)
+    return sch
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """初装/升级启动时补齐 5 大预置任务类别与一二级标准词库，并启动周期推送调度器。"""
+    _seed_presets()
+    sch = _start_scheduler()
+    try:
+        yield
+    finally:
+        if sch is not None:
+            sch.shutdown(wait=False)
+
+
+app = FastAPI(title="dsh-web supervision", lifespan=_lifespan)
+
+
+@app.exception_handler(_AuthDenied)
+async def _auth_denied(request: Request, exc: _AuthDenied):
+    return JSONResponse({"error": exc.message}, status_code=exc.status)
+
+
+_register_routes()

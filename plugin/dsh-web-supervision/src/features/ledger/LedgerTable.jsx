@@ -123,24 +123,28 @@ export function LedgerTable({
                 alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
                 render: (row) => {
                     const isMine = todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me);
-                    return isMine ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            data-testid={`sup-act-${row.id}`}
-                            onClick={() => onOpenTask(row.id)}
-                        >
-                            处理
-                        </Button>
-                    ) : (
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            data-testid={`sup-view-${row.id}`}
-                            onClick={() => onOpenTask(row.id)}
-                        >
-                            查看
-                        </Button>
+                    return (
+                        <div onClick={(e) => e.stopPropagation()}>
+                            {isMine ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    data-testid={`sup-act-${row.id}`}
+                                    onClick={() => onOpenTask(row.id)}
+                                >
+                                    处理
+                                </Button>
+                            ) : (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    data-testid={`sup-view-${row.id}`}
+                                    onClick={() => onOpenTask(row.id)}
+                                >
+                                    查看
+                                </Button>
+                            )}
+                        </div>
                     );
                 },
             },

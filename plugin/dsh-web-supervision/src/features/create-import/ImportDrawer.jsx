@@ -18,9 +18,8 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
     const toast = useToast();
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
-    const [categoryId, setCategoryId] = useState(
-        String(initialCategoryId || enabledCats[0]?.id || ''),
-    );
+    const defaultCatId = initialCategoryId || enabledCats[0]?.id || '';
+    const [categoryId, setCategoryId] = useState(String(defaultCatId));
     const [importId, setImportId] = useState(initialImportId || null);
     const [importMeta, setImportMeta] = useState(null);
     const [candidates, setCandidates] = useState([]);
@@ -29,8 +28,17 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
     const [uploading, setUploading] = useState(false);
     const [extractBusy, setExtractBusy] = useState(false);
     const [extractErr, setExtractErr] = useState(null);
+    const [draftBusy, setDraftBusy] = useState(false);
+    const [discardBusy, setDiscardBusy] = useState(false);
     const [confirmBusy, setConfirmBusy] = useState(false);
+    const [confirmErr, setConfirmErr] = useState(null);
     const [dirty, setDirty] = useState(false);
+
+    useEffect(() => {
+        if (!categoryId && defaultCatId && !initialImportId) {
+            setCategoryId(String(defaultCatId));
+        }
+    }, [categoryId, defaultCatId, initialImportId]);
 
     useEffect(() => {
         if (!initialImportId) return;
@@ -55,6 +63,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
         }
         setUploading(true);
         setExtractErr(null);
+        setConfirmErr(null);
         try {
             const fd = new FormData();
             fd.append('category_id', String(categoryId));
@@ -93,6 +102,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
 
     const handleSaveDraft = async () => {
         if (!importId) return;
+        setDraftBusy(true);
         try {
             await supApi(`/imports/${importId}`, {
                 method: 'POST',
@@ -103,6 +113,8 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             await reload();
         } catch (err) {
             toast?.(err.message || '暂存草稿失败', 'danger');
+        } finally {
+            setDraftBusy(false);
         }
     };
 
@@ -111,6 +123,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             onClose();
             return;
         }
+        setDiscardBusy(true);
         try {
             await supApi(`/imports/${importId}/discard`, { method: 'POST', body: {} });
             setDirty(false);
@@ -119,10 +132,13 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             onClose();
         } catch (err) {
             toast?.(err.message || '放弃批次失败', 'danger');
+        } finally {
+            setDiscardBusy(false);
         }
     };
 
     const handleConfirm = async () => {
+        setConfirmErr(null);
         if (!importId || candidates.length === 0) {
             toast?.('候选清单为空，无法发布', 'danger');
             return;
@@ -130,14 +146,27 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
         for (let i = 0; i < candidates.length; i += 1) {
             const c = candidates[i] || {};
             if (!String(c.title || '').trim()) {
-                toast?.(`事项 #${i + 1} 的任务内容不能为空`, 'danger');
+                const msg = `事项 #${i + 1} 的任务内容不能为空`;
+                setConfirmErr(msg);
+                toast?.(msg, 'danger');
+                return;
+            }
+            const badResp = (c.unresolved_resp_depts || []).filter(Boolean);
+            const badCoop = (c.unresolved_coop_depts || []).filter(Boolean);
+            const badAll = [...badResp, ...badCoop.filter((u) => !badResp.includes(u))];
+            if (badAll.length > 0) {
+                const msg = `事项 #${i + 1} 仍含未识别的未知单位（${badAll.join('、')}），请先在行内改选合法部门或移除未知单位后再确认发布`;
+                setConfirmErr(msg);
+                toast?.(msg, 'danger');
                 return;
             }
             const hasResp =
                 (c.resp_dept_ids && c.resp_dept_ids.length > 0) ||
                 (c.dept_names && c.dept_names.length > 0);
             if (!c.code && !hasResp) {
-                toast?.(`事项 #${i + 1} 尚未选择主办部门，请核对补齐后再确认发布`, 'danger');
+                const msg = `事项 #${i + 1} 尚未选择主办部门，请核对补齐后再确认发布`;
+                setConfirmErr(msg);
+                toast?.(msg, 'danger');
                 return;
             }
         }
@@ -157,7 +186,9 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             await reload();
             onClose();
         } catch (err) {
-            toast?.(err.message || '确认入库失败', 'danger');
+            const msg = err.message || '确认入库失败';
+            setConfirmErr(msg);
+            toast?.(msg, 'danger');
         } finally {
             setConfirmBusy(false);
         }
@@ -167,6 +198,8 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
     const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
     const previewText = importMeta?.text || importMeta?.normalized?.text || '';
     const effectiveDictItems = importMeta?.dict_items || dictItems || [];
+
+    const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy;
 
     return (
         <Drawer
@@ -179,12 +212,26 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             footer={
                 importId ? (
                     <>
-                        <Button variant="danger" onClick={handleDiscard}>放弃本批</Button>
+                        <Button
+                            variant="danger"
+                            busy={discardBusy}
+                            disabled={anyFooterBusy && !discardBusy}
+                            onClick={handleDiscard}
+                        >
+                            放弃本批
+                        </Button>
                         <div style={{ flex: 1 }} />
-                        <Button variant="secondary" onClick={handleSaveDraft}>暂存核对</Button>
+                        <Button
+                            variant="secondary"
+                            busy={draftBusy}
+                            disabled={anyFooterBusy && !draftBusy}
+                            onClick={handleSaveDraft}
+                        >
+                            暂存核对
+                        </Button>
                         <Button
                             variant="primary"
-                            disabled={candidates.length === 0}
+                            disabled={candidates.length === 0 || (anyFooterBusy && !confirmBusy)}
                             busy={confirmBusy}
                             onClick={handleConfirm}
                             data-testid="sup-import-confirm"
@@ -292,12 +339,18 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                                 重新智能抽取
                             </Button>
                         </div>
+                        {confirmErr ? (
+                            <InlineNotice tone="danger" title="尚未满足发布条件" testId="sup-import-confirm-error">
+                                {confirmErr}
+                            </InlineNotice>
+                        ) : null}
                         <CandidateList
                             candidates={candidates}
                             depts={depts}
                             dictItems={effectiveDictItems}
                             onChange={(next) => {
                                 setCandidates(next);
+                                setConfirmErr(null);
                                 setDirty(true);
                             }}
                         />

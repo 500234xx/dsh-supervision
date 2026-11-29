@@ -238,7 +238,7 @@ def test_task_detail_held_info_my_actions_and_bounce_prefill():
     with patch.object(auth_org, "engine", eng), \
          patch.object(tasks_flow, "engine", eng), \
          patch.object(tasks_flow, "_org_map", return_value=fake_org), \
-         patch.object(tasks_flow, "_real_names_lookup", return_value={"zhouhang": "周航", "heyingchun": "何迎春"}), \
+         patch.object(tasks_flow, "_real_names_map", return_value={"zhouhang": "周航", "heyingchun": "何迎春"}), \
          patch.object(tasks_flow, "_require_user", return_value=("zhouhang", None)), \
          patch.object(tasks_flow, "_task_visible", return_value=True):
         det = tasks_flow.sup_task_detail(5, req)
@@ -460,7 +460,7 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
     req_exp = _FakeReq()
     with patch.object(cockpit, "engine", eng), \
          patch.object(cockpit, "_org_map", return_value=fake_org), \
-         patch.object(cockpit, "_build_real_names", return_value={"heyingchun": "何迎春", "hechuang": "何闯"}), \
+         patch.object(cockpit, "_real_names_map", return_value={"heyingchun": "何迎春", "hechuang": "何闯"}), \
          patch.object(cockpit, "_require_inspector", return_value=("yikedeng", None)):
         exp_resp = cockpit.sup_export_tasks(req_exp)
 
@@ -606,7 +606,7 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
     req_exp_none = _FakeReq(query_params={"ids": "none"})
     with patch.object(cockpit, "engine", eng), \
          patch.object(cockpit, "_org_map", return_value=fake_org), \
-         patch.object(cockpit, "_build_real_names", return_value={}), \
+         patch.object(cockpit, "_real_names_map", return_value={}), \
          patch.object(cockpit, "_require_inspector", return_value=("yikedeng", None)):
         resp_one = cockpit.sup_export_tasks(req_exp_one)
         resp_none = cockpit.sup_export_tasks(req_exp_none)
@@ -701,6 +701,7 @@ def test_polish_action_summaries_cockpit_qa_guard_and_mreport_live_export():
             "new_freq": "monthly",
             "new_criteria": "补充压测报告",
             "reason": "配合上游联调窗口顺延",
+            "attachments": [{"id": 501, "file_name": "窗口通知单.txt"}],
         }
     ]
     acts_chg = task_actions.build_my_actions(
@@ -720,6 +721,52 @@ def test_polish_action_summaries_cockpit_qa_guard_and_mreport_live_export():
     assert cs["new_freq_label"] == "按月"
     assert cs["new_criteria"] == "补充压测报告"
     assert cs["reason"] == "配合上游联调窗口顺延"
+    assert acts_chg[0]["attachments"] == [{"id": 501, "file_name": "窗口通知单.txt"}]
+
+    dept_lines_rep = [
+        {
+            **dept_lines[0],
+            "history_reports": [
+                {
+                    "id": 301,
+                    "progress_note": "正在推进中，一切正常",
+                    "report_status": "推进中",
+                    "progress_pct": 50,
+                    "check": {"has_issue": True, "category": "空话套话", "opinion": "缺少量化进展"},
+                    "attachments": [{"id": 502, "file_name": "现场巡检纪要.pdf"}],
+                }
+            ],
+        }
+    ]
+    steps_rep = [
+        {
+            "id": 603,
+            "stage": "report",
+            "step_group": "branch",
+            "dept_id": 10,
+            "report_id": 301,
+            "round": 1,
+            "step_no": 1,
+            "role": "dept_head",
+            "approver": "lidehui",
+            "kind": "approve",
+            "status": "active",
+        }
+    ]
+    acts_rep = task_actions.build_my_actions(
+        {"id": 41, "stage": "active"},
+        dept_lines_rep,
+        steps_rep,
+        [],
+        [],
+        [],
+        caller="lidehui",
+        dept_roles_me={10},
+        member_depts={10},
+    )
+    assert len(acts_rep) == 1
+    assert acts_rep[0]["report_check"]["category"] == "空话套话"
+    assert acts_rep[0]["attachments"] == [{"id": 502, "file_name": "现场巡检纪要.pdf"}]
 
     # 2) cockpit.sup_cockpit_qa：非法 dept_id 返回 400；kpiMode="overdue" 与驾驶舱口径一致且剔除已归档任务
     fake_slice = {

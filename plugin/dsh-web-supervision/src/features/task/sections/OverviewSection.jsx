@@ -9,6 +9,7 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
     const toast = useToast();
     const { deptNames } = useSupData();
     const [simOpen, setSimOpen] = useState(false);
+    const [linkBusyCode, setLinkBusyCode] = useState('');
 
     const formatExtraVal = (cf, rawVal) => {
         if (rawVal == null || rawVal === '') return '—';
@@ -36,12 +37,16 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
     };
 
     const handleUnlink = async (code) => {
+        if (linkBusyCode) return;
+        setLinkBusyCode(code);
         try {
             await supApi(`/tasks/${detail.id}/links/${encodeURIComponent(code)}`, { method: 'DELETE' });
             toast?.(`已解除关联任务 ${code}`);
             await onReloadDetail();
         } catch (err) {
             toast?.(err.message || '解除关联失败', 'danger');
+        } finally {
+            setLinkBusyCode('');
         }
     };
 
@@ -146,6 +151,7 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                                                 icon="unlink"
                                                 label="解除关联"
                                                 size="sm"
+                                                disabled={linkBusyCode === lk.code}
                                                 onClick={() => handleUnlink(lk.code)}
                                             />
                                         </div>

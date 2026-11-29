@@ -28,6 +28,7 @@ export function DictConfigPanel() {
     const [editL2, setEditL2] = useState('');
     const [editSortNo, setEditSortNo] = useState('100');
     const [editBusy, setEditBusy] = useState(false);
+    const [deletingId, setDeletingId] = useState(null);
 
     const filtered = useMemo(() => {
         const q = kw.trim().toLowerCase();
@@ -91,12 +92,16 @@ export function DictConfigPanel() {
     };
 
     const handleDelete = async (id) => {
+        if (deletingId) return;
+        setDeletingId(id);
         try {
             await supApi(`/dict/${id}`, { method: 'DELETE' });
             toast?.('已删除词条');
             await reload();
         } catch (err) {
             toast?.(err.message || '删除失败', 'danger');
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -144,13 +149,14 @@ export function DictConfigPanel() {
                             icon="trash"
                             label="删除词条"
                             size="sm"
+                            disabled={deletingId === row.id}
                             onClick={() => handleDelete(row.id)}
                         />
                     </div>
                 ),
             },
         ],
-        [],
+        [deletingId],
     );
 
     return (

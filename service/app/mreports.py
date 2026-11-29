@@ -7,7 +7,6 @@ import sqlalchemy as sa
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 
 from app.auth_org import (
     _identify,
@@ -18,7 +17,7 @@ from app.auth_org import (
     _my_dept_roles,
     _my_leader_depts,
     _my_supervisor_depts,
-    _platform_directory,
+    _real_names_map,
     _require_browser,
     _require_inspector,
     _require_inspector_or_admin,
@@ -499,11 +498,8 @@ async def sup_mreport_issue_create(request: Request):
     return {"ok": True, "issue_id": issue_id}
 
 
-def sup_mreports_list(request: Request):
-    name, err = _require_user(request)
-    if err:
-        return err
-    month = request.query_params.get("month")
+def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
+    """统一计算用户对周月报的全盘可见性与归属/分管部门集合。"""
     my_depts = (
         _my_dept_roles(name)
         | _user_member_depts(name)
@@ -511,6 +507,45 @@ def sup_mreports_list(request: Request):
         | _my_supervisor_depts(name)
     )
     see_all = _is_inspector(name) or _is_principal(name) or _is_sup_admin(name) or _is_admin(name)
+    return see_all, my_depts
+
+
+def _mr_version_sets(
+    conn,
+    new_ver: int,
+    actor: str,
+    now_iso: str,
+    *,
+    reject_reason: str | None = None,
+    clear_reject: bool = False,
+) -> tuple[list[str], dict]:
+    """统一生成 sup_mreports 乐观锁与审计列更新片段（兼容轻量测试表）。"""
+    mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
+    sets: list[str] = []
+    params: dict = {}
+    if reject_reason is not None and "reject_reason" in mr_cols:
+        sets.append("reject_reason = :rr")
+        params["rr"] = reject_reason
+    elif clear_reject and "reject_reason" in mr_cols:
+        sets.append("reject_reason = NULL")
+    if "version" in mr_cols:
+        sets.append("version = :ver")
+        params["ver"] = new_ver
+    if "updated_by" in mr_cols:
+        sets.append("updated_by = :uby")
+        params["uby"] = actor
+    if "updated_at" in mr_cols:
+        sets.append("updated_at = :uat")
+        params["uat"] = now_iso
+    return sets, params
+
+
+def sup_mreports_list(request: Request):
+    name, err = _require_user(request)
+    if err:
+        return err
+    month = request.query_params.get("month")
+    see_all, my_depts = _mr_visible_scope(name)
 
     with engine.connect() as conn:
         sql = (
@@ -568,13 +603,7 @@ def sup_mreport_detail(report_id: int, request: Request):
         ).mappings().first()
         if not mr:
             return JSONResponse({"error": "月报不存在"}, status_code=404)
-        my_depts = (
-            _my_dept_roles(name)
-            | _user_member_depts(name)
-            | _my_leader_depts(name)
-            | _my_supervisor_depts(name)
-        )
-        see_all = _is_inspector(name) or _is_principal(name) or _is_sup_admin(name) or _is_admin(name)
+        see_all, my_depts = _mr_visible_scope(name)
         if not (see_all or mr["dept_id"] in my_depts):
             return JSONResponse({"error": "无权查看该部门月报"}, status_code=404)
 
@@ -605,11 +634,7 @@ def sup_mreport_detail(report_id: int, request: Request):
 def _mr_user_display(username: str) -> str:
     if not username:
         return "其他协作者"
-    pdir = _platform_directory() or {}
-    for u in pdir.get("users") or []:
-        if u.get("username") == username and u.get("real_name"):
-            return str(u["real_name"])
-    return username
+    return _real_names_map().get(username, username)
 
 
 def _check_mr_base_version(mr, raw_base_version) -> JSONResponse | None:
@@ -650,7 +675,6 @@ async def sup_mreport_save(report_id: int, request: Request):
         return JSONResponse({"error": "sections 与 tables 格式非法"}, status_code=400)
     now_iso = _now_iso()
     with engine.begin() as conn:
-        mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
         mr = conn.execute(
             text(
                 "SELECT m.*, i.month, i.template_id FROM sup_mreports m"
@@ -675,26 +699,20 @@ async def sup_mreport_save(report_id: int, request: Request):
             sections, stats, secs_order[0] if secs_order else None
         )
         new_ver = int(mr.get("version") or 1) + 1
+        ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
         sets = [
             "sections = :s",
             "tables = :t",
             "urged_at = NULL",
             "status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END",
+            *ver_sets,
         ]
         params: dict = {
             "s": json.dumps(guarded, ensure_ascii=False),
             "t": json.dumps(tables, ensure_ascii=False),
             "i": report_id,
+            **ver_params,
         }
-        if "version" in mr_cols:
-            sets.append("version = :ver")
-            params["ver"] = new_ver
-        if "updated_by" in mr_cols:
-            sets.append("updated_by = :uby")
-            params["uby"] = actor
-        if "updated_at" in mr_cols:
-            sets.append("updated_at = :uat")
-            params["uat"] = now_iso
         conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
     return {
         "ok": True,
@@ -717,7 +735,6 @@ async def sup_mreport_patch_sections(report_id: int, request: Request):
         return JSONResponse({"error": "sections 必须为对象"}, status_code=400)
     now_iso = _now_iso()
     with engine.begin() as conn:
-        mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
         mr = conn.execute(
             text(
                 "SELECT m.*, i.month, i.template_id FROM sup_mreports m"
@@ -743,6 +760,7 @@ async def sup_mreport_patch_sections(report_id: int, request: Request):
             merged_secs, stats, secs_order[0] if secs_order else None
         )
         new_ver = int(mr.get("version") or 1) + 1
+        ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
         sets = [
             "sections = :s",
             "urged_at = NULL",
@@ -751,19 +769,12 @@ async def sup_mreport_patch_sections(report_id: int, request: Request):
         params: dict = {
             "s": json.dumps(guarded, ensure_ascii=False),
             "i": report_id,
+            **ver_params,
         }
         if "tables" in body and isinstance(body["tables"], list):
             sets.append("tables = :t")
             params["t"] = json.dumps(body["tables"], ensure_ascii=False)
-        if "version" in mr_cols:
-            sets.append("version = :ver")
-            params["ver"] = new_ver
-        if "updated_by" in mr_cols:
-            sets.append("updated_by = :uby")
-            params["uby"] = actor
-        if "updated_at" in mr_cols:
-            sets.append("updated_at = :uat")
-            params["uat"] = now_iso
+        sets.extend(ver_sets)
         conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
     return {
         "ok": True,
@@ -832,23 +843,13 @@ async def sup_mreport_urge_batch(request: Request):
 
 
 def _execute_mr_reject(conn, report_id: int, mr, actor: str, reason: str) -> dict:
-    mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
     now_iso = _now_iso()
     new_ver = int(mr.get("version") or 1) + 1
-    sets = ["status = 'rejected'", "submitted_at = NULL"]
-    params: dict = {"i": report_id}
-    if "reject_reason" in mr_cols:
-        sets.append("reject_reason = :rr")
-        params["rr"] = reason
-    if "version" in mr_cols:
-        sets.append("version = :ver")
-        params["ver"] = new_ver
-    if "updated_by" in mr_cols:
-        sets.append("updated_by = :uby")
-        params["uby"] = actor
-    if "updated_at" in mr_cols:
-        sets.append("updated_at = :uat")
-        params["uat"] = now_iso
+    ver_sets, ver_params = _mr_version_sets(
+        conn, new_ver, actor, now_iso, reject_reason=reason
+    )
+    sets = ["status = 'rejected'", "submitted_at = NULL", *ver_sets]
+    params: dict = {"i": report_id, **ver_params}
     conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
     return {"ok": True, "status": "rejected", "reject_reason": reason, "version": new_ver}
 
@@ -910,25 +911,19 @@ async def sup_mreport_submit(report_id: int, request: Request):
             or _is_admin(actor)
         ):
             return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可确认提交月报"}, status_code=403)
-        mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
         now_iso = _now_iso()
         new_ver = int(mr.get("version") or 1) + 1
+        ver_sets, ver_params = _mr_version_sets(
+            conn, new_ver, actor, now_iso, clear_reject=True
+        )
         sets = [
             "status = 'submitted'",
             "urged_at = NULL",
             "submitted_by = :u",
             "submitted_at = :now",
+            *ver_sets,
         ]
-        params: dict = {"u": actor, "now": now_iso, "i": report_id}
-        if "reject_reason" in mr_cols:
-            sets.append("reject_reason = NULL")
-        if "version" in mr_cols:
-            sets.append("version = :ver")
-            params["ver"] = new_ver
-        if "updated_by" in mr_cols:
-            sets.append("updated_by = :u")
-        if "updated_at" in mr_cols:
-            sets.append("updated_at = :now")
+        params: dict = {"u": actor, "now": now_iso, "i": report_id, **ver_params}
         conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
     return {"ok": True}
 
@@ -951,13 +946,7 @@ def sup_mreport_export(report_id: int, request: Request):
         ).mappings().first()
         if not mr:
             return JSONResponse({"error": "月报不存在"}, status_code=404)
-        my_depts = (
-            _my_dept_roles(name)
-            | _user_member_depts(name)
-            | _my_leader_depts(name)
-            | _my_supervisor_depts(name)
-        )
-        see_all = _is_inspector(name) or _is_principal(name) or _is_sup_admin(name) or _is_admin(name)
+        see_all, my_depts = _mr_visible_scope(name)
         if not (see_all or mr["dept_id"] in my_depts):
             return JSONResponse({"error": "无权导出该部门月报"}, status_code=404)
 

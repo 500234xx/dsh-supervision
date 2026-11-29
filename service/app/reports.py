@@ -3,7 +3,6 @@
 import asyncio
 import calendar as _cal
 import datetime
-import json
 import threading
 
 from fastapi import Request
@@ -111,7 +110,6 @@ def _run_report_cycle(today: datetime.date) -> dict:
         ).mappings().all()
 
         now_iso = _now_iso()
-        affected_tasks: set[int] = set()
         for br in active_branches:
             freq = br["freq"] if br["freq"] in ("weekly", "monthly", "quarterly") else "weekly"
             act_d = _safe_date(date_str_cn(br["activated_at"] or br["created_at"]))
@@ -158,7 +156,6 @@ def _run_report_cycle(today: datetime.date) -> dict:
             )
             if res.rowcount:
                 created += res.rowcount
-                affected_tasks.add(br["task_id"])
 
         marked = conn.execute(
             text(

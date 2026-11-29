@@ -78,11 +78,14 @@ export function MReportList({
             {
                 key: 'actions',
                 title: '',
-                width: 200,
+                width: 220,
                 isActions: true,
                 alwaysShowActions: (row) => row.status !== 'submitted',
                 render: (row) => (
-                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <div
+                        style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
                         {isInspector && row.status !== 'submitted' ? (
                             <Button
                                 size="sm"
@@ -101,7 +104,7 @@ export function MReportList({
                                 window.open(buildSupDownloadUrl(`/mreports/${row.id}/export`), '_blank', 'noopener')
                             }
                         >
-                            Word
+                            导出 Word
                         </Button>
                         <Button
                             size="sm"

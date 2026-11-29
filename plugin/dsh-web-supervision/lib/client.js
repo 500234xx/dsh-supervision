@@ -39,7 +39,7 @@ __export(client_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(client_exports);
-var import_react51 = __toESM(require("react"), 1);
+var import_react52 = __toESM(require("react"), 1);
 var import_react_dom2 = require("react-dom");
 
 // vendor/ui-kit/src/icons.js
@@ -591,13 +591,18 @@ function Combobox({
       if (!inWrap && !inPop) setOpen(false);
     };
     const onKey = (e2) => {
-      if (e2.key === "Escape") setOpen(false);
+      if (e2.key === "Escape") {
+        e2.preventDefault();
+        e2.stopPropagation();
+        e2.stopImmediatePropagation?.();
+        setOpen(false);
+      }
     };
     document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
   const selectedSet = (0, import_react3.useMemo)(() => {
@@ -787,13 +792,18 @@ function DropdownMenu({ items = [], trigger: trigger3, align = "right", label = 
       if (!inWrap && !inPop) setOpen(false);
     };
     const onKey = (e2) => {
-      if (e2.key === "Escape") setOpen(false);
+      if (e2.key === "Escape") {
+        e2.preventDefault();
+        e2.stopPropagation();
+        e2.stopImmediatePropagation?.();
+        setOpen(false);
+      }
     };
     document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
   const visible = items.filter(Boolean);
@@ -1031,7 +1041,7 @@ function Drawer({
   (0, import_react3.useEffect)(() => {
     if (!open || typeof document === "undefined") return void 0;
     const onKey = (e2) => {
-      if (e2.key !== "Escape") return;
+      if (e2.key !== "Escape" || e2.defaultPrevented) return;
       if (document.querySelector(".q-pop, .q-modal-wrap")) return;
       requestClose(false);
     };
@@ -1080,7 +1090,7 @@ function Modal({
   (0, import_react3.useEffect)(() => {
     if (!open || !dismissible || typeof document === "undefined") return void 0;
     const onKey = (e2) => {
-      if (e2.key !== "Escape" || !onClose) return;
+      if (e2.key !== "Escape" || e2.defaultPrevented || !onClose) return;
       if (document.querySelector(".q-pop")) return;
       const allModals = document.querySelectorAll(".q-modal");
       if (allModals.length > 1 && modalRef.current && allModals[allModals.length - 1] !== modalRef.current) {
@@ -1382,31 +1392,26 @@ function PolishDiffView({ originalText = "", suggestedText = "", title = "\u667A
 }
 
 // src/sup.css
-var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\uFF09 */\n\n.sup-shell {\n  min-height: 100%;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 20px 28px 0;\n  border-bottom: 1px solid var(--q-line);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: baseline;\n  gap: 20px;\n  min-width: 0;\n  flex-wrap: wrap;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  padding-bottom: 12px;\n}\n\n.sup-head__scope {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding-bottom: 12px;\n}\n\n.sup-head .q-tabs {\n  border-bottom: none;\n  margin-bottom: -1px;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 80px;\n  max-width: 1440px;\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: none;\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 12px 20px;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-qa-fab {\n  position: fixed;\n  right: 28px;\n  bottom: 24px;\n  z-index: 60;\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  height: 40px;\n  padding: 0 18px;\n  border: 1px solid var(--q-brand);\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body);\n  font-weight: 500;\n  box-shadow: var(--q-shadow-pop);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-fab:hover {\n  background: var(--q-brand-hover);\n  border-color: var(--q-brand-hover);\n}\n\n.sup-qa-fab:focus-visible {\n  outline: none;\n  box-shadow: var(--q-focus), var(--q-shadow-pop);\n}\n\n.sup-qa-pop {\n  position: fixed;\n  right: 28px;\n  bottom: 24px;\n  width: 420px;\n  max-width: calc(100vw - 40px);\n  height: 500px;\n  max-height: calc(100vh - 96px);\n  z-index: 60;\n  background: var(--q-overlay);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-lg);\n  box-shadow: var(--q-shadow-modal);\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n.sup-qa-pop__head {\n  background: var(--q-surface-1);\n  border-bottom: 1px solid var(--q-line);\n  padding: 10px 14px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-qa-pop__body {\n  flex: 1;\n  overflow-y: auto;\n  padding: 12px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-qa-pop__form {\n  padding: 10px 12px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-overlay);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip {\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 4px 10px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-turn {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 12px;\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n}\n\n.sup-qa-turn__q {\n  align-self: flex-end;\n  max-width: 90%;\n  padding: 6px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  word-break: break-word;\n}\n\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n';
+var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\uFF09 */\n\n.sup-shell {\n  min-height: 100%;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 20px 28px 0;\n  border-bottom: 1px solid var(--q-line);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: baseline;\n  gap: 20px;\n  min-width: 0;\n  flex-wrap: wrap;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  padding-bottom: 12px;\n}\n\n.sup-head__scope {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding-bottom: 12px;\n}\n\n.sup-head .q-tabs {\n  border-bottom: none;\n  margin-bottom: -1px;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 80px;\n  max-width: 1440px;\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: none;\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 12px 20px;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-qa-fab {\n  position: fixed;\n  right: 28px;\n  bottom: 24px;\n  z-index: 60;\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  height: 40px;\n  padding: 0 18px;\n  border: 1px solid var(--q-brand);\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body);\n  font-weight: 500;\n  box-shadow: var(--q-shadow-pop);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-fab:hover {\n  background: var(--q-brand-hover);\n  border-color: var(--q-brand-hover);\n}\n\n.sup-qa-fab:focus-visible {\n  outline: none;\n  box-shadow: var(--q-focus), var(--q-shadow-pop);\n}\n\n.sup-qa-pop {\n  position: fixed;\n  right: 28px;\n  bottom: 24px;\n  width: 420px;\n  max-width: calc(100vw - 40px);\n  height: 500px;\n  max-height: calc(100vh - 96px);\n  z-index: 60;\n  background: var(--q-overlay);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-lg);\n  box-shadow: var(--q-shadow-modal);\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n.sup-qa-pop__head {\n  background: var(--q-surface-1);\n  border-bottom: 1px solid var(--q-line);\n  padding: 10px 14px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-qa-pop__body {\n  flex: 1;\n  overflow-y: auto;\n  padding: 12px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-qa-pop__form {\n  padding: 10px 12px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-overlay);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip {\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 4px 10px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-turn {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 12px;\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n}\n\n.sup-qa-turn__q {\n  align-self: flex-end;\n  max-width: 90%;\n  padding: 6px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  word-break: break-word;\n}\n\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n\n.sup-unknown-tags {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 6px;\n}\n\n.q-tag.sup-unknown-tag {\n  background: var(--q-danger-subtle);\n  color: var(--q-danger);\n  border: 1px solid var(--q-danger);\n  font-weight: 500;\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm {\n  color: var(--q-danger);\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm:hover {\n  background: var(--q-danger);\n  color: var(--q-text-on-brand);\n}\n\n.sup-collapse-toggle {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  width: 100%;\n  padding: 10px 14px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font: inherit;\n  cursor: pointer;\n  text-align: left;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-collapse-toggle:hover {\n  background: var(--q-surface-2);\n}\n';
 
 // src/locale/zh.js
 var NS = "dsh-web-supervision";
 var PANEL_ID = "dsh-web-supervision/panel";
-var ZH_DICT = {
-  panel: "\u7763\u529E",
-  needLogin: "\u8BF7\u91CD\u65B0\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u7763\u529E\u5DE5\u4F5C\u53F0\u3002",
-  loginPlatform: "\u524D\u5F80\u767B\u5F55"
-};
-var EN_DICT = {
+var DICT = {
   panel: "\u7763\u529E",
   needLogin: "\u8BF7\u91CD\u65B0\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u7763\u529E\u5DE5\u4F5C\u53F0\u3002",
   loginPlatform: "\u524D\u5F80\u767B\u5F55"
 };
 var LOCALE_MESSAGES = {
-  zh: ZH_DICT,
-  "zh-CN": ZH_DICT,
-  "zh-Hans": ZH_DICT,
-  en: EN_DICT,
-  "en-US": EN_DICT
+  zh: DICT,
+  "zh-CN": DICT,
+  "zh-Hans": DICT,
+  en: DICT,
+  "en-US": DICT
 };
 
 // src/app/Panel.jsx
-var import_react50 = __toESM(require("react"), 1);
+var import_react51 = __toESM(require("react"), 1);
 
 // src/app/DataProvider.jsx
 var import_react4 = __toESM(require("react"), 1);
@@ -1570,6 +1575,33 @@ function uNames(list = []) {
   const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
   if (!arr.length) return "\u2014";
   return arr.map((u) => uName(u)).join("\u3001");
+}
+function buildPersonOptions(users = [], depts = [], { respectScope = true } = {}) {
+  const memberDeptsByUser = /* @__PURE__ */ new Map();
+  for (const d of depts || []) {
+    if (!d?.name) continue;
+    for (const un of d.members || []) {
+      if (!memberDeptsByUser.has(un)) memberDeptsByUser.set(un, /* @__PURE__ */ new Set());
+      memberDeptsByUser.get(un).add(d.name);
+    }
+  }
+  return (users || []).filter((u) => u.authorized !== false && (!respectScope || u.in_scope !== false)).map((u) => {
+    const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
+    const paths = [u.dept_path, ...u.dept_paths || []].filter(Boolean);
+    for (const p of paths) {
+      for (const seg of String(p).split("/")) {
+        const s = seg.trim();
+        if (s) nameSet.add(s);
+      }
+    }
+    return {
+      username: u.username,
+      display_name: u.real_name || u.username,
+      dept_name: String(u.dept_path || "").split("/").pop() || u.company_name || "",
+      dept_names: [...nameSet],
+      title: u.position_name || u.duty || ""
+    };
+  });
 }
 function formatBytes(bytes) {
   const n = Number(bytes || 0);
@@ -1821,33 +1853,10 @@ function DataProvider({ children }) {
     }
     return map3;
   }, [depts]);
-  const personList = (0, import_react4.useMemo)(() => {
-    const memberDeptsByUser = /* @__PURE__ */ new Map();
-    for (const d of depts || []) {
-      if (!d?.name) continue;
-      for (const un of d.members || []) {
-        if (!memberDeptsByUser.has(un)) memberDeptsByUser.set(un, /* @__PURE__ */ new Set());
-        memberDeptsByUser.get(un).add(d.name);
-      }
-    }
-    return (dirUsers || []).filter((u) => u.authorized !== false && u.in_scope !== false).map((u) => {
-      const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
-      const paths = [u.dept_path, ...u.dept_paths || []].filter(Boolean);
-      for (const p of paths) {
-        for (const seg of String(p).split("/")) {
-          const s = seg.trim();
-          if (s) nameSet.add(s);
-        }
-      }
-      return {
-        username: u.username,
-        display_name: u.real_name || u.username,
-        dept_name: String(u.dept_path || "").split("/").pop() || "",
-        dept_names: [...nameSet],
-        title: u.position_name || u.duty || ""
-      };
-    });
-  }, [dirUsers, depts]);
+  const personList = (0, import_react4.useMemo)(
+    () => buildPersonOptions(dirUsers, depts, { respectScope: true }),
+    [dirUsers, depts]
+  );
   const value = (0, import_react4.useMemo)(
     () => ({
       me,
@@ -2370,7 +2379,7 @@ function LedgerTable({
         alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
         render: (row) => {
           const isMine = todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me);
-          return isMine ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { onClick: (e2) => e2.stopPropagation(), children: isMine ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
             Button,
             {
               size: "sm",
@@ -2388,7 +2397,7 @@ function LedgerTable({
               onClick: () => onOpenTask(row.id),
               children: "\u67E5\u770B"
             }
-          );
+          ) });
         }
       }
     ],
@@ -2732,9 +2741,10 @@ function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
 // src/features/todo/TodoView.jsx
 var import_jsx_runtime8 = require("react/jsx-runtime");
 function TodoView({ onNavigateTab }) {
-  const { me, todos, loading, openTask, reload, setJumpMReportId } = useSupData();
+  const { me, tasks, todos, deptNames, loading, openTask, reload, setJumpMReportId } = useSupData();
   const toast = useToast();
   const [ackingId, setAckingId] = (0, import_react11.useState)(null);
+  const [showUndertaken, setShowUndertaken] = (0, import_react11.useState)(false);
   const groups = (0, import_react11.useMemo)(() => {
     const decide = [];
     const fill = [];
@@ -2750,6 +2760,22 @@ function TodoView({ onNavigateTab }) {
     }
     return { decide, fill, ack };
   }, [todos]);
+  const undertakenTasks = (0, import_react11.useMemo)(() => {
+    const uname = me?.username;
+    if (!uname) return [];
+    const todoTaskIds = new Set((todos || []).map((td) => td.task_id).filter(Boolean));
+    const out2 = [];
+    for (const t of tasks || []) {
+      if (!t || t.stage === "archived" || todoTaskIds.has(t.id)) continue;
+      const myBranches = (t.branches_summary || []).filter(
+        (b) => b.executor === uname && b.line_status !== "archived"
+      );
+      if (myBranches.length === 0) continue;
+      const primaryBranch = myBranches.find((b) => b.kind === "resp") || myBranches[0];
+      out2.push({ task: t, branch: primaryBranch });
+    }
+    return out2;
+  }, [me, tasks, todos]);
   const handleItemClick = (item) => {
     if (item.kind === "mr_urge" && item.mreport_id) {
       setJumpMReportId(item.mreport_id);
@@ -2773,7 +2799,7 @@ function TodoView({ onNavigateTab }) {
     }
   };
   const total = (todos || []).length;
-  if (loading && total === 0) {
+  if (loading && total === 0 && undertakenTasks.length === 0) {
     return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TableSkeleton, { rows: 5 });
   }
   return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20, maxWidth: 960 }, "data-testid": "sup-view-body-todo", children: [
@@ -2805,7 +2831,96 @@ function TodoView({ onNavigateTab }) {
           ackingId
         }
       )
-    ] })
+    ] }),
+    undertakenTasks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+      "section",
+      {
+        style: { display: "flex", flexDirection: "column", gap: 8 },
+        "data-testid": "sup-todo-undertaken-section",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "sup-collapse-toggle",
+              "aria-expanded": showUndertaken ? "true" : "false",
+              "data-testid": "sup-todo-undertaken-toggle",
+              onClick: () => setShowUndertaken((p) => !p),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "q-section-title", children: "\u6211\u627F\u529E\u7684\u5728\u529E\u4E8B\u9879" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CountBadge, { count: undertakenTasks.length }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u53EF\u67E5\u9605\u4EFB\u52A1\u8FDB\u5C55\u6216\u53D1\u8D77\u4E2D\u9014\u53D8\u66F4" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+                  "span",
+                  {
+                    className: "q-subtle",
+                    style: { display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 },
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: showUndertaken ? "\u6536\u8D77" : "\u5C55\u5F00" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Icon, { name: showUndertaken ? "chevronUp" : "chevronDown", size: 14 })
+                    ]
+                  }
+                )
+              ]
+            }
+          ),
+          showUndertaken ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "sup-todo-list", "data-testid": "sup-todo-undertaken-list", children: undertakenTasks.map(({ task: t, branch: b }) => {
+            const deptLabel = deptNames?.[b.dept_id] || "";
+            const dl = b.deadline || t.deadline || "";
+            const tone = t.status === "\u5EF6\u671F" || (t.overdue_resp_depts || []).length > 0 ? "danger" : t.status === "\u6EDE\u540E" || (t.coop_lag_depts || []).length > 0 ? "warn" : "active";
+            return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+              "div",
+              {
+                className: "sup-todo-row",
+                role: "button",
+                tabIndex: 0,
+                "data-testid": `sup-undertaken-row-${t.id}`,
+                onClick: () => openTask(t.id),
+                onKeyDown: (e2) => {
+                  if (e2.key === "Enter") openTask(t.id);
+                },
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "q-cell-title", children: t.title }),
+                    /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "q-cell-meta", style: { marginTop: 4 }, children: [
+                      t.code ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "q-mono", children: t.code }) : null,
+                      deptLabel ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: "\xB7" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: deptLabel })
+                      ] }) : null,
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: "\xB7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Tag, { children: b.kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
+                      dl ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: "\xB7" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: `\u65F6\u9650 ${dl}` })
+                      ] }) : null,
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: "\xB7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(StatusDot, { tone, label: t.status || "\u63A8\u8FDB\u4E2D" }),
+                      t.held_label ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: "\xB7" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { children: `\u5F53\u524D\uFF1A${t.held_label}` })
+                      ] }) : null
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { onClick: (e2) => e2.stopPropagation(), children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                    Button,
+                    {
+                      size: "sm",
+                      variant: "secondary",
+                      onClick: () => openTask(t.id),
+                      children: "\u67E5\u770B\u8BE6\u60C5"
+                    }
+                  ) })
+                ]
+              },
+              `undertaken-${t.id}`
+            );
+          }) }) : null
+        ]
+      }
+    ) : null
   ] });
 }
 
@@ -77863,7 +77978,7 @@ function RankingPanel({
         ) : null
       ] })
     ] }),
-    rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(EmptyState, { icon: "inbox", title: "\u5F53\u524D\u8303\u56F4\u6682\u65E0\u652F\u7EBF\u6570\u636E" }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(EmptyState, { icon: "inbox", title: "\u5F53\u524D\u8303\u56F4\u6682\u65E0\u652F\u7EBF\u6570\u636E", desc: "\u53EF\u5207\u6362\u300C\u4E3B\u529E\u5C65\u7EA6 / \u914D\u5408\u534F\u540C\u300D\u6216\u8C03\u6574\u4E0A\u65B9\u8054\u52A8\u7B5B\u9009\u6761\u4EF6\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
       EChartBox,
       {
         height: 220,
@@ -77982,7 +78097,7 @@ function CategoryDonutPanel({
       /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "sup-panel__title", children: "\u4EFB\u52A1\u7C7B\u522B\u6784\u6210" }),
       /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u6247\u533A\u7B5B\u9009\u7C7B\u522B" })
     ] }),
-    data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(EmptyState, { icon: "inbox", title: "\u6682\u65E0\u7EDF\u8BA1\u4EFB\u52A1" }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(EmptyState, { icon: "inbox", title: "\u6682\u65E0\u7EDF\u8BA1\u4EFB\u52A1", desc: "\u53EF\u5207\u6362\u53F3\u4E0A\u89D2\u300C\u7EDF\u8BA1\u7C7B\u522B\u300D\u6216\u6E05\u9664\u8054\u52A8\u7B5B\u9009\u6761\u4EF6\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       EChartBox,
       {
         height: 220,
@@ -78203,7 +78318,7 @@ function PriorityPanel({ tasks = [], me, onOpenTask, onOpenAll, onDirectiveSent 
           }
         ) : null
       ] }),
-      top4.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(EmptyState, { icon: "checkCircle", title: "\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u5728\u529E\u98CE\u9669\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-flat-list", children: top4.map((t) => {
+      top4.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(EmptyState, { icon: "checkCircle", title: "\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u5728\u529E\u98CE\u9669\u4E8B\u9879", desc: "\u5404\u9879\u7763\u529E\u4EFB\u52A1\u5747\u6309\u8BA1\u5212\u63A8\u8FDB\u6216\u5DF2\u5F52\u6863\u7ED3\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-flat-list", children: top4.map((t) => {
         const tone = t.overdue ? "danger" : (t.coop_lag_depts || []).length > 0 ? "warn" : "active";
         const label = t.overdue ? "\u4E3B\u529E\u8D85\u671F" : (t.coop_lag_depts || []).length > 0 ? "\u914D\u5408\u6EDE\u540E" : t.status || "\u63A8\u8FDB\u4E2D";
         return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
@@ -78369,14 +78484,14 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
     if (!stepIds.length) return;
     setBatchBusy(true);
     try {
-      await supApi("/steps/batch-approve", {
+      const res = await supApi("/steps/batch-approve", {
         method: "POST",
         body: {
           step_ids: stepIds,
           comment: "\u6279\u91CF\u5BA1\u9605\u540C\u610F"
         }
       });
-      toast?.(`\u5DF2\u6279\u91CF\u7B7E\u6279 ${stepIds.length} \u6761\u5468\u671F\u586B\u62A5`);
+      toast?.(`\u5DF2\u6279\u91CF\u7B7E\u6279 ${res?.approved_count ?? stepIds.length} \u6761\u5468\u671F\u586B\u62A5`);
       await reload();
       if (onRefresh) await onRefresh();
     } catch (err) {
@@ -78453,7 +78568,7 @@ function WeeklyDueDrawer({ open, items = [], onClose, onOpenTask, onRefresh }) {
           ]
         }
       ) : null,
-      children: items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(EmptyState, { icon: "checkCircle", title: "\u672C\u5468\u6682\u65E0\u5F85\u529E\u5468\u671F\u53CD\u9988\u5355" }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+      children: items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(EmptyState, { icon: "checkCircle", title: "\u672C\u5468\u6682\u65E0\u5F85\u529E\u5468\u671F\u53CD\u9988\u5355", desc: "\u5F53\u671F\u5728\u529E\u652F\u7EBF\u6682\u65E0\u5F85\u586B\u62A5\u6216\u5F85\u5BA1\u9605\u7684\u5468\u671F\u53CD\u9988\u4E8B\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
         directItems.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
           collapsedGroups.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-section-title", children: [
             "\u91CD\u70B9\u90E8\u7F72\u4E0E\u6279\u793A\u4E8B\u9879 \xB7 ",
@@ -79152,6 +79267,7 @@ ${v}`).join("\n\n");
               variant: "secondary",
               icon: "penLine",
               busy: aiBusy,
+              disabled: saveBusy || submitBusy,
               onClick: handleAiDraftPreview,
               "data-testid": "sup-mr-ai-btn",
               children: "\u667A\u80FD\u5206\u7C7B\u6C47\u7F16"
@@ -79184,6 +79300,7 @@ ${v}`).join("\n\n");
             {
               variant: "secondary",
               busy: saveBusy,
+              disabled: submitBusy || aiBusy,
               onClick: () => saveDraft(),
               "data-testid": "sup-mr-save-btn",
               children: "\u4FDD\u5B58\u8349\u7A3F"
@@ -79195,6 +79312,7 @@ ${v}`).join("\n\n");
               variant: "primary",
               icon: "check",
               busy: submitBusy,
+              disabled: saveBusy || aiBusy,
               onClick: handleSubmitReport,
               "data-testid": "sup-mr-submit-btn",
               children: "\u786E\u8BA4\u63D0\u4EA4"
@@ -79204,7 +79322,14 @@ ${v}`).join("\n\n");
         dirty,
         onClose,
         testId: "sup-mreport-editor",
-        children: loading && !detail ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(TableSkeleton, { rows: 5 }) : !detail ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(EmptyState, { icon: "alert", title: "\u672A\u627E\u5230\u8BE5\u6708\u62A5\u8BB0\u5F55" }) : /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, children: [
+        children: loading && !detail ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(TableSkeleton, { rows: 5 }) : !detail ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+          EmptyState,
+          {
+            icon: "alert",
+            title: "\u672A\u627E\u5230\u8BE5\u6708\u62A5\u8BB0\u5F55",
+            desc: "\u8BE5\u671F\u90E8\u95E8\u6708\u62A5\u53EF\u80FD\u5DF2\u88AB\u79FB\u9664\u6216\u5F53\u524D\u8D26\u53F7\u4E0D\u5728\u53EF\u89C1\u90E8\u95E8\u8303\u56F4\u5185\u3002"
+          }
+        ) : /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, children: [
           detail.status === "rejected" && detail.reject_reason ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(InlineNotice, { tone: "danger", title: "\u7763\u529E\u4E13\u8D23\u9000\u56DE\u4FEE\u6539\u610F\u89C1", children: detail.reject_reason }) : null,
           conflictInfo ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
             InlineNotice,
@@ -79419,41 +79544,48 @@ function MReportList({
       {
         key: "actions",
         title: "",
-        width: 200,
+        width: 220,
         isActions: true,
         alwaysShowActions: (row) => row.status !== "submitted",
-        render: (row) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { style: { display: "flex", gap: 6, justifyContent: "flex-end" }, children: [
-          isInspector && row.status !== "submitted" ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "ghost",
-              busy: urgingId === row.id,
-              onClick: () => onUrgeSingle(row.id),
-              children: "\u50AC\u529E"
-            }
-          ) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "ghost",
-              icon: "download",
-              onClick: () => window.open(buildSupDownloadUrl(`/mreports/${row.id}/export`), "_blank", "noopener"),
-              children: "Word"
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "secondary",
-              onClick: () => onOpenEditor(row.id),
-              "data-testid": `sup-mr-open-${row.id}`,
-              children: canUserEditMReport(me, row.dept_id, row.status) ? "\u7F16\u5199" : "\u67E5\u9605"
-            }
-          )
-        ] })
+        render: (row) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(
+          "div",
+          {
+            style: { display: "flex", gap: 6, justifyContent: "flex-end" },
+            onClick: (e2) => e2.stopPropagation(),
+            children: [
+              isInspector && row.status !== "submitted" ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "ghost",
+                  busy: urgingId === row.id,
+                  onClick: () => onUrgeSingle(row.id),
+                  children: "\u50AC\u529E"
+                }
+              ) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "ghost",
+                  icon: "download",
+                  onClick: () => window.open(buildSupDownloadUrl(`/mreports/${row.id}/export`), "_blank", "noopener"),
+                  children: "\u5BFC\u51FA Word"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "secondary",
+                  onClick: () => onOpenEditor(row.id),
+                  "data-testid": `sup-mr-open-${row.id}`,
+                  children: canUserEditMReport(me, row.dept_id, row.status) ? "\u7F16\u5199" : "\u67E5\u9605"
+                }
+              )
+            ]
+          }
+        )
       }
     ],
     [isInspector, me, onOpenEditor, onUrgeSingle, urgingId]
@@ -79998,6 +80130,7 @@ function DictConfigPanel() {
   const [editL2, setEditL2] = (0, import_react23.useState)("");
   const [editSortNo, setEditSortNo] = (0, import_react23.useState)("100");
   const [editBusy, setEditBusy] = (0, import_react23.useState)(false);
+  const [deletingId, setDeletingId] = (0, import_react23.useState)(null);
   const filtered = (0, import_react23.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     if (!q) return dictItems || [];
@@ -80056,12 +80189,16 @@ function DictConfigPanel() {
     }
   };
   const handleDelete = async (id) => {
+    if (deletingId) return;
+    setDeletingId(id);
     try {
       await supApi(`/dict/${id}`, { method: "DELETE" });
       toast?.("\u5DF2\u5220\u9664\u8BCD\u6761");
       await reload();
     } catch (err) {
       toast?.(err.message || "\u5220\u9664\u5931\u8D25", "danger");
+    } finally {
+      setDeletingId(null);
     }
   };
   const handleImport = async (files) => {
@@ -80111,13 +80248,14 @@ function DictConfigPanel() {
               icon: "trash",
               label: "\u5220\u9664\u8BCD\u6761",
               size: "sm",
+              disabled: deletingId === row.id,
               onClick: () => handleDelete(row.id)
             }
           )
         ] })
       }
     ],
-    []
+    [deletingId]
   );
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, "data-testid": "sup-dict-admin", children: [
     /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "sup-subhead", children: [
@@ -80237,6 +80375,7 @@ function TemplateSection({ canEdit = true }) {
   const [loading, setLoading] = (0, import_react24.useState)(true);
   const [editing, setEditing] = (0, import_react24.useState)(null);
   const [busy, setBusy] = (0, import_react24.useState)(false);
+  const [rowBusyId, setRowBusyId] = (0, import_react24.useState)(null);
   const load = (0, import_react24.useCallback)(async () => {
     setLoading(true);
     try {
@@ -80327,6 +80466,8 @@ function TemplateSection({ canEdit = true }) {
     }
   };
   const handleToggleEnabled = async (tpl) => {
+    if (rowBusyId) return;
+    setRowBusyId(tpl.id);
     try {
       await supApi(`/mreport/templates/${tpl.id}`, {
         method: "PUT",
@@ -80335,15 +80476,21 @@ function TemplateSection({ canEdit = true }) {
       await load();
     } catch (err) {
       toast?.(err.message || "\u66F4\u65B0\u72B6\u6001\u5931\u8D25", "danger");
+    } finally {
+      setRowBusyId(null);
     }
   };
   const handleDelete = async (tpl) => {
+    if (rowBusyId) return;
+    setRowBusyId(tpl.id);
     try {
       const res = await supApi(`/mreport/templates/${tpl.id}`, { method: "DELETE" });
       toast?.(res.disabled ? "\u8BE5\u6A21\u677F\u5DF2\u88AB\u5386\u53F2\u671F\u6B21\u5F15\u7528\uFF0C\u5DF2\u81EA\u52A8\u505C\u7528" : "\u5DF2\u5220\u9664\u6A21\u677F");
       await load();
     } catch (err) {
       toast?.(err.message || "\u5220\u9664\u6A21\u677F\u5931\u8D25", "danger");
+    } finally {
+      setRowBusyId(null);
     }
   };
   if (loading) return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TableSkeleton, { rows: 3 });
@@ -80385,17 +80532,19 @@ function TemplateSection({ canEdit = true }) {
           Switch,
           {
             checked: tpl.enabled !== false,
+            disabled: rowBusyId === tpl.id,
             onChange: () => handleToggleEnabled(tpl),
             label: "\u542F\u7528\u6A21\u677F"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => openEdit(tpl), children: "\u7F16\u8F91" }),
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", variant: "ghost", disabled: rowBusyId === tpl.id, onClick: () => openEdit(tpl), children: "\u7F16\u8F91" }),
         /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           IconButton,
           {
             icon: "trash",
             label: "\u5220\u9664\u6A21\u677F",
             size: "sm",
+            disabled: rowBusyId === tpl.id,
             onClick: () => handleDelete(tpl)
           }
         )
@@ -80526,32 +80675,8 @@ function OrgAdminView() {
       setOrgData(oRes);
       setScopeTree(sRes.orgs || []);
       setScopeOrgId(sRes.scope?.scope_org_id || "");
-      const memberDeptsByUser = /* @__PURE__ */ new Map();
-      for (const d of oRes.departments || []) {
-        if (!d?.name) continue;
-        for (const un of d.members || []) {
-          if (!memberDeptsByUser.has(un)) memberDeptsByUser.set(un, /* @__PURE__ */ new Set());
-          memberDeptsByUser.get(un).add(d.name);
-        }
-      }
       setAdminUsers(
-        (dRes.users || []).filter((u) => u.authorized !== false).map((u) => {
-          const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
-          const paths = [u.dept_path, ...u.dept_paths || []].filter(Boolean);
-          for (const p of paths) {
-            for (const seg of String(p).split("/")) {
-              const s = seg.trim();
-              if (s) nameSet.add(s);
-            }
-          }
-          return {
-            username: u.username,
-            display_name: u.real_name || u.username,
-            dept_name: String(u.dept_path || "").split("/").pop() || u.company_name || "",
-            dept_names: [...nameSet],
-            title: u.position_name || u.duty || ""
-          };
-        })
+        buildPersonOptions(dRes.users || [], oRes.departments || [], { respectScope: false })
       );
     } catch (err) {
       toast?.(err.message || "\u52A0\u8F7D\u7EC4\u7EC7\u4E0E\u6743\u9650\u6570\u636E\u5931\u8D25", "danger");
@@ -80768,7 +80893,17 @@ function OrgAdminView() {
     [adminUsers]
   );
   if (loading && !orgData) return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TableSkeleton, { rows: 5 });
-  if (!orgData) return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(EmptyState, { icon: "alert", title: "\u65E0\u6CD5\u8BFB\u53D6\u7EC4\u7EC7\u914D\u7F6E" });
+  if (!orgData) {
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+      EmptyState,
+      {
+        icon: "alert",
+        title: "\u65E0\u6CD5\u8BFB\u53D6\u7EC4\u7EC7\u914D\u7F6E",
+        desc: "\u8BF7\u68C0\u67E5\u7F51\u7EDC\u8FDE\u63A5\u6216\u786E\u8BA4\u5F53\u524D\u8D26\u53F7\u5177\u5907\u7763\u529E\u7EC4\u7EC7\u7BA1\u7406\u6743\u9650\u540E\u91CD\u8BD5\u3002",
+        action: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Button, { size: "sm", onClick: loadAll, children: "\u91CD\u8BD5" })
+      }
+    );
+  }
   return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 24 }, "data-testid": "sup-view-body-manage", children: [
     /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("section", { className: "sup-panel", children: [
       /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "sup-panel__head", children: [
@@ -80846,6 +80981,7 @@ function OrgAdminView() {
           rows: orgData.departments || [],
           rowKey: "id",
           emptyTitle: "\u5C1A\u672A\u540C\u6B65\u627F\u529E\u90E8\u95E8",
+          emptyDesc: "\u8BF7\u5148\u5728\u4E0A\u65B9\u9009\u5B9A\u7763\u529E\u4E1A\u52A1\u63A5\u5165\u7EC4\u7EC7\u951A\u70B9\u5E76\u70B9\u51FB\u300C\u4FDD\u5B58\u63A5\u5165\u8303\u56F4\u300D\uFF0C\u6216\u624B\u5DE5\u65B0\u589E\u627F\u529E\u90E8\u95E8\u3002",
           ariaLabel: "\u627F\u529E\u90E8\u95E8\u89D2\u8272\u77E9\u9635",
           testId: "sup-admin-dept-table"
         }
@@ -80869,7 +81005,7 @@ function OrgAdminView() {
 }
 
 // src/features/task/TaskDrawer.jsx
-var import_react44 = __toESM(require("react"), 1);
+var import_react45 = __toESM(require("react"), 1);
 
 // src/features/task/HoldBar.jsx
 var import_react27 = __toESM(require("react"), 1);
@@ -81542,7 +81678,7 @@ function SummaryGroupBlock({ label, tagLabel, items = [] }) {
     ))
   ] });
 }
-function ApproveForm({ action, onDone }) {
+function ApproveForm({ action, onDone, onPreviewAttachment }) {
   const toast = useToast();
   const [comment, setComment] = (0, import_react32.useState)("");
   const [busyAction, setBusyAction] = (0, import_react32.useState)("");
@@ -81643,6 +81779,25 @@ function ApproveForm({ action, onDone }) {
       action.prefill_note,
       action.prefill_pct != null ? `\uFF08${Math.round(action.prefill_pct)}%\uFF09` : ""
     ] }) : null,
+    action.report_check?.has_issue ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      InlineNotice,
+      {
+        tone: "warn",
+        title: `\u8D28\u91CF\u8BCA\u65AD \xB7 ${action.report_check.category || "\u9700\u5173\u6CE8"}`,
+        children: action.report_check.opinion || action.report_check.note
+      }
+    ) : null,
+    (action.attachments || []).length > 0 && onPreviewAttachment ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: action.attachments.map((att) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      Button,
+      {
+        size: "sm",
+        variant: "secondary",
+        icon: "paperclip",
+        onClick: () => onPreviewAttachment(att),
+        children: att.file_name
+      },
+      att.id
+    )) }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Field, { label: "\u7B7E\u6279\u610F\u89C1\uFF08\u9000\u56DE\u65F6\u5FC5\u586B\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
       Textarea,
       {
@@ -81890,7 +82045,7 @@ var ACTION_TITLES = {
   approve_assess: "\u7B7E\u6279\u4EFB\u52A1\u8003\u6838",
   ack_directive: "\u7B7E\u6536\u9886\u5BFC\u6700\u65B0\u8981\u6C42"
 };
-function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
+function MyActionCard({ detail, personList, onDone, onDirtyChange, onPreviewAttachment }) {
   const actions2 = detail?.my_actions || [];
   const [activeIdx, setActiveIdx] = (0, import_react35.useState)("0");
   if (actions2.length === 0) return null;
@@ -81955,7 +82110,15 @@ function MyActionCard({ detail, personList, onDone, onDirtyChange }) {
       },
       `report-${cur.report_id}`
     ) : null,
-    cur.kind === "approve_accept" || cur.kind === "approve_report" || cur.kind === "approve_change" || cur.kind === "approve_assess" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ApproveForm, { action: cur, onDone }, `approve-${cur.step_id}`) : null,
+    cur.kind === "approve_accept" || cur.kind === "approve_report" || cur.kind === "approve_change" || cur.kind === "approve_assess" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+      ApproveForm,
+      {
+        action: cur,
+        onDone,
+        onPreviewAttachment
+      },
+      `approve-${cur.step_id}`
+    ) : null,
     cur.kind === "score_completion" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
       ScoreForm,
       {
@@ -81976,6 +82139,7 @@ function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onReloadDeta
   const toast = useToast();
   const { deptNames } = useSupData();
   const [simOpen, setSimOpen] = (0, import_react36.useState)(false);
+  const [linkBusyCode, setLinkBusyCode] = (0, import_react36.useState)("");
   const formatExtraVal = (cf, rawVal) => {
     if (rawVal == null || rawVal === "") return "\u2014";
     if (cf.type === "user") return uName(rawVal);
@@ -81999,12 +82163,16 @@ function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onReloadDeta
     }
   };
   const handleUnlink = async (code) => {
+    if (linkBusyCode) return;
+    setLinkBusyCode(code);
     try {
       await supApi(`/tasks/${detail.id}/links/${encodeURIComponent(code)}`, { method: "DELETE" });
       toast?.(`\u5DF2\u89E3\u9664\u5173\u8054\u4EFB\u52A1 ${code}`);
       await onReloadDetail();
     } catch (err) {
       toast?.(err.message || "\u89E3\u9664\u5173\u8054\u5931\u8D25", "danger");
+    } finally {
+      setLinkBusyCode("");
     }
   };
   return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("section", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
@@ -82087,6 +82255,7 @@ function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onReloadDeta
             icon: "unlink",
             label: "\u89E3\u9664\u5173\u8054",
             size: "sm",
+            disabled: linkBusyCode === lk.code,
             onClick: () => handleUnlink(lk.code)
           }
         ) }) : null
@@ -82861,8 +83030,121 @@ function AttachmentsSection({ detail, onPreview }) {
 }
 
 // src/features/task/InspectorEditDrawer.jsx
+var import_react42 = __toESM(require("react"), 1);
+
+// src/features/task/CustomFieldsGrid.jsx
 var import_react41 = __toESM(require("react"), 1);
 var import_jsx_runtime38 = require("react/jsx-runtime");
+function CustomFieldsGrid({ customFields = [], extra = {}, personList = [], enabledDepts = [], onChange }) {
+  if (!customFields.length) return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sup-kv-grid", children: customFields.map((cf) => /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: cf.label, required: cf.required, children: cf.type === "select" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+    Combobox,
+    {
+      allowClear: !cf.required,
+      value: extra[cf.key] || "",
+      onChange: (v) => onChange(cf.key, v),
+      options: (cf.options || []).map((o) => ({ value: o, label: o }))
+    }
+  ) : cf.type === "user" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+    PersonPicker,
+    {
+      users: personList,
+      value: extra[cf.key] || "",
+      onChange: (v) => onChange(cf.key, v)
+    }
+  ) : cf.type === "dept" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+    Combobox,
+    {
+      allowClear: !cf.required,
+      searchable: true,
+      value: extra[cf.key] != null ? String(extra[cf.key]) : "",
+      onChange: (v) => onChange(cf.key, v),
+      options: enabledDepts.map((d) => ({ value: String(d.id), label: d.name }))
+    }
+  ) : /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+    Input,
+    {
+      type: cf.type === "date" ? "date" : cf.type === "number" ? "number" : "text",
+      value: extra[cf.key] || "",
+      onChange: (e2) => onChange(cf.key, e2.target.value)
+    }
+  ) }, cf.key)) });
+}
+
+// src/features/task/InspectorEditDrawer.jsx
+var import_jsx_runtime39 = require("react/jsx-runtime");
+function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate }) {
+  const isResp = kind === "resp";
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "sup-branch-card", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Tag, { children: isResp ? "\u4E3B\u529E" : "\u914D\u5408" }),
+      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { style: { fontWeight: 600 }, children: deptName })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "sup-kv-grid", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u5177\u4F53\u6267\u884C\u4EBA", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        PersonPicker,
+        {
+          users: personList,
+          preferDeptName: deptName,
+          value: spec.executor,
+          onChange: (v) => onUpdate(kind, spec.dept_id, { executor: v })
+        }
+      ) }),
+      catFields.supervisor_head !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u4EFB\u52A1\u76D1\u7BA1\u4E3B\u4EFB", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        PersonPicker,
+        {
+          users: personList,
+          preferDeptName: deptName,
+          value: spec.supervisor_head,
+          onChange: (v) => onUpdate(kind, spec.dept_id, { supervisor_head: v })
+        }
+      ) }) : null,
+      catFields.dept_head !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u90E8\u95E8\u8D1F\u8D23\u4EBA", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        PersonPicker,
+        {
+          users: personList,
+          preferDeptName: deptName,
+          value: spec.dept_head,
+          onChange: (v) => onUpdate(kind, spec.dept_id, { dept_head: v })
+        }
+      ) }) : null,
+      catFields.lead_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u7275\u5934\u9886\u5BFC\uFF08\u53EF\u591A\u4EBA\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        PersonPicker,
+        {
+          multiple: true,
+          users: personList,
+          value: spec.lead_leaders,
+          onChange: (v) => onUpdate(kind, spec.dept_id, { lead_leaders: v })
+        }
+      ) }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u652F\u7EBF\u65F6\u9650", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        Input,
+        {
+          type: "date",
+          value: spec.deadline,
+          onChange: (e2) => onUpdate(kind, spec.dept_id, { deadline: e2.target.value })
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u53CD\u9988\u9891\u7387", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        Combobox,
+        {
+          value: spec.freq,
+          onChange: (v) => onUpdate(kind, spec.dept_id, { freq: v }),
+          options: FREQ_OPTIONS
+        }
+      ) })
+    ] }),
+    catFields.standard !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u5B8C\u6210\u6807\u51C6", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+      Textarea,
+      {
+        rows: 2,
+        value: spec.standard || "",
+        onChange: (e2) => onUpdate(kind, spec.dept_id, { standard: e2.target.value }),
+        placeholder: isResp ? "\u672C\u90E8\u95E8\u91CF\u5316\u5B8C\u6210\u6807\u51C6\u2026" : "\u672C\u914D\u5408\u90E8\u95E8\u91CF\u5316\u5B8C\u6210\u6807\u51C6\u2026"
+      }
+    ) }) : null
+  ] });
+}
 function mapLineSpec(ln, fallbackRoles = {}) {
   return {
     dept_id: ln.dept_id,
@@ -82878,48 +83160,48 @@ function mapLineSpec(ln, fallbackRoles = {}) {
 }
 function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList, onClose, onSaved }) {
   const toast = useToast();
-  const [dirty, setDirty] = (0, import_react41.useState)(false);
-  const [busy, setBusy] = (0, import_react41.useState)(false);
-  const [categoryId, setCategoryId] = (0, import_react41.useState)(String(detail.category_id));
-  const [title, setTitle] = (0, import_react41.useState)(detail.title || "");
-  const [l1, setL1] = (0, import_react41.useState)(detail.l1_name || "");
-  const [l2, setL2] = (0, import_react41.useState)(detail.l2_name || "");
-  const [l3, setL3] = (0, import_react41.useState)(detail.l3_name || "");
-  const [assignDate, setAssignDate] = (0, import_react41.useState)(detail.assign_date || "");
-  const [deadline, setDeadline] = (0, import_react41.useState)(detail.deadline || "");
-  const [issueLeaders, setIssueLeaders] = (0, import_react41.useState)(detail.issue_leaders || []);
-  const [included, setIncluded] = (0, import_react41.useState)(Boolean(detail.included));
-  const [remark, setRemark] = (0, import_react41.useState)(detail.remark || "");
-  const [extra, setExtra] = (0, import_react41.useState)({ ...detail.extra || {} });
-  const deptsById = (0, import_react41.useMemo)(() => {
+  const [dirty, setDirty] = (0, import_react42.useState)(false);
+  const [busy, setBusy] = (0, import_react42.useState)(false);
+  const [categoryId, setCategoryId] = (0, import_react42.useState)(String(detail.category_id));
+  const [title, setTitle] = (0, import_react42.useState)(detail.title || "");
+  const [l1, setL1] = (0, import_react42.useState)(detail.l1_name || "");
+  const [l2, setL2] = (0, import_react42.useState)(detail.l2_name || "");
+  const [l3, setL3] = (0, import_react42.useState)(detail.l3_name || "");
+  const [assignDate, setAssignDate] = (0, import_react42.useState)(detail.assign_date || "");
+  const [deadline, setDeadline] = (0, import_react42.useState)(detail.deadline || "");
+  const [issueLeaders, setIssueLeaders] = (0, import_react42.useState)(detail.issue_leaders || []);
+  const [included, setIncluded] = (0, import_react42.useState)(Boolean(detail.included));
+  const [remark, setRemark] = (0, import_react42.useState)(detail.remark || "");
+  const [extra, setExtra] = (0, import_react42.useState)({ ...detail.extra || {} });
+  const deptsById = (0, import_react42.useMemo)(() => {
     const m2 = {};
     for (const d of depts || []) m2[d.id] = d;
     return m2;
   }, [depts]);
-  const [respSpecs, setRespSpecs] = (0, import_react41.useState)(
+  const [respSpecs, setRespSpecs] = (0, import_react42.useState)(
     () => (detail.resp_lines || []).map((ln) => mapLineSpec(ln, deptsById[ln.dept_id]?.roles))
   );
-  const [coopSpecs, setCoopSpecs] = (0, import_react41.useState)(
+  const [coopSpecs, setCoopSpecs] = (0, import_react42.useState)(
     () => (detail.coop_lines || []).map((ln) => mapLineSpec(ln, deptsById[ln.dept_id]?.roles))
   );
-  const activeCat = (0, import_react41.useMemo)(
+  const activeCat = (0, import_react42.useMemo)(
     () => (cats || []).find((c) => String(c.id) === String(categoryId)) || detail.category || {},
     [cats, categoryId, detail.category]
   );
   const catFields = activeCat.config?.fields || {};
   const customFields = activeCat.config?.custom_fields || [];
-  const l1Options = (0, import_react41.useMemo)(() => {
+  const l1Options = (0, import_react42.useMemo)(() => {
     const set3 = new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean));
     if (l1) set3.add(l1);
     return [...set3].map((v) => ({ value: v, label: v }));
   }, [dictItems, l1]);
-  const l2Options = (0, import_react41.useMemo)(() => {
+  const l2Options = (0, import_react42.useMemo)(() => {
     const rows = l1 ? (dictItems || []).filter((d) => d.l1_name === l1) : dictItems || [];
     const set3 = new Set(rows.map((d) => d.l2_name).filter(Boolean));
     if (l2) set3.add(l2);
     return [...set3].map((v) => ({ value: v, label: v }));
   }, [dictItems, l1, l2]);
-  const maxRespBranchDeadline = (0, import_react41.useMemo)(() => {
+  const maxRespBranchDeadline = (0, import_react42.useMemo)(() => {
     const valid = respSpecs.map((s) => s.deadline).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || ""));
     if (!valid.length) return "";
     return valid.sort().slice(-1)[0];
@@ -83006,7 +83288,7 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
     }
   };
   const enabledDepts = (depts || []).filter((d) => d.enabled !== false);
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
     Drawer,
     {
       open,
@@ -83016,13 +83298,13 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
       dirty,
       onClose,
       testId: "sup-inspector-edit-drawer",
-      footer: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(import_jsx_runtime38.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u53D6\u6D88" }),
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Button, { variant: "primary", busy, onClick: handleSave, "data-testid": "sup-edit-save", children: "\u4FDD\u5B58\u4FEE\u6539" })
+      footer: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u53D6\u6D88" }),
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Button, { variant: "primary", busy, onClick: handleSave, "data-testid": "sup-edit-save", children: "\u4FDD\u5B58\u4FEE\u6539" })
       ] }),
-      children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 18 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 18 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             Combobox,
             {
               value: categoryId,
@@ -83033,7 +83315,7 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
               options: (cats || []).filter((c) => c.enabled !== false).map((c) => ({ value: String(c.id), label: c.name }))
             }
           ) }),
-          catFields.assign_date !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u4EA4\u529E\u65F6\u95F4", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          catFields.assign_date !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u4EA4\u529E\u65F6\u95F4", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             Input,
             {
               type: "date",
@@ -83044,13 +83326,13 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
               }
             }
           ) }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             Field,
             {
               label: "\u6574\u5355\u5B8C\u6210\u65F6\u9650",
               hint: "\u53EF\u76F4\u63A5\u8BBE\u5B9A\u6574\u5355\u5B8C\u6210\u65F6\u9650\uFF0C\u6216\u53D6\u4E3B\u529E\u652F\u7EBF\u6700\u665A\u65F6\u9650",
-              children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center" }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
                   Input,
                   {
                     type: "date",
@@ -83062,7 +83344,7 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
                     "data-testid": "sup-edit-deadline"
                   }
                 ),
-                maxRespBranchDeadline ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+                maxRespBranchDeadline ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
                   Button,
                   {
                     size: "sm",
@@ -83079,7 +83361,7 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u4EFB\u52A1\u5185\u5BB9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u4EFB\u52A1\u5185\u5BB9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           Textarea,
           {
             rows: 3,
@@ -83091,9 +83373,9 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
             "data-testid": "sup-edit-title"
           }
         ) }),
-        catFields.l1_l2_l3 !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        catFields.l1_l2_l3 !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
               Input,
               {
                 list: "sup-edit-l1-datalist",
@@ -83104,10 +83386,10 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
                 }
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("datalist", { id: "sup-edit-l1-datalist", children: l1Options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("option", { value: o.value }, o.value)) })
+            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("datalist", { id: "sup-edit-l1-datalist", children: l1Options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("option", { value: o.value }, o.value)) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
               Input,
               {
                 list: "sup-edit-l2-datalist",
@@ -83118,9 +83400,9 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
                 }
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("datalist", { id: "sup-edit-l2-datalist", children: l2Options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("option", { value: o.value }, o.value)) })
+            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("datalist", { id: "sup-edit-l2-datalist", children: l2Options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("option", { value: o.value }, o.value)) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             Input,
             {
               value: l3,
@@ -83131,7 +83413,7 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
             }
           ) })
         ] }) : null,
-        catFields.issue_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u6309\u9009\u62E9\u987A\u5E8F\u4E32\u884C\u7EC8\u5BA1\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        catFields.issue_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u6309\u9009\u62E9\u987A\u5E8F\u4E32\u884C\u7EC8\u5BA1\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           PersonPicker,
           {
             multiple: true,
@@ -83144,11 +83426,11 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
             placeholder: "\u9009\u62E9\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC"
           }
         ) }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "q-section-title", children: "\u4E3B\u529E\u90E8\u95E8\u9009\u62E9\u4E0E\u8282\u70B9\u914D\u7F6E" }),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.map((d) => {
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "q-section-title", children: "\u4E3B\u529E\u90E8\u95E8\u9009\u62E9\u4E0E\u8282\u70B9\u914D\u7F6E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.map((d) => {
             const checked = respSpecs.some((s) => s.dept_id === d.id);
-            return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
               Button,
               {
                 size: "sm",
@@ -83159,84 +83441,24 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
               d.id
             );
           }) }),
-          respSpecs.map((sp) => {
-            const dName = deptsById[sp.dept_id]?.name || `#${sp.dept_id}`;
-            return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sup-branch-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Tag, { children: "\u4E3B\u529E" }),
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { style: { fontWeight: 600 }, children: dName })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sup-kv-grid", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u5177\u4F53\u6267\u884C\u4EBA", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    users: personList,
-                    preferDeptName: dName,
-                    value: sp.executor,
-                    onChange: (v) => updateBranch("resp", sp.dept_id, { executor: v })
-                  }
-                ) }),
-                catFields.supervisor_head !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u4EFB\u52A1\u76D1\u7BA1\u4E3B\u4EFB", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    users: personList,
-                    preferDeptName: dName,
-                    value: sp.supervisor_head,
-                    onChange: (v) => updateBranch("resp", sp.dept_id, { supervisor_head: v })
-                  }
-                ) }) : null,
-                catFields.dept_head !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u90E8\u95E8\u8D1F\u8D23\u4EBA", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    users: personList,
-                    preferDeptName: dName,
-                    value: sp.dept_head,
-                    onChange: (v) => updateBranch("resp", sp.dept_id, { dept_head: v })
-                  }
-                ) }) : null,
-                catFields.lead_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u7275\u5934\u9886\u5BFC\uFF08\u53EF\u591A\u4EBA\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    multiple: true,
-                    users: personList,
-                    value: sp.lead_leaders,
-                    onChange: (v) => updateBranch("resp", sp.dept_id, { lead_leaders: v })
-                  }
-                ) }) : null,
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u652F\u7EBF\u65F6\u9650", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  Input,
-                  {
-                    type: "date",
-                    value: sp.deadline,
-                    onChange: (e2) => updateBranch("resp", sp.dept_id, { deadline: e2.target.value })
-                  }
-                ) }),
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u53CD\u9988\u9891\u7387", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  Combobox,
-                  {
-                    value: sp.freq,
-                    onChange: (v) => updateBranch("resp", sp.dept_id, { freq: v }),
-                    options: FREQ_OPTIONS
-                  }
-                ) })
-              ] }),
-              catFields.standard !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u5B8C\u6210\u6807\u51C6", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                Textarea,
-                {
-                  rows: 2,
-                  value: sp.standard || "",
-                  onChange: (e2) => updateBranch("resp", sp.dept_id, { standard: e2.target.value }),
-                  placeholder: "\u672C\u90E8\u95E8\u91CF\u5316\u5B8C\u6210\u6807\u51C6\u2026"
-                }
-              ) }) : null
-            ] }, sp.dept_id);
-          })
+          respSpecs.map((sp) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            BranchSpecCard,
+            {
+              kind: "resp",
+              spec: sp,
+              deptName: deptsById[sp.dept_id]?.name || `#${sp.dept_id}`,
+              catFields,
+              personList,
+              onUpdate: updateBranch
+            },
+            sp.dept_id
+          ))
         ] }),
-        catFields.coop_depts !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "q-section-title", children: "\u914D\u5408\u90E8\u95E8\u9009\u62E9\u4E0E\u8282\u70B9\u914D\u7F6E" }),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.filter((d) => !respSpecs.some((s) => s.dept_id === d.id)).map((d) => {
+        catFields.coop_depts !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "q-section-title", children: "\u914D\u5408\u90E8\u95E8\u9009\u62E9\u4E0E\u8282\u70B9\u914D\u7F6E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.filter((d) => !respSpecs.some((s) => s.dept_id === d.id)).map((d) => {
             const checked = coopSpecs.some((s) => s.dept_id === d.id);
-            return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
               Button,
               {
                 size: "sm",
@@ -83247,125 +83469,34 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
               d.id
             );
           }) }),
-          coopSpecs.map((sp) => {
-            const dName = deptsById[sp.dept_id]?.name || `#${sp.dept_id}`;
-            return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sup-branch-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Tag, { children: "\u914D\u5408" }),
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { style: { fontWeight: 600 }, children: dName })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "sup-kv-grid", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u5177\u4F53\u6267\u884C\u4EBA", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    users: personList,
-                    preferDeptName: dName,
-                    value: sp.executor,
-                    onChange: (v) => updateBranch("coop", sp.dept_id, { executor: v })
-                  }
-                ) }),
-                catFields.supervisor_head !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u4EFB\u52A1\u76D1\u7BA1\u4E3B\u4EFB", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    users: personList,
-                    preferDeptName: dName,
-                    value: sp.supervisor_head,
-                    onChange: (v) => updateBranch("coop", sp.dept_id, { supervisor_head: v })
-                  }
-                ) }) : null,
-                catFields.dept_head !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u90E8\u95E8\u8D1F\u8D23\u4EBA", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    users: personList,
-                    preferDeptName: dName,
-                    value: sp.dept_head,
-                    onChange: (v) => updateBranch("coop", sp.dept_id, { dept_head: v })
-                  }
-                ) }) : null,
-                catFields.lead_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u7275\u5934\u9886\u5BFC\uFF08\u53EF\u591A\u4EBA\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  PersonPicker,
-                  {
-                    multiple: true,
-                    users: personList,
-                    value: sp.lead_leaders,
-                    onChange: (v) => updateBranch("coop", sp.dept_id, { lead_leaders: v })
-                  }
-                ) }) : null,
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u652F\u7EBF\u65F6\u9650", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  Input,
-                  {
-                    type: "date",
-                    value: sp.deadline,
-                    onChange: (e2) => updateBranch("coop", sp.dept_id, { deadline: e2.target.value })
-                  }
-                ) }),
-                /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u53CD\u9988\u9891\u7387", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                  Combobox,
-                  {
-                    value: sp.freq,
-                    onChange: (v) => updateBranch("coop", sp.dept_id, { freq: v }),
-                    options: FREQ_OPTIONS
-                  }
-                ) })
-              ] }),
-              catFields.standard !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u5B8C\u6210\u6807\u51C6", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-                Textarea,
-                {
-                  rows: 2,
-                  value: sp.standard || "",
-                  onChange: (e2) => updateBranch("coop", sp.dept_id, { standard: e2.target.value }),
-                  placeholder: "\u672C\u914D\u5408\u90E8\u95E8\u91CF\u5316\u5B8C\u6210\u6807\u51C6\u2026"
-                }
-              ) }) : null
-            ] }, sp.dept_id);
-          })
+          coopSpecs.map((sp) => /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            BranchSpecCard,
+            {
+              kind: "coop",
+              spec: sp,
+              deptName: deptsById[sp.dept_id]?.name || `#${sp.dept_id}`,
+              catFields,
+              personList,
+              onUpdate: updateBranch
+            },
+            sp.dept_id
+          ))
         ] }) : null,
-        customFields.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "sup-kv-grid", children: customFields.map((cf) => /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: cf.label, required: cf.required, children: cf.type === "select" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-          Combobox,
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+          CustomFieldsGrid,
           {
-            allowClear: !cf.required,
-            value: extra[cf.key] || "",
-            onChange: (v) => {
-              setExtra((p) => ({ ...p, [cf.key]: v }));
-              setDirty(true);
-            },
-            options: (cf.options || []).map((o) => ({ value: o, label: o }))
-          }
-        ) : cf.type === "user" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-          PersonPicker,
-          {
-            users: personList,
-            value: extra[cf.key] || "",
-            onChange: (v) => {
-              setExtra((p) => ({ ...p, [cf.key]: v }));
+            customFields,
+            extra,
+            personList,
+            enabledDepts,
+            onChange: (key, val) => {
+              setExtra((p) => ({ ...p, [key]: val }));
               setDirty(true);
             }
           }
-        ) : cf.type === "dept" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-          Combobox,
-          {
-            allowClear: !cf.required,
-            searchable: true,
-            value: extra[cf.key] != null ? String(extra[cf.key]) : "",
-            onChange: (v) => {
-              setExtra((p) => ({ ...p, [cf.key]: v }));
-              setDirty(true);
-            },
-            options: enabledDepts.map((d) => ({ value: String(d.id), label: d.name }))
-          }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
-          Input,
-          {
-            type: cf.type === "date" ? "date" : cf.type === "number" ? "number" : "text",
-            value: extra[cf.key] || "",
-            onChange: (e2) => {
-              setExtra((p) => ({ ...p, [cf.key]: e2.target.value }));
-              setDirty(true);
-            }
-          }
-        ) }, cf.key)) }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("label", { style: { display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("label", { style: { display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             Switch,
             {
               checked: included,
@@ -83376,9 +83507,9 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
               label: "\u7EB3\u5165\u9A7E\u9A76\u8231\u7763\u529E\u7EDF\u8BA1"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { children: "\u7EB3\u5165\u9A7E\u9A76\u8231\u7763\u529E\u7EDF\u8BA1" })
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { children: "\u7EB3\u5165\u9A7E\u9A76\u8231\u7763\u529E\u7EDF\u8BA1" })
         ] }) }),
-        catFields.remark !== false ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(Field, { label: "\u5907\u6CE8", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        catFields.remark !== false ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: "\u5907\u6CE8", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           Textarea,
           {
             rows: 2,
@@ -83395,12 +83526,12 @@ function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList,
 }
 
 // src/features/task/DeleteTaskModal.jsx
-var import_react42 = __toESM(require("react"), 1);
-var import_jsx_runtime39 = require("react/jsx-runtime");
+var import_react43 = __toESM(require("react"), 1);
+var import_jsx_runtime40 = require("react/jsx-runtime");
 function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
   const toast = useToast();
-  const [confirmTail, setConfirmTail] = (0, import_react42.useState)("");
-  const [busy, setBusy] = (0, import_react42.useState)(false);
+  const [confirmTail, setConfirmTail] = (0, import_react43.useState)("");
+  const [busy, setBusy] = (0, import_react43.useState)(false);
   if (!detail) return null;
   const expectedTail = String(detail.code || "").slice(-4);
   const matched = confirmTail.trim().toUpperCase() === expectedTail.toUpperCase();
@@ -83417,7 +83548,7 @@ function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
     Modal,
     {
       open,
@@ -83425,9 +83556,9 @@ function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
       title: "\u5220\u9664\u7763\u529E\u4EFB\u52A1",
       onClose,
       testId: "sup-delete-modal",
-      footer: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u53D6\u6D88" }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+      footer: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u53D6\u6D88" }),
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           Button,
           {
             variant: "danger-solid",
@@ -83439,15 +83570,15 @@ function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
           }
         )
       ] }),
-      children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { children: [
+      children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { children: [
           "\u5373\u5C06\u6C38\u4E45\u5220\u9664\u4EFB\u52A1 ",
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { className: "q-mono", children: detail.code }),
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "q-mono", children: detail.code }),
           "\uFF08",
           detail.title,
           "\uFF09\uFF0C\u542B\u5176\u5173\u8054\u652F\u7EBF\u3001\u586B\u62A5\u53CA\u5BA1\u6279\u8BB0\u5F55\uFF0C\u64CD\u4F5C\u4E0D\u53EF\u6062\u590D\u3002"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(Field, { label: `\u8BF7\u8F93\u5165\u4EFB\u52A1\u7F16\u53F7\u672B 4 \u4F4D\u300C${expectedTail}\u300D\u4EE5\u786E\u8BA4\u5220\u9664`, required: true, children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Field, { label: `\u8BF7\u8F93\u5165\u4EFB\u52A1\u7F16\u53F7\u672B 4 \u4F4D\u300C${expectedTail}\u300D\u4EE5\u786E\u8BA4\u5220\u9664`, required: true, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           Input,
           {
             value: confirmTail,
@@ -83462,17 +83593,17 @@ function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
 }
 
 // src/features/task/AttachmentPreviewModal.jsx
-var import_react43 = __toESM(require("react"), 1);
-var import_jsx_runtime40 = require("react/jsx-runtime");
+var import_react44 = __toESM(require("react"), 1);
+var import_jsx_runtime41 = require("react/jsx-runtime");
 function AttachmentPreviewModal({ attachment, onClose }) {
-  const [extractedText, setExtractedText] = (0, import_react43.useState)("");
-  const [extracting, setExtracting] = (0, import_react43.useState)(false);
+  const [extractedText, setExtractedText] = (0, import_react44.useState)("");
+  const [extracting, setExtracting] = (0, import_react44.useState)(false);
   const mime = String(attachment?.mime_type || attachment?.content_type || "").toLowerCase();
   const fname = String(attachment?.file_name || attachment?.filename || "").toLowerCase();
   const isImage = mime.startsWith("image/");
   const isPdfOrText = mime === "application/pdf" || mime.startsWith("text/plain");
   const isExtractableDoc = !isImage && !isPdfOrText && /\.(docx|xlsx|csv|md|txt)$/i.test(fname);
-  (0, import_react43.useEffect)(() => {
+  (0, import_react44.useEffect)(() => {
     setExtractedText("");
     if (!attachment || !isExtractableDoc || !attachment.url) return void 0;
     let cancelled = false;
@@ -83491,16 +83622,16 @@ function AttachmentPreviewModal({ attachment, onClose }) {
   if (!attachment) return null;
   const inlineUrl = buildSupDownloadUrl(attachment.url);
   const downloadUrl = buildSupDownloadUrl(`${attachment.url}?download=1`);
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
     Modal,
     {
       open: Boolean(attachment),
       size: "l",
       title: attachment.file_name || "\u9644\u4EF6\u9884\u89C8",
       onClose,
-      footer: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+      footer: /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
           Button,
           {
             variant: "primary",
@@ -83510,21 +83641,21 @@ function AttachmentPreviewModal({ attachment, onClose }) {
           }
         )
       ] }),
-      children: isImage ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { style: { display: "flex", justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+      children: isImage ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { style: { display: "flex", justifyContent: "center" }, children: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
         "img",
         {
           src: inlineUrl,
           alt: attachment.file_name,
           style: { maxWidth: "100%", maxHeight: "65vh", objectFit: "contain", borderRadius: "var(--q-r-md)" }
         }
-      ) }) : isPdfOrText ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+      ) }) : isPdfOrText ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
         "iframe",
         {
           title: attachment.file_name,
           src: inlineUrl,
           style: { width: "100%", height: "65vh", border: "1px solid var(--q-line)", borderRadius: "var(--q-r-md)" }
         }
-      ) : extracting ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "q-subtle", style: { padding: "24px 0", textAlign: "center" }, children: "\u6B63\u5728\u89E3\u6790\u6587\u6863\u5185\u5BB9\u4F9B\u5728\u7EBF\u67E5\u9605\u2026" }) : extractedText ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+      ) : extracting ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "q-subtle", style: { padding: "24px 0", textAlign: "center" }, children: "\u6B63\u5728\u89E3\u6790\u6587\u6863\u5185\u5BB9\u4F9B\u5728\u7EBF\u67E5\u9605\u2026" }) : extractedText ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
         "div",
         {
           className: "q-prose",
@@ -83538,7 +83669,7 @@ function AttachmentPreviewModal({ attachment, onClose }) {
           },
           children: extractedText
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "q-subtle", style: { padding: "24px 0", textAlign: "center" }, children: [
+      ) : /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "q-subtle", style: { padding: "24px 0", textAlign: "center" }, children: [
         "\u5F53\u524D\u6587\u4EF6\u683C\u5F0F\uFF08",
         mime || "\u4E8C\u8FDB\u5236\u6587\u6863",
         "\uFF09\u4E0D\u652F\u6301\u6D4F\u89C8\u5668\u5185\u5D4C\u6E32\u67D3\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4E0B\u89D2\u300C\u4E0B\u8F7D\u539F\u6587\u4EF6\u300D\u67E5\u9605\u3002"
@@ -83548,20 +83679,20 @@ function AttachmentPreviewModal({ attachment, onClose }) {
 }
 
 // src/features/task/TaskDrawer.jsx
-var import_jsx_runtime41 = require("react/jsx-runtime");
+var import_jsx_runtime42 = require("react/jsx-runtime");
 function TaskDrawer({ taskId, onClose }) {
   const { me, cats, depts, dictItems, personList, reload, openTask } = useSupData();
-  const [detail, setDetail] = (0, import_react44.useState)(null);
-  const [loading, setLoading] = (0, import_react44.useState)(true);
-  const [err, setErr] = (0, import_react44.useState)(null);
-  const [dirty, setDirty] = (0, import_react44.useState)(false);
-  const [editOpen, setEditOpen] = (0, import_react44.useState)(false);
-  const [deleteOpen, setDeleteOpen] = (0, import_react44.useState)(false);
-  const [directiveOpen, setDirectiveOpen] = (0, import_react44.useState)(false);
-  const [changeOpen, setChangeOpen] = (0, import_react44.useState)(false);
-  const [assessOpen, setAssessOpen] = (0, import_react44.useState)(false);
-  const [previewAtt, setPreviewAtt] = (0, import_react44.useState)(null);
-  const fetchDetail = (0, import_react44.useCallback)(async () => {
+  const [detail, setDetail] = (0, import_react45.useState)(null);
+  const [loading, setLoading] = (0, import_react45.useState)(true);
+  const [err, setErr] = (0, import_react45.useState)(null);
+  const [dirty, setDirty] = (0, import_react45.useState)(false);
+  const [editOpen, setEditOpen] = (0, import_react45.useState)(false);
+  const [deleteOpen, setDeleteOpen] = (0, import_react45.useState)(false);
+  const [directiveOpen, setDirectiveOpen] = (0, import_react45.useState)(false);
+  const [changeOpen, setChangeOpen] = (0, import_react45.useState)(false);
+  const [assessOpen, setAssessOpen] = (0, import_react45.useState)(false);
+  const [previewAtt, setPreviewAtt] = (0, import_react45.useState)(null);
+  const fetchDetail = (0, import_react45.useCallback)(async () => {
     if (!taskId) return;
     setLoading(true);
     setErr(null);
@@ -83574,7 +83705,7 @@ function TaskDrawer({ taskId, onClose }) {
       setLoading(false);
     }
   }, [taskId]);
-  (0, import_react44.useEffect)(() => {
+  (0, import_react45.useEffect)(() => {
     fetchDetail();
   }, [fetchDetail]);
   const handleActionDone = async () => {
@@ -83583,27 +83714,27 @@ function TaskDrawer({ taskId, onClose }) {
   };
   const isInspector = Boolean(me?.inspector);
   const isAdmin = Boolean(me?.sup_admin || me?.platform_admin);
-  const canDirect = (0, import_react44.useMemo)(() => {
+  const canDirect = (0, import_react45.useMemo)(() => {
     if (!me || !detail) return false;
     if (me.principal || me.inspector) return true;
     if ((me.dept_leader_of || []).length > 0) return true;
     if ((detail.issue_leaders || []).includes(me.username)) return true;
     return (detail.lead_leaders || []).includes(me.username);
   }, [me, detail]);
-  const myEditableLines = (0, import_react44.useMemo)(() => {
+  const myEditableLines = (0, import_react45.useMemo)(() => {
     if (!me || !detail || detail.stage !== "active") return [];
     const memberSet = /* @__PURE__ */ new Set([...me.member_dept_ids || [], ...me.dept_head_of || [], ...me.dept_admin_of || []]);
     return (detail.lines || []).filter(
       (ln) => ln.line_status === "active" && (ln.executor === me.username || memberSet.has(ln.dept_id))
     );
   }, [me, detail]);
-  const canManageLinks = (0, import_react44.useMemo)(() => {
+  const canManageLinks = (0, import_react45.useMemo)(() => {
     if (!me || !detail) return false;
     if (isInspector || isAdmin) return true;
     const memberSet = /* @__PURE__ */ new Set([...me.member_dept_ids || [], ...me.dept_head_of || [], ...me.dept_admin_of || []]);
     return (detail.lines || []).some((ln) => ln.executor === me.username || memberSet.has(ln.dept_id));
   }, [me, detail, isInspector, isAdmin]);
-  const moreMenuItems = (0, import_react44.useMemo)(() => {
+  const moreMenuItems = (0, import_react45.useMemo)(() => {
     if (!detail) return [];
     const items = [];
     if (canDirect) {
@@ -83642,14 +83773,14 @@ function TaskDrawer({ taskId, onClose }) {
     }
     return items;
   }, [detail, canDirect, myEditableLines.length, isInspector, isAdmin]);
-  const timelineItems = (0, import_react44.useMemo)(() => buildTaskTimeline(detail), [detail]);
-  const eyebrow = detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("span", { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "q-mono", "data-testid": "sup-detail-code", children: detail.code }),
+  const timelineItems = (0, import_react45.useMemo)(() => buildTaskTimeline(detail), [detail]);
+  const eyebrow = detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("span", { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("span", { className: "q-mono", "data-testid": "sup-detail-code", children: detail.code }),
     detail.category_name ? ` \xB7 ${detail.category_name}` : "",
     detail.stage ? ` \xB7 ${STAGE_LABELS[detail.stage] || detail.stage}` : ""
   ] }) : "\u52A0\u8F7D\u4E2D\u2026";
-  const tools = detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
-    isInspector || isAdmin ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+  const tools = detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(import_jsx_runtime42.Fragment, { children: [
+    isInspector || isAdmin ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
       Button,
       {
         size: "sm",
@@ -83660,40 +83791,41 @@ function TaskDrawer({ taskId, onClose }) {
         children: "\u7EF4\u62A4\u4EFB\u52A1"
       }
     ) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(DropdownMenu, { items: moreMenuItems, testId: "sup-detail-more" })
+    moreMenuItems.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(DropdownMenu, { items: moreMenuItems, testId: "sup-detail-more" }) : null
   ] }) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(import_jsx_runtime41.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(import_jsx_runtime42.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
       Drawer,
       {
         open: Boolean(taskId),
         size: "l",
         eyebrow,
         title: detail?.title || "\u7763\u529E\u4EFB\u52A1\u8BE6\u60C5",
-        holdBar: detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(HoldBar, { detail }) : null,
+        holdBar: detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(HoldBar, { detail }) : null,
         tools,
         dirty,
         onClose,
         testId: "sup-task-drawer",
-        children: loading && !detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(TableSkeleton, { rows: 5 }) : err ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+        children: loading && !detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(TableSkeleton, { rows: 5 }) : err ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
           EmptyState,
           {
             icon: "alert",
             title: "\u4EFB\u52A1\u8BE6\u60C5\u52A0\u8F7D\u5931\u8D25",
             desc: err,
-            action: /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Button, { size: "sm", onClick: fetchDetail, children: "\u91CD\u8BD5" })
+            action: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Button, { size: "sm", onClick: fetchDetail, children: "\u91CD\u8BD5" })
           }
-        ) : detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 22 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+        ) : detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 22 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
             MyActionCard,
             {
               detail,
               personList,
               onDone: handleActionDone,
-              onDirtyChange: setDirty
+              onDirtyChange: setDirty,
+              onPreviewAttachment: setPreviewAtt
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
             OverviewSection,
             {
               detail,
@@ -83702,7 +83834,7 @@ function TaskDrawer({ taskId, onClose }) {
               onReloadDetail: handleActionDone
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
             BranchesSection,
             {
               detail,
@@ -83711,7 +83843,7 @@ function TaskDrawer({ taskId, onClose }) {
               onPreviewAttachment: setPreviewAtt
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
             DirectivesSection,
             {
               detail,
@@ -83720,7 +83852,7 @@ function TaskDrawer({ taskId, onClose }) {
               onReload: handleActionDone
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
             ChangesAssessSection,
             {
               detail,
@@ -83733,12 +83865,12 @@ function TaskDrawer({ taskId, onClose }) {
               onReload: handleActionDone
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(AttachmentsSection, { detail, onPreview: setPreviewAtt }),
-          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(Timeline, { items: timelineItems, title: "\u6D41\u8F6C\u8BB0\u5F55", defaultCount: 3, testId: "sup-detail-timeline" })
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(AttachmentsSection, { detail, onPreview: setPreviewAtt }),
+          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Timeline, { items: timelineItems, title: "\u6D41\u8F6C\u8BB0\u5F55", defaultCount: 3, testId: "sup-detail-timeline" })
         ] }) : null
       }
     ),
-    editOpen && detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+    editOpen && detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
       InspectorEditDrawer,
       {
         open: editOpen,
@@ -83754,7 +83886,7 @@ function TaskDrawer({ taskId, onClose }) {
         }
       }
     ) : null,
-    deleteOpen && detail ? /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+    deleteOpen && detail ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
       DeleteTaskModal,
       {
         open: deleteOpen,
@@ -83767,7 +83899,7 @@ function TaskDrawer({ taskId, onClose }) {
         }
       }
     ) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
       AttachmentPreviewModal,
       {
         attachment: previewAtt,
@@ -83778,37 +83910,42 @@ function TaskDrawer({ taskId, onClose }) {
 }
 
 // src/features/create-import/CreateDrawer.jsx
-var import_react45 = __toESM(require("react"), 1);
-var import_jsx_runtime42 = require("react/jsx-runtime");
+var import_react46 = __toESM(require("react"), 1);
+var import_jsx_runtime43 = require("react/jsx-runtime");
 function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
   const { cats, depts, dictItems, personList, reload } = useSupData();
   const toast = useToast();
-  const enabledCats = (0, import_react45.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
+  const enabledCats = (0, import_react46.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
   const defaultCatId = initialCategoryId || enabledCats[0]?.id || "";
-  const [dirty, setDirty] = (0, import_react45.useState)(false);
-  const [busy, setBusy] = (0, import_react45.useState)(false);
-  const [categoryId, setCategoryId] = (0, import_react45.useState)(String(defaultCatId));
-  const [title, setTitle] = (0, import_react45.useState)("");
-  const [l1, setL1] = (0, import_react45.useState)("");
-  const [l2, setL2] = (0, import_react45.useState)("");
-  const [l3, setL3] = (0, import_react45.useState)("");
-  const [assignDate, setAssignDate] = (0, import_react45.useState)(todayIsoCn());
-  const [deadline, setDeadline] = (0, import_react45.useState)("");
-  const [respIds, setRespIds] = (0, import_react45.useState)([]);
-  const [coopIds, setCoopIds] = (0, import_react45.useState)([]);
-  const [branchLeaders, setBranchLeaders] = (0, import_react45.useState)({});
-  const [issueLeaders, setIssueLeaders] = (0, import_react45.useState)([]);
-  const [included, setIncluded] = (0, import_react45.useState)(true);
-  const [remark, setRemark] = (0, import_react45.useState)("");
-  const [extra, setExtra] = (0, import_react45.useState)({});
-  const activeCat = (0, import_react45.useMemo)(
+  const [dirty, setDirty] = (0, import_react46.useState)(false);
+  const [busy, setBusy] = (0, import_react46.useState)(false);
+  const [categoryId, setCategoryId] = (0, import_react46.useState)(String(defaultCatId));
+  (0, import_react46.useEffect)(() => {
+    if (!categoryId && defaultCatId) {
+      setCategoryId(String(defaultCatId));
+    }
+  }, [categoryId, defaultCatId]);
+  const [title, setTitle] = (0, import_react46.useState)("");
+  const [l1, setL1] = (0, import_react46.useState)("");
+  const [l2, setL2] = (0, import_react46.useState)("");
+  const [l3, setL3] = (0, import_react46.useState)("");
+  const [assignDate, setAssignDate] = (0, import_react46.useState)(todayIsoCn());
+  const [deadline, setDeadline] = (0, import_react46.useState)("");
+  const [respIds, setRespIds] = (0, import_react46.useState)([]);
+  const [coopIds, setCoopIds] = (0, import_react46.useState)([]);
+  const [branchLeaders, setBranchLeaders] = (0, import_react46.useState)({});
+  const [issueLeaders, setIssueLeaders] = (0, import_react46.useState)([]);
+  const [included, setIncluded] = (0, import_react46.useState)(true);
+  const [remark, setRemark] = (0, import_react46.useState)("");
+  const [extra, setExtra] = (0, import_react46.useState)({});
+  const activeCat = (0, import_react46.useMemo)(
     () => enabledCats.find((c) => String(c.id) === String(categoryId)) || enabledCats[0] || {},
     [enabledCats, categoryId]
   );
   const catFields = activeCat.config?.fields || {};
   const customFields = activeCat.config?.custom_fields || [];
-  const enabledDepts = (0, import_react45.useMemo)(() => (depts || []).filter((d) => d.enabled !== false), [depts]);
-  const deptsById = (0, import_react45.useMemo)(() => {
+  const enabledDepts = (0, import_react46.useMemo)(() => (depts || []).filter((d) => d.enabled !== false), [depts]);
+  const deptsById = (0, import_react46.useMemo)(() => {
     const m2 = {};
     for (const d of enabledDepts) m2[d.id] = d;
     return m2;
@@ -83817,11 +83954,11 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
     const ldr = deptsById[did]?.roles?.leader;
     return ldr ? [ldr] : [];
   };
-  const l1Suggestions = (0, import_react45.useMemo)(
+  const l1Suggestions = (0, import_react46.useMemo)(
     () => [...new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean))],
     [dictItems]
   );
-  const l2Suggestions = (0, import_react45.useMemo)(() => {
+  const l2Suggestions = (0, import_react46.useMemo)(() => {
     const subset = l1 ? (dictItems || []).filter((d) => d.l1_name === l1) : dictItems || [];
     return [...new Set(subset.map((d) => d.l2_name).filter(Boolean))];
   }, [dictItems, l1]);
@@ -83899,7 +84036,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
       setBusy(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
     Drawer,
     {
       open,
@@ -83907,7 +84044,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
       title: "\u65B0\u5EFA\u7763\u529E\u4EFB\u52A1",
       dirty,
       onClose,
-      tools: onSwitchImport ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+      tools: onSwitchImport ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
         Button,
         {
           size: "sm",
@@ -83917,9 +84054,9 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
           children: "\u4ECE\u7EAA\u8981\u6216\u53F0\u8D26\u5BFC\u5165"
         }
       ) : null,
-      footer: /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(import_jsx_runtime42.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u53D6\u6D88" }),
-        /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+      footer: /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(import_jsx_runtime43.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u53D6\u6D88" }),
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
           Button,
           {
             variant: "primary",
@@ -83931,9 +84068,9 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
         )
       ] }),
       testId: "sup-create-drawer",
-      children: /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("form", { onSubmit: handleSubmit, style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("form", { onSubmit: handleSubmit, style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
             Combobox,
             {
               value: categoryId,
@@ -83945,7 +84082,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
               testId: "sup-create-cat"
             }
           ) }),
-          catFields.assign_date !== false ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u4EA4\u529E\u65F6\u95F4", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+          catFields.assign_date !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4EA4\u529E\u65F6\u95F4", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
             Input,
             {
               type: "date",
@@ -83957,7 +84094,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
               "data-testid": "sup-create-assign-date"
             }
           ) }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u5B8C\u6210\u65F6\u9650\uFF08\u53EF\u9009\uFF0C\u6216\u7531\u627F\u529E\u90E8\u95E8\u62DF\u5B9A\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u5B8C\u6210\u65F6\u9650\uFF08\u53EF\u9009\uFF0C\u6216\u7531\u627F\u529E\u90E8\u95E8\u62DF\u5B9A\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
             Input,
             {
               type: "date",
@@ -83970,9 +84107,9 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
             }
           ) })
         ] }),
-        catFields.l1_l2_l3 !== false ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+        catFields.l1_l2_l3 !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
               Input,
               {
                 list: "sup-create-l1-list",
@@ -83985,10 +84122,10 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
                 "data-testid": "sup-create-l1"
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("datalist", { id: "sup-create-l1-list", children: l1Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("option", { value: s }, s)) })
+            /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("datalist", { id: "sup-create-l1-list", children: l1Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("option", { value: s }, s)) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
               Input,
               {
                 list: "sup-create-l2-list",
@@ -84001,9 +84138,9 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
                 "data-testid": "sup-create-l2"
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("datalist", { id: "sup-create-l2-list", children: l2Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("option", { value: s }, s)) })
+            /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("datalist", { id: "sup-create-l2-list", children: l2Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("option", { value: s }, s)) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
             Input,
             {
               value: l3,
@@ -84016,7 +84153,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
             }
           ) })
         ] }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u4EFB\u52A1\u5185\u5BB9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4EFB\u52A1\u5185\u5BB9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
           Textarea,
           {
             rows: 4,
@@ -84029,9 +84166,9 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
             "data-testid": "sup-create-title"
           }
         ) }),
-        /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u4E3B\u529E\u90E8\u95E8\uFF08\u81F3\u5C11\u9009 1 \u4E2A\uFF09", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.map((d) => {
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4E3B\u529E\u90E8\u95E8\uFF08\u81F3\u5C11\u9009 1 \u4E2A\uFF09", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.map((d) => {
           const checked = respIds.includes(d.id);
-          return /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(
             "label",
             {
               style: {
@@ -84046,7 +84183,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
                 cursor: "pointer"
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
                   "input",
                   {
                     type: "checkbox",
@@ -84055,15 +84192,15 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
                     "data-testid": `sup-resp-${d.id}`
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("span", { children: d.name })
+                /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { children: d.name })
               ]
             },
             d.id
           );
         }) }) }),
-        catFields.coop_depts !== false ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u914D\u5408\u90E8\u95E8\uFF08\u53EF\u9009\uFF0C\u4E0E\u4E3B\u529E\u540C\u6784\u627F\u63A5\u53CD\u9988\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.filter((d) => !respIds.includes(d.id)).map((d) => {
+        catFields.coop_depts !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u914D\u5408\u90E8\u95E8\uFF08\u53EF\u9009\uFF0C\u4E0E\u4E3B\u529E\u540C\u6784\u627F\u63A5\u53CD\u9988\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: enabledDepts.filter((d) => !respIds.includes(d.id)).map((d) => {
           const checked = coopIds.includes(d.id);
-          return /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(
             "label",
             {
               style: {
@@ -84073,12 +84210,12 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
                 padding: "5px 10px",
                 borderRadius: "var(--q-r-md)",
                 background: checked ? "var(--q-brand-subtle)" : "var(--q-surface-2)",
-                color: checked ? "var(--q-brand-text)" : "var(--q-text-2)",
+                color: checked ? "var(--q-brand-text)" : "var(--q-text-1)",
                 fontSize: "var(--q-fs-body-sm)",
                 cursor: "pointer"
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
                   "input",
                   {
                     type: "checkbox",
@@ -84087,18 +84224,18 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
                     "data-testid": `sup-assist-${d.id}`
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("span", { children: d.name })
+                /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { children: d.name })
               ]
             },
             d.id
           );
         }) }) }) : null,
-        catFields.lead_leader !== false && (respIds.length > 0 || coopIds.length > 0) ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u5404\u652F\u7EBF\u7275\u5934\u9886\u5BFC\uFF08\u9ED8\u8BA4\u5E26\u51FA\u90E8\u95E8\u5206\u7BA1\u9886\u5BFC\uFF0C\u53EF\u6309\u652F\u7EBF\u6539\u6D3E\u6216\u591A\u4EBA\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("div", { className: "sup-kv-grid", children: [
+        catFields.lead_leader !== false && (respIds.length > 0 || coopIds.length > 0) ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u5404\u652F\u7EBF\u7275\u5934\u9886\u5BFC\uFF08\u9ED8\u8BA4\u5E26\u51FA\u90E8\u95E8\u5206\u7BA1\u9886\u5BFC\uFF0C\u53EF\u6309\u652F\u7EBF\u6539\u6D3E\u6216\u591A\u4EBA\u4E32\u884C\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv-grid", children: [
           ...respIds.map((did) => ({ did, tag: "\u4E3B\u529E" })),
           ...coopIds.map((did) => ({ did, tag: "\u914D\u5408" }))
         ].map(({ did, tag }) => {
           const dName = deptsById[did]?.name || `#${did}`;
-          return /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: `${tag} \xB7 ${dName}`, children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+          return /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: `${tag} \xB7 ${dName}`, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
             PersonPicker,
             {
               multiple: true,
@@ -84113,7 +84250,7 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
             }
           ) }, `${tag}-${did}`);
         }) }) }) : null,
-        catFields.issue_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u53EF\u9009\uFF0C\u591A\u4EBA\u6309\u9009\u62E9\u987A\u5E8F\u4E32\u884C\u7EC8\u5BA1\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+        catFields.issue_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u53EF\u9009\uFF0C\u591A\u4EBA\u6309\u9009\u62E9\u987A\u5E8F\u4E32\u884C\u7EC8\u5BA1\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
           PersonPicker,
           {
             multiple: true,
@@ -84127,52 +84264,21 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
             testId: "sup-create-issue-leaders"
           }
         ) }) : null,
-        customFields.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("div", { className: "sup-kv-grid", children: customFields.map((cf) => /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: cf.label, required: cf.required, children: cf.type === "select" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
-          Combobox,
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+          CustomFieldsGrid,
           {
-            allowClear: !cf.required,
-            value: extra[cf.key] || "",
-            onChange: (v) => {
-              setExtra((p) => ({ ...p, [cf.key]: v }));
-              setDirty(true);
-            },
-            options: (cf.options || []).map((o) => ({ value: o, label: o }))
-          }
-        ) : cf.type === "user" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
-          PersonPicker,
-          {
-            users: personList,
-            value: extra[cf.key] || "",
-            onChange: (v) => {
-              setExtra((p) => ({ ...p, [cf.key]: v }));
+            customFields,
+            extra,
+            personList,
+            enabledDepts,
+            onChange: (key, val) => {
+              setExtra((p) => ({ ...p, [key]: val }));
               setDirty(true);
             }
           }
-        ) : cf.type === "dept" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
-          Combobox,
-          {
-            allowClear: !cf.required,
-            searchable: true,
-            value: extra[cf.key] != null ? String(extra[cf.key]) : "",
-            onChange: (v) => {
-              setExtra((p) => ({ ...p, [cf.key]: v }));
-              setDirty(true);
-            },
-            options: enabledDepts.map((d) => ({ value: String(d.id), label: d.name }))
-          }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
-          Input,
-          {
-            type: cf.type === "date" ? "date" : cf.type === "number" ? "number" : "text",
-            value: extra[cf.key] || "",
-            onChange: (e2) => {
-              setExtra((p) => ({ ...p, [cf.key]: e2.target.value }));
-              setDirty(true);
-            }
-          }
-        ) }, cf.key)) }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("label", { style: { display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("label", { style: { display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
             Switch,
             {
               checked: included,
@@ -84184,9 +84290,9 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
               testId: "sup-create-included"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("span", { style: { fontSize: "var(--q-fs-body-sm)" }, children: "\u7EB3\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\uFF08\u672A\u7EB3\u5165\u7684\u4E00\u822C\u4E8B\u9879\u4ECD\u6B63\u5E38\u5F52\u96C6\u81F3\u5468\u6708\u62A5\uFF09" })
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { style: { fontSize: "var(--q-fs-body-sm)" }, children: "\u7EB3\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\uFF08\u672A\u7EB3\u5165\u7684\u4E00\u822C\u4E8B\u9879\u4ECD\u6B63\u5E38\u5F52\u96C6\u81F3\u5468\u6708\u62A5\uFF09" })
         ] }),
-        catFields.remark !== false ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Field, { label: "\u5907\u6CE8\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+        catFields.remark !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u5907\u6CE8\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
           Textarea,
           {
             rows: 2,
@@ -84204,14 +84310,14 @@ function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
 }
 
 // src/features/create-import/ImportDrawer.jsx
-var import_react47 = __toESM(require("react"), 1);
+var import_react48 = __toESM(require("react"), 1);
 
 // src/features/create-import/CandidateList.jsx
-var import_react46 = __toESM(require("react"), 1);
-var import_jsx_runtime43 = require("react/jsx-runtime");
+var import_react47 = __toESM(require("react"), 1);
+var import_jsx_runtime44 = require("react/jsx-runtime");
 function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }) {
   const deptOptions = depts.filter((d) => d.enabled !== false).map((d) => ({ value: d.id, label: d.name }));
-  const l1Suggestions = (0, import_react46.useMemo)(
+  const l1Suggestions = (0, import_react47.useMemo)(
     () => [...new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean))],
     [dictItems]
   );
@@ -84222,26 +84328,25 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
   const removeAt = (idx) => {
     onChange(candidates.filter((_, i) => i !== idx));
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, "data-testid": "sup-import-candidates", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("datalist", { id: "sup-cand-l1-list", children: l1Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("option", { value: s }, s)) }),
+  return /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, "data-testid": "sup-import-candidates", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("datalist", { id: "sup-cand-l1-list", children: l1Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("option", { value: s }, s)) }),
     candidates.map((cand, idx) => {
-      const badDepts = [
-        ...cand.unresolved_resp_depts || [],
-        ...cand.unresolved_coop_depts || []
-      ];
+      const badResp = (cand.unresolved_resp_depts || []).filter(Boolean);
+      const badCoop = (cand.unresolved_coop_depts || []).filter(Boolean);
+      const badDepts = [...badResp, ...badCoop.filter((u) => !badResp.includes(u))];
       const l2Subset = cand.l1_name ? (dictItems || []).filter((d) => d.l1_name === cand.l1_name) : dictItems || [];
       const l2Suggestions = [...new Set(l2Subset.map((d) => d.l2_name).filter(Boolean))];
       const l2ListId = `sup-cand-l2-list-${idx}`;
-      return /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-branch-card", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("span", { style: { fontWeight: 600 }, children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { className: "sup-branch-card", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { style: { fontWeight: 600 }, children: [
               "\u4E8B\u9879 #",
               idx + 1
             ] }),
-            cand.code ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Tag, { children: `\u547D\u4E2D\u5DF2\u6709\u7F16\u53F7 ${cand.code}\uFF08\u539F\u5730\u66F4\u65B0\uFF09` }) : /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Tag, { children: "\u65B0\u5EFA\u4E8B\u9879" })
+            cand.code ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Tag, { children: `\u547D\u4E2D\u5DF2\u6709\u7F16\u53F7 ${cand.code}\uFF08\u539F\u5730\u66F4\u65B0\uFF09` }) : /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Tag, { children: "\u65B0\u5EFA\u4E8B\u9879" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
             IconButton,
             {
               icon: "trash",
@@ -84251,8 +84356,16 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
             }
           )
         ] }),
-        badDepts.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(InlineNotice, { tone: "warn", title: `\u5B58\u5728\u672A\u81EA\u52A8\u5339\u914D\u7684\u90E8\u95E8\u7B80\u79F0\uFF1A${badDepts.join("\u3001")}`, children: "\u8BF7\u5728\u4E0B\u65B9\u4E3B\u529E\u6216\u914D\u5408\u90E8\u95E8\u4E0B\u62C9\u6846\u4E2D\u624B\u5DE5\u786E\u8BA4\u5BF9\u5E94\u90E8\u95E8\u3002" }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4EFB\u52A1\u5185\u5BB9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+        badDepts.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+          InlineNotice,
+          {
+            tone: "danger",
+            title: `\u5B58\u5728\u672A\u8BC6\u522B\u7684\u5916\u90E8\u6216\u672A\u77E5\u5355\u4F4D\uFF1A${badDepts.join("\u3001")}`,
+            testId: `sup-cand-unknown-notice-${idx}`,
+            children: "\u8BF7\u5728\u4E0B\u65B9\u4E3B\u529E\u6216\u914D\u5408\u90E8\u95E8\u4E0B\u62C9\u6846\u4E2D\u6539\u9009\u672C\u5355\u4F4D\u5408\u6CD5\u90E8\u95E8\uFF0C\u6216\u70B9\u51FB\u672A\u77E5\u5355\u4F4D\u80F6\u56CA\u53F3\u4FA7\u5173\u95ED\u6309\u94AE\u79FB\u9664\u540E\u65B9\u53EF\u53D1\u5E03\u3002"
+          }
+        ) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u4EFB\u52A1\u5185\u5BB9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
           Textarea,
           {
             rows: 2,
@@ -84260,8 +84373,8 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
             onChange: (e2) => updateAt(idx, { title: e2.target.value })
           }
         ) }),
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u2160\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
             Input,
             {
               list: "sup-cand-l1-list",
@@ -84269,8 +84382,8 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
               onChange: (e2) => updateAt(idx, { l1_name: e2.target.value })
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)(Field, { label: "\u2161\u7EA7\u5206\u7C7B", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
               Input,
               {
                 list: l2ListId,
@@ -84278,9 +84391,9 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
                 onChange: (e2) => updateAt(idx, { l2_name: e2.target.value })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("datalist", { id: l2ListId, children: l2Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("option", { value: s }, s)) })
+            /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("datalist", { id: l2ListId, children: l2Suggestions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("option", { value: s }, s)) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u2162\u7EA7\u5206\u7C7B", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
             Input,
             {
               value: cand.l3_name || "",
@@ -84288,49 +84401,77 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
             }
           ) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4E3B\u529E\u90E8\u95E8", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
-            Combobox,
-            {
-              multiple: true,
-              searchable: true,
-              value: cand.resp_dept_ids || [],
-              onChange: (vals) => {
-                const nextResp = vals.map(Number);
-                const nextRespSet = new Set(nextResp);
-                updateAt(idx, {
-                  resp_dept_ids: nextResp,
-                  coop_dept_ids: (cand.coop_dept_ids || []).filter(
-                    (id) => !nextRespSet.has(Number(id))
-                  ),
-                  dept_names: void 0,
-                  unresolved_resp_depts: []
-                });
+        /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)(Field, { label: "\u4E3B\u529E\u90E8\u95E8", required: true, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+              Combobox,
+              {
+                multiple: true,
+                searchable: true,
+                value: cand.resp_dept_ids || [],
+                onChange: (vals) => {
+                  const nextResp = vals.map(Number);
+                  const nextRespSet = new Set(nextResp);
+                  updateAt(idx, {
+                    resp_dept_ids: nextResp,
+                    coop_dept_ids: (cand.coop_dept_ids || []).filter(
+                      (id) => !nextRespSet.has(Number(id))
+                    ),
+                    dept_names: void 0,
+                    unresolved_resp_depts: []
+                  });
+                },
+                options: deptOptions,
+                placeholder: "\u9009\u62E9\u4E3B\u529E\u90E8\u95E8"
+              }
+            ),
+            badResp.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("div", { className: "sup-unknown-tags", "data-testid": `sup-cand-unknown-resp-${idx}`, children: badResp.map((u) => /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+              Tag,
+              {
+                icon: "alert",
+                className: "sup-unknown-tag",
+                onRemove: () => updateAt(idx, {
+                  unresolved_resp_depts: badResp.filter((x) => x !== u)
+                }),
+                children: `\u672A\u77E5\u4E3B\u529E\uFF1A${u}`
               },
-              options: deptOptions,
-              placeholder: "\u9009\u62E9\u4E3B\u529E\u90E8\u95E8"
-            }
-          ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u914D\u5408\u90E8\u95E8", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
-            Combobox,
-            {
-              multiple: true,
-              searchable: true,
-              value: cand.coop_dept_ids || [],
-              onChange: (vals) => updateAt(idx, {
-                coop_dept_ids: vals.map(Number).filter((id) => !(cand.resp_dept_ids || []).includes(id)),
-                assist_names: void 0,
-                unresolved_coop_depts: []
-              }),
-              options: deptOptions.filter(
-                (o) => !(cand.resp_dept_ids || []).includes(Number(o.value))
-              ),
-              placeholder: "\u53EF\u9009\u914D\u5408\u90E8\u95E8"
-            }
-          ) })
+              u
+            )) }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)(Field, { label: "\u914D\u5408\u90E8\u95E8", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+              Combobox,
+              {
+                multiple: true,
+                searchable: true,
+                value: cand.coop_dept_ids || [],
+                onChange: (vals) => updateAt(idx, {
+                  coop_dept_ids: vals.map(Number).filter((id) => !(cand.resp_dept_ids || []).includes(id)),
+                  assist_names: void 0,
+                  unresolved_coop_depts: []
+                }),
+                options: deptOptions.filter(
+                  (o) => !(cand.resp_dept_ids || []).includes(Number(o.value))
+                ),
+                placeholder: "\u53EF\u9009\u914D\u5408\u90E8\u95E8"
+              }
+            ),
+            badCoop.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("div", { className: "sup-unknown-tags", "data-testid": `sup-cand-unknown-coop-${idx}`, children: badCoop.map((u) => /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+              Tag,
+              {
+                icon: "alert",
+                className: "sup-unknown-tag",
+                onRemove: () => updateAt(idx, {
+                  unresolved_coop_depts: badCoop.filter((x) => x !== u)
+                }),
+                children: `\u672A\u77E5\u534F\u529E\uFF1A${u}`
+              },
+              u
+            )) }) : null
+          ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u4EA4\u529E\u65F6\u95F4", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u4EA4\u529E\u65F6\u95F4", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
             Input,
             {
               type: "date",
@@ -84338,7 +84479,7 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
               onChange: (e2) => updateAt(idx, { assign_date: e2.target.value })
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u5B8C\u6210\u65F6\u9650", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u5B8C\u6210\u65F6\u9650", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
             Input,
             {
               type: "date",
@@ -84346,7 +84487,7 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
               onChange: (e2) => updateAt(idx, { deadline: e2.target.value })
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u7EB3\u5165\u7763\u529E\u7EDF\u8BA1", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { style: { paddingTop: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u7EB3\u5165\u7763\u529E\u7EDF\u8BA1", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("div", { style: { paddingTop: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
             Switch,
             {
               checked: cand.included !== false,
@@ -84355,7 +84496,7 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
             }
           ) }) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Field, { label: "\u5907\u6CE8\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u5907\u6CE8\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
           Input,
           {
             value: cand.remark || "",
@@ -84369,24 +84510,31 @@ function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }
 }
 
 // src/features/create-import/ImportDrawer.jsx
-var import_jsx_runtime44 = require("react/jsx-runtime");
+var import_jsx_runtime45 = require("react/jsx-runtime");
 function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
   const { cats, depts, dictItems, personList, reload } = useSupData();
   const toast = useToast();
-  const enabledCats = (0, import_react47.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
-  const [categoryId, setCategoryId] = (0, import_react47.useState)(
-    String(initialCategoryId || enabledCats[0]?.id || "")
-  );
-  const [importId, setImportId] = (0, import_react47.useState)(initialImportId || null);
-  const [importMeta, setImportMeta] = (0, import_react47.useState)(null);
-  const [candidates, setCandidates] = (0, import_react47.useState)([]);
-  const [issueLeaders, setIssueLeaders] = (0, import_react47.useState)([]);
-  const [uploading, setUploading] = (0, import_react47.useState)(false);
-  const [extractBusy, setExtractBusy] = (0, import_react47.useState)(false);
-  const [extractErr, setExtractErr] = (0, import_react47.useState)(null);
-  const [confirmBusy, setConfirmBusy] = (0, import_react47.useState)(false);
-  const [dirty, setDirty] = (0, import_react47.useState)(false);
-  (0, import_react47.useEffect)(() => {
+  const enabledCats = (0, import_react48.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
+  const defaultCatId = initialCategoryId || enabledCats[0]?.id || "";
+  const [categoryId, setCategoryId] = (0, import_react48.useState)(String(defaultCatId));
+  const [importId, setImportId] = (0, import_react48.useState)(initialImportId || null);
+  const [importMeta, setImportMeta] = (0, import_react48.useState)(null);
+  const [candidates, setCandidates] = (0, import_react48.useState)([]);
+  const [issueLeaders, setIssueLeaders] = (0, import_react48.useState)([]);
+  const [uploading, setUploading] = (0, import_react48.useState)(false);
+  const [extractBusy, setExtractBusy] = (0, import_react48.useState)(false);
+  const [extractErr, setExtractErr] = (0, import_react48.useState)(null);
+  const [draftBusy, setDraftBusy] = (0, import_react48.useState)(false);
+  const [discardBusy, setDiscardBusy] = (0, import_react48.useState)(false);
+  const [confirmBusy, setConfirmBusy] = (0, import_react48.useState)(false);
+  const [confirmErr, setConfirmErr] = (0, import_react48.useState)(null);
+  const [dirty, setDirty] = (0, import_react48.useState)(false);
+  (0, import_react48.useEffect)(() => {
+    if (!categoryId && defaultCatId && !initialImportId) {
+      setCategoryId(String(defaultCatId));
+    }
+  }, [categoryId, defaultCatId, initialImportId]);
+  (0, import_react48.useEffect)(() => {
     if (!initialImportId) return;
     supApi(`/imports/${initialImportId}`).then((d) => {
       setImportId(d.id);
@@ -84406,6 +84554,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
     }
     setUploading(true);
     setExtractErr(null);
+    setConfirmErr(null);
     try {
       const fd = new FormData();
       fd.append("category_id", String(categoryId));
@@ -84442,6 +84591,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
   };
   const handleSaveDraft = async () => {
     if (!importId) return;
+    setDraftBusy(true);
     try {
       await supApi(`/imports/${importId}`, {
         method: "POST",
@@ -84452,6 +84602,8 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       await reload();
     } catch (err) {
       toast?.(err.message || "\u6682\u5B58\u8349\u7A3F\u5931\u8D25", "danger");
+    } finally {
+      setDraftBusy(false);
     }
   };
   const handleDiscard = async () => {
@@ -84459,6 +84611,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       onClose();
       return;
     }
+    setDiscardBusy(true);
     try {
       await supApi(`/imports/${importId}/discard`, { method: "POST", body: {} });
       setDirty(false);
@@ -84467,9 +84620,12 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       onClose();
     } catch (err) {
       toast?.(err.message || "\u653E\u5F03\u6279\u6B21\u5931\u8D25", "danger");
+    } finally {
+      setDiscardBusy(false);
     }
   };
   const handleConfirm = async () => {
+    setConfirmErr(null);
     if (!importId || candidates.length === 0) {
       toast?.("\u5019\u9009\u6E05\u5355\u4E3A\u7A7A\uFF0C\u65E0\u6CD5\u53D1\u5E03", "danger");
       return;
@@ -84477,12 +84633,25 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
     for (let i = 0; i < candidates.length; i += 1) {
       const c = candidates[i] || {};
       if (!String(c.title || "").trim()) {
-        toast?.(`\u4E8B\u9879 #${i + 1} \u7684\u4EFB\u52A1\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A`, "danger");
+        const msg = `\u4E8B\u9879 #${i + 1} \u7684\u4EFB\u52A1\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A`;
+        setConfirmErr(msg);
+        toast?.(msg, "danger");
+        return;
+      }
+      const badResp = (c.unresolved_resp_depts || []).filter(Boolean);
+      const badCoop = (c.unresolved_coop_depts || []).filter(Boolean);
+      const badAll = [...badResp, ...badCoop.filter((u) => !badResp.includes(u))];
+      if (badAll.length > 0) {
+        const msg = `\u4E8B\u9879 #${i + 1} \u4ECD\u542B\u672A\u8BC6\u522B\u7684\u672A\u77E5\u5355\u4F4D\uFF08${badAll.join("\u3001")}\uFF09\uFF0C\u8BF7\u5148\u5728\u884C\u5185\u6539\u9009\u5408\u6CD5\u90E8\u95E8\u6216\u79FB\u9664\u672A\u77E5\u5355\u4F4D\u540E\u518D\u786E\u8BA4\u53D1\u5E03`;
+        setConfirmErr(msg);
+        toast?.(msg, "danger");
         return;
       }
       const hasResp = c.resp_dept_ids && c.resp_dept_ids.length > 0 || c.dept_names && c.dept_names.length > 0;
       if (!c.code && !hasResp) {
-        toast?.(`\u4E8B\u9879 #${i + 1} \u5C1A\u672A\u9009\u62E9\u4E3B\u529E\u90E8\u95E8\uFF0C\u8BF7\u6838\u5BF9\u8865\u9F50\u540E\u518D\u786E\u8BA4\u53D1\u5E03`, "danger");
+        const msg = `\u4E8B\u9879 #${i + 1} \u5C1A\u672A\u9009\u62E9\u4E3B\u529E\u90E8\u95E8\uFF0C\u8BF7\u6838\u5BF9\u8865\u9F50\u540E\u518D\u786E\u8BA4\u53D1\u5E03`;
+        setConfirmErr(msg);
+        toast?.(msg, "danger");
         return;
       }
     }
@@ -84502,7 +84671,9 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       await reload();
       onClose();
     } catch (err) {
-      toast?.(err.message || "\u786E\u8BA4\u5165\u5E93\u5931\u8D25", "danger");
+      const msg = err.message || "\u786E\u8BA4\u5165\u5E93\u5931\u8D25";
+      setConfirmErr(msg);
+      toast?.(msg, "danger");
     } finally {
       setConfirmBusy(false);
     }
@@ -84511,7 +84682,8 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
   const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
   const previewText = importMeta?.text || importMeta?.normalized?.text || "";
   const effectiveDictItems = importMeta?.dict_items || dictItems || [];
-  return /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+  const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy;
+  return /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
     Drawer,
     {
       open,
@@ -84520,15 +84692,33 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       dirty,
       onClose,
       testId: "sup-import-drawer",
-      footer: importId ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)(import_jsx_runtime44.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Button, { variant: "danger", onClick: handleDiscard, children: "\u653E\u5F03\u672C\u6279" }),
-        /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("div", { style: { flex: 1 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Button, { variant: "secondary", onClick: handleSaveDraft, children: "\u6682\u5B58\u6838\u5BF9" }),
-        /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)(
+      footer: importId ? /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)(import_jsx_runtime45.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
+          Button,
+          {
+            variant: "danger",
+            busy: discardBusy,
+            disabled: anyFooterBusy && !discardBusy,
+            onClick: handleDiscard,
+            children: "\u653E\u5F03\u672C\u6279"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime45.jsx)("div", { style: { flex: 1 } }),
+        /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
+          Button,
+          {
+            variant: "secondary",
+            busy: draftBusy,
+            disabled: anyFooterBusy && !draftBusy,
+            onClick: handleSaveDraft,
+            children: "\u6682\u5B58\u6838\u5BF9"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)(
           Button,
           {
             variant: "primary",
-            disabled: candidates.length === 0,
+            disabled: candidates.length === 0 || anyFooterBusy && !confirmBusy,
             busy: confirmBusy,
             onClick: handleConfirm,
             "data-testid": "sup-import-confirm",
@@ -84539,10 +84729,10 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
             ]
           }
         )
-      ] }) : /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
-      children: /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
+      children: /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { className: "sup-kv-grid", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
             Combobox,
             {
               disabled: Boolean(importId),
@@ -84552,7 +84742,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
               testId: "sup-import-cat"
             }
           ) }),
-          showIssueLeader ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Field, { label: "\u6279\u6B21\u9ED8\u8BA4\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+          showIssueLeader ? /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(Field, { label: "\u6279\u6B21\u9ED8\u8BA4\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
             PersonPicker,
             {
               multiple: true,
@@ -84563,7 +84753,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
             }
           ) }) : null
         ] }),
-        !importId ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+        !importId ? /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
           FileDropzone,
           {
             label: "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08.docx / .pdf\uFF09\u6216\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF09",
@@ -84574,22 +84764,22 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
             testId: "sup-import-dropzone"
           }
         ) : null,
-        extractErr ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+        extractErr ? /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
           InlineNotice,
           {
             tone: "danger",
             title: "\u667A\u80FD\u62BD\u53D6\u672A\u80FD\u5B8C\u6210",
-            action: /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(Button, { size: "sm", variant: "secondary", busy: extractBusy, onClick: handleAiExtract, children: "\u91CD\u8BD5" }),
+            action: /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(Button, { size: "sm", variant: "secondary", busy: extractBusy, onClick: handleAiExtract, children: "\u91CD\u8BD5" }),
             children: extractErr
           }
         ) : null,
-        importId && candidates.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { className: "sup-branch-card", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("div", { style: { fontWeight: 600 }, children: "\u5DF2\u89E3\u6790\u539F\u6587\u4EF6\u5185\u5BB9" }),
-              /* @__PURE__ */ (0, import_jsx_runtime44.jsx)("div", { className: "q-subtle", children: "\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u8C03\u7528\u5927\u6A21\u578B\u6309\u6807\u51C6\u5206\u7C7B\u8BCD\u5E93\u4E0E\u90E8\u95E8\u540D\u5F55\u62C6\u89E3\u4E8B\u9879" })
+        importId && candidates.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { className: "sup-branch-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime45.jsx)("div", { style: { fontWeight: 600 }, children: "\u5DF2\u89E3\u6790\u539F\u6587\u4EF6\u5185\u5BB9" }),
+              /* @__PURE__ */ (0, import_jsx_runtime45.jsx)("div", { className: "q-subtle", children: "\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u8C03\u7528\u5927\u6A21\u578B\u6309\u6807\u51C6\u5206\u7C7B\u8BCD\u5E93\u4E0E\u90E8\u95E8\u540D\u5F55\u62C6\u89E3\u4E8B\u9879" })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
               Button,
               {
                 variant: "primary",
@@ -84600,7 +84790,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
               }
             )
           ] }),
-          previewText ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+          previewText ? /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
             "div",
             {
               className: "q-prose",
@@ -84615,14 +84805,14 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
             }
           ) : null
         ] }) : null,
-        candidates.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)(import_jsx_runtime44.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "q-section-title", children: [
+        candidates.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)(import_jsx_runtime45.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("span", { className: "q-section-title", children: [
               "\u5019\u9009\u4E8B\u9879\u6838\u5BF9\u6E05\u5355 \xB7 ",
               candidates.length,
               " \u6761"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
               Button,
               {
                 size: "sm",
@@ -84633,7 +84823,8 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
+          confirmErr ? /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(InlineNotice, { tone: "danger", title: "\u5C1A\u672A\u6EE1\u8DB3\u53D1\u5E03\u6761\u4EF6", testId: "sup-import-confirm-error", children: confirmErr }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
             CandidateList,
             {
               candidates,
@@ -84641,6 +84832,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
               dictItems: effectiveDictItems,
               onChange: (next) => {
                 setCandidates(next);
+                setConfirmErr(null);
                 setDirty(true);
               }
             }
@@ -84652,13 +84844,13 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
 }
 
 // src/features/create-import/TaskListDrawer.jsx
-var import_react48 = __toESM(require("react"), 1);
-var import_jsx_runtime45 = require("react/jsx-runtime");
+var import_react49 = __toESM(require("react"), 1);
+var import_jsx_runtime46 = require("react/jsx-runtime");
 function TaskListDrawer({ modal, onClose, onOpenTask }) {
   if (!modal) return null;
   const today = todayIsoCn();
   const list = modal.tasks || [];
-  return /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
     Drawer,
     {
       open: Boolean(modal),
@@ -84666,9 +84858,9 @@ function TaskListDrawer({ modal, onClose, onOpenTask }) {
       title: modal.title || "\u4E8B\u9879\u5217\u8868",
       onClose,
       testId: "sup-task-list-drawer",
-      children: list.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(EmptyState, { icon: "inbox", title: "\u5F53\u524D\u5206\u7C7B\u4E0B\u6682\u65E0\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime45.jsx)("div", { className: "sup-flat-list", children: list.map((t) => {
+      children: list.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(EmptyState, { icon: "inbox", title: "\u5F53\u524D\u5206\u7C7B\u4E0B\u6682\u65E0\u4E8B\u9879", desc: "\u53EF\u5173\u95ED\u62BD\u5C49\u540E\u8C03\u6574\u7B5B\u9009\u6761\u4EF6\u67E5\u770B\u66F4\u591A\u7763\u529E\u4E8B\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "sup-flat-list", children: list.map((t) => {
         const st = resolveTaskStatusMeta(t, today);
-        return /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)(
           "div",
           {
             className: "sup-todo-row",
@@ -84677,23 +84869,23 @@ function TaskListDrawer({ modal, onClose, onOpenTask }) {
               onOpenTask(t.id);
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime45.jsx)("div", { className: "q-cell-title", children: t.title }),
-                /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { className: "q-cell-meta", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime45.jsx)("span", { className: "q-mono", children: t.code }),
-                  t.resp_dept_label ? /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "q-cell-title", children: t.title }),
+                /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { className: "q-cell-meta", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("span", { className: "q-mono", children: t.code }),
+                  t.resp_dept_label ? /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("span", { children: [
                     "\xB7 ",
                     t.resp_dept_label
                   ] }) : null,
-                  t.deadline ? /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("span", { children: [
+                  t.deadline ? /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("span", { children: [
                     "\xB7 \u65F6\u9650 ",
                     t.deadline
                   ] }) : null
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime45.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(StatusDot, { tone: st.tone, label: st.label }),
-                /* @__PURE__ */ (0, import_jsx_runtime45.jsx)(Button, { size: "sm", variant: "ghost", children: "\u67E5\u770B" })
+              /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(StatusDot, { tone: st.tone, label: st.label }),
+                /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(Button, { size: "sm", variant: "ghost", children: "\u67E5\u770B" })
               ] })
             ]
           },
@@ -84705,8 +84897,8 @@ function TaskListDrawer({ modal, onClose, onOpenTask }) {
 }
 
 // src/features/cockpit/QaBar.jsx
-var import_react49 = __toESM(require("react"), 1);
-var import_jsx_runtime46 = require("react/jsx-runtime");
+var import_react50 = __toESM(require("react"), 1);
+var import_jsx_runtime47 = require("react/jsx-runtime");
 var PRESET_QUESTIONS = [
   "\u54EA\u4E9B\u90E8\u95E8\u4E3B\u529E\u4EFB\u52A1\u5B58\u5728\u8D85\u671F\uFF1F",
   "\u5404\u90E8\u95E8\u914D\u5408\u534F\u540C\u6EDE\u540E\u60C5\u51B5\u5982\u4F55\uFF1F",
@@ -84726,7 +84918,7 @@ function renderCodeAndCites(text, keyPrefix) {
     }
     const codeText = m2[2] != null ? m2[2] : `[${m2[3]}]`;
     parts.push(
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
         "code",
         {
           className: "q-mono",
@@ -84757,7 +84949,7 @@ function renderInlineMarkdown(line, keyPrefix) {
     }
     const inner23 = m2[2] != null ? m2[2] : m2[3];
     out2.push(
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("strong", { children: renderCodeAndCites(inner23, `${keyPrefix}-bi-${idx}`) }, `${keyPrefix}-b-${idx}`)
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("strong", { children: renderCodeAndCites(inner23, `${keyPrefix}-bi-${idx}`) }, `${keyPrefix}-b-${idx}`)
     );
     idx += 1;
     last = m2.index + m2[0].length;
@@ -84776,7 +84968,7 @@ function renderQaMarkdown(answer) {
     if (!listItems.length) return;
     const TagName = listType === "ol" ? "ol" : "ul";
     blocks.push(
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
         TagName,
         {
           style: {
@@ -84786,7 +84978,7 @@ function renderQaMarkdown(answer) {
             flexDirection: "column",
             gap: 4
           },
-          children: listItems.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("li", { children: renderInlineMarkdown(it, `li-${keySuffix}-${i}`) }, i))
+          children: listItems.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("li", { children: renderInlineMarkdown(it, `li-${keySuffix}-${i}`) }, i))
         },
         `lst-${keySuffix}`
       )
@@ -84804,7 +84996,7 @@ function renderQaMarkdown(answer) {
     if (headingMatch) {
       flushList(idx);
       blocks.push(
-        /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { style: { fontWeight: 600, marginTop: blocks.length ? 4 : 0 }, children: renderInlineMarkdown(headingMatch[1], `h-${idx}`) }, `h-${idx}`)
+        /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { style: { fontWeight: 600, marginTop: blocks.length ? 4 : 0 }, children: renderInlineMarkdown(headingMatch[1], `h-${idx}`) }, `h-${idx}`)
       );
       return;
     }
@@ -84824,19 +85016,19 @@ function renderQaMarkdown(answer) {
     }
     flushList(idx);
     blocks.push(
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { children: renderInlineMarkdown(trimmed, `p-${idx}`) }, `p-${idx}`)
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { children: renderInlineMarkdown(trimmed, `p-${idx}`) }, `p-${idx}`)
     );
   });
   flushList("end");
   return blocks;
 }
 function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
-  const [open, setOpen] = (0, import_react49.useState)(false);
-  const [question, setQuestion] = (0, import_react49.useState)("");
-  const [busy, setBusy] = (0, import_react49.useState)(false);
-  const [turns, setTurns] = (0, import_react49.useState)([]);
-  const bodyRef = (0, import_react49.useRef)(null);
-  (0, import_react49.useEffect)(() => {
+  const [open, setOpen] = (0, import_react50.useState)(false);
+  const [question, setQuestion] = (0, import_react50.useState)("");
+  const [busy, setBusy] = (0, import_react50.useState)(false);
+  const [turns, setTurns] = (0, import_react50.useState)([]);
+  const bodyRef = (0, import_react50.useRef)(null);
+  (0, import_react50.useEffect)(() => {
     if (!open) return void 0;
     const onKeyDown = (e2) => {
       if (e2.key !== "Escape") return;
@@ -84847,7 +85039,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, hasOverlayOpen]);
-  (0, import_react49.useEffect)(() => {
+  (0, import_react50.useEffect)(() => {
     if (open && bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }
@@ -84907,7 +85099,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
     }
   };
   if (!open) {
-    return /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(
       "button",
       {
         type: "button",
@@ -84915,17 +85107,17 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
         onClick: () => setOpen(true),
         "data-testid": "sup-qa-fab",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(Icon, { name: "message", size: 16 }),
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("span", { children: "\u7763\u529E\u95EE\u7B54" })
+          /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Icon, { name: "message", size: 16 }),
+          /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("span", { children: "\u7763\u529E\u95EE\u7B54" })
         ]
       }
     );
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { className: "sup-qa-pop", role: "dialog", "aria-label": "\u7763\u529E\u667A\u80FD\u95EE\u7B54", "data-testid": "sup-ck-qa", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { className: "sup-qa-pop__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("span", { className: "sup-panel__title", children: "\u7763\u529E\u667A\u80FD\u95EE\u7B54" }),
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        turns.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { className: "sup-qa-pop", role: "dialog", "aria-label": "\u7763\u529E\u667A\u80FD\u95EE\u7B54", "data-testid": "sup-ck-qa", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { className: "sup-qa-pop__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("span", { className: "sup-panel__title", children: "\u7763\u529E\u667A\u80FD\u95EE\u7B54" }),
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        turns.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
           Button,
           {
             size: "sm",
@@ -84935,7 +85127,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
             children: "\u6E05\u7A7A"
           }
         ) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
           IconButton,
           {
             icon: "minus",
@@ -84946,8 +85138,8 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
         )
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { ref: bodyRef, className: "sup-qa-pop__body", "data-testid": "sup-ck-qa-ans", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "sup-qa-win__presets", children: PRESET_QUESTIONS.map((pq) => /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { ref: bodyRef, className: "sup-qa-pop__body", "data-testid": "sup-ck-qa-ans", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-qa-win__presets", children: PRESET_QUESTIONS.map((pq) => /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
         "button",
         {
           type: "button",
@@ -84958,14 +85150,14 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
         },
         pq
       )) }),
-      turns.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "q-subtle", style: { lineHeight: 1.65, paddingTop: 4 }, children: "\u70B9\u51FB\u4E0A\u65B9\u5FEB\u6377\u95EE\u9898\u6216\u8F93\u5165\u7BA1\u7406\u95EE\u9898\uFF0C\u7CFB\u7EDF\u5C06\u7ED3\u5408\u60A8\u7684\u7EC4\u7EC7\u6743\u9650\u4E0E\u5F53\u524D\u7B5B\u9009\u53E3\u5F84\u5B9E\u65F6\u7A7F\u900F\u7763\u529E\u53F0\u8D26\uFF0C\u5E76\u9644\u53EF\u70B9\u51FB\u76F4\u8FBE\u7684\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u3002" }) : turns.map((turn) => /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "sup-qa-turn__q", children: turn.q }),
-        /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "sup-qa-turn", children: turn.pending ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "q-subtle", children: "\u6B63\u5728\u7ED3\u5408\u5B9E\u65F6\u53F0\u8D26\u751F\u6210\u5206\u6790\u2026" }) : turn.err ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+      turns.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "q-subtle", style: { lineHeight: 1.65, paddingTop: 4 }, children: "\u70B9\u51FB\u4E0A\u65B9\u5FEB\u6377\u95EE\u9898\u6216\u8F93\u5165\u7BA1\u7406\u95EE\u9898\uFF0C\u7CFB\u7EDF\u5C06\u7ED3\u5408\u60A8\u7684\u7EC4\u7EC7\u6743\u9650\u4E0E\u5F53\u524D\u7B5B\u9009\u53E3\u5F84\u5B9E\u65F6\u7A7F\u900F\u7763\u529E\u53F0\u8D26\uFF0C\u5E76\u9644\u53EF\u70B9\u51FB\u76F4\u8FBE\u7684\u552F\u4E00\u4EFB\u52A1\u7F16\u53F7\u3002" }) : turns.map((turn) => /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-qa-turn__q", children: turn.q }),
+        /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-qa-turn", children: turn.pending ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "q-subtle", children: "\u6B63\u5728\u7ED3\u5408\u5B9E\u65F6\u53F0\u8D26\u751F\u6210\u5206\u6790\u2026" }) : turn.err ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
           InlineNotice,
           {
             tone: "danger",
             title: "\u95EE\u7B54\u8BF7\u6C42\u672A\u6210\u529F",
-            action: /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+            action: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
               Button,
               {
                 size: "sm",
@@ -84977,8 +85169,8 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
             ),
             children: turn.err
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)(import_jsx_runtime46.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+        ) : /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(import_jsx_runtime47.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
             "div",
             {
               className: "q-prose",
@@ -84986,10 +85178,10 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
               children: renderQaMarkdown(turn.answer)
             }
           ),
-          turn.truncated ? /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("div", { className: "q-subtle", children: "\u63D0\u793A\uFF1A\u5DF2\u6309\u5173\u952E\u8BCD\u4F18\u5148\u9009\u53D6\u524D 120 \u9879\u5173\u8054\u4E8B\u9879\u751F\u6210\u5206\u6790\u3002" }) : null,
-          (turn.related_tasks || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", paddingTop: 2 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime46.jsx)("span", { className: "q-subtle", children: "\u5173\u8054\u4E8B\u9879\uFF1A" }),
-            turn.related_tasks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)(
+          turn.truncated ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "q-subtle", children: "\u63D0\u793A\uFF1A\u5DF2\u6309\u5173\u952E\u8BCD\u4F18\u5148\u9009\u53D6\u524D 120 \u9879\u5173\u8054\u4E8B\u9879\u751F\u6210\u5206\u6790\u3002" }) : null,
+          (turn.related_tasks || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", paddingTop: 2 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("span", { className: "q-subtle", children: "\u5173\u8054\u4E8B\u9879\uFF1A" }),
+            turn.related_tasks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(
               Button,
               {
                 size: "sm",
@@ -85008,7 +85200,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
         ] }) })
       ] }, turn.id))
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime46.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)(
       "form",
       {
         className: "sup-qa-pop__form",
@@ -85017,7 +85209,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
           ask(question);
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
             Input,
             {
               value: question,
@@ -85028,7 +85220,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
               "data-testid": "sup-ck-qa-input"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime46.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
             Button,
             {
               type: "submit",
@@ -85047,7 +85239,7 @@ function QaBar({ qaCtx = null, hasOverlayOpen = false, onOpenTask }) {
 }
 
 // src/app/Panel.jsx
-var import_jsx_runtime47 = require("react/jsx-runtime");
+var import_jsx_runtime48 = require("react/jsx-runtime");
 var QA_TABS = /* @__PURE__ */ new Set(["cockpit", "ledger", "todo", "mreport"]);
 function ShellInner({ t }) {
   const {
@@ -85072,23 +85264,23 @@ function ShellInner({ t }) {
     cockpitQaCtx
   } = useSupData();
   const roleProfile = useRoles(me, (todos || []).length);
-  const [activeTab, setActiveTab] = (0, import_react50.useState)(null);
+  const [activeTab, setActiveTab] = (0, import_react51.useState)(null);
   const validSet = new Set(roleProfile.tabs.map((x) => x.value));
   const currentTab = activeTab && validSet.has(activeTab) ? activeTab : roleProfile.defaultTab;
   if (unauthorized) {
     const loginHref = `${SUP_BASE}/oauth_login?next=${encodeURIComponent(window.location.pathname)}`;
-    return /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       EmptyState,
       {
         icon: "lock",
         title: "\u767B\u5F55\u72B6\u6001\u5DF2\u8FC7\u671F",
         desc: t ? t("needLogin") : "\u8BF7\u5148\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u7763\u529E\u9762\u677F\u3002",
-        action: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("a", { href: loginHref, className: "q-btn q-btn--primary q-btn--md", "data-testid": "sup-login", children: t ? t("loginPlatform") : "\u524D\u5F80\u767B\u5F55" })
+        action: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("a", { href: loginHref, className: "q-btn q-btn--primary q-btn--md", "data-testid": "sup-login", children: t ? t("loginPlatform") : "\u524D\u5F80\u767B\u5F55" })
       }
     ) }) });
   }
   if (scopeDenied) {
-    return /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       EmptyState,
       {
         icon: "shield",
@@ -85098,24 +85290,24 @@ function ShellInner({ t }) {
     ) }) });
   }
   if (loadError && !me) {
-    return /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       EmptyState,
       {
         icon: "alert",
         title: "\u7763\u529E\u9762\u677F\u52A0\u8F7D\u5931\u8D25",
         desc: loadError,
-        action: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(Button, { variant: "primary", size: "sm", onClick: reload, children: "\u91CD\u8BD5" })
+        action: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(Button, { variant: "primary", size: "sm", onClick: reload, children: "\u91CD\u8BD5" })
       }
     ) }) });
   }
   if (loading && !me) {
-    return /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(TableSkeleton, { rows: 6 }) }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(TableSkeleton, { rows: 6 }) }) });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { className: "sup-shell", "data-testid": "sup-panel", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("header", { className: "sup-head", children: /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("div", { className: "sup-head__left", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("h1", { className: "sup-head__title", children: "\u7763\u529E" }),
-      scopeName ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)("span", { className: "sup-head__scope", children: scopeName }) : null,
-      !roleProfile.singleView ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)("div", { className: "sup-shell", "data-testid": "sup-panel", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("header", { className: "sup-head", children: /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)("div", { className: "sup-head__left", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("h1", { className: "sup-head__title", children: "\u7763\u529E" }),
+      scopeName ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { className: "sup-head__scope", children: scopeName }) : null,
+      !roleProfile.singleView ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
         Tabs,
         {
           items: roleProfile.tabs,
@@ -85125,15 +85317,15 @@ function ShellInner({ t }) {
         }
       ) : null
     ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime47.jsxs)("main", { className: `sup-body ${currentTab === "cockpit" ? "sup-body--full" : ""}`.trim(), children: [
-      currentTab === "ledger" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(LedgerView, {}) : null,
-      currentTab === "todo" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(TodoView, { onNavigateTab: setActiveTab }) : null,
-      currentTab === "cockpit" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(CockpitView, {}) : null,
-      currentTab === "mreport" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(MReportView, {}) : null,
-      currentTab === "config" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(ConfigView, {}) : null,
-      currentTab === "manage" ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(OrgAdminView, {}) : null
+    /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)("main", { className: `sup-body ${currentTab === "cockpit" ? "sup-body--full" : ""}`.trim(), children: [
+      currentTab === "ledger" ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(LedgerView, {}) : null,
+      currentTab === "todo" ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(TodoView, { onNavigateTab: setActiveTab }) : null,
+      currentTab === "cockpit" ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(CockpitView, {}) : null,
+      currentTab === "mreport" ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(MReportView, {}) : null,
+      currentTab === "config" ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(ConfigView, {}) : null,
+      currentTab === "manage" ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(OrgAdminView, {}) : null
     ] }),
-    QA_TABS.has(currentTab) ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    QA_TABS.has(currentTab) ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       QaBar,
       {
         qaCtx: currentTab === "cockpit" ? cockpitQaCtx : null,
@@ -85141,8 +85333,8 @@ function ShellInner({ t }) {
         onOpenTask: openTask
       }
     ) : null,
-    activeTaskId ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(TaskDrawer, { taskId: activeTaskId, onClose: closeTask }, activeTaskId) : null,
-    createState ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    activeTaskId ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(TaskDrawer, { taskId: activeTaskId, onClose: closeTask }, activeTaskId) : null,
+    createState ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       CreateDrawer,
       {
         open: Boolean(createState),
@@ -85154,7 +85346,7 @@ function ShellInner({ t }) {
         }
       }
     ) : null,
-    importState ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    importState ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       ImportDrawer,
       {
         open: Boolean(importState),
@@ -85163,7 +85355,7 @@ function ShellInner({ t }) {
         onClose: closeImport
       }
     ) : null,
-    taskListModal ? /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(
+    taskListModal ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
       TaskListDrawer,
       {
         modal: taskListModal,
@@ -85174,11 +85366,11 @@ function ShellInner({ t }) {
   ] });
 }
 function Panel({ t }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(QinghengRoot, { style: { height: "100%", overflowY: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(DataProvider, { children: /* @__PURE__ */ (0, import_jsx_runtime47.jsx)(ShellInner, { t }) }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(QinghengRoot, { style: { height: "100%", overflowY: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(DataProvider, { children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(ShellInner, { t }) }) });
 }
 
 // src/client.jsx
-var import_jsx_runtime48 = require("react/jsx-runtime");
+var import_jsx_runtime49 = require("react/jsx-runtime");
 var SUP_STYLE_ID = "dsh-sup-qingheng-css";
 function ensureSupStyles() {
   ensureQinghengStyles();
@@ -85192,9 +85384,9 @@ function ensureSupStyles() {
   }
 }
 function SideBadge({ anchorRef, compact }) {
-  const [count2, setCount] = (0, import_react51.useState)(0);
-  const [rowEl, setRowEl] = (0, import_react51.useState)(null);
-  (0, import_react51.useEffect)(() => {
+  const [count2, setCount] = (0, import_react52.useState)(0);
+  const [rowEl, setRowEl] = (0, import_react52.useState)(null);
+  (0, import_react52.useEffect)(() => {
     let alive = true;
     const poll = () => fetch("api/dsh-web-supervision/todos", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((b) => {
       if (alive && b) setCount((b.todos || []).length);
@@ -85218,7 +85410,7 @@ function SideBadge({ anchorRef, compact }) {
       }
     };
   }, []);
-  (0, import_react51.useEffect)(() => {
+  (0, import_react52.useEffect)(() => {
     if (compact) {
       setRowEl(null);
       return;
@@ -85230,20 +85422,20 @@ function SideBadge({ anchorRef, compact }) {
   const label = count2 > 99 ? "99+" : String(count2);
   if (!compact && rowEl) {
     return (0, import_react_dom2.createPortal)(
-      /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { "data-testid": "sup-badge", style: { marginLeft: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(CountBadge, { count: label }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime49.jsx)("span", { "data-testid": "sup-badge", style: { marginLeft: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime49.jsx)(CountBadge, { count: label }) }),
       rowEl
     );
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { "data-testid": "sup-badge", className: "sup-nav-dot", title: `${count2} \u9879\u5F85\u529E` });
+  return /* @__PURE__ */ (0, import_jsx_runtime49.jsx)("span", { "data-testid": "sup-badge", className: "sup-nav-dot", title: `${count2} \u9879\u5F85\u529E` });
 }
 function PanelIcon({ size = 16 }) {
-  const ref = (0, import_react51.useRef)(null);
-  return /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)("span", { ref, style: { position: "relative", display: "inline-flex", alignItems: "center" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)("svg", { "aria-hidden": "true", width: size, height: size, viewBox: "0 0 16 16", fill: "none", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "1.8", stroke: "currentColor", strokeWidth: "1.25" }),
-      /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("path", { d: "M5.2 6.2h5.6M5.2 9.4h3.8", stroke: "currentColor", strokeWidth: "1.25", strokeLinecap: "round" })
+  const ref = (0, import_react52.useRef)(null);
+  return /* @__PURE__ */ (0, import_jsx_runtime49.jsxs)("span", { ref, style: { position: "relative", display: "inline-flex", alignItems: "center" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime49.jsxs)("svg", { "aria-hidden": "true", width: size, height: size, viewBox: "0 0 16 16", fill: "none", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime49.jsx)("rect", { x: "2.5", y: "1.5", width: "11", height: "13", rx: "1.8", stroke: "currentColor", strokeWidth: "1.25" }),
+      /* @__PURE__ */ (0, import_jsx_runtime49.jsx)("path", { d: "M5.2 6.2h5.6M5.2 9.4h3.8", stroke: "currentColor", strokeWidth: "1.25", strokeLinecap: "round" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(SideBadge, { anchorRef: ref, compact: size > 16 })
+    /* @__PURE__ */ (0, import_jsx_runtime49.jsx)(SideBadge, { anchorRef: ref, compact: size > 16 })
   ] });
 }
 var inject = ["slots", "locale"];

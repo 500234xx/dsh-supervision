@@ -161,7 +161,7 @@ export function RankingPanel({
                 </div>
             </div>
             {rows.length === 0 ? (
-                <EmptyState icon="inbox" title="当前范围暂无支线数据" />
+                <EmptyState icon="inbox" title="当前范围暂无支线数据" desc="可切换「主办履约 / 配合协同」或调整上方联动筛选条件。" />
             ) : (
                 <EChartBox
                     height={220}

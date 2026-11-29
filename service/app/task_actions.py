@@ -603,6 +603,13 @@ def build_my_actions(
                 summary_groups=summary_groups,
                 plan_summary=plan_summary,
                 change_summary=change_summary,
+                report_check=rep_obj.get("check") if rep_obj else None,
+                attachments=(
+                    (rep_obj.get("attachments") if rep_obj else None)
+                    or (ch_obj.get("attachments") if ch_obj else None)
+                    or (as_obj.get("attachments") if as_obj else None)
+                    or []
+                ),
                 prefill_note=(
                     (rep_obj.get("progress_note") if rep_obj else "")
                     or (ch_obj.get("reason") if ch_obj else "")

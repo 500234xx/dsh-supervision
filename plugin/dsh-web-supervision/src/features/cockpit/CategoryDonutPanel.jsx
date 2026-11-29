@@ -108,7 +108,7 @@ export function CategoryDonutPanel({
                 <span className="q-subtle">点击扇区筛选类别</span>
             </div>
             {data.length === 0 ? (
-                <EmptyState icon="inbox" title="暂无统计任务" />
+                <EmptyState icon="inbox" title="暂无统计任务" desc="可切换右上角「统计类别」或清除联动筛选条件。" />
             ) : (
                 <EChartBox
                     height={220}

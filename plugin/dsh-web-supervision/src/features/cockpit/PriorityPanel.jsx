@@ -67,7 +67,7 @@ export function PriorityPanel({ tasks = [], me, onOpenTask, onOpenAll, onDirecti
                 </div>
 
                 {top4.length === 0 ? (
-                    <EmptyState icon="checkCircle" title="当前筛选下无在办风险事项" />
+                    <EmptyState icon="checkCircle" title="当前筛选下无在办风险事项" desc="各项督办任务均按计划推进或已归档结项。" />
                 ) : (
                     <div className="sup-flat-list">
                         {top4.map((t) => {

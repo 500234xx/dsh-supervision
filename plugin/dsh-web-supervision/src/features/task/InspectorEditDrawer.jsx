@@ -14,6 +14,83 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { FREQ_OPTIONS } from '../../lib/status.js';
+import { CustomFieldsGrid } from './CustomFieldsGrid.jsx';
+
+function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate }) {
+    const isResp = kind === 'resp';
+    return (
+        <div className="sup-branch-card">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Tag>{isResp ? '主办' : '配合'}</Tag>
+                <span style={{ fontWeight: 600 }}>{deptName}</span>
+            </div>
+            <div className="sup-kv-grid">
+                <Field label="具体执行人">
+                    <PersonPicker
+                        users={personList}
+                        preferDeptName={deptName}
+                        value={spec.executor}
+                        onChange={(v) => onUpdate(kind, spec.dept_id, { executor: v })}
+                    />
+                </Field>
+                {catFields.supervisor_head !== false ? (
+                    <Field label="任务监管主任">
+                        <PersonPicker
+                            users={personList}
+                            preferDeptName={deptName}
+                            value={spec.supervisor_head}
+                            onChange={(v) => onUpdate(kind, spec.dept_id, { supervisor_head: v })}
+                        />
+                    </Field>
+                ) : null}
+                {catFields.dept_head !== false ? (
+                    <Field label="部门负责人">
+                        <PersonPicker
+                            users={personList}
+                            preferDeptName={deptName}
+                            value={spec.dept_head}
+                            onChange={(v) => onUpdate(kind, spec.dept_id, { dept_head: v })}
+                        />
+                    </Field>
+                ) : null}
+                {catFields.lead_leader !== false ? (
+                    <Field label="牵头领导（可多人串行）">
+                        <PersonPicker
+                            multiple
+                            users={personList}
+                            value={spec.lead_leaders}
+                            onChange={(v) => onUpdate(kind, spec.dept_id, { lead_leaders: v })}
+                        />
+                    </Field>
+                ) : null}
+                <Field label="支线时限">
+                    <Input
+                        type="date"
+                        value={spec.deadline}
+                        onChange={(e) => onUpdate(kind, spec.dept_id, { deadline: e.target.value })}
+                    />
+                </Field>
+                <Field label="反馈频率">
+                    <Combobox
+                        value={spec.freq}
+                        onChange={(v) => onUpdate(kind, spec.dept_id, { freq: v })}
+                        options={FREQ_OPTIONS}
+                    />
+                </Field>
+            </div>
+            {catFields.standard !== false ? (
+                <Field label="完成标准">
+                    <Textarea
+                        rows={2}
+                        value={spec.standard || ''}
+                        onChange={(e) => onUpdate(kind, spec.dept_id, { standard: e.target.value })}
+                        placeholder={isResp ? '本部门量化完成标准…' : '本配合部门量化完成标准…'}
+                    />
+                </Field>
+            ) : null}
+        </div>
+    );
+}
 
 function mapLineSpec(ln, fallbackRoles = {}) {
     return {
@@ -330,81 +407,17 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                             );
                         })}
                     </div>
-                    {respSpecs.map((sp) => {
-                        const dName = deptsById[sp.dept_id]?.name || `#${sp.dept_id}`;
-                        return (
-                            <div key={sp.dept_id} className="sup-branch-card">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <Tag>主办</Tag>
-                                    <span style={{ fontWeight: 600 }}>{dName}</span>
-                                </div>
-                                <div className="sup-kv-grid">
-                                    <Field label="具体执行人">
-                                        <PersonPicker
-                                            users={personList}
-                                            preferDeptName={dName}
-                                            value={sp.executor}
-                                            onChange={(v) => updateBranch('resp', sp.dept_id, { executor: v })}
-                                        />
-                                    </Field>
-                                    {catFields.supervisor_head !== false ? (
-                                        <Field label="任务监管主任">
-                                            <PersonPicker
-                                                users={personList}
-                                                preferDeptName={dName}
-                                                value={sp.supervisor_head}
-                                                onChange={(v) => updateBranch('resp', sp.dept_id, { supervisor_head: v })}
-                                            />
-                                        </Field>
-                                    ) : null}
-                                    {catFields.dept_head !== false ? (
-                                        <Field label="部门负责人">
-                                            <PersonPicker
-                                                users={personList}
-                                                preferDeptName={dName}
-                                                value={sp.dept_head}
-                                                onChange={(v) => updateBranch('resp', sp.dept_id, { dept_head: v })}
-                                            />
-                                        </Field>
-                                    ) : null}
-                                    {catFields.lead_leader !== false ? (
-                                        <Field label="牵头领导（可多人串行）">
-                                            <PersonPicker
-                                                multiple
-                                                users={personList}
-                                                value={sp.lead_leaders}
-                                                onChange={(v) => updateBranch('resp', sp.dept_id, { lead_leaders: v })}
-                                            />
-                                        </Field>
-                                    ) : null}
-                                    <Field label="支线时限">
-                                        <Input
-                                            type="date"
-                                            value={sp.deadline}
-                                            onChange={(e) => updateBranch('resp', sp.dept_id, { deadline: e.target.value })}
-                                        />
-                                    </Field>
-                                    <Field label="反馈频率">
-                                        <Combobox
-                                            value={sp.freq}
-                                            onChange={(v) => updateBranch('resp', sp.dept_id, { freq: v })}
-                                            options={FREQ_OPTIONS}
-                                        />
-                                    </Field>
-                                </div>
-                                {catFields.standard !== false ? (
-                                    <Field label="完成标准">
-                                        <Textarea
-                                            rows={2}
-                                            value={sp.standard || ''}
-                                            onChange={(e) => updateBranch('resp', sp.dept_id, { standard: e.target.value })}
-                                            placeholder="本部门量化完成标准…"
-                                        />
-                                    </Field>
-                                ) : null}
-                            </div>
-                        );
-                    })}
+                    {respSpecs.map((sp) => (
+                        <BranchSpecCard
+                            key={sp.dept_id}
+                            kind="resp"
+                            spec={sp}
+                            deptName={deptsById[sp.dept_id]?.name || `#${sp.dept_id}`}
+                            catFields={catFields}
+                            personList={personList}
+                            onUpdate={updateBranch}
+                        />
+                    ))}
                 </div>
 
                 {catFields.coop_depts !== false ? (
@@ -427,132 +440,30 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                     );
                                 })}
                         </div>
-                        {coopSpecs.map((sp) => {
-                            const dName = deptsById[sp.dept_id]?.name || `#${sp.dept_id}`;
-                            return (
-                                <div key={sp.dept_id} className="sup-branch-card">
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <Tag>配合</Tag>
-                                        <span style={{ fontWeight: 600 }}>{dName}</span>
-                                    </div>
-                                    <div className="sup-kv-grid">
-                                        <Field label="具体执行人">
-                                            <PersonPicker
-                                                users={personList}
-                                                preferDeptName={dName}
-                                                value={sp.executor}
-                                                onChange={(v) => updateBranch('coop', sp.dept_id, { executor: v })}
-                                            />
-                                        </Field>
-                                        {catFields.supervisor_head !== false ? (
-                                            <Field label="任务监管主任">
-                                                <PersonPicker
-                                                    users={personList}
-                                                    preferDeptName={dName}
-                                                    value={sp.supervisor_head}
-                                                    onChange={(v) => updateBranch('coop', sp.dept_id, { supervisor_head: v })}
-                                                />
-                                            </Field>
-                                        ) : null}
-                                        {catFields.dept_head !== false ? (
-                                            <Field label="部门负责人">
-                                                <PersonPicker
-                                                    users={personList}
-                                                    preferDeptName={dName}
-                                                    value={sp.dept_head}
-                                                    onChange={(v) => updateBranch('coop', sp.dept_id, { dept_head: v })}
-                                                />
-                                            </Field>
-                                        ) : null}
-                                        {catFields.lead_leader !== false ? (
-                                            <Field label="牵头领导（可多人串行）">
-                                                <PersonPicker
-                                                    multiple
-                                                    users={personList}
-                                                    value={sp.lead_leaders}
-                                                    onChange={(v) => updateBranch('coop', sp.dept_id, { lead_leaders: v })}
-                                                />
-                                            </Field>
-                                        ) : null}
-                                        <Field label="支线时限">
-                                            <Input
-                                                type="date"
-                                                value={sp.deadline}
-                                                onChange={(e) => updateBranch('coop', sp.dept_id, { deadline: e.target.value })}
-                                            />
-                                        </Field>
-                                        <Field label="反馈频率">
-                                            <Combobox
-                                                value={sp.freq}
-                                                onChange={(v) => updateBranch('coop', sp.dept_id, { freq: v })}
-                                                options={FREQ_OPTIONS}
-                                            />
-                                        </Field>
-                                    </div>
-                                    {catFields.standard !== false ? (
-                                        <Field label="完成标准">
-                                            <Textarea
-                                                rows={2}
-                                                value={sp.standard || ''}
-                                                onChange={(e) => updateBranch('coop', sp.dept_id, { standard: e.target.value })}
-                                                placeholder="本配合部门量化完成标准…"
-                                            />
-                                        </Field>
-                                    ) : null}
-                                </div>
-                            );
-                        })}
-                    </div>
-                ) : null}
-
-                {customFields.length > 0 ? (
-                    <div className="sup-kv-grid">
-                        {customFields.map((cf) => (
-                            <Field key={cf.key} label={cf.label} required={cf.required}>
-                                {cf.type === 'select' ? (
-                                    <Combobox
-                                        allowClear={!cf.required}
-                                        value={extra[cf.key] || ''}
-                                        onChange={(v) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: v }));
-                                            setDirty(true);
-                                        }}
-                                        options={(cf.options || []).map((o) => ({ value: o, label: o }))}
-                                    />
-                                ) : cf.type === 'user' ? (
-                                    <PersonPicker
-                                        users={personList}
-                                        value={extra[cf.key] || ''}
-                                        onChange={(v) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: v }));
-                                            setDirty(true);
-                                        }}
-                                    />
-                                ) : cf.type === 'dept' ? (
-                                    <Combobox
-                                        allowClear={!cf.required}
-                                        searchable
-                                        value={extra[cf.key] != null ? String(extra[cf.key]) : ''}
-                                        onChange={(v) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: v }));
-                                            setDirty(true);
-                                        }}
-                                        options={enabledDepts.map((d) => ({ value: String(d.id), label: d.name }))}
-                                    />
-                                ) : (
-                                    <Input
-                                        type={cf.type === 'date' ? 'date' : cf.type === 'number' ? 'number' : 'text'}
-                                        value={extra[cf.key] || ''}
-                                        onChange={(e) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: e.target.value }));
-                                            setDirty(true);
-                                        }}
-                                    />
-                                )}
-                            </Field>
+                        {coopSpecs.map((sp) => (
+                            <BranchSpecCard
+                                key={sp.dept_id}
+                                kind="coop"
+                                spec={sp}
+                                deptName={deptsById[sp.dept_id]?.name || `#${sp.dept_id}`}
+                                catFields={catFields}
+                                personList={personList}
+                                onUpdate={updateBranch}
+                            />
                         ))}
                     </div>
                 ) : null}
+
+                <CustomFieldsGrid
+                    customFields={customFields}
+                    extra={extra}
+                    personList={personList}
+                    enabledDepts={enabledDepts}
+                    onChange={(key, val) => {
+                        setExtra((p) => ({ ...p, [key]: val }));
+                        setDirty(true);
+                    }}
+                />
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

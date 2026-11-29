@@ -22,7 +22,9 @@ fs.writeFileSync(
 );
 
 const opsUiDir = path.resolve(__dirname, '../../platform/app/ops_ui');
-fs.mkdirSync(opsUiDir, { recursive: true });
-fs.writeFileSync(path.join(opsUiDir, 'qingheng.css'), fullCss, 'utf8');
+if (fs.existsSync(path.resolve(__dirname, '../../platform/app'))) {
+  fs.mkdirSync(opsUiDir, { recursive: true });
+  fs.writeFileSync(path.join(opsUiDir, 'qingheng.css'), fullCss, 'utf8');
+}
 
-console.log(`[ui-kit] Built dist/qingheng.css (${Buffer.byteLength(fullCss)} bytes) & synced ops_ui/qingheng.css`);
+console.log(`[ui-kit] Built dist/qingheng.css (${Buffer.byteLength(fullCss)} bytes)`);

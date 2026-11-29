@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Field, Tag, Textarea, useToast } from '@dsh-web/ui';
+import { Button, Field, InlineNotice, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 
 function SummaryGroupBlock({ label, tagLabel, items = [] }) {
@@ -32,7 +32,7 @@ function SummaryGroupBlock({ label, tagLabel, items = [] }) {
     );
 }
 
-export function ApproveForm({ action, onDone }) {
+export function ApproveForm({ action, onDone, onPreviewAttachment }) {
     const toast = useToast();
     const [comment, setComment] = useState('');
     const [busyAction, setBusyAction] = useState('');
@@ -113,6 +113,31 @@ export function ApproveForm({ action, onDone }) {
                     {action.prefill_status ? <strong style={{ marginRight: 8 }}>[{action.prefill_status}]</strong> : null}
                     {action.prefill_note}
                     {action.prefill_pct != null ? `（${Math.round(action.prefill_pct)}%）` : ''}
+                </div>
+            ) : null}
+
+            {action.report_check?.has_issue ? (
+                <InlineNotice
+                    tone="warn"
+                    title={`质量诊断 · ${action.report_check.category || '需关注'}`}
+                >
+                    {action.report_check.opinion || action.report_check.note}
+                </InlineNotice>
+            ) : null}
+
+            {(action.attachments || []).length > 0 && onPreviewAttachment ? (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {action.attachments.map((att) => (
+                        <Button
+                            key={att.id}
+                            size="sm"
+                            variant="secondary"
+                            icon="paperclip"
+                            onClick={() => onPreviewAttachment(att)}
+                        >
+                            {att.file_name}
+                        </Button>
+                    ))}
                 </div>
             ) : null}
 

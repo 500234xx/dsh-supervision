@@ -1,4 +1,4 @@
-"""智慧督办 2.0 业务应用发布脚本：将 dsh-web-supervision-1.0.0.tgz 发布至底座能力目录，
+"""智慧督办 2.0 业务应用发布脚本：将 dsh-web-supervision-*.tgz（当前 1.0.4）发布至底座能力目录，
 并设置组织授权范围为「信息通信分公司 (o1)」子树（默认启用），验证非信通公司人员隔离边界。
 
 用法：python3 tools/demo-toolbox-publish.py [ORIGIN] [tgz目录]

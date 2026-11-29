@@ -6,8 +6,6 @@ import os
 import secrets
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from itsdangerous import URLSafeTimedSerializer
 from sqlalchemy import create_engine, text
 
@@ -44,8 +42,6 @@ engine = create_engine(
     ),
 )
 
-app = FastAPI(title="dsh-web supervision")
-
 HUB_ADMIN_ROLE = "platform-admin"
 
 DEPT_ROLES = ("admin", "head", "leader")
@@ -63,11 +59,6 @@ class _AuthDenied(Exception):
     def __init__(self, message: str, status: int):
         self.message = message
         self.status = status
-
-
-@app.exception_handler(_AuthDenied)
-async def _auth_denied(request: Request, exc: _AuthDenied):
-    return JSONResponse({"error": exc.message}, status_code=exc.status)
 
 
 def today_cn() -> datetime.date:

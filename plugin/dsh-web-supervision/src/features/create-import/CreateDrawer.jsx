@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     Button,
     Combobox,
@@ -13,6 +13,7 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { todayIsoCn } from '../../lib/status.js';
+import { CustomFieldsGrid } from '../task/CustomFieldsGrid.jsx';
 
 export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
     const { cats, depts, dictItems, personList, reload } = useSupData();
@@ -24,6 +25,12 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const [dirty, setDirty] = useState(false);
     const [busy, setBusy] = useState(false);
     const [categoryId, setCategoryId] = useState(String(defaultCatId));
+
+    useEffect(() => {
+        if (!categoryId && defaultCatId) {
+            setCategoryId(String(defaultCatId));
+        }
+    }, [categoryId, defaultCatId]);
     const [title, setTitle] = useState('');
     const [l1, setL1] = useState('');
     const [l2, setL2] = useState('');
@@ -325,7 +332,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                 padding: '5px 10px',
                                                 borderRadius: 'var(--q-r-md)',
                                                 background: checked ? 'var(--q-brand-subtle)' : 'var(--q-surface-2)',
-                                                color: checked ? 'var(--q-brand-text)' : 'var(--q-text-2)',
+                                                color: checked ? 'var(--q-brand-text)' : 'var(--q-text-1)',
                                                 fontSize: 'var(--q-fs-body-sm)',
                                                 cursor: 'pointer',
                                             }}
@@ -388,54 +395,16 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                     </Field>
                 ) : null}
 
-                {customFields.length > 0 ? (
-                    <div className="sup-kv-grid">
-                        {customFields.map((cf) => (
-                            <Field key={cf.key} label={cf.label} required={cf.required}>
-                                {cf.type === 'select' ? (
-                                    <Combobox
-                                        allowClear={!cf.required}
-                                        value={extra[cf.key] || ''}
-                                        onChange={(v) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: v }));
-                                            setDirty(true);
-                                        }}
-                                        options={(cf.options || []).map((o) => ({ value: o, label: o }))}
-                                    />
-                                ) : cf.type === 'user' ? (
-                                    <PersonPicker
-                                        users={personList}
-                                        value={extra[cf.key] || ''}
-                                        onChange={(v) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: v }));
-                                            setDirty(true);
-                                        }}
-                                    />
-                                ) : cf.type === 'dept' ? (
-                                    <Combobox
-                                        allowClear={!cf.required}
-                                        searchable
-                                        value={extra[cf.key] != null ? String(extra[cf.key]) : ''}
-                                        onChange={(v) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: v }));
-                                            setDirty(true);
-                                        }}
-                                        options={enabledDepts.map((d) => ({ value: String(d.id), label: d.name }))}
-                                    />
-                                ) : (
-                                    <Input
-                                        type={cf.type === 'date' ? 'date' : cf.type === 'number' ? 'number' : 'text'}
-                                        value={extra[cf.key] || ''}
-                                        onChange={(e) => {
-                                            setExtra((p) => ({ ...p, [cf.key]: e.target.value }));
-                                            setDirty(true);
-                                        }}
-                                    />
-                                )}
-                            </Field>
-                        ))}
-                    </div>
-                ) : null}
+                <CustomFieldsGrid
+                    customFields={customFields}
+                    extra={extra}
+                    personList={personList}
+                    enabledDepts={enabledDepts}
+                    onChange={(key, val) => {
+                        setExtra((p) => ({ ...p, [key]: val }));
+                        setDirty(true);
+                    }}
+                />
 
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                     <Switch
