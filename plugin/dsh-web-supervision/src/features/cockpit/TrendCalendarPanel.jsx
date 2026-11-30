@@ -1,23 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { Segmented, StatusDot, getChartTokens } from '@dsh-web/ui';
+// 驾驶舱近 12 周办结趋势与本月到期日历并列组件（已办结事项自动过滤超期红标）
+import React, { useMemo } from 'react';
+import { StatusDot, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
+import { isTaskEffectivelyDone } from '../../lib/status.js';
 
-export function TrendCalendarPanel({
-    dynamicTrend = [],
-    tasks = [],
-    bounds = {},
-    roleMode = 'resp',
-    selectedDueDate = null,
-    onSelectDueDate,
-    chartTheme = 'light',
-}) {
-    const [tab, setTab] = useState('trend');
+export function TrendPanel({ dynamicTrend = [], chartTheme = 'light' }) {
     const tokens = getChartTokens(chartTheme);
 
     const trendOption = useMemo(
         () => ({
             animationDuration: 220,
-            grid: { top: 24, right: 16, bottom: 24, left: 36 },
+            grid: { top: 26, right: 16, bottom: 24, left: 36 },
             tooltip: {
                 trigger: 'axis',
                 backgroundColor: tokens.tooltipBg,
@@ -66,26 +59,47 @@ export function TrendCalendarPanel({
         [dynamicTrend, tokens],
     );
 
+    return (
+        <div className="sup-panel" data-testid="sup-ck-trend">
+            <div className="sup-panel__head">
+                <span className="sup-panel__title">近 12 周办结趋势</span>
+                <span className="q-subtle">随当前筛选实时重算</span>
+            </div>
+            <EChartBox height={206} option={trendOption} />
+        </div>
+    );
+}
+
+export function CalendarPanel({
+    tasks = [],
+    bounds = {},
+    roleMode = 'resp',
+    selectedDueDate = null,
+    onSelectDueDate,
+}) {
+    const baseStr = bounds.month_start || `${String(bounds.today || '2026-11-01').slice(0, 7)}-01`;
+    const [yy, mm] = baseStr.split('-').map(Number);
+
     const calendarCells = useMemo(() => {
-        const baseStr = bounds.month_start || `${String(bounds.today || '2026-11-01').slice(0, 7)}-01`;
-        const [yy, mm] = baseStr.split('-').map(Number);
         const daysInMonth = new Date(yy, mm, 0).getDate();
-        const firstDow = (new Date(yy, mm - 1, 1).getDay() + 6) % 7; // 周一为 0
+        const firstDow = (new Date(yy, mm - 1, 1).getDay() + 6) % 7;
 
         const byDate = {};
         for (const t of tasks) {
+            const tDone = isTaskEffectivelyDone(t);
             if (roleMode === 'coop') {
                 for (const b of t.coop_branches || []) {
                     if (b.deadline) {
+                        const bDone = tDone || b.done || b.line_status === 'line_completed' || (b.progress_pct != null && Number(b.progress_pct) >= 100);
                         byDate[b.deadline] = byDate[b.deadline] || { total: 0, overdue: 0 };
                         byDate[b.deadline].total += 1;
-                        if (b.overdue) byDate[b.deadline].overdue += 1;
+                        if (!bDone && b.overdue) byDate[b.deadline].overdue += 1;
                     }
                 }
             } else if (t.deadline) {
                 byDate[t.deadline] = byDate[t.deadline] || { total: 0, overdue: 0 };
                 byDate[t.deadline].total += 1;
-                if (t.overdue) byDate[t.deadline].overdue += 1;
+                if (!tDone && t.overdue) byDate[t.deadline].overdue += 1;
             }
         }
 
@@ -99,55 +113,40 @@ export function TrendCalendarPanel({
             cells.push({ empty: false, key: iso, iso, day: d, ...hit });
         }
         return cells;
-    }, [bounds.month_start, bounds.today, tasks, roleMode]);
+    }, [yy, mm, tasks, roleMode]);
 
     return (
-        <div className="sup-panel" data-testid="sup-ck-trend-cal">
+        <div className="sup-panel" data-testid="sup-ck-calendar">
             <div className="sup-panel__head">
-                <span className="sup-panel__title">{tab === 'trend' ? '近 12 周到期与办结趋势' : '本月到期日历'}</span>
-                <Segmented
-                    items={[
-                        { value: 'trend', label: '办结趋势' },
-                        { value: 'calendar', label: '到期日历' },
-                    ]}
-                    value={tab}
-                    onChange={setTab}
-                    testId="sup-ck-trend-switch"
-                />
+                <span className="sup-panel__title">{`本月到期日历（${yy}年${mm}月）`}</span>
+                <span className="q-subtle">点击日期过滤下方事项表</span>
             </div>
-
-            {tab === 'trend' ? (
-                <EChartBox height={220} option={trendOption} />
-            ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div className="sup-cal-grid">
-                        {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
-                            <div key={w} className="q-subtle" style={{ textAlign: 'center' }}>周{w}</div>
-                        ))}
-                        {calendarCells.map((c) =>
-                            c.empty ? (
-                                <div key={c.key} />
-                            ) : (
-                                <button
-                                    key={c.key}
-                                    type="button"
-                                    className="sup-cal-cell"
-                                    data-active={selectedDueDate === c.iso ? 'true' : undefined}
-                                    onClick={() => onSelectDueDate?.(selectedDueDate === c.iso ? null : c.iso)}
-                                >
-                                    <span className="q-mono">{c.day}</span>
-                                    {c.total > 0 ? (
-                                        <StatusDot
-                                            tone={c.overdue > 0 ? 'danger' : 'active'}
-                                            label={`${c.total}项`}
-                                        />
-                                    ) : null}
-                                </button>
-                            ),
-                        )}
-                    </div>
-                </div>
-            )}
+            <div className="sup-cal-grid">
+                {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
+                    <div key={w} className="q-subtle" style={{ textAlign: 'center' }}>{w}</div>
+                ))}
+                {calendarCells.map((c) =>
+                    c.empty ? (
+                        <div key={c.key} />
+                    ) : (
+                        <button
+                            key={c.key}
+                            type="button"
+                            className="sup-cal-cell"
+                            data-active={selectedDueDate === c.iso ? 'true' : undefined}
+                            onClick={() => onSelectDueDate?.(selectedDueDate === c.iso ? null : c.iso)}
+                        >
+                            <span className="q-mono">{c.day}</span>
+                            {c.total > 0 ? (
+                                <StatusDot
+                                    tone={c.overdue > 0 ? 'danger' : 'active'}
+                                    label={`${c.total}项`}
+                                />
+                            ) : null}
+                        </button>
+                    ),
+                )}
+            </div>
         </div>
     );
 }

@@ -1,5 +1,6 @@
+// 四档销项打分表单（保留等第预填便利，显著标注「未完成」局部退回单支线指引）
 import React, { useMemo, useState } from 'react';
-import { Button, Field, Segmented, StatusDot, Tag, Textarea, useConfirm, useToast } from '@dsh-web/ui';
+import { Button, Field, InlineNotice, Segmented, StatusDot, Tag, Textarea, useConfirm, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { SCORE_TIERS } from '../../../lib/status.js';
 
@@ -38,7 +39,7 @@ export function ScoreForm({ action, lines = [], onDone }) {
                 .join('\n');
             const ok = await confirm({
                 title: hasIncomplete ? '确认评定并退回未完成支线整改？' : '确认四档销项评定结果并归档？',
-                body: `${summaryLines}\n\n${hasIncomplete ? '未完成支线将退回继续整改，已达标支线评分自动锁定。' : '全部支线均已达标，确认后本督办事项正式归档结项。'}`,
+                body: `${summaryLines}\n\n${hasIncomplete ? '未完成支线将单独退回继续整改，已达标支线评分自动锁定。' : '全部支线均已达标，确认后本督办事项正式归档结项。'}`,
                 confirmText: hasIncomplete ? '确认并局部退回' : '确认归档',
                 cancelText: '返回核对',
             });
@@ -78,7 +79,7 @@ export function ScoreForm({ action, lines = [], onDone }) {
                 method: 'POST',
                 body: payload,
             });
-            toast?.(decision === 'approve' ? (hasIncomplete ? '已退回未达标部门继续整改' : '已完成销项评定并归档') : '已退回重报');
+            toast?.(decision === 'approve' ? (hasIncomplete ? '已单独退回未达标部门继续整改' : '已完成销项评定并归档') : '已退回重报');
             await onDone();
         } catch (err) {
             toast?.(err.message || '评定提交失败', 'danger');
@@ -135,9 +136,9 @@ export function ScoreForm({ action, lines = [], onDone }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {scoreRequired ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div className="q-subtle">
-                        请对各承办支线独立评定四档结果（评为「未完成」仅退回对应支线继续整改，已达标支线自动锁定不连坐）：
-                    </div>
+                    <InlineNotice tone="default" title="局部退回补充整改指引" testId="sup-score-bounce-guide">
+                        如需退回某部门补充整改，将该部门评为「未完成」并填写整改意见即可单独退回该支线，不影响其他达标部门。
+                    </InlineNotice>
                     {respLines.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {coopLines.length > 0 ? <div className="q-subtle" style={{ fontWeight: 600 }}>责任部门（主办）</div> : null}

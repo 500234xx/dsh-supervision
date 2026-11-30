@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import { Combobox, Field, IconButton, Input, InlineNotice, Switch, Tag, Textarea } from '@dsh-web/ui';
+import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
+import { displayCode } from '../../lib/helpers.js';
 
 export function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }) {
     const deptOptions = depts
@@ -37,6 +39,7 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                     : dictItems || [];
                 const l2Suggestions = [...new Set(l2Subset.map((d) => d.l2_name).filter(Boolean))];
                 const l2ListId = `sup-cand-l2-list-${idx}`;
+                const shownCode = displayCode(cand);
 
                 return (
                     <div key={idx} className="sup-branch-card">
@@ -44,7 +47,7 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <span style={{ fontWeight: 600 }}>事项 #{idx + 1}</span>
                                 {cand.code ? (
-                                    <Tag>{`命中已有编号 ${cand.code}（原地更新）`}</Tag>
+                                    <Tag>{`命中已有编号 ${shownCode}（原地更新）`}</Tag>
                                 ) : (
                                     <Tag>新建事项</Tag>
                                 )}
@@ -185,17 +188,15 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
 
                         <div className="sup-kv-grid">
                             <Field label="交办时间">
-                                <Input
-                                    type="date"
+                                <DatePickerCn
                                     value={cand.assign_date || ''}
-                                    onChange={(e) => updateAt(idx, { assign_date: e.target.value })}
+                                    onChange={(v) => updateAt(idx, { assign_date: v })}
                                 />
                             </Field>
                             <Field label="完成时限">
-                                <Input
-                                    type="date"
+                                <DatePickerCn
                                     value={cand.deadline || ''}
-                                    onChange={(e) => updateAt(idx, { deadline: e.target.value })}
+                                    onChange={(v) => updateAt(idx, { deadline: v })}
                                 />
                             </Field>
                             <Field label="纳入督办统计">

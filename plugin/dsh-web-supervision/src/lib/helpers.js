@@ -1,8 +1,21 @@
-// 督办前端纯函数工具：人员姓名解析、附件读取、流转时间轴组装
+// 督办前端纯函数工具：展示编号、人员姓名与串行顺位解析、附件读取、流转时间轴组装
 import { fmtTime } from '@dsh-web/ui';
 import { LINE_STATUS_LABELS, ROLE_LABELS } from './status.js';
 
 let _userMap = {};
+
+export const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+
+export function rankGlyph(idx) {
+    return CIRCLED_NUMS[idx] || `(${idx + 1})`;
+}
+
+// 统一优先展示人类易读编号 DB-YYYY-NNN，兜底底层不可变 code
+export function displayCode(taskOrItem) {
+    if (!taskOrItem) return '';
+    if (typeof taskOrItem === 'string') return taskOrItem;
+    return taskOrItem.display_code || taskOrItem.code || '';
+}
 
 export function setDirectoryUsers(users = []) {
     const next = {};
@@ -23,6 +36,14 @@ export function uNames(list = []) {
     const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
     if (!arr.length) return '—';
     return arr.map((u) => uName(u)).join('、');
+}
+
+// 多人领导串行顺位格式化：单人显示「张三」，多人显示「① 张三 → ② 李四」
+export function uSerialNames(list = []) {
+    const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    if (!arr.length) return '—';
+    if (arr.length === 1) return uName(arr[0]);
+    return arr.map((u, idx) => `${rankGlyph(idx)} ${uName(u)}`).join(' → ');
 }
 
 export function buildPersonOptions(users = [], depts = [], { respectScope = true } = {}) {
@@ -102,12 +123,12 @@ export function buildTaskTimeline(detail) {
     }
 
     for (const rep of detail.reports || []) {
-        if (rep.submitted_at) {
+        if (rep.submitted_at && rep.status !== 'voided') {
             events.push({
                 id: `rep-${rep.id}`,
                 time: rep.submitted_at,
                 actor: uName(rep.submitted_by),
-                summary: `提交${rep.dept_name ? `「${rep.dept_name}」` : ''}周期进展（${rep.report_status || '推进中'}${rep.progress_pct != null ? ` · ${Math.round(rep.progress_pct)}%` : ''}）`,
+                summary: `提交${rep.dept_name ? `「${rep.dept_name}」` : ''}进展填报（${rep.report_status || '推进中'}${rep.progress_pct != null ? ` · ${Math.round(rep.progress_pct)}%` : ''}）`,
                 comment: rep.progress_note || '',
                 tone: 'active',
             });
@@ -116,7 +137,7 @@ export function buildTaskTimeline(detail) {
 
     const stageZh = {
         accept: '承接方案',
-        report: '周期进展',
+        report: '进展填报',
         completion: '销项评定',
         change: '任务变更',
         assess: '任务考核',

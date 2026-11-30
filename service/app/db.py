@@ -137,3 +137,32 @@ def generate_task_code(conn) -> str:
         if not dup:
             return candidate
     raise RuntimeError("无法生成唯一任务编号")
+
+
+def format_display_code(task_row) -> str:
+    """生成人类易读展示编号 DB-YYYY-NNN（如 DB-2026-001）：
+    年份取 assign_date 或 created_at 前 4 位（兜底 2026），序号取 seq_no（兜底 seq / id）。
+    """
+    if task_row is None:
+        return "DB-2026-001"
+
+    def _get(k):
+        if isinstance(task_row, dict) or hasattr(task_row, "get"):
+            return task_row.get(k)
+        return getattr(task_row, k, None)
+
+    year = "2026"
+    for field in ("assign_date", "created_at"):
+        raw = str(_get(field) or "").strip()
+        cand = raw[:4]
+        if len(cand) == 4 and cand.isdigit() and 1990 <= int(cand) <= 2100:
+            year = cand
+            break
+
+    raw_seq = _get("seq_no") or _get("seq") or _get("id") or 1
+    try:
+        seq_int = max(1, int(raw_seq))
+    except (TypeError, ValueError):
+        seq_int = 1
+    return f"DB-{year}-{seq_int:03d}"
+

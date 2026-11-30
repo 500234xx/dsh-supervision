@@ -1,18 +1,27 @@
-import React, { useState } from 'react';
-import { Button, Combobox, Field, Input, Tag, Textarea, useToast } from '@dsh-web/ui';
+import React, { useMemo, useState } from 'react';
+import { Button, Combobox, Field, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { FREQ_OPTIONS } from '../../../lib/status.js';
+import { displayCode } from '../../../lib/helpers.js';
+import { DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
-export function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], onDone, onDirtyChange }) {
+export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone, onDirtyChange }) {
     const toast = useToast();
     const needStandard = catFields?.standard !== false;
     const [standard, setStandard] = useState(action.prefill_note || '');
     const [deadline, setDeadline] = useState(action.prefill_deadline || '');
     const [freq, setFreq] = useState(action.prefill_freq || 'weekly');
     const [similarCodes, setSimilarCodes] = useState(() =>
-        Array.from(new Set((initialLinkedCodes || []).filter(Boolean))),
+        Array.from(new Set((initialLinks || []).map((l) => l.code).filter(Boolean))),
     );
+    const [codeLabelMap, setCodeLabelMap] = useState(() => {
+        const m = {};
+        for (const l of initialLinks || []) {
+            if (l.code) m[l.code] = displayCode(l);
+        }
+        return m;
+    });
     const [simOpen, setSimOpen] = useState(false);
     const [busy, setBusy] = useState(false);
 
@@ -51,6 +60,11 @@ export function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], o
         }
     };
 
+    const shownChips = useMemo(
+        () => similarCodes.map((cd) => ({ code: cd, label: codeLabelMap[cd] || cd })),
+        [similarCodes, codeLabelMap],
+    );
+
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {needStandard ? (
@@ -70,14 +84,14 @@ export function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], o
 
             <div className="sup-kv-grid">
                 <Field label="本支线完成时限" required>
-                    <Input
-                        type="date"
+                    <DatePickerCn
                         value={deadline}
-                        onChange={(e) => {
-                            setDeadline(e.target.value);
+                        onChange={(v) => {
+                            setDeadline(v);
                             markDirty();
                         }}
-                        data-testid="sup-plan-deadline"
+                        allowClear={false}
+                        testId="sup-plan-deadline"
                     />
                 </Field>
                 <Field label="周期反馈频率" required>
@@ -98,16 +112,16 @@ export function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], o
                     <Button size="sm" variant="secondary" icon="link" onClick={() => setSimOpen(true)}>
                         关联相似任务
                     </Button>
-                    {similarCodes.map((cd) => (
+                    {shownChips.map(({ code, label }) => (
                         <Tag
-                            key={cd}
+                            key={code}
                             icon="link"
                             onRemove={() => {
-                                setSimilarCodes((prev) => prev.filter((x) => x !== cd));
+                                setSimilarCodes((prev) => prev.filter((x) => x !== code));
                                 markDirty();
                             }}
                         >
-                            {cd}
+                            {label}
                         </Tag>
                     ))}
                 </div>
@@ -122,8 +136,11 @@ export function PlanForm({ taskId, action, catFields, initialLinkedCodes = [], o
                     taskId={taskId}
                     deptId={action.dept_id}
                     selectedCodes={similarCodes}
-                    onSelectCode={(cd) => {
+                    onSelectCode={(cd, itemObj) => {
                         setSimilarCodes((prev) => (prev.includes(cd) ? prev : [...prev, cd]));
+                        if (itemObj) {
+                            setCodeLabelMap((prev) => ({ ...prev, [cd]: displayCode(itemObj) }));
+                        }
                         markDirty();
                     }}
                     onClose={() => setSimOpen(false)}

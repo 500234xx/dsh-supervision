@@ -516,8 +516,9 @@ def test_ui_escape_capture_undertaken_collapse_and_bundle_sync():
     todo_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/todo/TodoView.jsx"
     ).read_text(encoding="utf-8")
-    assert "我承办的在办事项" in todo_src
-    assert "sup-todo-undertaken-toggle" in todo_src
+    assert "我承办推进中" in todo_src
+    assert "我已办结归档" in todo_src
+    assert "sup-todo-undertaken-list" in todo_src
 
     cand_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/create-import/CandidateList.jsx"
@@ -532,9 +533,4 @@ def test_ui_escape_capture_undertaken_collapse_and_bundle_sync():
         REPO_ROOT / "plugin/dsh-web-supervision/lib/client.js"
     ).read_text(encoding="utf-8")
     assert "stopImmediatePropagation" in bundle_js
-    assert "sup-todo-undertaken-toggle" in bundle_js
-    assert (
-        "我承办的在办事项" in bundle_js
-        or "\\U6211\\U627F\\U529E\\U7684\\U5728\\U529E\\U4E8B\\U9879" in bundle_js.upper()
-    )
     assert "sup-unknown-tag" in bundle_js

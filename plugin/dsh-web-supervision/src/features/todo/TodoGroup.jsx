@@ -1,11 +1,12 @@
 import React from 'react';
 import { Button, CountBadge, StatusDot, Tag } from '@dsh-web/ui';
 import { ROLE_LABELS } from '../../lib/status.js';
-import { uName } from '../../lib/helpers.js';
+import { displayCode, uName } from '../../lib/helpers.js';
 
 function describeTodoMeta(item) {
     const parts = [];
-    if (item.code) parts.push({ mono: true, text: item.code });
+    const shown = displayCode(item);
+    if (shown) parts.push({ mono: true, text: shown });
     if (item.dept_name) parts.push({ text: item.dept_name });
     if (item.branch_kind === 'resp') parts.push({ tag: '主办' });
     else if (item.branch_kind === 'coop') parts.push({ tag: '配合' });
@@ -23,10 +24,10 @@ function describeTodoMeta(item) {
         } else if (item.late) {
             parts.push({ tone: 'danger', text: `逾期未报 · 截止 ${item.period_end}` });
         } else if (item.period_end) {
-            parts.push({ text: `本期截止 ${item.period_end}` });
+            parts.push({ text: `本周期至 ${item.period_end}` });
         }
     } else if (item.kind === 'mr_urge') {
-        parts.push({ tone: 'warn', text: `${item.month} 期部门月报催办` });
+        parts.push({ tone: 'warn', text: `${item.month} 期部门汇报催办` });
     } else if (item.kind === 'directive') {
         parts.push({ text: `${uName(item.author)}下达最新要求` });
     } else if (item.role) {
@@ -37,10 +38,10 @@ function describeTodoMeta(item) {
 
 function actionLabelFor(item) {
     if (item.kind === 'completion_approve' && item.score_required) return '评定';
-    if (item.kind.endsWith('_approve')) return '签批';
+    if (item.kind && item.kind.endsWith('_approve')) return '签批';
     if (item.kind === 'branch_assign') return '指派';
     if (item.kind === 'branch_plan') return '拟定方案';
-    if (item.kind === 'report_fill') return '填报';
+    if (item.kind === 'report_fill') return '填报进展';
     if (item.kind === 'mr_urge') return '去编写';
     if (item.kind === 'directive') return '知晓';
     return '处理';
@@ -63,7 +64,7 @@ export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                     const key = `${item.kind}-${item.task_id || 'mr'}-${item.step_id || item.report_id || item.directive_id || item.dept_id || idx}`;
                     const mainTitle =
                         item.kind === 'mr_urge'
-                            ? `${item.dept_name || ''} ${item.month || ''} 工作月报待提交`
+                            ? `${item.dept_name || ''} ${item.month || ''} 工作汇报待提交`
                             : item.title;
 
                     return (

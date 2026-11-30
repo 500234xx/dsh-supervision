@@ -911,18 +911,20 @@ def test_polish_action_summaries_cockpit_qa_guard_and_mreport_live_export():
         exp_docx = mreports.sup_mreport_export(11, _FakeReq())
         doc = docx.Document(io.BytesIO(exp_docx.body))
         full_text = "\n".join(p.text for p in doc.paragraphs)
-        assert "本期本部门共承担主办重点任务2项" in full_text
+        assert "上月月度会及临时部署重点工作2项" in full_text
+        assert "（详见附表）" in full_text
         assert "人工撰写的重点总结段落" in full_text
         t0_cells = [cell.text for row in doc.tables[0].rows for cell in row.cells]
-        assert "GMRLIVE00001" in t0_cells
+        assert "GMRLIVE00001" not in t0_cells, "公文五列附表严禁裸露内部 12 位任务编号"
+        assert "存量主办任务" in t0_cells
         assert "人工精修进展85%" in t0_cells
-        assert "GMRLIVE00002" in t0_cells
+        assert "期次发起后新增任务" in t0_cells
         assert "新增任务实时进展" in t0_cells
 
-    # 4) QaBar 回复正文支持 Markdown 加粗（**文本** -> <strong>）与列表换行渲染，杜绝裸露 ** 星号
-    qabar_src = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/QaBar.jsx").read_text(encoding="utf-8")
-    assert "export function renderQaMarkdown(" in qabar_src
-    assert "{renderQaMarkdown(turn.answer)}" in qabar_src
-    assert "<strong" in qabar_src
+    # 4) QaDrawer 回复正文支持 Markdown 加粗（**文本** -> <strong>）与列表换行渲染，杜绝裸露 ** 星号
+    qadrawer_src = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/QaDrawer.jsx").read_text(encoding="utf-8")
+    assert "export function renderQaMarkdown(" in qadrawer_src
+    assert "renderQaMarkdown(turn.answer" in qadrawer_src
+    assert "<strong" in qadrawer_src
 
 

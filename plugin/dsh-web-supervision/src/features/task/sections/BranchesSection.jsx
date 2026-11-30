@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button, InlineNotice, StatusDot, Tag, fmtTime, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { FREQ_LABELS, resolveBranchStatusMeta, todayIsoCn } from '../../../lib/status.js';
-import { uName, uNames } from '../../../lib/helpers.js';
+import { uName, uSerialNames } from '../../../lib/helpers.js';
 
 function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail, onPreviewAttachment }) {
     const toast = useToast();
@@ -11,7 +11,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
     const today = todayIsoCn();
     const stMeta = resolveBranchStatusMeta(branch, taskStage, today);
     const history = branch.history_reports || [];
-    const latestRep = history[0] || branch.current_report;
+    const latestRep = history[0] || branch.flow_report || branch.current_report;
 
     const triggerManualQc = async (reportId) => {
         setQcBusyId(reportId);
@@ -34,6 +34,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                     <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)' }}>{branch.dept_name}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    {branch.flow_report ? <Tag>在途签批中</Tag> : null}
                     <StatusDot tone={stMeta.tone} label={stMeta.label} />
                     {catFields?.progress_pct !== false && branch.progress_pct != null ? (
                         <span className="q-mono q-subtle">{Math.round(branch.progress_pct)}%</span>
@@ -58,7 +59,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                 {catFields?.lead_leader !== false && (branch.lead_leaders || []).length > 0 ? (
                     <>
                         <span>·</span>
-                        <span>牵头领导：{uNames(branch.lead_leaders)}</span>
+                        <span>牵头领导：{uSerialNames(branch.lead_leaders)}</span>
                     </>
                 ) : null}
                 {branch.deadline ? (
@@ -121,7 +122,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                             variant="ghost"
                             onClick={() => setShowHistory((p) => !p)}
                         >
-                            {showHistory ? '收起历史填报' : `查看历次填报（${history.length} 期）`}
+                            {showHistory ? '收起历史填报' : `查看历次填报（${history.length} 次）`}
                         </Button>
                         {isInspector && latestRep && !latestRep.check?.has_issue ? (
                             <Button
@@ -181,7 +182,7 @@ export function BranchesSection({ detail, isInspector, onReloadDetail, onPreview
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="q-section-head">
                 <span className="q-section-title">
-                    承办部门支线 · 主办 {respLines.length} / 配合 {coopLines.length}
+                    {`承办部门支线 · 主办 ${respLines.length} / 配合 ${coopLines.length}`}
                 </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

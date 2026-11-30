@@ -1,9 +1,11 @@
+// 常态随时推进填报表单：兼容已有待填单（/reports/{id}/submit）与无预生成单即时填报（/tasks/{id}/branches/{deptId}/report）
 import React, { useState } from 'react';
 import {
     Button,
     Combobox,
     Field,
     FileDropzone,
+    InlineNotice,
     Input,
     PolishDiffView,
     Switch,
@@ -15,7 +17,15 @@ import { supApi } from '../../../app/api.js';
 import { REPORT_STATUS_OPTIONS } from '../../../lib/status.js';
 import { readFilesAsAttachments } from '../../../lib/helpers.js';
 
-export function ReportForm({ action, catFields, linkedTasks = [], priorReport = null, onDone, onDirtyChange }) {
+export function ReportForm({
+    taskId,
+    action,
+    catFields,
+    linkedTasks = [],
+    priorReport = null,
+    onDone,
+    onDirtyChange,
+}) {
     const toast = useToast();
     const showPct = catFields?.progress_pct !== false;
     const firstLinkedWithNote = linkedTasks.find((l) => l.latest?.progress_note);
@@ -40,9 +50,17 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
     const handleAiPolish = async () => {
         setAiBusy(true);
         try {
-            const b = await supApi(`/reports/${action.report_id}/ai-draft`, {
+            const polishUrl =
+                action.report_id != null
+                    ? `/reports/${action.report_id}/ai-draft`
+                    : `/tasks/${taskId}/branches/${action.dept_id}/report-ai-draft`;
+            const b = await supApi(polishUrl, {
                 method: 'POST',
-                body: { rough_note: progressNote },
+                body: {
+                    rough_note: progressNote,
+                    task_id: taskId,
+                    dept_id: action.dept_id,
+                },
             });
             const d = b?.draft || b;
             setAiDiff({
@@ -99,7 +117,11 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
         }
         setSubmitBusy(true);
         try {
-            await supApi(`/reports/${action.report_id}/submit`, {
+            const submitUrl =
+                action.report_id != null
+                    ? `/reports/${action.report_id}/submit`
+                    : `/tasks/${taskId}/branches/${action.dept_id}/report`;
+            await supApi(submitUrl, {
                 method: 'POST',
                 body: {
                     report_status: reportStatus,
@@ -111,7 +133,7 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
-            toast?.('周期进展已提交审核');
+            toast?.(reportStatus === '已完成' ? '已提交结项申请进入签批' : '进展填报已提交审核');
             await onDone();
         } catch (err) {
             toast?.(err.message || '提交进展失败', 'danger');
@@ -122,7 +144,11 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
 
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {action.periods_count > 1 ? (
+            {action.period_satisfied ? (
+                <InlineNotice tone="brand" title="本周期已履约">
+                    本周期已履约，可继续补充最新进展或提报已完成。
+                </InlineNotice>
+            ) : action.periods_count > 1 ? (
                 <div className="q-subtle">
                     当前支线共有 {action.periods_count} 期未交填报单，本次提交最早待报期次（截止 {action.open_reports?.[0]?.period_end || '—'}）。
                 </div>
@@ -160,7 +186,7 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
             </div>
 
             <Field
-                label="本期完成情况"
+                label="最新工作进展与完成情况"
                 required
                 hint="可先输入关键事实要点，点击右侧「智能润色」生成规范汇报并对比采纳"
             >
@@ -218,7 +244,7 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
                         setProgressNote(e.target.value);
                         markDirty();
                     }}
-                    placeholder="请如实填写本期完成的节点工作、量化数据及交付成果…"
+                    placeholder="请如实填写完成的节点工作、量化数据及交付成果…"
                     data-testid="sup-report-note"
                 />
             </Field>
@@ -249,7 +275,7 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
             ) : null}
 
             <FileDropzone
-                label="上传本期佐证材料（可选）"
+                label="上传佐证材料（可选）"
                 hint="支持 PDF、图片、文本文档或 Office 附件"
                 multiple
                 onFiles={handleFiles}
@@ -274,11 +300,11 @@ export function ReportForm({ action, catFields, linkedTasks = [], priorReport = 
                 {linkedTasks.length > 0 ? (
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--q-fs-body-sm)' }}>
                         <Switch checked={syncLinked} onChange={setSyncLinked} label="同步更新关联任务" testId="sup-report-sync" />
-                        <span>同步更新已关联任务（{linkedTasks.length} 项）</span>
+                        <span>{`同步更新已关联任务（${linkedTasks.length} 项）`}</span>
                     </label>
                 ) : <span />}
                 <Button type="submit" variant="primary" busy={submitBusy} data-testid="sup-report-submit">
-                    提交周期填报
+                    提交进展填报
                 </Button>
             </div>
         </form>

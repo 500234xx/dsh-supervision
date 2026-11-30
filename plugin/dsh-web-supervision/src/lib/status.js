@@ -1,17 +1,10 @@
-// 督办业务阶段、支线状态、角色文案与状态点语义映射（零协议号 1.1–2.3，零硬编码颜色）
+// 督办业务阶段、支线状态、角色文案与状态点语义映射（零协议号，零硬编码颜色）
 
 export const STAGE_LABELS = {
-    pending_accept: '承接',
-    active: '推进',
+    pending_accept: '待承接',
+    active: '推进中',
     archived: '已归档',
 };
-
-export const STAGE_FILTER_OPTIONS = [
-    { value: '', label: '全部阶段' },
-    { value: 'pending_accept', label: '承接中' },
-    { value: 'active', label: '推进中' },
-    { value: 'archived', label: '已归档' },
-];
 
 export const LINE_STATUS_LABELS = {
     pending_assign: '待指派执行人',
@@ -42,16 +35,16 @@ export const FREQ_LABELS = {
 };
 
 export const FREQ_OPTIONS = [
-    { value: 'weekly', label: '按周（每周一推送，周日截止）' },
-    { value: 'monthly', label: '按月（每月 20 日推送，月末截止）' },
-    { value: 'quarterly', label: '按季（每季末月 20 日推送，季末截止）' },
+    { value: 'weekly', label: '按周（自然周内至少填报 1 次）' },
+    { value: 'monthly', label: '按月（自然月内至少填报 1 次）' },
+    { value: 'quarterly', label: '按季（自然季内至少填报 1 次）' },
 ];
 
 export const REPORT_STATUS_OPTIONS = ['推进中', '已完成', '延期', '滞后'];
 export const SCORE_TIERS = ['优秀', '良好', '合格', '未完成'];
 
 export const MREPORT_STATUS_META = {
-    draft: { label: '待编写', tone: 'idle' },
+    draft: { label: '草稿待编', tone: 'idle' },
     editing: { label: '编写中', tone: 'active' },
     submitted: { label: '已提交', tone: 'done' },
     rejected: { label: '已退回', tone: 'danger' },
@@ -73,14 +66,46 @@ export function daysUntil(deadline, refToday = todayIsoCn()) {
     return Math.round((d1.getTime() - d0.getTime()) / 86400000);
 }
 
+// 判定整单是否已归档或已 100% 办结（已办结事项绝不打超期/滞后预警标，也不弹催办要求）
+export function isTaskEffectivelyDone(task) {
+    if (!task) return false;
+    if (task.done || task.stage === 'archived') return true;
+    if (task.status === '已完成') return true;
+    if (task.progress_pct != null && Number(task.progress_pct) >= 100) return true;
+    return false;
+}
+
+export function getActiveCoopLagDepts(task) {
+    if (!task || isTaskEffectivelyDone(task)) return [];
+    const raw = task.coop_lag_depts || [];
+    if (!raw.length) return [];
+    const coopBranches = task.coop_branches || (task.branches_summary || []).filter((b) => b.kind === 'coop');
+    if (!coopBranches.length) return raw;
+    const doneDeptNames = new Set(
+        coopBranches
+            .filter(
+                (b) =>
+                    b.done ||
+                    b.line_status === 'line_completed' ||
+                    b.line_status === 'archived' ||
+                    (b.progress_pct != null && Number(b.progress_pct) >= 100),
+            )
+            .map((b) => b.dept_name)
+            .filter(Boolean),
+    );
+    if (!doneDeptNames.size) return raw;
+    return raw.filter((nm) => !doneDeptNames.has(nm));
+}
+
 export function isTaskRespOverdue(task, refToday = todayIsoCn()) {
-    if (!task || task.stage === 'archived') return false;
+    if (!task || isTaskEffectivelyDone(task)) return false;
+    if (task.overdue === true) return true;
     if ((task.overdue_resp_depts || []).length > 0) return true;
     return Boolean(task.deadline && task.deadline < refToday);
 }
 
 export function isTaskDueSoon(task, refToday = todayIsoCn()) {
-    if (!task || task.stage === 'archived' || isTaskRespOverdue(task, refToday)) return false;
+    if (!task || isTaskEffectivelyDone(task) || isTaskRespOverdue(task, refToday)) return false;
     const diff = daysUntil(task.deadline, refToday);
     return diff != null && diff >= 0 && diff <= 7;
 }
@@ -89,6 +114,9 @@ export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
     if (!task) return { tone: 'idle', label: '—' };
     if (task.stage === 'archived') {
         return { tone: 'done', label: task.score ? `已归档 · ${task.score}` : '已归档' };
+    }
+    if (isTaskEffectivelyDone(task)) {
+        return { tone: 'done', label: task.status === '已完成' ? '已完成' : '已办结（100%）' };
     }
     if (isTaskRespOverdue(task, refToday)) {
         const depts = (task.overdue_resp_depts || []).join('、');
@@ -113,7 +141,7 @@ export function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn
     if (taskStage === 'archived' || branch.line_status === 'archived') {
         return { tone: 'done', label: branch.score ? `已归档 · ${branch.score}` : '已归档' };
     }
-    if (branch.line_status === 'line_completed') {
+    if (branch.line_status === 'line_completed' || (branch.progress_pct != null && Number(branch.progress_pct) >= 100 && branch.report_status === '已完成')) {
         return { tone: 'done', label: branch.score ? `已结项 · ${branch.score}` : '本部门已结项' };
     }
     if (branch.score === '未完成' || branch.bounced_comment) {

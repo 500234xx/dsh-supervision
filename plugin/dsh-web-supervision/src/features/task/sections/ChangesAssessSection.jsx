@@ -5,7 +5,6 @@ import {
     Field,
     FileDropzone,
     InlineNotice,
-    Input,
     Modal,
     Segmented,
     StatusDot,
@@ -17,6 +16,7 @@ import {
 import { buildSupDownloadUrl, supApi } from '../../../app/api.js';
 import { FREQ_LABELS, FREQ_OPTIONS } from '../../../lib/status.js';
 import { readFilesAsAttachments, uName } from '../../../lib/helpers.js';
+import { DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
 
 export function ChangesAssessSection({
     detail,
@@ -32,7 +32,6 @@ export function ChangesAssessSection({
     const changes = detail.changes || [];
     const assessments = detail.assessments || [];
 
-    // 变更表单状态
     const [chDeptId, setChDeptId] = useState(
         myEditableLines[0]?.dept_id ? String(myEditableLines[0].dept_id) : '',
     );
@@ -47,6 +46,7 @@ export function ChangesAssessSection({
             setChDeptId(String(myEditableLines[0].dept_id));
         }
     }, [myEditableLines, chDeptId]);
+
     const [newCriteria, setNewCriteria] = useState('');
     const [newDeadline, setNewDeadline] = useState('');
     const [newFreq, setNewFreq] = useState('');
@@ -61,7 +61,6 @@ export function ChangesAssessSection({
         ? changes.find((c) => c.status === 'flow' && Number(c.dept_id) === Number(selectedBranch.dept_id))
         : changes.find((c) => c.status === 'flow');
 
-    // 考核表单状态
     const [asType, setAsType] = useState('正向激励');
     const [asNote, setAsNote] = useState('');
     const [asFiles, setAsFiles] = useState([]);
@@ -151,7 +150,7 @@ export function ChangesAssessSection({
             {changes.length > 0 ? (
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div className="q-section-head">
-                        <span className="q-section-title">变更记录 · {changes.length} 次</span>
+                        <span className="q-section-title">{`变更记录 · ${changes.length} 次`}</span>
                     </div>
                     {changes.map((c) => (
                         <div key={c.id} className="sup-branch-card">
@@ -195,7 +194,7 @@ export function ChangesAssessSection({
             {assessments.length > 0 ? (
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div className="q-section-head">
-                        <span className="q-section-title">考核记录 · {assessments.length} 次</span>
+                        <span className="q-section-title">{`考核记录 · ${assessments.length} 次`}</span>
                     </div>
                     {assessments.map((a) => (
                         <div key={a.id} className="sup-branch-card">
@@ -273,13 +272,12 @@ export function ChangesAssessSection({
                     ) : null}
                     {selectedBranch ? (
                         <div className="q-subtle">
-                            当前支线基准：时限 {selectedBranch.deadline || detail.deadline || '—'} · 频率{' '}
-                            {FREQ_LABELS[selectedBranch.freq] || '按周'}
+                            {`当前支线基准：时限 ${selectedBranch.deadline || detail.deadline || '—'} · 频率 ${FREQ_LABELS[selectedBranch.freq] || '按周'}`}
                         </div>
                     ) : null}
                     <div className="sup-kv-grid">
                         <Field label="调整完成时限（可选）">
-                            <Input type="date" value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} />
+                            <DatePickerCn value={newDeadline} onChange={setNewDeadline} />
                         </Field>
                         <Field label="调整反馈频率（可选）">
                             <Combobox

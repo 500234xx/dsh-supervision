@@ -3,6 +3,7 @@ import { InlineNotice, Tabs, Tag } from '@dsh-web/ui';
 import { AssignForm } from './actions/AssignForm.jsx';
 import { PlanForm } from './actions/PlanForm.jsx';
 import { ReportForm } from './actions/ReportForm.jsx';
+import { WithdrawReportCard } from './actions/WithdrawReportCard.jsx';
 import { ApproveForm } from './actions/ApproveForm.jsx';
 import { ScoreForm } from './actions/ScoreForm.jsx';
 import { AckForm } from './actions/AckForm.jsx';
@@ -10,9 +11,10 @@ import { AckForm } from './actions/AckForm.jsx';
 const ACTION_TITLES = {
     assign: '指派本部门执行人',
     plan: '拟定承接方案',
-    report: '提交周期进展',
+    report: '填报工作进展',
+    withdraw_report: '本期填报正在签批流转中',
     approve_accept: '签批承接方案',
-    approve_report: '审核周期填报',
+    approve_report: '审核进展填报',
     score_completion: '销项四档评定',
     approve_change: '签批任务变更',
     approve_assess: '签批任务考核',
@@ -77,7 +79,7 @@ export function MyActionCard({ detail, personList, onDone, onDirtyChange, onPrev
                     taskId={detail.id}
                     action={cur}
                     catFields={catFields}
-                    initialLinkedCodes={(detail.links || []).map((l) => l.code).filter(Boolean)}
+                    initialLinks={detail.links || []}
                     onDone={onDone}
                     onDirtyChange={onDirtyChange}
                 />
@@ -85,7 +87,8 @@ export function MyActionCard({ detail, personList, onDone, onDirtyChange, onPrev
 
             {cur.kind === 'report' ? (
                 <ReportForm
-                    key={`report-${cur.report_id}`}
+                    key={`report-${cur.dept_id}-${cur.report_id || 'instant'}`}
+                    taskId={detail.id}
                     action={cur}
                     catFields={catFields}
                     linkedTasks={detail.links || []}
@@ -96,6 +99,14 @@ export function MyActionCard({ detail, personList, onDone, onDirtyChange, onPrev
                     }
                     onDone={onDone}
                     onDirtyChange={onDirtyChange}
+                />
+            ) : null}
+
+            {cur.kind === 'withdraw_report' ? (
+                <WithdrawReportCard
+                    key={`withdraw-${cur.report_id}`}
+                    action={cur}
+                    onDone={onDone}
                 />
             ) : null}
 

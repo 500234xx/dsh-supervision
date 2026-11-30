@@ -490,12 +490,15 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
         listed = mreports.sup_mreports_list(_FakeReq(query_params={"month": cur_month}))
         mr10 = next(x for x in listed["items"] if x["dept_id"] == 10)
         det1 = mreports.sup_mreport_detail(mr10["id"], _FakeReq())
-        assert "分类" in det1["tables"][0]["columns"]
+        assert det1["tables"][0]["layout"] == "official_5col"
+        assert "任务编号" not in det1["tables"][0]["columns"]
+        assert "工作进展" in det1["tables"][0]["columns"]
         assert mr10["resp_count"] == len(det1["tables"][0]["rows"]) == 2
         assert mr10["coop_count"] == len(det1["tables"][1]["rows"]) == 0
 
         # 用户在线修改第 1 行「工作进展」并保存，随后再次 GET 详情不得被台账原值覆盖
         edited_tables = json.loads(json.dumps(det1["tables"]))
+        edited_tables[0]["rows"][0]["col5"] = "【人工精修月报定稿】已完成全量指标联调闭环"
         edited_tables[0]["rows"][0]["工作进展"] = "【人工精修月报定稿】已完成全量指标联调闭环"
         save_res = asyncio.run(mreports.sup_mreport_save(mr10["id"], _FakeReq(json_body={
             "sections": det1["sections"],
@@ -504,8 +507,9 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
         assert save_res["ok"] is True
 
         det2 = mreports.sup_mreport_detail(mr10["id"], _FakeReq())
-        saved_row = next(r for r in det2["tables"][0]["rows"] if r["任务编号"] == edited_tables[0]["rows"][0]["任务编号"])
+        saved_row = next(r for r in det2["tables"][0]["rows"] if r["_code"] == edited_tables[0]["rows"][0]["_code"])
         assert saved_row["工作进展"] == "【人工精修月报定稿】已完成全量指标联调闭环"
+        assert saved_row["col5"] == "【人工精修月报定稿】已完成全量指标联调闭环"
 
 
 def test_write_origin_csrf_guard_and_filename_path_traversal_sanitization():

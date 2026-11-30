@@ -1,11 +1,24 @@
+// 督办专责专属单主场（全景督办台）：顶部 6 格无框状态总览条直驱满宽表格 + 单行 AttentionStrip 质检与导入提醒
 import React, { useMemo, useState } from 'react';
-import { AttentionStrip, Button, Tabs } from '@dsh-web/ui';
+import { AttentionStrip, Button, MetricStrip } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl } from '../../app/api.js';
-import { isTaskDueSoon, isTaskRespOverdue, todayIsoCn } from '../../lib/status.js';
+import {
+    getActiveCoopLagDepts,
+    isTaskEffectivelyDone,
+    isTaskRespOverdue,
+    todayIsoCn,
+} from '../../lib/status.js';
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
+
+function isRiskTask(task, today) {
+    if (isTaskEffectivelyDone(task)) return false;
+    if (isTaskRespOverdue(task, today)) return true;
+    if (getActiveCoopLagDepts(task).length > 0) return true;
+    return task.status === '延期' || task.status === '滞后';
+}
 
 export function LedgerView() {
     const {
@@ -25,12 +38,10 @@ export function LedgerView() {
         openImport,
     } = useSupData();
 
-    // S1 筛选状态严格本地化在 LedgerView 内，绝不污染我的待办
+    const [statusTab, setStatusTab] = useState('all'); // 'all' | 'pending_accept' | 'active' | 'risk' | 'mine' | 'archived'
     const [catFilter, setCatFilter] = useState('all');
     const [kw, setKw] = useState('');
     const [deptId, setDeptId] = useState('');
-    const [stage, setStage] = useState('');
-    const [quickFilter, setQuickFilter] = useState('');
     const [attentionOpen, setAttentionOpen] = useState(false);
 
     const isInspector = Boolean(me?.inspector);
@@ -43,65 +54,74 @@ export function LedgerView() {
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
 
-    const catTabs = useMemo(() => {
-        const byCat = {};
-        for (const t of tasks || []) {
-            byCat[t.category_id] = (byCat[t.category_id] || 0) + 1;
-        }
-        return [
-            { value: 'all', label: '全部', count: (tasks || []).length, testId: 'sup-cat-tab-all' },
-            ...enabledCats.map((c) => ({
-                value: String(c.id),
-                label: c.name,
-                count: byCat[c.id] || 0,
-                testId: `sup-cat-tab-${c.id}`,
-            })),
-        ];
-    }, [enabledCats, tasks]);
+    const catOptions = useMemo(
+        () => enabledCats.map((c) => ({ value: String(c.id), label: c.name })),
+        [enabledCats],
+    );
 
-    const catScopedTasks = useMemo(() => {
-        if (catFilter === 'all') return tasks || [];
-        return (tasks || []).filter((t) => String(t.category_id) === String(catFilter));
-    }, [tasks, catFilter]);
-
-    const counts = useMemo(() => {
-        let active = 0;
-        let overdue = 0;
-        let coopLag = 0;
-        let dueSoon = 0;
-        let mine = 0;
-        for (const t of catScopedTasks) {
-            if (t.stage !== 'archived') active += 1;
-            if (isTaskRespOverdue(t, today)) overdue += 1;
-            if (t.stage !== 'archived' && (t.coop_lag_depts || []).length > 0) coopLag += 1;
-            if (isTaskDueSoon(t, today)) dueSoon += 1;
-            if (todoTaskIds.has(t.id) || t.held_info?.is_me) mine += 1;
-        }
-        return { active, overdue, coopLag, dueSoon, mine };
-    }, [catScopedTasks, today, todoTaskIds]);
-
-    const filteredRows = useMemo(() => {
+    const deptScopedTasks = useMemo(() => {
         const q = kw.trim().toLowerCase();
-        return catScopedTasks.filter((t) => {
+        return (tasks || []).filter((t) => {
+            if (catFilter !== 'all' && String(t.category_id) !== String(catFilter)) return false;
             if (deptId) {
                 const did = Number(deptId);
                 const inResp = (t.dept_ids || []).includes(did);
                 const inCoop = (t.coop_ids || []).includes(did);
                 if (!inResp && !inCoop) return false;
             }
-            if (stage && t.stage !== stage) return false;
-            if (quickFilter === 'active' && t.stage === 'archived') return false;
-            if (quickFilter === 'overdue' && !isTaskRespOverdue(t, today)) return false;
-            if (quickFilter === 'coop_lag' && (t.stage === 'archived' || !(t.coop_lag_depts || []).length)) return false;
-            if (quickFilter === 'due_soon' && !isTaskDueSoon(t, today)) return false;
-            if (quickFilter === 'mine' && !(todoTaskIds.has(t.id) || t.held_info?.is_me)) return false;
             if (q) {
-                const hay = `${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.l1_name || ''} ${t.l2_name || ''} ${t.l3_name || ''} ${t.remark || ''}`.toLowerCase();
+                const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.l1_name || ''} ${t.l2_name || ''} ${t.l3_name || ''} ${t.remark || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
         });
-    }, [catScopedTasks, deptId, stage, quickFilter, kw, today, todoTaskIds]);
+    }, [tasks, catFilter, deptId, kw]);
+
+    const statusCounts = useMemo(() => {
+        let pendingAccept = 0;
+        let active = 0;
+        let risk = 0;
+        let mine = 0;
+        let archived = 0;
+        for (const t of deptScopedTasks) {
+            if (t.stage === 'pending_accept') pendingAccept += 1;
+            else if (t.stage === 'active') active += 1;
+            else if (t.stage === 'archived') archived += 1;
+            if (isRiskTask(t, today)) risk += 1;
+            if (todoTaskIds.has(t.id) || t.held_info?.is_me) mine += 1;
+        }
+        return {
+            all: deptScopedTasks.length,
+            pendingAccept,
+            active,
+            risk,
+            mine,
+            archived,
+        };
+    }, [deptScopedTasks, today, todoTaskIds]);
+
+    const metricItems = useMemo(
+        () => [
+            { key: 'all', label: '全部', value: statusCounts.all, testId: 'sup-ledger-kpi-all' },
+            { key: 'pending_accept', label: '待承接', value: statusCounts.pendingAccept, testId: 'sup-ledger-kpi-pending' },
+            { key: 'active', label: '推进中', value: statusCounts.active, tone: 'brand', testId: 'sup-ledger-kpi-active' },
+            { key: 'risk', label: '超期 / 滞后', value: statusCounts.risk, tone: 'danger', testId: 'sup-ledger-kpi-risk' },
+            { key: 'mine', label: '待我处理', value: statusCounts.mine, tone: 'warn', testId: 'sup-ledger-kpi-mine' },
+            { key: 'archived', label: '已归档', value: statusCounts.archived, testId: 'sup-ledger-kpi-archived' },
+        ],
+        [statusCounts],
+    );
+
+    const filteredRows = useMemo(() => {
+        return deptScopedTasks.filter((t) => {
+            if (statusTab === 'pending_accept') return t.stage === 'pending_accept';
+            if (statusTab === 'active') return t.stage === 'active';
+            if (statusTab === 'risk') return isRiskTask(t, today);
+            if (statusTab === 'mine') return todoTaskIds.has(t.id) || Boolean(t.held_info?.is_me);
+            if (statusTab === 'archived') return t.stage === 'archived';
+            return true;
+        });
+    }, [deptScopedTasks, statusTab, today, todoTaskIds]);
 
     const deptOptions = useMemo(
         () =>
@@ -114,10 +134,10 @@ export function LedgerView() {
     const attentionSegments = useMemo(() => {
         const segs = [];
         if (attention.length > 0) {
-            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条填报需关注` });
+            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条填报质量需关注` });
         }
         if (pendingImports.length > 0) {
-            segs.push({ key: 'imp', tone: 'active', label: `${pendingImports.length} 批纪要待核对` });
+            segs.push({ key: 'imp', tone: 'active', label: `${pendingImports.length} 批纪要待核对入库` });
         }
         return segs;
     }, [attention.length, pendingImports.length]);
@@ -127,7 +147,7 @@ export function LedgerView() {
         if (catFilter !== 'all') {
             params.set('category_id', String(catFilter));
         }
-        if (kw || deptId || stage || quickFilter) {
+        if (kw || deptId || statusTab !== 'all') {
             params.set('ids', filteredRows.length > 0 ? filteredRows.map((r) => r.id).join(',') : 'none');
         }
         const qs = params.toString();
@@ -136,59 +156,43 @@ export function LedgerView() {
 
     const resetFilters = () => {
         setKw('');
+        setCatFilter('all');
         setDeptId('');
-        setStage('');
-        setQuickFilter('');
+        setStatusTab('all');
     };
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-view-body-ledger">
-            <div className="sup-subhead">
-                <Tabs
-                    size="sm"
-                    items={catTabs}
-                    value={catFilter}
-                    onChange={setCatFilter}
-                    testId="sup-ledger-cat-tabs"
-                />
-                {isInspector ? (
-                    <Button
-                        variant="primary"
-                        icon="plus"
-                        data-testid="sup-create"
-                        onClick={() => openCreate(catFilter !== 'all' ? Number(catFilter) : null)}
-                    >
-                        新建任务
-                    </Button>
-                ) : null}
-            </div>
-
-            <LedgerToolbar
-                kw={kw}
-                onKwChange={setKw}
-                deptId={deptId}
-                onDeptChange={setDeptId}
-                stage={stage}
-                onStageChange={setStage}
-                quickFilter={quickFilter}
-                onQuickFilterChange={setQuickFilter}
-                counts={counts}
-                deptOptions={deptOptions}
-                isInspector={isInspector}
-                filteredCount={filteredRows.length}
-                onOpenImport={() => openImport({ categoryId: catFilter !== 'all' ? Number(catFilter) : null })}
-                onExport={handleExport}
-                onReset={resetFilters}
+            <MetricStrip
+                items={metricItems}
+                activeKey={statusTab}
+                onSelect={(k) => setStatusTab(k || 'all')}
+                className="sup-metrics-compact"
+                testId="sup-ledger-kpis"
             />
 
             {isInspector && attentionSegments.length > 0 ? (
                 <AttentionStrip
                     segments={attentionSegments}
-                    actionText="查看诊断"
+                    actionText="查看诊断与待入库批次"
                     onClick={() => setAttentionOpen(true)}
                     testId="sup-attention-strip"
                 />
             ) : null}
+
+            <LedgerToolbar
+                kw={kw}
+                onKwChange={setKw}
+                catFilter={catFilter}
+                onCatChange={setCatFilter}
+                catOptions={catOptions}
+                deptId={deptId}
+                onDeptChange={setDeptId}
+                deptOptions={deptOptions}
+                filteredCount={filteredRows.length}
+                onExport={handleExport}
+                onReset={resetFilters}
+            />
 
             <LedgerTable
                 rows={filteredRows}
@@ -200,9 +204,24 @@ export function LedgerView() {
                 onOpenTask={openTask}
                 emptyAction={
                     isInspector ? (
-                        <Button variant="primary" size="sm" icon="plus" onClick={() => openCreate()}>
-                            新建任务
-                        </Button>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                icon="upload"
+                                onClick={() => openImport({ categoryId: catFilter !== 'all' ? Number(catFilter) : null })}
+                            >
+                                导入纪要/台账
+                            </Button>
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                icon="plus"
+                                onClick={() => openCreate(catFilter !== 'all' ? Number(catFilter) : null)}
+                            >
+                                新建任务
+                            </Button>
+                        </div>
                     ) : null
                 }
             />

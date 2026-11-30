@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Button, Drawer, EmptyState, StatusDot, fmtTime } from '@dsh-web/ui';
+import { displayCode } from '../../lib/helpers.js';
 
 export function AttentionPanel({
     open,
@@ -17,6 +18,7 @@ export function AttentionPanel({
                 map.set(tid, {
                     task_id: tid,
                     code: item.code || '',
+                    display_code: item.display_code || '',
                     title: item.title || '',
                     items: [],
                 });
@@ -83,7 +85,7 @@ export function AttentionPanel({
                                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                                     <div style={{ minWidth: 0 }}>
                                         <div className="q-cell-meta">
-                                            <span className="q-mono">{grp.code}</span>
+                                            <span className="q-mono">{displayCode(grp)}</span>
                                         </div>
                                         <div className="q-cell-title">{grp.title}</div>
                                     </div>

@@ -15,6 +15,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.ai_assist import (
+    sup_branch_report_ai_draft,
     sup_import_ai_extract,
     sup_mreport_ai_draft,
     sup_report_ai_draft,
@@ -80,9 +81,11 @@ from app.reports import (
     _run_report_cycle,
     _seed_hook,
     sup_attention,
+    sup_branch_report_submit,
     sup_report_ai_check,
     sup_report_detail,
     sup_report_submit,
+    sup_report_withdraw,
     sup_reports,
 )
 from app.tasks_flow import (
@@ -159,6 +162,8 @@ def _register_routes() -> None:
         ("/api/supervision/tasks/{task_id}", sup_delete_task, ["DELETE"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/assign", sup_branch_assign, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/plan", sup_branch_plan, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/report", sup_branch_report_submit, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/report-ai-draft", sup_branch_report_ai_draft, ["POST"]),
         ("/api/supervision/tasks/{task_id}/link-candidates", sup_link_candidates, ["GET"]),
         ("/api/supervision/tasks/{task_id}/similar-recommend", sup_similar_recommend, ["POST"]),
         ("/api/supervision/tasks/{task_id}/links", sup_link_create, ["POST"]),
@@ -199,6 +204,7 @@ def _register_routes() -> None:
         ("/api/supervision/reports", sup_reports, ["GET"]),
         ("/api/supervision/reports/{report_id}", sup_report_detail, ["GET"]),
         ("/api/supervision/reports/{report_id}/submit", sup_report_submit, ["POST"]),
+        ("/api/supervision/reports/{report_id}/withdraw", sup_report_withdraw, ["POST"]),
         ("/api/supervision/reports/{report_id}/ai-draft", sup_report_ai_draft, ["POST"]),
         ("/api/supervision/reports/{report_id}/ai-check", sup_report_ai_check, ["POST"]),
         ("/api/supervision/imports", sup_import_create, ["POST"]),

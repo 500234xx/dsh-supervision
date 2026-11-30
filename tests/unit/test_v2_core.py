@@ -209,15 +209,14 @@ def test_item2_llm_reasoning_effort_minimal_and_400_retry(monkeypatch):
 
 def test_item3_and_4_cockpit_invariants_and_qa_filters():
     ck_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx").read_text(encoding="utf-8")
-    dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/WeeklyDueDrawer.jsx").read_text(encoding="utf-8")
+    dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/DueApprovalDrawer.jsx").read_text(encoding="utf-8")
 
-    # 1) 顶部第1格总数 === 五类环图之和（均基于 visibleCatIds 过滤后的同一批 filteredTasks 去重）
+    # 1) 顶部指标条按筛选子集实时重算（首格待我签批 + report_ledger 动态按时反馈率 + visibleCatIds 去重）
     assert "!visibleCatIds.has(tk.category_id)" in ck_jsx
     assert "督办事项总数" in ck_jsx
-    assert "value: kpi.total" in ck_jsx
-    assert "${kpi.weeklyDone}/${kpi.weeklyTotal}" in ck_jsx
-    assert "const dynamicTrend = useMemo" in ck_jsx
-    assert "本期已审结" in dock_jsx
+    assert "待我签批" in ck_jsx
+    assert "report_ledger" in ck_jsx
+    assert "batch-approve" in dock_jsx or "steps" in dock_jsx
 
     # 2) 驾驶舱内嵌问答严格遵循 view_mode + role_mode + filter
     sample_slice = {
@@ -326,9 +325,10 @@ def test_item7_and_8_labels_roles_single_view_and_catalog_endpoints():
 
     roles_js = (REPO_ROOT / "plugin/dsh-web-supervision/src/app/useRoles.js").read_text(encoding="utf-8")
     assert "(isDeptHead || isDeptAdmin || isSupervisorHead)" in roles_js
-    assert "tabs = [todoTab];" in roles_js
-    assert "tabs = [manageTab, cockpitTab, ledgerTab];" in roles_js
-    assert "configTab" in roles_js
+    assert "homeView = 'todo';" in roles_js
+    assert "homeView = 'dept';" in roles_js
+    assert "homeView = 'cockpit';" in roles_js
+    assert "canConfig" in roles_js
 
     org_setup = (REPO_ROOT / "tools/demo-org-setup.py").read_text(encoding="utf-8")
     assert '"技术发展部": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"}' in org_setup

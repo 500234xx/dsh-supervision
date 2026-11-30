@@ -1,37 +1,45 @@
+// 周报 + 月报双周期自动就绪工作台（移除手动发起按钮，纯中文月份/周次切换，本部门与有事项部门自动置顶）
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Input, useToast } from '@dsh-web/ui';
+import { Button, Segmented, useToast } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { todayIsoCn } from '../../lib/status.js';
+import { currentIsoWeekCn, MonthPickerCn, WeekPickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { MReportList } from './MReportList.jsx';
 import { MReportEditor } from './MReportEditor.jsx';
 
 export function MReportView() {
-    const { me, refreshTick, reload, jumpMReportId, setJumpMReportId } = useSupData();
+    const { me, refreshTick, reload, openTask, jumpMReportId, setJumpMReportId } = useSupData();
     const toast = useToast();
 
-    const [month, setMonth] = useState(() => todayIsoCn().slice(0, 7));
+    const [periodType, setPeriodType] = useState('monthly'); // 'monthly' | 'weekly'
+    const [monthPeriod, setMonthPeriod] = useState(() => todayIsoCn().slice(0, 7));
+    const [weekPeriod, setWeekPeriod] = useState(() => currentIsoWeekCn());
+    const [periodLabel, setPeriodLabel] = useState('');
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [issueBusy, setIssueBusy] = useState(false);
     const [urgeAllBusy, setUrgeAllBusy] = useState(false);
     const [urgingId, setUrgingId] = useState(null);
     const [editorId, setEditorId] = useState(null);
 
     const isInspector = Boolean(me?.inspector);
+    const activePeriod = periodType === 'weekly' ? weekPeriod : monthPeriod;
 
     const loadList = useCallback(async () => {
         setLoading(true);
         try {
-            const qs = month ? `?month=${encodeURIComponent(month)}` : '';
-            const res = await supApi(`/mreports${qs}`);
+            const params = new URLSearchParams();
+            params.set('period_type', periodType);
+            if (activePeriod) params.set('period', activePeriod);
+            const res = await supApi(`/mreports?${params.toString()}`);
             setItems(res.items || []);
+            setPeriodLabel(res.period_label || '');
         } catch (err) {
             toast?.(err.message || '加载周月报列表失败', 'danger');
         } finally {
             setLoading(false);
         }
-    }, [month, toast]);
+    }, [periodType, activePeriod, toast]);
 
     useEffect(() => {
         loadList();
@@ -44,24 +52,17 @@ export function MReportView() {
         }
     }, [jumpMReportId, setJumpMReportId]);
 
-    const handleCreateIssue = async () => {
-        if (!month) return;
-        setIssueBusy(true);
-        try {
-            await supApi('/mreport/issues', { method: 'POST', body: { month } });
-            toast?.(`已发起 ${month} 期各部门周月报`);
-            await loadList();
-        } catch (err) {
-            toast?.(err.message || '发起月报期次失败', 'danger');
-        } finally {
-            setIssueBusy(false);
-        }
-    };
-
     const handleUrgeAll = async () => {
         setUrgeAllBusy(true);
         try {
-            const res = await supApi('/mreport/urge-all', { method: 'POST', body: { month } });
+            const res = await supApi('/mreport/urge-all', {
+                method: 'POST',
+                body: {
+                    period_type: periodType,
+                    period: activePeriod,
+                    month: activePeriod,
+                },
+            });
             toast?.(`已向 ${res.urged_count || 0} 个未提交部门发送催办提醒`);
             await loadList();
         } catch (err) {
@@ -87,43 +88,53 @@ export function MReportView() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-view-body-mreport">
             <div className="sup-subhead">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <span style={{ fontSize: 'var(--q-fs-body-sm)', color: 'var(--q-text-2)' }}>汇报月份</span>
-                    <Input
-                        type="month"
-                        value={month}
-                        onChange={(e) => setMonth(e.target.value)}
-                        style={{ width: 168 }}
-                        data-testid="sup-mr-month"
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <Segmented
+                        items={[
+                            { value: 'monthly', label: '月报', testId: 'sup-mr-tab-monthly' },
+                            { value: 'weekly', label: '周报', testId: 'sup-mr-tab-weekly' },
+                        ]}
+                        value={periodType}
+                        onChange={setPeriodType}
+                        testId="sup-mr-period-type"
                     />
+
+                    {periodType === 'monthly' ? (
+                        <MonthPickerCn
+                            value={monthPeriod}
+                            onChange={setMonthPeriod}
+                            testId="sup-mr-month"
+                        />
+                    ) : (
+                        <WeekPickerCn
+                            value={weekPeriod}
+                            onChange={setWeekPeriod}
+                            testId="sup-mr-week"
+                        />
+                    )}
+
+                    <span className="q-subtle">
+                        各部门本期草稿已自动就绪，本部门及有督办事项部门默认置顶
+                    </span>
                 </div>
 
                 {isInspector ? (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                        <Button
-                            variant="secondary"
-                            busy={urgeAllBusy}
-                            disabled={items.every((i) => i.status === 'submitted') || items.length === 0}
-                            onClick={handleUrgeAll}
-                            data-testid="sup-mr-urge-all"
-                        >
-                            催办未交部门
-                        </Button>
-                        <Button
-                            variant="primary"
-                            icon="plus"
-                            busy={issueBusy}
-                            onClick={handleCreateIssue}
-                            data-testid="sup-mr-issue-create"
-                        >
-                            发起本期月报
-                        </Button>
-                    </div>
+                    <Button
+                        variant="secondary"
+                        busy={urgeAllBusy}
+                        disabled={items.every((i) => i.status === 'submitted') || items.length === 0}
+                        onClick={handleUrgeAll}
+                        data-testid="sup-mr-urge-all"
+                    >
+                        一键催办未交部门
+                    </Button>
                 ) : null}
             </div>
 
             <MReportList
                 items={items}
+                periodType={periodType}
+                periodLabel={periodLabel}
                 me={me}
                 loading={loading}
                 isInspector={isInspector}
@@ -137,6 +148,7 @@ export function MReportView() {
                     reportId={editorId}
                     me={me}
                     onClose={() => setEditorId(null)}
+                    onOpenTask={openTask}
                     onSavedList={async () => {
                         await Promise.all([loadList(), reload()]);
                     }}

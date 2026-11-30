@@ -1,7 +1,14 @@
 import React, { useMemo } from 'react';
 import { Button, DataTable, StatusDot, Tag } from '@dsh-web/ui';
-import { daysUntil, resolveTaskStatusMeta, STAGE_LABELS, todayIsoCn } from '../../lib/status.js';
-import { formatHoldSummary } from '../../lib/helpers.js';
+import {
+    daysUntil,
+    getActiveCoopLagDepts,
+    isTaskEffectivelyDone,
+    resolveTaskStatusMeta,
+    STAGE_LABELS,
+    todayIsoCn,
+} from '../../lib/status.js';
+import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
 
 export function LedgerTable({
     rows,
@@ -21,12 +28,13 @@ export function LedgerTable({
                 key: 'title',
                 title: '事项',
                 render: (row) => {
+                    const shown = displayCode(row);
                     const cls = [row.l1_name, row.l2_name, row.l3_name].filter(Boolean).join(' / ');
                     return (
                         <div>
                             <div className="q-cell-title">{row.title}</div>
                             <div className="q-cell-meta">
-                                <span className="q-mono">{row.code}</span>
+                                <span className="q-mono">{shown}</span>
                                 {row.category_name ? (
                                     <>
                                         <span>·</span>
@@ -72,9 +80,10 @@ export function LedgerTable({
                 width: '14%',
                 render: (row) => {
                     if (!row.deadline) return <span className="q-muted">—</span>;
-                    const diff = daysUntil(row.deadline, today);
+                    const done = isTaskEffectivelyDone(row);
+                    const diff = done ? null : daysUntil(row.deadline, today);
                     let sub = STAGE_LABELS[row.stage] || '';
-                    if (row.stage !== 'archived' && diff != null) {
+                    if (!done && diff != null) {
                         if (diff < 0) sub = `超期 ${Math.abs(diff)} 天`;
                         else if (diff === 0) sub = '今日到期';
                         else if (diff <= 7) sub = `剩 ${diff} 天`;
@@ -94,7 +103,7 @@ export function LedgerTable({
                 render: (row) => {
                     const stMeta = resolveTaskStatusMeta(row, today);
                     const holdText = formatHoldSummary(row);
-                    const coopLag = row.coop_lag_depts || [];
+                    const coopLag = getActiveCoopLagDepts(row);
                     return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                             <div>
@@ -106,7 +115,7 @@ export function LedgerTable({
                                 ) : null}
                             </div>
                             {holdText ? <div className="q-cell-meta">{holdText}</div> : null}
-                            {coopLag.length > 0 && row.stage !== 'archived' ? (
+                            {coopLag.length > 0 ? (
                                 <div>
                                     <StatusDot tone="warn" label={`配合滞后：${coopLag.join('、')}`} />
                                 </div>
@@ -162,7 +171,7 @@ export function LedgerTable({
             onRetry={onRetry}
             onRowClick={(row) => onOpenTask(row.id)}
             emptyTitle="当前筛选下暂无督办事项"
-            emptyDesc="可调整筛选条件，或新建事项后进入全周期跟踪。"
+            emptyDesc="可切换上方状态总览卡片，或点击右上角新建与导入督办任务。"
             emptyAction={emptyAction}
             ariaLabel="督办事项台账"
             testId="sup-ledger-table"

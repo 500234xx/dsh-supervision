@@ -8,7 +8,9 @@
 
 import asyncio
 import json
+import re
 
+import sqlalchemy as sa
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -22,16 +24,19 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import get_category_row, get_l1_l2_dict_rows
-from app.db import _jload_list, _now_iso, _safe_date, engine
+from app.db import _jload_list, _now_iso, _safe_date, engine, format_display_code, today_cn
 from app.llm import LLMServiceError, call_gateway_json
+from app.task_actions import current_natural_period
 from app.mreports import (
-    _MR_DEFAULT_TEMPLATE,
+    _default_tpl_for_period_type,
     _mr_editable,
     _mr_guard_stats,
     _mr_stats_sentence,
     _mr_template_cfg,
     _mr_version_sets,
+    format_period_meta,
     get_dept_mreport_branches,
+    normalize_period_type,
 )
 from app.tasks_flow import (
     DEPT_ABBREV_MAP,
@@ -243,8 +248,14 @@ async def sup_import_ai_extract(import_id: int, request: Request):
     }
 
 
-async def sup_report_ai_draft(report_id: int, request: Request):
-    """2.1 周期进展填报原位 AI 起草/润色（结合执行人输入的 rough_note 要点，严格 Fail-Loud，严禁假模板兜底）。"""
+async def _handle_report_ai_draft(
+    request: Request,
+    *,
+    report_id: int = 0,
+    task_id: int | None = None,
+    dept_id: int | None = None,
+):
+    """2.5 常态进展填报原位 AI 起草/润色（兼容已有 report_id 与无预生成单时的 task_id + dept_id）。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -255,46 +266,67 @@ async def sup_report_ai_draft(report_id: int, request: Request):
     rough_note = str((body or {}).get("rough_note") or "").strip()
 
     with engine.connect() as conn:
-        r = conn.execute(
-            text("SELECT * FROM sup_reports WHERE id = :i"), {"i": report_id}
-        ).mappings().first()
-        if not r:
-            return JSONResponse({"error": "填报单不存在"}, status_code=404)
+        if report_id and int(report_id) > 0:
+            r = conn.execute(
+                text("SELECT * FROM sup_reports WHERE id = :i"), {"i": int(report_id)}
+            ).mappings().first()
+            if not r:
+                return JSONResponse({"error": "填报单不存在"}, status_code=404)
+            eff_tid = int(r["task_id"])
+            eff_did = int(r["dept_id"])
+            period_str = f"{r['period_start']} ~ {r['period_end']}"
+        else:
+            raw_tid = task_id if task_id is not None else ((body or {}).get("task_id") or request.query_params.get("task_id"))
+            raw_did = dept_id if dept_id is not None else ((body or {}).get("dept_id") or request.query_params.get("dept_id"))
+            try:
+                eff_tid = int(raw_tid)
+                eff_did = int(raw_did)
+            except (TypeError, ValueError):
+                return JSONResponse({"error": "请提供有效的 task_id 与 dept_id"}, status_code=400)
+            r = None
+            period_str = ""
+
         task = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": r["task_id"]}
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": eff_tid}
         ).mappings().first()
         line = conn.execute(
             text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
-            {"t": r["task_id"], "d": r["dept_id"]},
+            {"t": eff_tid, "d": eff_did},
         ).mappings().first()
-        if not task or not line or (
+        if not task or not line:
+            return JSONResponse({"error": "关联任务或部门支线不存在"}, status_code=404)
+        if (
             line["executor"] != actor
-            and r["dept_id"] not in _user_member_depts(actor)
+            and eff_did not in _user_member_depts(actor)
             and not _is_inspector(actor)
         ):
             return JSONResponse({"error": "无权操作该填报单"}, status_code=403)
+        if not period_str:
+            fq = line["freq"] if line.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
+            ps, pe = current_natural_period(fq, today_cn())
+            period_str = f"{ps} ~ {pe}"
         cat = get_category_row(conn, task["category_id"])
         has_pct = (cat or {}).get("config", {}).get("fields", {}).get("progress_pct", True)
         prior = conn.execute(
             text(
                 "SELECT report_status, progress_note, progress_pct, delay_note"
                 " FROM sup_reports WHERE task_id = :t AND dept_id = :d"
-                " AND submitted_at IS NOT NULL ORDER BY id DESC LIMIT 2"
+                " AND submitted_at IS NOT NULL AND status != 'voided' ORDER BY id DESC LIMIT 2"
             ),
-            {"t": r["task_id"], "d": r["dept_id"]},
+            {"t": eff_tid, "d": eff_did},
         ).mappings().all()
         dirs = conn.execute(
             text("SELECT text, author, created_at FROM sup_directives WHERE task_id = :t ORDER BY id DESC LIMIT 3"),
-            {"t": r["task_id"]},
+            {"t": eff_tid},
         ).mappings().all()
 
     ctx = {
-        "code": task["code"],
+        "display_code": format_display_code(task),
         "title": task["title"],
         "branch_role": "主办部门" if line["kind"] == "resp" else "配合部门",
         "standard": line.get("standard") or task.get("accept_criteria") or "",
         "deadline": line.get("deadline") or task.get("deadline") or "",
-        "period": f"{r['period_start']} ~ {r['period_end']}",
+        "period": period_str,
         "executor_rough_note": rough_note,
         "prior_reports": [dict(p) for p in prior],
         "latest_directives": [d["text"] for d in dirs],
@@ -343,8 +375,44 @@ async def sup_report_ai_draft(report_id: int, request: Request):
     }
 
 
+async def sup_report_ai_draft(report_id: int, request: Request):
+    return await _handle_report_ai_draft(request, report_id=report_id)
+
+
+async def sup_branch_report_ai_draft(task_id: int, dept_id: int, request: Request):
+    return await _handle_report_ai_draft(
+        request, report_id=0, task_id=task_id, dept_id=dept_id
+    )
+
+
+_BRACKET_PLACEHOLDER_RE = re.compile(
+    r"\[[^\]]*(?:分类|名称|占位|填写|示例|待补充|××|XX|此处|任务编号)[^\]]*\]"
+    r"|【[^】]*(?:分类|名称|占位|填写|示例|待补充|××|XX|此处)[^】]*】"
+)
+
+
+def _clean_mreport_section_text(
+    raw_text: str,
+    *,
+    zero_tasks: bool,
+    code_to_display: dict[str, str],
+) -> str:
+    txt = str(raw_text or "").strip()
+    if not txt:
+        return ""
+    for raw_c, disp_c in code_to_display.items():
+        if len(raw_c) >= 10 and raw_c in txt:
+            txt = re.sub(re.escape(raw_c), disp_c, txt)
+    txt = _BRACKET_PLACEHOLDER_RE.sub("", txt)
+    if zero_tasks:
+        txt = re.sub(r"\[[^\]\n]{1,32}\]", "", txt)
+    txt = re.sub(r"[ \t]{2,}", " ", txt)
+    txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+    return txt
+
+
 async def sup_mreport_ai_draft(report_id: int, request: Request):
-    """周月报正文按 Ⅰ、Ⅱ、Ⅲ级分类与主办/配合分账 AI 自动汇编（严格 Fail-Loud，支持 preview_only 预览不覆盖已存草稿）。"""
+    """周报/月报四章公文正文 AI 自动分类汇编（严格 Fail-Loud，0 任务严禁输出任何方括号占位符，支持 preview_only）。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -355,9 +423,11 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
     preview_only = bool((body or {}).get("preview_only", False))
 
     with engine.connect() as conn:
+        iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
+        pt_col = ", i.period_type" if "period_type" in iss_cols else ""
         mr = conn.execute(
             text(
-                "SELECT m.*, i.month, i.template_id, d.name AS dept_name"
+                f"SELECT m.*, i.month, i.template_id{pt_col}, d.name AS dept_name"
                 " FROM sup_mreports m"
                 " JOIN sup_mreport_issues i ON i.id = m.issue_id"
                 " JOIN departments d ON d.id = m.dept_id"
@@ -366,33 +436,46 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             {"i": report_id},
         ).mappings().first()
         if not mr:
-            return JSONResponse({"error": "月报不存在"}, status_code=404)
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
-            return JSONResponse({"error": "无权编辑该部门月报"}, status_code=403)
+            return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
         if mr["status"] == "submitted":
-            return JSONResponse({"error": "已提交归档的月报不可重新生成"}, status_code=409)
+            return JSONResponse({"error": "已提交归档的报告不可重新生成"}, status_code=409)
 
-        cfg = _mr_template_cfg(conn, mr["template_id"])
-        sec_names = list(cfg.get("sections") or _MR_DEFAULT_TEMPLATE["sections"])
-        branches = get_dept_mreport_branches(conn, mr["dept_id"], mr["month"])
-        stats_line = _mr_stats_sentence(conn, mr["dept_id"], mr["month"])
+        pt = normalize_period_type(mr.get("period_type"), mr["month"])
+        meta = format_period_meta(pt, mr["month"])
+        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
+        sec_names = list(cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"])
+        branches = get_dept_mreport_branches(conn, mr["dept_id"], mr["month"], period_type=pt)
+        stats_line = _mr_stats_sentence(conn, mr["dept_id"], mr["month"], period_type=pt)
+
+    zero_tasks = len(branches) == 0
+    code_to_display = {b["code"]: b["display_code"] for b in branches if b.get("code")}
 
     manual_notes: dict[tuple[str, str], str] = {}
-    for pt in _jload_list(mr.get("tables")):
-        rk = pt.get("role_kind") or pt.get("kind") or ("coop" if "配合" in (pt.get("name") or "") else "resp")
-        for pr in pt.get("rows") or []:
-            cd = str(pr.get("任务编号") or pr.get("_code") or "").strip()
-            nt = str(pr.get("工作进展") or pr.get("配合进展") or "").strip()
+    for ptb in _jload_list(mr.get("tables")):
+        if not isinstance(ptb, dict):
+            continue
+        rk = ptb.get("role_kind") or ptb.get("kind") or ("coop" if "配合" in (ptb.get("name") or "") else "resp")
+        for pr in ptb.get("rows") or []:
+            if not isinstance(pr, dict):
+                continue
+            cd = str(pr.get("_code") or pr.get("任务编号") or "").strip()
+            nt = str(pr.get("col5") or pr.get("工作进展") or pr.get("配合进展") or "").strip()
             if cd and nt:
                 manual_notes[(rk, cd)] = nt
 
     resp_grouped: dict[str, list[dict]] = {}
     coop_items: list[dict] = []
     for b in branches:
-        cls_key = " / ".join(x for x in (b["l1_name"], b["l2_name"], b["l3_name"]) if x)
+        cls_key = (
+            " / ".join(x for x in (b["raw_l1"], b["raw_l2"], b["l3_name"]) if x)
+            or b["category_name"]
+        )
         entry = {
-            "code": b["code"],
+            "display_code": b["display_code"],
             "classify": cls_key,
+            "group_kind": b["group_kind"],
             "category": b["category_name"],
             "title": b["title"],
             "deadline": b["deadline"],
@@ -406,21 +489,43 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             entry["resp_dept"] = b["resp_dept_label"]
             coop_items.append(entry)
 
+    period_word = "周度" if pt == "weekly" else "月度"
     prompt_ctx = {
         "department": mr["dept_name"],
-        "month": mr["month"],
+        "period_type": pt,
+        "period": mr["month"],
+        "period_label": meta["period_label"],
+        "task_count": len(branches),
         "resp_tasks_by_l1_l2_l3": resp_grouped,
         "coop_tasks": coop_items,
     }
+    custom_prompt_hint = str(cfg.get("prompt") or "").strip()
+
+    if zero_tasks:
+        sys_prompt = (
+            f"你是国网信通公司部门{period_word}工作情况汇报撰写专家。当前部门在本周期（{meta['period_label']}）系统台账中关联督办事项数为 0。\n"
+            "请严格遵守以下规则生成干净实事求是的四章公文草稿提示：\n"
+            "1. 第一章简要如实说明本周期暂无挂账督办重点事项，提示部门可结合日常业务补充重点工作开展情况；\n"
+            "2. 第二章简要引导补充下一阶段日常重点工作计划；\n"
+            "3. 第三章（工作提醒）与第四章（存在问题及建议）直接填写「无。」；\n"
+            "4. 严禁编造任何虚假任务或数字，严禁输出任何方括号占位符（如 [Ⅰ级分类名称]、[××方面]、[具体内容] 等）！\n"
+            f"5. 严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(sec_names, ensure_ascii=False)}。"
+        )
+    else:
+        sys_prompt = (
+            f"你是国网信通公司部门{period_word}工作情况汇报撰写专家。请严格基于本部门真实任务进展生成规范公文四章正文：\n"
+            "1. 第一章（工作开展情况）按实际分类分条提炼主办重点工作成效，若有配合事项单独简要说明（首段统计导语系统会自动前置拼接，请勿重复写统计总项数句）；\n"
+            "2. 第二章（工作计划）按 `1.××方面` 分块、下辖 `（1）...（2）...` 列出具体推进节点与量化目标；\n"
+            "3. 第三章（工作提醒）与第四章（存在问题及建议）若数据中无明确滞后风险或问题，直接填「无。」；\n"
+            "4. 严禁输出任何 `[Ⅰ级分类名称]` 等方括号模板占位符，严禁裸露 12 位内部随机串（如需点单号仅可用 `DB-YYYY-NNN`），严禁编造给定数据之外的虚假任务或数字；\n"
+            + (f"5. 补充模板要求：{custom_prompt_hint}\n" if custom_prompt_hint else "")
+            + f"严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(sec_names, ensure_ascii=False)}。"
+        )
+
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            "你是国网信通公司部门月度工作情况汇报撰写专家。请严格基于本部门真实任务进展生成规范公文正文：\n"
-            "1. 第一章（工作开展情况）必须按「Ⅰ级分类 → Ⅱ级分类（→ Ⅲ级分类）」分条归类提炼主办重点工作成效，"
-            "并单独成段简要总结跨部门配合协同任务完成情况（严禁把配合任务混充为主办任务；首段统计句系统会自动前置拼接，正文请勿重复写统计句）；\n"
-            "2. 下月工作计划须同样按分类列出具体推进节点与量化目标；\n"
-            "3. 关键事项可附带 [任务编号] 以便溯源，严禁编造给定数据之外的虚假任务或数字；\n"
-            f"4. 严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(sec_names, ensure_ascii=False)}。",
+            sys_prompt,
             json.dumps(prompt_ctx, ensure_ascii=False),
             expect_type=dict,
             timeout=90,
@@ -431,13 +536,28 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             {"error": exc.message, "retryable": True}, status_code=exc.status_code
         )
 
+    if isinstance(parsed.get("sections"), dict) and not any(
+        str(parsed.get(k) or "").strip() for k in sec_names
+    ):
+        parsed = parsed["sections"]
+
     if not any(str(parsed.get(k) or "").strip() for k in sec_names):
         return JSONResponse(
-            {"error": "大模型未返回有效的月报章节内容，请点击「重试」。", "retryable": True},
+            {"error": "大模型未返回有效的报告章节内容，请点击「重试」。", "retryable": True},
             status_code=422,
         )
 
-    sections = {k: str(parsed.get(k) or "").strip() for k in sec_names}
+    sections: dict[str, str] = {}
+    for idx, k in enumerate(sec_names):
+        cleaned = _clean_mreport_section_text(
+            str(parsed.get(k) or ""),
+            zero_tasks=zero_tasks,
+            code_to_display=code_to_display,
+        )
+        if not cleaned and (idx >= 2 or "提醒" in k or "问题" in k):
+            cleaned = "无。"
+        sections[k] = cleaned
+
     sections = _mr_guard_stats(
         sections, stats_line, sec_names[0] if sec_names else None
     )

@@ -1,10 +1,11 @@
-// 周月报协同编辑器：支持 base_version 乐观锁冲突处理（B13）、preview_only AI 草稿预览（S9）与必填退回原因
-import React, { useCallback, useEffect, useState } from 'react';
+// 1:1 真实公文《月度/周度工作情况汇报》协同编辑器：居中公文抬头 + 自动编号四章正文 + 标准五列合并附表（official_5col）
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
     Drawer,
     EmptyState,
     Field,
+    IconButton,
     InlineNotice,
     Modal,
     StatusDot,
@@ -13,7 +14,89 @@ import {
     useToast,
 } from '@dsh-web/ui';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { useSupData } from '../../app/DataProvider.jsx';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
+import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
+
+const CN_CHAPTER_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八'];
+
+function formatChapterHeading(secName, idx) {
+    const clean = String(secName || '').replace(/^[一二三四五六七八九十\d]+[、.．]\s*/, '');
+    const prefix = CN_CHAPTER_NUMS[idx] || String(idx + 1);
+    return `${prefix}、${clean}`;
+}
+
+function normalizeFiveColRows(rawRows = [], isWeekly = false, fallbackDeptName = '') {
+    const defaultMeetingLabel = isWeekly ? '本周周例会及临时工作' : '上月月度会及临时工作';
+    const normalized = rawRows.map((row, idx) => {
+        const col1 = String(row.col1 ?? defaultMeetingLabel).trim() || defaultMeetingLabel;
+        const isMeeting =
+            row.group_kind === 'meeting' ||
+            (!row.group_kind &&
+                (col1.includes('月度会') || col1.includes('周例会') || col1.includes('临时工作')));
+        const groupKind = isMeeting ? 'meeting' : 'annual';
+        const col2 = String(row.col2 ?? row['分类'] ?? (isMeeting ? idx + 1 : '重点工作')).trim();
+        const col3 = String(row.col3 ?? row['任务内容'] ?? '').trim();
+        const col4 = String(row.col4 ?? row['牵头部门（中心）'] ?? row['主办部门'] ?? fallbackDeptName ?? '').trim();
+        const col5 = String(row.col5 ?? row['工作进展'] ?? row['配合进展'] ?? '');
+        return {
+            raw: row,
+            rIdx: idx,
+            groupKind,
+            col1,
+            col2,
+            col3,
+            col4,
+            col5,
+        };
+    });
+
+    const n = normalized.length;
+    const col1Spans = new Array(n).fill(1);
+    const col2Spans = new Array(n).fill(1);
+
+    for (let i = 0; i < n; i += 1) {
+        if (i > 0 && normalized[i].col1 === normalized[i - 1].col1) {
+            col1Spans[i] = 0;
+        } else {
+            let span = 1;
+            while (i + span < n && normalized[i + span].col1 === normalized[i].col1) {
+                span += 1;
+            }
+            col1Spans[i] = span;
+        }
+
+        if (normalized[i].groupKind === 'annual') {
+            if (
+                i > 0 &&
+                normalized[i - 1].groupKind === 'annual' &&
+                normalized[i].col1 === normalized[i - 1].col1 &&
+                normalized[i].col2 === normalized[i - 1].col2
+            ) {
+                col2Spans[i] = 0;
+            } else {
+                let span2 = 1;
+                while (
+                    i + span2 < n &&
+                    normalized[i + span2].groupKind === 'annual' &&
+                    normalized[i + span2].col1 === normalized[i].col1 &&
+                    normalized[i + span2].col2 === normalized[i].col2
+                ) {
+                    span2 += 1;
+                }
+                col2Spans[i] = span2;
+            }
+        } else {
+            col2Spans[i] = 1;
+        }
+    }
+
+    return normalized.map((item, idx) => ({
+        ...item,
+        col1Span: col1Spans[idx],
+        col2Span: col2Spans[idx],
+    }));
+}
 
 export function canUserEditMReport(me, deptId, status) {
     if (!me || !deptId || status === 'submitted') return false;
@@ -27,8 +110,9 @@ export function canUserEditMReport(me, deptId, status) {
     );
 }
 
-export function MReportEditor({ reportId, me, onClose, onSavedList }) {
+export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }) {
     const toast = useToast();
+    const supCtx = useSupData();
     const [detail, setDetail] = useState(null);
     const [sections, setSections] = useState({});
     const [tables, setTables] = useState([]);
@@ -40,12 +124,20 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
     const [submitBusy, setSubmitBusy] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
 
-    // 乐观锁冲突横幅与 AI 预览态
     const [conflictInfo, setConflictInfo] = useState(null);
     const [aiPreviewSections, setAiPreviewSections] = useState(null);
     const [rejectModalOpen, setRejectModalOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
     const [rejectBusy, setRejectBusy] = useState(false);
+
+    const taskCodeLookup = useMemo(() => {
+        const m = new Map();
+        for (const t of supCtx?.tasks || []) {
+            if (t.code) m.set(String(t.code).toUpperCase(), t.id);
+            if (t.display_code) m.set(String(t.display_code).toUpperCase(), t.id);
+        }
+        return m;
+    }, [supCtx?.tasks]);
 
     const loadDetail = useCallback(async () => {
         if (!reportId) return;
@@ -59,7 +151,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
             setBaseVersion(Number(d.version || 1));
             setDirty(false);
         } catch (err) {
-            toast?.(err.message || '加载月报详情失败', 'danger');
+            toast?.(err.message || '加载汇报详情失败', 'danger');
         } finally {
             setLoading(false);
         }
@@ -82,6 +174,14 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                 (me?.dept_admin_of || []).includes(detail.dept_id)),
     );
 
+    const effPeriodKey = detail?.period || detail?.month || '';
+    const isWeekly =
+        detail?.period_type === 'weekly' || String(effPeriodKey).toUpperCase().includes('-W');
+    const docMainTitle = isWeekly ? '周度工作情况汇报' : '月度工作情况汇报';
+    const docSubtitle =
+        detail?.period_subtitle ||
+        formatOfficialPeriodSubtitle(isWeekly ? 'weekly' : 'monthly', effPeriodKey);
+
     const saveDraft = async (overrideSections = sections, overrideTables = tables) => {
         setSaveBusy(true);
         setConflictInfo(null);
@@ -101,7 +201,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                     ? {
                           ...d,
                           status: d.status === 'draft' ? 'editing' : d.status,
-                          stats: res.stats || d.stats,
+                          stats: res.stats ?? d.stats,
                       }
                     : d,
             );
@@ -113,7 +213,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
             if (err.status === 409 && err.payload?.code === 'conflict') {
                 setConflictInfo(err.payload);
             } else {
-                toast?.(err.message || '保存月报失败', 'danger');
+                toast?.(err.message || '保存汇报失败', 'danger');
             }
             return false;
         } finally {
@@ -157,11 +257,11 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                 method: 'POST',
                 body: { action: 'submit' },
             });
-            toast?.('部门月报已确认提交');
+            toast?.(`部门${isWeekly ? '周报' : '月报'}已确认提交`);
             await loadDetail();
             if (onSavedList) onSavedList();
         } catch (err) {
-            toast?.(err.message || '提交月报失败', 'danger');
+            toast?.(err.message || '提交汇报失败', 'danger');
         } finally {
             setSubmitBusy(false);
         }
@@ -169,7 +269,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
 
     const handleConfirmReject = async () => {
         if (!rejectReason.trim()) {
-            toast?.('退回月报必须填写退回原因', 'danger');
+            toast?.('退回重编必须填写退回原因', 'danger');
             return;
         }
         setRejectBusy(true);
@@ -184,20 +284,30 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
             await loadDetail();
             if (onSavedList) onSavedList();
         } catch (err) {
-            toast?.(err.message || '退回月报失败', 'danger');
+            toast?.(err.message || '退回失败', 'danger');
         } finally {
             setRejectBusy(false);
         }
     };
 
-    const updateTableCell = (tIdx, rIdx, colName, val) => {
+    // 第 5 列「工作进展」行内微调同步回写 row.col5 与 row['工作进展']
+    const updateProgressCell = (tIdx, rIdx, val) => {
         setDirty(true);
         setTables((prev) =>
             prev.map((tb, ti) => {
                 if (ti !== tIdx) return tb;
                 return {
                     ...tb,
-                    rows: (tb.rows || []).map((row, ri) => (ri === rIdx ? { ...row, [colName]: val } : row)),
+                    rows: (tb.rows || []).map((row, ri) => {
+                        if (ri !== rIdx) return row;
+                        const nextRow = {
+                            ...row,
+                            col5: val,
+                            工作进展: val,
+                        };
+                        if ('配合进展' in row) nextRow.配合进展 = val;
+                        return nextRow;
+                    }),
                 };
             }),
         );
@@ -218,13 +328,20 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
     const stMeta = detail ? MREPORT_STATUS_META[detail.status] || { label: detail.status, tone: 'idle' } : null;
     const sectionOrder = detail?.section_order || Object.keys(sections);
 
+    const resolveRowTaskId = (rawRow) => {
+        if (rawRow?.task_id) return Number(rawRow.task_id);
+        const cd = String(rawRow?._code || rawRow?.display_code || '').trim().toUpperCase();
+        if (cd && taskCodeLookup.has(cd)) return taskCodeLookup.get(cd);
+        return null;
+    };
+
     return (
         <>
             <Drawer
                 open={Boolean(reportId)}
                 size="l"
-                eyebrow={detail ? `${detail.month} 期 · 版本 v${baseVersion}` : '加载中…'}
-                title={detail ? `${detail.dept_name}工作情况汇报` : '部门周月报'}
+                eyebrow={detail ? `${effPeriodKey} 期 · 版本 v${baseVersion}` : '加载中…'}
+                title={detail ? `${detail.dept_name} · ${docMainTitle}` : '部门工作情况汇报'}
                 holdBar={
                     stMeta ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -310,11 +427,11 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                 ) : !detail ? (
                     <EmptyState
                         icon="alert"
-                        title="未找到该月报记录"
-                        desc="该期部门月报可能已被移除或当前账号不在可见部门范围内。"
+                        title="未找到该期汇报记录"
+                        desc="该期部门汇报可能已被移除或当前账号不在可见部门范围内。"
                     />
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
                         {detail.status === 'rejected' && detail.reject_reason ? (
                             <InlineNotice tone="danger" title="督办专责退回修改意见">
                                 {detail.reject_reason}
@@ -331,14 +448,21 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                             复制我的草稿
                                         </Button>
                                         <Button size="sm" variant="primary" onClick={loadDetail}>
-                                            加载最新版本（v{conflictInfo.current_version}）
+                                            {`加载最新版本（v${conflictInfo.current_version}）`}
                                         </Button>
                                     </div>
                                 }
                             >
-                                {conflictInfo.error || '当前月报已被其他协作者更新，请先加载最新版本后再合并修改。'}
+                                {conflictInfo.error || '当前汇报已被其他协作者更新，请先加载最新版本后再合并修改。'}
                             </InlineNotice>
                         ) : null}
+
+                        {/* 1:1 真实公文居中抬头区 */}
+                        <div className="sup-doc-header" data-testid="sup-mr-doc-header">
+                            <h3 className="sup-doc-header__title">{docMainTitle}</h3>
+                            <div className="sup-doc-header__sub">{docSubtitle}</div>
+                            <div className="sup-doc-header__dept">{detail.dept_name}</div>
+                        </div>
 
                         {aiPreviewSections ? (
                             <div className="sup-action-card" data-testid="sup-mr-ai-preview">
@@ -359,30 +483,35 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                                         </Button>
                                     </div>
                                 </div>
-                                {sectionOrder.map((sec) => (
+                                {sectionOrder.map((sec, idx) => (
                                     <div key={sec} style={{ background: 'var(--q-bg)', padding: '10px 12px', borderRadius: 'var(--q-r-md)' }}>
-                                        <div style={{ fontWeight: 600, marginBottom: 4 }}>{sec}</div>
+                                        <div style={{ fontWeight: 600, marginBottom: 4 }}>{formatChapterHeading(sec, idx)}</div>
                                         <div className="q-prose" style={{ whiteSpace: 'pre-wrap' }}>
-                                            {aiPreviewSections[sec] || '—'}
+                                            {aiPreviewSections[sec] || '无。'}
                                         </div>
                                     </div>
                                 ))}
                             </div>
                         ) : null}
 
+                        {/* 正文四章编辑区 */}
                         <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                            <div className="q-section-title">一、月报正文</div>
                             {sectionOrder.map((secName, idx) => (
                                 <Field
                                     key={secName}
-                                    label={`${idx + 1}. ${secName}`}
-                                    hint={idx === 0 ? '首段主配分账统计句由系统根据实时台账自动核定保护' : undefined}
+                                    label={formatChapterHeading(secName, idx)}
+                                    hint={
+                                        idx === 0 && detail.stats
+                                            ? '首段重点工作统计导语由系统根据实时台账自动核定保护'
+                                            : undefined
+                                    }
                                 >
                                     <Textarea
                                         mode={canEdit ? 'doc' : 'read'}
                                         readOnly={!canEdit}
                                         rows={idx === 0 ? 6 : 4}
                                         value={sections[secName] || ''}
+                                        placeholder={idx >= 2 ? '无则填「无。」' : '请填写本章内容…'}
                                         onChange={(e) => {
                                             if (!canEdit) return;
                                             setSections((p) => ({ ...p, [secName]: e.target.value }));
@@ -393,56 +522,114 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
                             ))}
                         </section>
 
-                        <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                            <div className="q-section-title">二、主办与配合分章附表</div>
+                        {/* 底部标准五列合并公文附表（official_5col） */}
+                        <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="sup-mr-official-tables">
                             {tables.map((tb, tIdx) => {
-                                const cols = tb.columns || [];
-                                const rows = tb.rows || [];
+                                const isCoop = tb.role_kind === 'coop' || String(tb.name || '').includes('配合');
+                                const rawRows = tb.rows || [];
+                                // 配合附表仅在有配合事项（rows.length > 0）时渲染
+                                if (isCoop && rawRows.length === 0) return null;
+
+                                const defaultSheetTitle = isCoop
+                                    ? '配合重点工作开展情况表'
+                                    : isWeekly
+                                      ? '重点工作开展情况表'
+                                      : '年度重点工作开展情况表';
+                                const cleanTbName = String(tb.name || '')
+                                    .replace(/^[一二三四五六七八九十\d]+[、.．]\s*/, '')
+                                    .replace(/^附表[：:]?\s*/, '');
+                                const captionTitle =
+                                    tb.layout === 'official_5col' && cleanTbName
+                                        ? `附表：${cleanTbName}`
+                                        : `附表：${defaultSheetTitle}`;
+
+                                const mergedRows = normalizeFiveColRows(rawRows, isWeekly, detail.dept_name);
+
                                 return (
-                                    <div key={tIdx} className="sup-branch-card">
-                                        <div style={{ fontWeight: 600 }}>{tb.name}（{rows.length} 项）</div>
-                                        {rows.length === 0 ? (
-                                            <div className="q-subtle">本期暂无该类事项</div>
-                                        ) : (
-                                            <div className="q-table-wrap">
-                                                <table className="q-table q-table--compact">
-                                                    <thead>
+                                    <div key={tIdx} className="sup-official-sheet">
+                                        <div className="sup-official-sheet__caption">{captionTitle}</div>
+                                        <div className="sup-official-table-wrap">
+                                            <table className="sup-official-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th colSpan={3} style={{ width: '58%' }}>工作任务</th>
+                                                        <th style={{ width: '14%' }}>牵头部门（中心）</th>
+                                                        <th style={{ width: '28%' }}>工作进展</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {mergedRows.length === 0 ? (
                                                         <tr>
-                                                            {cols.map((c) => <th key={c}>{c}</th>)}
+                                                            <td colSpan={5} style={{ textAlign: 'center', color: 'var(--q-text-3)', padding: '18px 12px' }}>
+                                                                本期暂无纳入附表统计的重点工作事项
+                                                            </td>
                                                         </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        {rows.map((row, rIdx) => (
-                                                            <tr key={row._code || rIdx} className="q-row">
-                                                                {cols.map((c) => {
-                                                                    const isLockedCode = c === '任务编号';
-                                                                    const isEditableProg =
-                                                                        canEdit && (c === '工作进展' || c === '配合进展');
-                                                                    return (
-                                                                        <td key={c}>
-                                                                            {isEditableProg ? (
-                                                                                <Textarea
-                                                                                    rows={2}
-                                                                                    value={row[c] || ''}
-                                                                                    onChange={(e) =>
-                                                                                        updateTableCell(tIdx, rIdx, c, e.target.value)
-                                                                                    }
-                                                                                    style={{ minHeight: 52, minWidth: 200 }}
-                                                                                />
-                                                                            ) : (
-                                                                                <span className={isLockedCode ? 'q-mono' : undefined}>
-                                                                                    {row[c] || '—'}
-                                                                                </span>
-                                                                            )}
+                                                    ) : (
+                                                        mergedRows.map((mr) => {
+                                                            const hitTaskId = resolveRowTaskId(mr.raw);
+                                                            return (
+                                                                <tr key={mr.raw._code || mr.rIdx}>
+                                                                    {mr.col1Span > 0 ? (
+                                                                        <td
+                                                                            rowSpan={mr.col1Span}
+                                                                            className="sup-official-table__center"
+                                                                            style={{ width: '11%' }}
+                                                                        >
+                                                                            {mr.col1}
                                                                         </td>
-                                                                    );
-                                                                })}
-                                                            </tr>
-                                                        ))}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        )}
+                                                                    ) : null}
+                                                                    {mr.col2Span > 0 ? (
+                                                                        <td
+                                                                            rowSpan={mr.col2Span}
+                                                                            className="sup-official-table__center"
+                                                                            style={{ width: '10%' }}
+                                                                        >
+                                                                            {mr.col2}
+                                                                        </td>
+                                                                    ) : null}
+                                                                    <td style={{ width: '37%' }}>
+                                                                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
+                                                                            <span>{mr.col3 || '—'}</span>
+                                                                            {hitTaskId && onOpenTask ? (
+                                                                                <IconButton
+                                                                                    icon="external"
+                                                                                    size="sm"
+                                                                                    label={`查看任务详情 ${mr.raw.display_code || ''}`}
+                                                                                    onClick={() => onOpenTask(hitTaskId)}
+                                                                                />
+                                                                            ) : null}
+                                                                        </div>
+                                                                    </td>
+                                                                    <td
+                                                                        className="sup-official-table__center"
+                                                                        style={{ width: '14%' }}
+                                                                    >
+                                                                        {mr.col4 || '—'}
+                                                                    </td>
+                                                                    <td style={{ width: '28%' }}>
+                                                                        {canEdit ? (
+                                                                            <Textarea
+                                                                                rows={2}
+                                                                                value={mr.col5}
+                                                                                onChange={(e) =>
+                                                                                    updateProgressCell(tIdx, mr.rIdx, e.target.value)
+                                                                                }
+                                                                                placeholder="填写本周期工作进展…"
+                                                                                style={{ minHeight: 52, width: '100%' }}
+                                                                            />
+                                                                        ) : (
+                                                                            <span style={{ whiteSpace: 'pre-wrap' }}>
+                                                                                {mr.col5 || '—'}
+                                                                            </span>
+                                                                        )}
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     </div>
                                 );
                             })}
@@ -454,7 +641,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList }) {
             <Modal
                 open={rejectModalOpen}
                 size="s"
-                title="退回部门月报重编"
+                title={`退回部门${isWeekly ? '周报' : '月报'}重编`}
                 onClose={() => setRejectModalOpen(false)}
                 testId="sup-mr-reject-modal"
                 footer={

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+// 纪要/批示件/台账导入抽屉：上传 .docx/.pdf 后自动立即触发全文去噪与 AI 抽取直出候选表（即传即析）
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
     Combobox,
@@ -6,11 +7,12 @@ import {
     Field,
     FileDropzone,
     InlineNotice,
-    PersonPicker,
+    TableSkeleton,
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
+import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CandidateList } from './CandidateList.jsx';
 
 export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
@@ -40,6 +42,27 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
         }
     }, [categoryId, defaultCatId, initialImportId]);
 
+    const runAiExtract = useCallback(
+        async (targetId) => {
+            const idToUse = targetId || importId;
+            if (!idToUse) return;
+            setExtractBusy(true);
+            setExtractErr(null);
+            try {
+                const res = await supApi(`/imports/${idToUse}/ai-extract`, { method: 'POST', body: {} });
+                const nextCands = res.candidates || [];
+                setCandidates(nextCands);
+                setDirty(true);
+                toast?.(`智能识别完成，共提取 ${res.count ?? nextCands.length} 条候选事项`);
+            } catch (err) {
+                setExtractErr(err.message || '智能识别调用失败，请检查模型服务或点击重新识别');
+            } finally {
+                setExtractBusy(false);
+            }
+        },
+        [importId, toast],
+    );
+
     useEffect(() => {
         if (!initialImportId) return;
         supApi(`/imports/${initialImportId}`)
@@ -47,12 +70,16 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                 setImportId(d.id);
                 setCategoryId(String(d.category_id));
                 setImportMeta(d);
-                setCandidates(d.candidates || []);
+                const cands = d.candidates || [];
+                setCandidates(cands);
+                if (cands.length === 0 && d.status === 'pending') {
+                    runAiExtract(d.id);
+                }
             })
             .catch((err) => {
                 toast?.(err.message || '加载导入批次失败', 'danger');
             });
-    }, [initialImportId]);
+    }, [initialImportId, runAiExtract, toast]);
 
     const handleUpload = async (files) => {
         const file = files?.[0];
@@ -64,6 +91,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
         setUploading(true);
         setExtractErr(null);
         setConfirmErr(null);
+        let needAutoExtractId = null;
         try {
             const fd = new FormData();
             fd.append('category_id', String(categoryId));
@@ -71,32 +99,22 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             const res = await supApi('/imports', { method: 'POST', body: fd });
             setImportId(res.id);
             setImportMeta(res);
-            setCandidates(res.candidates || []);
-            if ((res.candidates || []).length > 0) {
-                toast?.(`已识别 ${res.candidates.length} 条台账记录，请核对后确认入库`);
+            const initCands = res.candidates || [];
+            setCandidates(initCands);
+            if (initCands.length > 0) {
+                toast?.(`已识别 ${initCands.length} 条台账记录，请核对后确认发布`);
             } else {
-                toast?.('文档已上传，请点击「智能抽取事项」解析候选清单');
+                needAutoExtractId = res.id;
             }
         } catch (err) {
             toast?.(err.message || '文件上传失败', 'danger');
         } finally {
             setUploading(false);
         }
-    };
 
-    const handleAiExtract = async () => {
-        if (!importId) return;
-        setExtractBusy(true);
-        setExtractErr(null);
-        try {
-            const res = await supApi(`/imports/${importId}/ai-extract`, { method: 'POST', body: {} });
-            setCandidates(res.candidates || []);
-            setDirty(true);
-            toast?.(`智能抽取完成，共识别 ${res.count} 条候选事项`);
-        } catch (err) {
-            setExtractErr(err.message || '智能抽取调用失败，请检查模型服务或点击重试');
-        } finally {
-            setExtractBusy(false);
+        // 即传即析：纪要或批示件上传成功后立即自动进入 AI 识别加载态并直出候选表
+        if (needAutoExtractId) {
+            await runAiExtract(needAutoExtractId);
         }
     };
 
@@ -127,7 +145,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
         try {
             await supApi(`/imports/${importId}/discard`, { method: 'POST', body: {} });
             setDirty(false);
-            toast?.('已放弃该导入批次');
+            toast?.('已放弃本批导入');
             await reload();
             onClose();
         } catch (err) {
@@ -199,7 +217,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
     const previewText = importMeta?.text || importMeta?.normalized?.text || '';
     const effectiveDictItems = importMeta?.dict_items || dictItems || [];
 
-    const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy;
+    const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy || uploading;
 
     return (
         <Drawer
@@ -236,7 +254,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                             onClick={handleConfirm}
                             data-testid="sup-import-confirm"
                         >
-                            确认发布（{candidates.length} 条）
+                            {`确认发布（${candidates.length} 条）`}
                         </Button>
                     </>
                 ) : (
@@ -256,9 +274,8 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                         />
                     </Field>
                     {showIssueLeader ? (
-                        <Field label="批次默认任务下达领导（可选）">
-                            <PersonPicker
-                                multiple
+                        <Field label="批次默认任务下达领导（可选，按 ①→② 顺位串行终审）">
+                            <SerialLeaderPicker
                                 users={personList}
                                 value={issueLeaders}
                                 onChange={setIssueLeaders}
@@ -270,22 +287,41 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
 
                 {!importId ? (
                     <FileDropzone
-                        label="上传会议纪要（.docx / .pdf）或督办台账（.xlsx）"
-                        hint="标准台账含任务编号列可按原单号无损更新；纪要文档支持智能拆解工作事项"
+                        label={uploading ? '正在上传并解析文档…' : '上传会议纪要（.docx / .pdf）或督办台账（.xlsx）'}
+                        hint="纪要或批示件上传后将自动全文去噪并调用大模型提取候选事项；Excel 台账自动识别表头"
                         accept=".docx,.pdf,.xlsx,.xlsm"
-                        disabled={uploading}
+                        disabled={uploading || extractBusy}
                         onFiles={handleUpload}
                         testId="sup-import-dropzone"
                     />
                 ) : null}
 
+                {extractBusy ? (
+                    <div className="sup-branch-card" data-testid="sup-import-extracting">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span className="q-spin" aria-hidden="true" />
+                            <div>
+                                <div style={{ fontWeight: 600 }}>正在智能识别督办事项…</div>
+                                <div className="q-subtle">系统已剥离非文本噪音，正在对照分类标准词库与组织部门名录拆解事项，请稍候</div>
+                            </div>
+                        </div>
+                        <TableSkeleton rows={3} />
+                    </div>
+                ) : null}
+
                 {extractErr ? (
                     <InlineNotice
                         tone="danger"
-                        title="智能抽取未能完成"
+                        title="智能识别未能完成"
                         action={
-                            <Button size="sm" variant="secondary" busy={extractBusy} onClick={handleAiExtract}>
-                                重试
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                busy={extractBusy}
+                                onClick={() => runAiExtract(importId)}
+                                data-testid="sup-import-ai-extract"
+                            >
+                                重新识别
                             </Button>
                         }
                     >
@@ -293,27 +329,27 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                     </InlineNotice>
                 ) : null}
 
-                {importId && candidates.length === 0 ? (
+                {importId && !extractBusy && candidates.length === 0 ? (
                     <div className="sup-branch-card">
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                             <div>
-                                <div style={{ fontWeight: 600 }}>已解析原文件内容</div>
-                                <div className="q-subtle">点击右侧按钮调用大模型按标准分类词库与部门名录拆解事项</div>
+                                <div style={{ fontWeight: 600 }}>原文内容预览</div>
+                                <div className="q-subtle">尚未识别出候选工作事项，可核查原文或点击右侧重新识别</div>
                             </div>
                             <Button
                                 variant="primary"
                                 busy={extractBusy}
-                                onClick={handleAiExtract}
+                                onClick={() => runAiExtract(importId)}
                                 data-testid="sup-import-ai-extract"
                             >
-                                智能抽取事项
+                                重新识别
                             </Button>
                         </div>
                         {previewText ? (
                             <div
                                 className="q-prose"
                                 style={{
-                                    maxHeight: 220,
+                                    maxHeight: 200,
                                     overflowY: 'auto',
                                     padding: '10px 12px',
                                     background: 'var(--q-bg)',
@@ -329,14 +365,14 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                 {candidates.length > 0 ? (
                     <>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <span className="q-section-title">候选事项核对清单 · {candidates.length} 条</span>
+                            <span className="q-section-title">{`候选事项核对清单 · ${candidates.length} 条`}</span>
                             <Button
                                 size="sm"
                                 variant="ghost"
                                 busy={extractBusy}
-                                onClick={handleAiExtract}
+                                onClick={() => runAiExtract(importId)}
                             >
-                                重新智能抽取
+                                重新识别
                             </Button>
                         </div>
                         {confirmErr ? (

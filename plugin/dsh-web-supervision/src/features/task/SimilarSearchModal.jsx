@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button, EmptyState, InlineNotice, Modal, SearchInput, Tag, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
+import { displayCode } from '../../lib/helpers.js';
 
 export function SimilarSearchModal({
     open,
@@ -70,7 +71,7 @@ export function SimilarSearchModal({
                             setKw(v);
                             fetchCandidates(v);
                         }}
-                        placeholder="按编号、事项名称或分类检索本部门可见任务…"
+                        placeholder="按 DB-YYYY-NNN 编号、事项名称或分类检索本部门可见任务…"
                         style={{ flex: 1 }}
                     />
                     <Button variant="secondary" busy={aiBusy} onClick={handleAiRecommend}>
@@ -89,7 +90,7 @@ export function SimilarSearchModal({
                             {aiHits.map((h) => (
                                 <div key={h.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                                     <div style={{ minWidth: 0 }}>
-                                        <span className="q-mono" style={{ marginRight: 8 }}>{h.code}</span>
+                                        <span className="q-mono" style={{ marginRight: 8 }}>{displayCode(h)}</span>
                                         <span>{h.title}</span>
                                         {h.reason ? <div className="q-subtle">{h.reason}</div> : null}
                                     </div>
@@ -97,7 +98,7 @@ export function SimilarSearchModal({
                                         size="sm"
                                         variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
                                         disabled={selectedSet.has(h.code)}
-                                        onClick={() => onSelectCode(h.code)}
+                                        onClick={() => onSelectCode(h.code, h)}
                                     >
                                         {selectedSet.has(h.code) ? '已关联' : '关联'}
                                     </Button>
@@ -118,7 +119,7 @@ export function SimilarSearchModal({
                                     <div style={{ minWidth: 0, flex: 1 }}>
                                         <div className="q-cell-title">{it.title}</div>
                                         <div className="q-cell-meta">
-                                            <span className="q-mono">{it.code}</span>
+                                            <span className="q-mono">{displayCode(it)}</span>
                                             <span>·</span>
                                             <Tag>{it.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
                                             {it.category_name ? <span>· {it.category_name}</span> : null}
@@ -130,7 +131,7 @@ export function SimilarSearchModal({
                                         size="sm"
                                         variant={picked ? 'ghost' : 'secondary'}
                                         disabled={picked}
-                                        onClick={() => onSelectCode(it.code)}
+                                        onClick={() => onSelectCode(it.code, it)}
                                     >
                                         {picked ? '已选' : '选择关联'}
                                     </Button>

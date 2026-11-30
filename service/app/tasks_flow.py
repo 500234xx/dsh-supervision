@@ -8,6 +8,7 @@ import mimetypes
 import re
 import urllib.parse
 
+import sqlalchemy as sa
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import bindparam, text
@@ -40,16 +41,20 @@ from app.db import (
     _jload_list,
     _now_iso,
     _safe_date,
+    date_str_cn,
     engine,
+    format_display_code,
     generate_task_code,
     today_cn,
 )
 from app.doc_extract import NoTextExtracted, extract_text, is_doc_name, sanitize_filename
 from app.llm import LLMServiceError, llm_similar_tasks
 from app.task_actions import (
+    ROLE_LABELS,
     build_my_actions,
     compute_held_detail,
     ensure_rectification_report,
+    period_bounds_for_date,
 )
 from app.xlsx_norm import normalize_xlsx
 
@@ -82,6 +87,43 @@ DEPT_ABBREV_MAP = {
     "建运中心": "通信建设运维中心",
     "通信运检中心": "通信建设运维中心",
 }
+
+DEPT_SHORT_MAP = {
+    "综合管理部": "综合部",
+    "技术发展部": "技发部",
+    "安全监察部": "安监部",
+    "党委党建部": "党建部",
+    "财务资产部": "财务部",
+    "调控中心": "调控中心",
+    "数字业务服务中心": "数服中心",
+    "数字平台架构中心": "平台中心",
+    "数据资产运营中心": "数据中心",
+    "通信建设运维中心": "通信中心",
+}
+
+
+def shorten_dept_name(name: str) -> str:
+    nm = str(name or "").strip()
+    return DEPT_SHORT_MAP.get(nm, nm)
+
+
+def _find_task_by_code_or_display(conn, raw_ref: str):
+    """按固定 12 位 code 或易读展示编号 DB-YYYY-NNN（均不区分大小写）定位唯一任务行。"""
+    ref = str(raw_ref or "").strip()
+    if not ref:
+        return None
+    exact = conn.execute(
+        text("SELECT * FROM sup_tasks WHERE UPPER(code) = :uc LIMIT 1"),
+        {"uc": ref.upper()},
+    ).mappings().first()
+    if exact:
+        return exact
+    if re.fullmatch(r"DB-\d{4}-\d+", ref, flags=re.IGNORECASE):
+        target_upper = ref.upper()
+        for row in conn.execute(text("SELECT * FROM sup_tasks ORDER BY id")).mappings().all():
+            if format_display_code(row).upper() == target_upper:
+                return row
+    return None
 
 
 def build_dept_alias_lookup(org_depts: list[dict]) -> dict[str, int]:
@@ -906,6 +948,7 @@ def _serialize_task_row(
     return {
         "id": r["id"],
         "code": r["code"],
+        "display_code": format_display_code(r),
         "seq": r["seq"],
         "seq_no": r.get("seq_no") or r["seq"],
         "category_id": r["category_id"],
@@ -997,6 +1040,8 @@ def sup_tasks(request: Request):
     real_names = _real_names_map()
     cat_id = request.query_params.get("category_id")
     inc = request.query_params.get("included")
+    stage_filter = (request.query_params.get("stage") or "").strip()
+    kw_filter = (request.query_params.get("q") or "").strip().lower()
 
     where, params = [], {}
     if cat_id:
@@ -1007,6 +1052,9 @@ def sup_tasks(request: Request):
     if inc in ("0", "1"):
         where.append("included = :inc")
         params["inc"] = inc == "1"
+    if stage_filter:
+        where.append("stage = :stg")
+        params["stg"] = stage_filter
     sql = "SELECT * FROM sup_tasks"
     if where:
         sql += " WHERE " + " AND ".join(where)
@@ -1059,11 +1107,26 @@ def sup_tasks(request: Request):
             caller=name,
             real_names=real_names,
         )
-        out.append(
-            _serialize_task_row(
-                r, cat_map, t_lines, held_by=held, held_label=held_lbl, held_info=held_info
-            )
+        serialized = _serialize_task_row(
+            r, cat_map, t_lines, held_by=held, held_label=held_lbl, held_info=held_info
         )
+        if kw_filter:
+            hay = " ".join(
+                str(x or "")
+                for x in (
+                    serialized["display_code"],
+                    serialized["code"],
+                    serialized["title"],
+                    serialized["l1_name"],
+                    serialized["l2_name"],
+                    serialized["l3_name"],
+                    serialized["category_name"],
+                    serialized["remark"],
+                )
+            ).lower()
+            if kw_filter not in hay:
+                continue
+        out.append(serialized)
     return {"tasks": out}
 
 
@@ -1087,8 +1150,7 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
     }
     tasks = conn.execute(
         text(
-            "SELECT id, code, title, category_id, status, stage, deadline, progress_pct, progress"
-            " FROM sup_tasks WHERE code IN :cs"
+            "SELECT * FROM sup_tasks WHERE code IN :cs"
         ).bindparams(bindparam("cs", expanding=True)),
         {"cs": other_codes},
     ).mappings().all()
@@ -1107,6 +1169,7 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
             {
                 "task_id": ot["id"],
                 "code": ot["code"],
+                "display_code": format_display_code(ot),
                 "title": ot["title"],
                 "status": ot["status"],
                 "stage": ot["stage"],
@@ -1352,6 +1415,12 @@ def sup_task_detail(task_id: int, request: Request):
                 else (line_obj.get("progress_pct") if line_obj else None)
             )
         )
+        approver_label = ""
+        if active_s:
+            ap_u = str(active_s["approver"] or "")
+            ap_nm = real_names.get(ap_u, ap_u)
+            ro_nm = ROLE_LABELS.get(str(active_s.get("role") or ""), "")
+            approver_label = f"{ro_nm} · {ap_nm}" if (ro_nm and ap_nm) else (ap_nm or ro_nm)
         return {
             "id": rp["id"],
             "task_id": rp["task_id"],
@@ -1364,6 +1433,7 @@ def sup_task_detail(task_id: int, request: Request):
             "state": rp["status"],
             "late": bool(rp["late"]),
             "held_by": held,
+            "approver_label": approver_label,
             "report_status": rp["report_status"] or "",
             "progress_note": rp["progress_note"] or "",
             "progress_pct": rp["progress_pct"],
@@ -1385,12 +1455,22 @@ def sup_task_detail(task_id: int, request: Request):
         for rp in reps
         if rp["status"] in ("open", "flow") and rp["dept_id"] is not None
     }
+    today_d = today_cn()
     dept_lines = []
     for l in lines:
         l_reps = reps_by_dept.get(l["dept_id"], [])
         cur_rep = _serialize_rep(l_reps[-1], l) if l_reps else None
+        flow_rp_raw = next((rp for rp in reversed(l_reps) if rp["status"] == "flow"), None)
+        flow_rep = _serialize_rep(flow_rp_raw, l) if flow_rp_raw else None
         submitted_reps = [rp for rp in l_reps if rp["submitted_at"] is not None]
         prior_rep = _serialize_rep(submitted_reps[-1], l) if submitted_reps else None
+        br_freq = l.get("freq") if l.get("freq") in VALID_FREQS else "weekly"
+        nat_start, nat_end = period_bounds_for_date(br_freq, today_d)
+        period_satisfied = any(
+            (nat_start <= str(rp.get("period_start") or "")[:10] <= nat_end)
+            or (nat_start <= date_str_cn(rp.get("submitted_at")) <= nat_end)
+            for rp in submitted_reps
+        )
         score_locked = _is_branch_score_locked(l, unapproved_depts_set)
         lls = line_leaders(l)
         br_bounce_cm, br_bounce_by, br_bounce_at = _find_branch_bounce_info(
@@ -1434,6 +1514,7 @@ def sup_task_detail(task_id: int, request: Request):
                 "report_status": l.get("report_status") or "推进中",
                 "score": l.get("score") or "",
                 "score_locked": score_locked,
+                "period_satisfied": period_satisfied,
                 "bounced_comment": br_bounce_cm,
                 "bounced_by": br_bounce_by,
                 "bounced_at": br_bounce_at,
@@ -1442,9 +1523,11 @@ def sup_task_detail(task_id: int, request: Request):
                 "can_report": bool(
                     r["stage"] == "active"
                     and l["line_status"] == "active"
-                    and (l.get("executor") == name or l["dept_id"] in member_depts)
+                    and flow_rep is None
+                    and (l.get("executor") == name or (not l.get("executor") and l["dept_id"] in member_depts))
                 ),
                 "current_report": cur_rep,
+                "flow_report": flow_rep,
                 "prior": prior_rep,
                 "open_reports": [
                     _serialize_rep(rp, l) for rp in l_reps if rp["status"] in ("open", "flow")
@@ -1654,6 +1737,54 @@ def _normalize_branch_specs(
     return specs, None
 
 
+def _apply_branch_configs(
+    specs: list[dict],
+    branch_configs: dict | None,
+    branch_leaders: dict | None,
+) -> str | None:
+    """将立项/维护请求中的 branch_configs 与兼容 branch_leaders 合并到各部门支线规格。"""
+    b_cfgs = branch_configs if isinstance(branch_configs, dict) else {}
+    b_ldrs = branch_leaders if isinstance(branch_leaders, dict) else {}
+    if not b_cfgs and not b_ldrs:
+        return None
+    for sp in specs:
+        did = sp["dept_id"]
+        ldr_raw = b_ldrs.get(str(did)) if str(did) in b_ldrs else b_ldrs.get(did)
+        if ldr_raw is not None:
+            sp["lead_leaders"] = _clean_user_list(ldr_raw)
+        cfg = b_cfgs.get(str(did)) if str(did) in b_cfgs else b_cfgs.get(did)
+        if not isinstance(cfg, dict):
+            continue
+        if "lead_leaders" in cfg or "lead_leader" in cfg:
+            sp["lead_leaders"] = _clean_user_list(
+                cfg.get("lead_leaders") if "lead_leaders" in cfg else cfg.get("lead_leader")
+            )
+        if "executor" in cfg:
+            raw_ex = cfg.get("executor")
+            sp["executor"] = "" if raw_ex == "" else (str(raw_ex).strip() if raw_ex else None)
+        if "supervisor_head" in cfg:
+            raw_sh = cfg.get("supervisor_head")
+            sp["supervisor_head"] = "" if raw_sh == "" else (str(raw_sh).strip() if raw_sh else None)
+        if "dept_head" in cfg and str(cfg.get("dept_head") or "").strip():
+            sp["dept_head"] = str(cfg["dept_head"]).strip()
+        if "dept_admin" in cfg and str(cfg.get("dept_admin") or "").strip():
+            sp["dept_admin"] = str(cfg["dept_admin"]).strip()
+        if "deadline" in cfg:
+            dl_v = str(cfg.get("deadline") or "").strip()
+            if dl_v and not _safe_date(dl_v):
+                return f"支线完成时限日期格式须为 YYYY-MM-DD：{dl_v}"
+            sp["deadline"] = dl_v
+        if "standard" in cfg or "accept_criteria" in cfg:
+            sp["standard"] = str(
+                cfg.get("standard") if "standard" in cfg else cfg.get("accept_criteria") or ""
+            ).strip()
+        if "freq" in cfg or "feedback_freq" in cfg:
+            fq_v = str(cfg.get("freq") or cfg.get("feedback_freq") or "").strip()
+            if fq_v in VALID_FREQS:
+                sp["freq"] = fq_v
+    return None
+
+
 def _approver_chain_signature(cat_id: int, issue_leaders: list[str], lines: list) -> tuple:
     """构建影响在途审批链的签名快照：仅当类别、下达领导或支线审核节点人员变动时才重建未审步骤。"""
     return (
@@ -1692,10 +1823,7 @@ def create_or_update_task_record(
 
     existing = None
     if existing_code:
-        existing = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE code = :c"),
-            {"c": existing_code.strip()},
-        ).mappings().first()
+        existing = _find_task_by_code_or_display(conn, existing_code.strip())
 
     # 幂等回导命中既有任务时：除非显式指定 category_explicit，否则保留任务原属类别，杜绝回导覆盖原类别
     effective_cat = cat
@@ -1725,8 +1853,18 @@ def create_or_update_task_record(
         l2_name = str(raw_cls[1] or "").strip() if len(raw_cls) > 1 else ""
         l3_name = str(raw_cls[2] or "").strip() if len(raw_cls) > 2 else ""
 
-    has_explicit_resp_objs = bool(payload.get("resp_depts") or payload.get("resp_branches"))
-    has_explicit_coop_objs = bool(payload.get("coop_depts") or payload.get("coop_branches"))
+    has_explicit_resp_objs = bool(
+        payload.get("resp_depts")
+        or payload.get("resp_branches")
+        or payload.get("branch_configs")
+        or payload.get("branch_leaders")
+    )
+    has_explicit_coop_objs = bool(
+        payload.get("coop_depts")
+        or payload.get("coop_branches")
+        or payload.get("branch_configs")
+        or payload.get("branch_leaders")
+    )
 
     if payload.get("all_depts"):
         raw_resp_ids = [d["id"] for d in depts_by_id.values() if d.get("enabled", True)]
@@ -1748,7 +1886,7 @@ def create_or_update_task_record(
         return None, "请至少选择一个责任部门（主办）"
 
     # 单责任部门时兼容顶层角色覆盖参数
-    if len(resp_specs) == 1 and not has_explicit_resp_objs:
+    if len(resp_specs) == 1 and not (payload.get("resp_depts") or payload.get("resp_branches")):
         s0 = resp_specs[0]
         if payload.get("dept_admin"):
             s0["dept_admin"] = str(payload["dept_admin"]).strip()
@@ -1763,7 +1901,12 @@ def create_or_update_task_record(
                 payload.get("lead_leaders") or payload.get("lead_leader")
             )
 
-    raw_coop_ids = payload.get("coop_dept_ids") or payload.get("assist_dept_ids") or []
+    raw_coop_ids = (
+        payload.get("coop_dept_ids")
+        or payload.get("coop_ids")
+        or payload.get("assist_dept_ids")
+        or []
+    )
     if existing and is_partial_import and "coop_depts" not in present_fields and not raw_coop_ids and not has_explicit_coop_objs:
         raw_coop_ids = [l["dept_id"] for l in old_lines if l["kind"] == "coop"]
 
@@ -1776,6 +1919,14 @@ def create_or_update_task_record(
     coop_specs = [s for s in coop_specs if s["dept_id"] not in resp_set]
     if not cat_fields.get("coop_depts", True):
         coop_specs = []
+
+    bcfg_err = _apply_branch_configs(
+        resp_specs + coop_specs,
+        payload.get("branch_configs"),
+        payload.get("branch_leaders"),
+    )
+    if bcfg_err:
+        return None, bcfg_err
 
     # 按任务类别字段矩阵裁剪已关闭字段
     for sp in resp_specs + coop_specs:
@@ -1909,7 +2060,10 @@ def create_or_update_task_record(
             _rebuild_unapproved_chain_steps(conn, refreshed_existing, cat_fields, updated_lines_ex, issue_leaders)
         recompute_task_aggregates(conn, task_id, preserve_task_deadline=bool(deadline))
         _advance_accept_convergence(conn, task_id)
-        return {"id": task_id, "code": code, "seq_no": seq_no, "updated": True}, None
+        disp_ex = format_display_code(
+            {"id": task_id, "seq_no": seq_no, "assign_date": eff_ad, "created_at": existing.get("created_at")}
+        )
+        return {"id": task_id, "code": code, "display_code": disp_ex, "seq_no": seq_no, "updated": True}, None
 
     if not cat_fields.get("assign_date", True):
         assign_date = ""
@@ -1934,6 +2088,7 @@ def create_or_update_task_record(
         or 1
     )
     code = generate_task_code(conn)
+    created_now = _now_iso()
     task_id = conn.execute(
         text(
             "INSERT INTO sup_tasks ("
@@ -1972,19 +2127,20 @@ def create_or_update_task_record(
             "ils": json.dumps(issue_leaders, ensure_ascii=False),
             "lei": lead_eq_issue,
             "prin": principal_user,
-            "exec": primary_resp["executor"] or None,
+            "exec": str(primary_resp.get("executor") or "").strip() or None,
             "fq": default_freq,
             "dl": deadline,
             "inc": included,
             "rm": remark,
             "cb": actor,
-            "now": _now_iso(),
+            "now": created_now,
         },
     ).scalar()
 
     for kind, spec_list in (("resp", resp_specs), ("coop", coop_specs)):
         for sp in spec_list:
-            init_line_status = "pending_plan" if sp.get("executor") else "pending_assign"
+            ex_clean = str(sp.get("executor") or "").strip() or None
+            init_line_status = "pending_plan" if ex_clean else "pending_assign"
             br_dl = sp.get("deadline") or deadline or ""
             conn.execute(
                 text(
@@ -2003,11 +2159,11 @@ def create_or_update_task_record(
                     "d": sp["dept_id"],
                     "k": kind,
                     "da": sp["dept_admin"],
-                    "sh": sp["supervisor_head"] or None,
+                    "sh": str(sp.get("supervisor_head") or "").strip() or None,
                     "dh": sp["dept_head"],
                     "ll": sp["lead_leaders"][0] if sp["lead_leaders"] else None,
                     "lls": json.dumps(sp["lead_leaders"], ensure_ascii=False),
-                    "ex": sp["executor"] or None,
+                    "ex": ex_clean,
                     "std": sp["standard"],
                     "dl": br_dl,
                     "fq": sp["freq"],
@@ -2015,7 +2171,10 @@ def create_or_update_task_record(
                 },
             )
     recompute_task_aggregates(conn, task_id)
-    return {"id": task_id, "code": code, "seq_no": int(seq_no), "updated": False}, None
+    disp_new = format_display_code(
+        {"id": task_id, "seq_no": int(seq_no), "assign_date": assign_date, "created_at": created_now}
+    )
+    return {"id": task_id, "code": code, "display_code": disp_new, "seq_no": int(seq_no), "updated": False}, None
 
 
 async def sup_create_task(request: Request):
@@ -2045,7 +2204,14 @@ async def sup_create_task(request: Request):
         )
         if err_msg:
             return JSONResponse({"error": err_msg}, status_code=400)
-    return {"ok": True, "id": res["id"], "code": res["code"], "seq": res["seq_no"], "seq_no": res["seq_no"]}
+    return {
+        "ok": True,
+        "id": res["id"],
+        "code": res["code"],
+        "display_code": res["display_code"],
+        "seq": res["seq_no"],
+        "seq_no": res["seq_no"],
+    }
 
 
 # ==================== 1.2 主配同构落实与逐级后置合并审批 ====================
@@ -2220,20 +2386,17 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
         if claimed.rowcount != 1:
             return JSONResponse({"error": "本支线方案已提交审批，请勿重复提交"}, status_code=409)
 
-        # 绑定勾选的相似任务（以固定 code 双向存储，且仅允许绑定当前用户可见任务）
+        # 绑定勾选的相似任务（以固定 code 双向存储，支持传 display_code 或 code，且仅允许绑定当前用户可见任务）
         if isinstance(similar_codes, list) and similar_codes:
             inspectors_set = _inspectors()
             dept_roles_actor = _my_dept_roles(actor)
             is_prin_actor = _is_principal(actor)
             for oc in similar_codes:
                 oc_str = str(oc or "").strip()
-                if not oc_str or oc_str == task["code"]:
+                if not oc_str:
                     continue
-                other_t = conn.execute(
-                    text("SELECT * FROM sup_tasks WHERE code = :c"),
-                    {"c": oc_str},
-                ).mappings().first()
-                if other_t:
+                other_t = _find_task_by_code_or_display(conn, oc_str)
+                if other_t and other_t["code"] != task["code"]:
                     o_lines = _task_lines(conn, other_t["id"])
                     if _task_visible(
                         other_t,
@@ -2244,7 +2407,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
                         _task_people(other_t, o_lines),
                         is_principal=is_prin_actor,
                     ):
-                        ca, cb = sorted((task["code"], oc_str))
+                        ca, cb = sorted((task["code"], other_t["code"]))
                         conn.execute(
                             text(
                                 "INSERT INTO sup_task_links (code_a, code_b, reason, created_by)"
@@ -2359,8 +2522,7 @@ def sup_link_candidates(task_id: int, request: Request):
             return JSONResponse({"error": "任务不存在"}, status_code=404)
         rows = conn.execute(
             text(
-                "SELECT t.id, t.code, t.title, t.l1_name, t.l2_name, t.l3_name,"
-                " t.deadline, t.status, t.stage, t.progress, c.name AS category_name"
+                "SELECT t.*, c.name AS category_name"
                 " FROM sup_tasks t"
                 " JOIN sup_categories c ON c.id = t.category_id"
                 " WHERE t.id != :tid ORDER BY t.id DESC LIMIT 200"
@@ -2383,8 +2545,12 @@ def sup_link_candidates(task_id: int, request: Request):
                 continue
         elif not is_global and not target_depts:
             continue
+        disp_code = format_display_code(r)
         if kw:
-            hay = f"{r['code']} {r['title']} {r['l1_name']} {r['l2_name']} {r['l3_name']} {r['category_name']}".lower()
+            hay = (
+                f"{disp_code} {r['code']} {r['title']} {r.get('l1_name') or ''}"
+                f" {r.get('l2_name') or ''} {r.get('l3_name') or ''} {r['category_name']}"
+            ).lower()
             if kw not in hay:
                 continue
         all_brs = line_details.get(r["id"], [])
@@ -2400,12 +2566,13 @@ def sup_link_candidates(task_id: int, request: Request):
             {
                 "id": r["id"],
                 "code": r["code"],
+                "display_code": disp_code,
                 "title": r["title"],
                 "category_name": r["category_name"],
-                "l1_name": r["l1_name"] or "",
-                "l2_name": r["l2_name"] or "",
-                "deadline": r["deadline"] or "",
-                "status": r["status"] or "推进中",
+                "l1_name": r.get("l1_name") or "",
+                "l2_name": r.get("l2_name") or "",
+                "deadline": r.get("deadline") or "",
+                "status": r.get("status") or "推进中",
                 "stage": r["stage"],
                 "branch_kind": branch_kind,
                 "latest_note": latest_note,
@@ -2444,7 +2611,7 @@ async def sup_similar_recommend(task_id: int, request: Request):
             return JSONResponse({"error": "任务不存在"}, status_code=404)
         rows = conn.execute(
             text(
-                "SELECT t.id, t.code, t.title, t.deadline, c.name AS category_name"
+                "SELECT t.*, c.name AS category_name"
                 " FROM sup_tasks t JOIN sup_categories c ON c.id = t.category_id"
                 " WHERE t.id != :tid AND t.stage != 'archived'"
                 " ORDER BY t.id DESC LIMIT 80"
@@ -2456,7 +2623,14 @@ async def sup_similar_recommend(task_id: int, request: Request):
             line_depts.setdefault(lr.task_id, set()).add(lr.dept_id)
 
     cands = [
-        dict(r)
+        {
+            "id": r["id"],
+            "code": r["code"],
+            "display_code": format_display_code(r),
+            "title": r["title"],
+            "deadline": r.get("deadline") or "",
+            "category_name": r["category_name"],
+        }
         for r in rows
         if (is_global and not dept_id_q) or (line_depts.get(r["id"], set()) & filter_depts)
     ]
@@ -2469,7 +2643,17 @@ async def sup_similar_recommend(task_id: int, request: Request):
         return JSONResponse(
             {"error": exc.message, "retryable": True}, status_code=exc.status_code
         )
-    return {"items": hits}
+    disp_by_code = {c["code"]: c["display_code"] for c in cands}
+    enriched_hits = [
+        {
+            **h,
+            "display_code": h.get("display_code") or disp_by_code.get(h.get("code") or "", ""),
+        }
+        if isinstance(h, dict)
+        else h
+        for h in (hits or [])
+    ]
+    return {"items": enriched_hits}
 
 
 def _can_manage_links(conn, task_id: int, username: str) -> bool:
@@ -2483,12 +2667,12 @@ def _can_manage_links(conn, task_id: int, username: str) -> bool:
 
 
 async def sup_link_create(task_id: int, request: Request):
-    """绑定相似关联任务（校验当前用户对双方任务均具备可见权限，按唯一固定 code 双向去重绑定）。"""
+    """绑定相似关联任务（校验当前用户对双方任务均具备可见权限，支持传 display_code 或 code，按唯一固定 code 双向去重绑定）。"""
     actor, err = _require_browser(request)
     if err:
         return err
     body = await request.json()
-    other_code = str(body.get("other_code") or "").strip()
+    other_code = str(body.get("other_code") or body.get("peer_code") or "").strip()
     other_id = body.get("other_id")
 
     inspectors_set = _inspectors()
@@ -2505,10 +2689,7 @@ async def sup_link_create(task_id: int, request: Request):
             return JSONResponse({"error": "仅任务执行人或督办专责可维护相似关联"}, status_code=403)
 
         if other_code:
-            other_row = conn.execute(
-                text("SELECT * FROM sup_tasks WHERE code = :c"),
-                {"c": other_code},
-            ).mappings().first()
+            other_row = _find_task_by_code_or_display(conn, other_code)
         elif isinstance(other_id, int) and other_id > 0:
             other_row = conn.execute(
                 text("SELECT * FROM sup_tasks WHERE id = :i"),
@@ -2548,11 +2729,15 @@ async def sup_link_create(task_id: int, request: Request):
                 "u": actor,
             },
         )
-    return {"ok": True, "linked_code": other_row["code"]}
+    return {
+        "ok": True,
+        "linked_code": other_row["code"],
+        "linked_display_code": format_display_code(other_row),
+    }
 
 
 async def sup_link_delete(task_id: int, other_ref: str, request: Request):
-    """解除相似关联任务（支持传入对方 task_id 或固定任务编号 code）。"""
+    """解除相似关联任务（支持传入对方 task_id、display_code 或固定任务编号 code）。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -2570,7 +2755,8 @@ async def sup_link_delete(task_id: int, other_ref: str, request: Request):
                 text("SELECT code FROM sup_tasks WHERE id = :i"), {"i": int(ref)}
             ).scalar()
         else:
-            other_code = ref
+            hit = _find_task_by_code_or_display(conn, ref)
+            other_code = hit["code"] if hit else ref
         if not other_code:
             return JSONResponse({"error": "目标任务不存在"}, status_code=404)
         ca, cb = sorted((task["code"], other_code))
@@ -2962,7 +3148,19 @@ async def sup_update_task(task_id: int, request: Request):
         # 更新部门支线及支线节点人员
         has_branch_update = any(
             k in body
-            for k in ("resp_depts", "resp_branches", "coop_depts", "coop_branches", "resp_dept_ids", "dept_ids", "coop_dept_ids", "assist_ids")
+            for k in (
+                "resp_depts",
+                "resp_branches",
+                "coop_depts",
+                "coop_branches",
+                "resp_dept_ids",
+                "dept_ids",
+                "coop_dept_ids",
+                "coop_ids",
+                "assist_ids",
+                "branch_configs",
+                "branch_leaders",
+            )
         )
         if has_branch_update:
             cur_lines = old_lines
@@ -3010,8 +3208,12 @@ async def sup_update_task(task_id: int, request: Request):
             else:
                 resp_specs = cur_resp_specs
 
-            if any(k in body for k in ("coop_depts", "coop_branches", "coop_dept_ids", "assist_ids")):
-                raw_cids = body.get("coop_dept_ids") if "coop_dept_ids" in body else body.get("assist_ids")
+            if any(k in body for k in ("coop_depts", "coop_branches", "coop_dept_ids", "coop_ids", "assist_ids")):
+                raw_cids = (
+                    body.get("coop_dept_ids")
+                    if "coop_dept_ids" in body
+                    else (body.get("coop_ids") if "coop_ids" in body else body.get("assist_ids"))
+                )
                 coop_specs, b_err = _normalize_branch_specs(
                     body.get("coop_depts") or body.get("coop_branches"), raw_cids, depts_by_id, default_freq
                 )
@@ -3024,6 +3226,13 @@ async def sup_update_task(task_id: int, request: Request):
             coop_specs = [s for s in coop_specs if s["dept_id"] not in resp_set]
             if not cat_fields.get("coop_depts", True):
                 coop_specs = []
+            bcfg_err = _apply_branch_configs(
+                resp_specs + coop_specs,
+                body.get("branch_configs"),
+                body.get("branch_leaders"),
+            )
+            if bcfg_err:
+                return JSONResponse({"error": bcfg_err}, status_code=400)
             for sp in resp_specs + coop_specs:
                 if not cat_fields.get("lead_leader", True):
                     sp["lead_leaders"] = []
@@ -3032,7 +3241,8 @@ async def sup_update_task(task_id: int, request: Request):
                 if not cat_fields.get("standard", True):
                     sp["standard"] = ""
             preserve_roles_edit = not any(
-                k in body for k in ("resp_depts", "resp_branches", "coop_depts", "coop_branches")
+                k in body
+                for k in ("resp_depts", "resp_branches", "coop_depts", "coop_branches", "branch_configs", "branch_leaders")
             )
             _sync_task_branches_on_edit(
                 conn,
@@ -3078,7 +3288,15 @@ async def sup_update_task(task_id: int, request: Request):
             preserve_task_deadline=("deadline" in body),
         )
         _advance_accept_convergence(conn, task_id)
-    return {"ok": True, "id": task_id, "code": task["code"]}
+        final_t = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+    return {
+        "ok": True,
+        "id": task_id,
+        "code": task["code"],
+        "display_code": format_display_code(final_t or task),
+    }
 
 
 async def sup_delete_task(task_id: int, request: Request):
@@ -4072,7 +4290,9 @@ def _my_todos(name: str) -> list[dict]:
         # 1. 1.2 派单指派 & 方案填报
         pending_lines = conn.execute(
             text(
-                "SELECT d.*, t.code, t.title, t.category_id, t.stage"
+                "SELECT d.*, t.code, t.title, t.category_id, t.stage,"
+                " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                " t.seq_no AS task_seq_no, t.seq AS task_seq"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
                 " WHERE t.stage = 'pending_accept'"
@@ -4082,6 +4302,14 @@ def _my_todos(name: str) -> list[dict]:
         ).mappings().all()
         for l in pending_lines:
             dnm = dept_names.get(l["dept_id"], "")
+            t_disp = format_display_code(
+                {
+                    "id": l["task_id"],
+                    "seq_no": l["task_seq_no"] or l["task_seq"],
+                    "assign_date": l["task_assign_date"],
+                    "created_at": l["task_created_at"],
+                }
+            )
             if l["line_status"] == "pending_assign":
                 if name in (l.get("dept_head"), l.get("dept_admin")) or l["dept_id"] in dept_roles_me:
                     todos.append(
@@ -4089,6 +4317,7 @@ def _my_todos(name: str) -> list[dict]:
                             "kind": "branch_assign",
                             "task_id": l["task_id"],
                             "code": l["code"],
+                            "display_code": t_disp,
                             "title": l["title"],
                             "category_id": l["category_id"],
                             "dept_id": l["dept_id"],
@@ -4103,6 +4332,7 @@ def _my_todos(name: str) -> list[dict]:
                             "kind": "branch_plan",
                             "task_id": l["task_id"],
                             "code": l["code"],
+                            "display_code": t_disp,
                             "title": l["title"],
                             "category_id": l["category_id"],
                             "dept_id": l["dept_id"],
@@ -4115,7 +4345,10 @@ def _my_todos(name: str) -> list[dict]:
         # 2. 2.1 定时周期填报（仅限 active 支线的 open 填报单；同支线多期未交合并为单条待办）
         open_reps = conn.execute(
             text(
-                "SELECT r.*, t.code, t.title, t.category_id, d.kind AS branch_kind, d.executor"
+                "SELECT r.*, t.code, t.title, t.category_id,"
+                " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                " t.seq_no AS task_seq_no, t.seq AS task_seq,"
+                " d.kind AS branch_kind, d.executor"
                 " FROM sup_reports r"
                 " JOIN sup_tasks t ON t.id = r.task_id"
                 " JOIN sup_task_depts d ON d.task_id = r.task_id AND d.dept_id = r.dept_id"
@@ -4130,11 +4363,20 @@ def _my_todos(name: str) -> list[dict]:
         for (_, _), grp in sorted(grouped_open.items(), key=lambda kv: -kv[1][-1]["id"]):
             primary_rp = grp[0]
             late_cnt = sum(1 for x in grp if x["late"])
+            rp_disp = format_display_code(
+                {
+                    "id": primary_rp["task_id"],
+                    "seq_no": primary_rp["task_seq_no"] or primary_rp["task_seq"],
+                    "assign_date": primary_rp["task_assign_date"],
+                    "created_at": primary_rp["task_created_at"],
+                }
+            )
             todos.append(
                 {
                     "kind": "report_fill",
                     "task_id": primary_rp["task_id"],
                     "code": primary_rp["code"],
+                    "display_code": rp_disp,
                     "title": primary_rp["title"],
                     "category_id": primary_rp["category_id"],
                     "report_id": primary_rp["id"],
@@ -4162,6 +4404,8 @@ def _my_todos(name: str) -> list[dict]:
         active_steps = conn.execute(
             text(
                 "SELECT s.*, t.code, t.title, t.category_id,"
+                " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                " t.seq_no AS task_seq_no, t.seq AS task_seq,"
                 " d.kind AS branch_kind"
                 " FROM sup_steps s"
                 " JOIN sup_tasks t ON t.id = s.task_id"
@@ -4192,11 +4436,20 @@ def _my_todos(name: str) -> list[dict]:
                         {"t": s["task_id"], "r": s["round"], "n": s["step_no"]},
                     ).first()
                 )
+            st_disp = format_display_code(
+                {
+                    "id": s["task_id"],
+                    "seq_no": s["task_seq_no"] or s["task_seq"],
+                    "assign_date": s["task_assign_date"],
+                    "created_at": s["task_created_at"],
+                }
+            )
             todos.append(
                 {
                     "kind": stage_to_kind.get(s["stage"], "report_approve"),
                     "task_id": s["task_id"],
                     "code": s["code"],
+                    "display_code": st_disp,
                     "title": s["title"],
                     "category_id": s["category_id"],
                     "step_id": s["id"],
@@ -4214,7 +4467,9 @@ def _my_todos(name: str) -> list[dict]:
         unacked_dirs = conn.execute(
             text(
                 "SELECT d.id AS directive_id, d.task_id, d.author, d.role AS author_role,"
-                " d.text, d.created_at, dt.target_role, t.code, t.title, t.category_id"
+                " d.text, d.created_at, dt.target_role, t.code, t.title, t.category_id,"
+                " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                " t.seq_no AS task_seq_no, t.seq AS task_seq"
                 " FROM sup_directive_targets dt"
                 " JOIN sup_directives d ON d.id = dt.directive_id"
                 " JOIN sup_tasks t ON t.id = d.task_id"
@@ -4231,11 +4486,20 @@ def _my_todos(name: str) -> list[dict]:
                 ),
                 {"t": ud["task_id"], "u": name},
             ).scalar()
+            ud_disp = format_display_code(
+                {
+                    "id": ud["task_id"],
+                    "seq_no": ud["task_seq_no"] or ud["task_seq"],
+                    "assign_date": ud["task_assign_date"],
+                    "created_at": ud["task_created_at"],
+                }
+            )
             todos.append(
                 {
                     "kind": "directive",
                     "task_id": ud["task_id"],
                     "code": ud["code"],
+                    "display_code": ud_disp,
                     "title": ud["title"],
                     "category_id": ud["category_id"],
                     "directive_id": ud["directive_id"],
@@ -4248,9 +4512,15 @@ def _my_todos(name: str) -> list[dict]:
             )
 
         # 5. 周月报催办提醒
+        has_mr_pt = (
+            sa.inspect(conn).has_table("sup_mreport_issues")
+            and "period_type"
+            in {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
+        )
+        mr_pt_sel = ", i.period_type" if has_mr_pt else ""
         urged = conn.execute(
             text(
-                "SELECT m.id, i.month, m.status, m.dept_id, d.name AS dept_name"
+                f"SELECT m.id, i.month{mr_pt_sel}, m.status, m.dept_id, d.name AS dept_name"
                 " FROM sup_mreports m"
                 " JOIN sup_mreport_issues i ON i.id = m.issue_id"
                 " JOIN departments d ON d.id = m.dept_id"
@@ -4262,13 +4532,17 @@ def _my_todos(name: str) -> list[dict]:
             {"u": name},
         ).mappings().all()
         for m in urged:
+            p_key = str(m["month"] or "")
+            p_type = str(m.get("period_type") or ("weekly" if "-W" in p_key else "monthly"))
             todos.append(
                 {
                     "kind": "mr_urge",
                     "task_id": None,
                     "mreport_id": m["id"],
                     "report_id": m["id"],
-                    "month": m["month"],
+                    "month": p_key,
+                    "period": p_key,
+                    "period_type": p_type,
                     "dept_id": m["dept_id"],
                     "dept_name": m["dept_name"],
                     "branch_kind": None,
@@ -4770,6 +5044,7 @@ async def sup_import_confirm(import_id: int, request: Request):
                 {
                     "id": rec["id"],
                     "code": rec["code"],
+                    "display_code": rec["display_code"],
                     "seq_no": rec["seq_no"],
                     "title": str(cand.get("title") or "").strip(),
                     "updated": rec["updated"],

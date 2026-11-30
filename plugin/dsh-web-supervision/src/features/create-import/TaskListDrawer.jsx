@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button, Drawer, EmptyState, StatusDot } from '@dsh-web/ui';
 import { resolveTaskStatusMeta, todayIsoCn } from '../../lib/status.js';
+import { displayCode } from '../../lib/helpers.js';
 
 export function TaskListDrawer({ modal, onClose, onOpenTask }) {
     if (!modal) return null;
@@ -33,7 +34,7 @@ export function TaskListDrawer({ modal, onClose, onOpenTask }) {
                                 <div style={{ minWidth: 0, flex: 1 }}>
                                     <div className="q-cell-title">{t.title}</div>
                                     <div className="q-cell-meta">
-                                        <span className="q-mono">{t.code}</span>
+                                        <span className="q-mono">{displayCode(t)}</span>
                                         {t.resp_dept_label ? <span>· {t.resp_dept_label}</span> : null}
                                         {t.deadline ? <span>· 时限 {t.deadline}</span> : null}
                                     </div>

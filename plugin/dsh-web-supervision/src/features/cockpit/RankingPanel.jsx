@@ -1,6 +1,14 @@
+// 部门履约排行面板：标题内聚「主办履约 | 配合协同」切换，每行右侧配显式「下钻 ›」按钮，下钻态支持一键面包屑返回全公司排行
 import React, { useMemo } from 'react';
-import { Button, EmptyState, Segmented, getChartTokens } from '@dsh-web/ui';
-import { EChartBox } from './EChartBox.jsx';
+import { Button, EmptyState, Segmented, StatusDot } from '@dsh-web/ui';
+import { isTaskEffectivelyDone } from '../../lib/status.js';
+
+function isBranchDone(b, taskDone) {
+    if (taskDone || b.done) return true;
+    if (b.line_status === 'line_completed' || b.line_status === 'archived') return true;
+    if (b.progress_pct != null && Number(b.progress_pct) >= 100) return true;
+    return false;
+}
 
 export function RankingPanel({
     tasks = [],
@@ -8,23 +16,23 @@ export function RankingPanel({
     roleMode = 'resp',
     onRoleModeChange,
     scopeDeptId = null,
+    drilledDeptName = null,
+    onExitDrill,
     restrictToDepts = false,
     selectedDeptId = null,
     selectedExecutor = null,
     onSelectDept,
     onDrillDept,
     onSelectExecutor,
-    chartTheme = 'light',
 }) {
-    const tokens = getChartTokens(chartTheme);
-
     const rows = useMemo(() => {
         if (scopeDeptId) {
             const byExec = new Map();
             for (const t of tasks) {
+                const tDone = isTaskEffectivelyDone(t);
                 const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
                 for (const b of brs) {
-                    if (b.dept_id !== Number(scopeDeptId)) continue;
+                    if (Number(b.dept_id) !== Number(scopeDeptId)) continue;
                     const key = b.executor || '__unassigned__';
                     const name = b.executor_name || '待指派';
                     if (!byExec.has(key)) {
@@ -32,12 +40,12 @@ export function RankingPanel({
                     }
                     const rec = byExec.get(key);
                     rec.total += 1;
-                    if (b.done) rec.done += 1;
+                    if (isBranchDone(b, tDone)) rec.done += 1;
                     else if (b.overdue) rec.overdue += 1;
                     else rec.normal += 1;
                 }
             }
-            return [...byExec.values()].sort((a, b) => b.total - a.total).slice(0, 8);
+            return [...byExec.values()].sort((a, b) => b.total - a.total || b.overdue - a.overdue);
         }
 
         const byDept = new Map();
@@ -45,6 +53,7 @@ export function RankingPanel({
             byDept.set(d.id, { key: d.id, name: d.name, done: 0, normal: 0, overdue: 0, total: 0 });
         }
         for (const t of tasks) {
+            const tDone = isTaskEffectivelyDone(t);
             const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
             for (const b of brs) {
                 if (!byDept.has(b.dept_id)) {
@@ -53,129 +62,146 @@ export function RankingPanel({
                 }
                 const rec = byDept.get(b.dept_id);
                 rec.total += 1;
-                if (b.done) rec.done += 1;
+                if (isBranchDone(b, tDone)) rec.done += 1;
                 else if (b.overdue) rec.overdue += 1;
                 else rec.normal += 1;
             }
         }
         return [...byDept.values()]
             .filter((r) => r.total > 0)
-            .sort((a, b) => b.total - a.total || b.overdue - a.overdue)
-            .slice(0, 8);
+            .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
     }, [tasks, depts, roleMode, scopeDeptId, restrictToDepts]);
 
-    const option = useMemo(() => {
-        const rev = [...rows].reverse();
-        const isDimmed = (rowKey) => {
-            if (scopeDeptId) {
-                return selectedExecutor != null && selectedExecutor !== rowKey;
-            }
-            return selectedDeptId != null && Number(selectedDeptId) !== Number(rowKey);
-        };
-        const mapSeriesData = (field) =>
-            rev.map((r) => ({
-                value: r[field],
-                rawKey: r.key,
-                itemStyle: { opacity: isDimmed(r.key) ? 0.35 : 1 },
-            }));
-        return {
-            animationDuration: 220,
-            grid: { top: 8, right: 24, bottom: 20, left: 108 },
-            tooltip: {
-                trigger: 'axis',
-                axisPointer: { type: 'shadow' },
-                backgroundColor: tokens.tooltipBg,
-                borderColor: tokens.grid,
-                textStyle: { color: tokens.text1, fontSize: 12 },
-            },
-            xAxis: {
-                type: 'value',
-                minInterval: 1,
-                splitLine: { lineStyle: { color: tokens.grid } },
-                axisLabel: { color: tokens.text3, fontSize: 11 },
-            },
-            yAxis: {
-                type: 'category',
-                data: rev.map((r) => r.name),
-                axisLine: { show: false },
-                axisTick: { show: false },
-                axisLabel: {
-                    color: tokens.text2,
-                    fontSize: 12,
-                    width: 96,
-                    overflow: 'truncate',
-                },
-            },
-            series: [
-                {
-                    name: '已完成',
-                    type: 'bar',
-                    stack: 'total',
-                    barMaxWidth: 16,
-                    itemStyle: { color: tokens.brand },
-                    data: mapSeriesData('done'),
-                },
-                {
-                    name: '推进中',
-                    type: 'bar',
-                    stack: 'total',
-                    barMaxWidth: 16,
-                    itemStyle: { color: tokens.coop },
-                    data: mapSeriesData('normal'),
-                },
-                {
-                    name: '超期滞后',
-                    type: 'bar',
-                    stack: 'total',
-                    barMaxWidth: 16,
-                    itemStyle: { color: tokens.danger },
-                    data: mapSeriesData('overdue'),
-                },
-            ],
-        };
-    }, [rows, tokens, scopeDeptId, selectedDeptId, selectedExecutor]);
+    const maxTotal = useMemo(
+        () => rows.reduce((acc, r) => Math.max(acc, r.total), 1),
+        [rows],
+    );
 
     return (
         <div className="sup-panel" data-testid="sup-ck-ranking">
             <div className="sup-panel__head">
-                <span className="sup-panel__title">
-                    {scopeDeptId ? '部门执行人承接分布' : '部门履约排行'}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {selectedDeptId && !scopeDeptId && onDrillDept ? (
-                        <Button size="sm" variant="ghost" onClick={() => onDrillDept(selectedDeptId)}>
-                            下钻部门
-                        </Button>
-                    ) : null}
-                    {onRoleModeChange ? (
-                        <Segmented
-                            items={[
-                                { value: 'resp', label: '主办履约' },
-                                { value: 'coop', label: '配合协同' },
-                            ]}
-                            value={roleMode}
-                            onChange={onRoleModeChange}
-                            testId="sup-ck-role-mode"
-                        />
-                    ) : null}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {scopeDeptId && onExitDrill ? (
+                        <>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                icon="arrowLeft"
+                                onClick={onExitDrill}
+                                data-testid="sup-ck-drill-back"
+                            >
+                                全公司排行
+                            </Button>
+                            <span className="q-sep">/</span>
+                            <span className="sup-panel__title">{`${drilledDeptName || '部门'} · 执行人履约明细`}</span>
+                        </>
+                    ) : (
+                        <span className="sup-panel__title">
+                            {scopeDeptId ? '部门执行人承接分布' : '部门履约排行'}
+                        </span>
+                    )}
                 </div>
+
+                {onRoleModeChange ? (
+                    <Segmented
+                        items={[
+                            { value: 'resp', label: '主办履约' },
+                            { value: 'coop', label: '配合协同' },
+                        ]}
+                        value={roleMode}
+                        onChange={onRoleModeChange}
+                        testId="sup-ck-role-mode"
+                    />
+                ) : null}
             </div>
+
+            <div className="q-cell-meta" style={{ justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <StatusDot tone="active" label="已完成" />
+                    <StatusDot tone="done" label="推进中" />
+                    <StatusDot tone="danger" label="超期滞后" />
+                </div>
+                <span className="q-subtle">
+                    {scopeDeptId ? '点击执行人筛选下方明细表' : '点击部门筛选下方表格，点「下钻」查看执行人'}
+                </span>
+            </div>
+
             {rows.length === 0 ? (
-                <EmptyState icon="inbox" title="当前范围暂无支线数据" desc="可切换「主办履约 / 配合协同」或调整上方联动筛选条件。" />
-            ) : (
-                <EChartBox
-                    height={220}
-                    option={option}
-                    onBarOrSliceClick={(params) => {
-                        const key = params?.data?.rawKey;
-                        if (key == null) return;
-                        if (scopeDeptId) {
-                            onSelectExecutor?.(selectedExecutor === key ? null : key);
-                        } else {
-                            onSelectDept?.(Number(selectedDeptId) === Number(key) ? null : Number(key));
-                        }
-                    }}
+                <EmptyState
+                    icon="inbox"
+                    title="当前范围暂无支线数据"
+                    desc="可切换「主办履约 / 配合协同」或调整上方筛选条件。"
                 />
+            ) : (
+                <div className="sup-rank-list" style={{ maxHeight: 210, overflowY: 'auto' }}>
+                    {rows.map((r) => {
+                        const isSel = scopeDeptId
+                            ? selectedExecutor === r.key
+                            : selectedDeptId != null && Number(selectedDeptId) === Number(r.key);
+                        const hasAnySel = scopeDeptId ? selectedExecutor != null : selectedDeptId != null;
+                        const pctScale = Math.max(8, Math.round((r.total / maxTotal) * 100));
+                        const doneW = r.total > 0 ? (r.done / r.total) * 100 : 0;
+                        const normW = r.total > 0 ? (r.normal / r.total) * 100 : 0;
+                        const overW = r.total > 0 ? (r.overdue / r.total) * 100 : 0;
+
+                        return (
+                            <div
+                                key={String(r.key)}
+                                className="sup-rank-row"
+                                data-selected={isSel ? 'true' : undefined}
+                                data-dimmed={hasAnySel && !isSel ? 'true' : undefined}
+                                onClick={() => {
+                                    if (scopeDeptId) {
+                                        onSelectExecutor?.(isSel ? null : r.key);
+                                    } else {
+                                        onSelectDept?.(isSel ? null : Number(r.key));
+                                    }
+                                }}
+                            >
+                                <span className="sup-rank-row__name" title={r.name}>
+                                    {r.name}
+                                </span>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div className="sup-rank-track" style={{ width: `${pctScale}%` }}>
+                                            {doneW > 0 ? (
+                                                <div className="sup-rank-seg--done" style={{ width: `${doneW}%` }} />
+                                            ) : null}
+                                            {normW > 0 ? (
+                                                <div className="sup-rank-seg--normal" style={{ width: `${normW}%` }} />
+                                            ) : null}
+                                            {overW > 0 ? (
+                                                <div className="sup-rank-seg--overdue" style={{ width: `${overW}%` }} />
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                    <span className="q-mono q-subtle" style={{ fontSize: 'var(--q-fs-caption)', flexShrink: 0 }}>
+                                        {`${r.total}项`}
+                                        {r.overdue > 0 ? (
+                                            <span style={{ color: 'var(--q-danger)', marginLeft: 4 }}>
+                                                {`超${r.overdue}`}
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                </div>
+
+                                <div className="sup-rank-row__right" onClick={(e) => e.stopPropagation()}>
+                                    {!scopeDeptId && onDrillDept ? (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onDrillDept(Number(r.key))}
+                                            data-testid={`sup-ck-drill-${r.key}`}
+                                        >
+                                            下钻 ›
+                                        </Button>
+                                    ) : null}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
             )}
         </div>
     );

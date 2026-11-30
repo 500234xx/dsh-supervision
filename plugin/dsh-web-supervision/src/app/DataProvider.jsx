@@ -25,13 +25,16 @@ export function DataProvider({ children }) {
     const [refreshTick, setRefreshTick] = useState(0);
     const reqSeqRef = useRef(0);
 
-    // 全局抽屉与浮窗上下文状态（任何页面点击任务/导入/新建均可原位唤起）
+    // 全局抽屉与跨组件联动上下文状态
     const [activeTaskId, setActiveTaskId] = useState(null);
     const [createState, setCreateState] = useState(null); // null | { categoryId?: number }
     const [importState, setImportState] = useState(null); // null | { importId?: number, categoryId?: number }
     const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
+    const [activeMReportId, setActiveMReportId] = useState(null);
     const [jumpMReportId, setJumpMReportId] = useState(null);
+    const [qaOpen, setQaOpen] = useState(false);
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
+    const [leaderScopeMode, setLeaderScopeMode] = useState(null); // 'mine' | 'all' | null
 
     const reload = useCallback(async () => {
         const seq = ++reqSeqRef.current;
@@ -186,10 +189,20 @@ export function DataProvider({ children }) {
             taskListModal,
             openTaskList: (title, list) => setTaskListModal({ title, tasks: list || [] }),
             closeTaskList: () => setTaskListModal(null),
+            activeMReportId,
+            openMReportEditor: (id) => {
+                if (id) setActiveMReportId(Number(id));
+            },
+            closeMReportEditor: () => setActiveMReportId(null),
             jumpMReportId,
             setJumpMReportId,
+            qaOpen,
+            openQa: () => setQaOpen(true),
+            closeQa: () => setQaOpen(false),
             cockpitQaCtx,
             setCockpitQaCtx,
+            leaderScopeMode,
+            setLeaderScopeMode,
         }),
         [
             me,
@@ -215,8 +228,11 @@ export function DataProvider({ children }) {
             createState,
             importState,
             taskListModal,
+            activeMReportId,
             jumpMReportId,
+            qaOpen,
             cockpitQaCtx,
+            leaderScopeMode,
         ],
     );
 

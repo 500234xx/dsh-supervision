@@ -1,4 +1,4 @@
-// 督办专责免审批维护任务抽屉（Decision A3：任务级完成时限直接可编辑，并提供「取主办最晚时限」快捷按钮）
+// 督办专责免审批维护任务抽屉（纯中文日期、串行领导 ①→② 顺位调整、移除已有支线防误删确认提示）
 import React, { useMemo, useState } from 'react';
 import {
     Button,
@@ -10,10 +10,14 @@ import {
     Switch,
     Tag,
     Textarea,
+    useConfirm,
     useToast,
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { FREQ_OPTIONS } from '../../lib/status.js';
+import { displayCode } from '../../lib/helpers.js';
+import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
+import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from './CustomFieldsGrid.jsx';
 
 function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate }) {
@@ -54,9 +58,8 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate 
                     </Field>
                 ) : null}
                 {catFields.lead_leader !== false ? (
-                    <Field label="牵头领导（可多人串行）">
-                        <PersonPicker
-                            multiple
+                    <Field label="牵头领导（支持多人 ①→② 串行）">
+                        <SerialLeaderPicker
                             users={personList}
                             value={spec.lead_leaders}
                             onChange={(v) => onUpdate(kind, spec.dept_id, { lead_leaders: v })}
@@ -64,10 +67,9 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate 
                     </Field>
                 ) : null}
                 <Field label="支线时限">
-                    <Input
-                        type="date"
+                    <DatePickerCn
                         value={spec.deadline}
-                        onChange={(e) => onUpdate(kind, spec.dept_id, { deadline: e.target.value })}
+                        onChange={(v) => onUpdate(kind, spec.dept_id, { deadline: v })}
                     />
                 </Field>
                 <Field label="反馈频率">
@@ -108,6 +110,7 @@ function mapLineSpec(ln, fallbackRoles = {}) {
 
 export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, personList, onClose, onSaved }) {
     const toast = useToast();
+    const confirm = useConfirm();
     const [dirty, setDirty] = useState(false);
     const [busy, setBusy] = useState(false);
 
@@ -122,6 +125,11 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
     const [included, setIncluded] = useState(Boolean(detail.included));
     const [remark, setRemark] = useState(detail.remark || '');
     const [extra, setExtra] = useState({ ...(detail.extra || {}) });
+
+    const existingDeptIds = useMemo(
+        () => new Set((detail.lines || []).map((l) => Number(l.dept_id))),
+        [detail.lines],
+    );
 
     const deptsById = useMemo(() => {
         const m = {};
@@ -168,13 +176,30 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
         setter((prev) => prev.map((s) => (s.dept_id === deptId ? { ...s, ...patch } : s)));
     };
 
-    const toggleDept = (kind, deptObj) => {
-        setDirty(true);
+    const confirmRemoveBranch = async (spec, deptName) => {
+        const hasData =
+            existingDeptIds.has(Number(spec.dept_id)) ||
+            Boolean(spec.executor || spec.standard || spec.deadline);
+        if (!hasData || !confirm) return true;
+        return confirm({
+            title: `确认移除「${deptName}」承办支线？`,
+            body: '移除已有部门支线后，保存时将一并清理该部门已配置的节点人员与承接方案数据。',
+            confirmText: '确认移除',
+            cancelText: '保留支线',
+            tone: 'danger',
+        });
+    };
+
+    const toggleDept = async (kind, deptObj) => {
         if (kind === 'resp') {
-            const exists = respSpecs.some((s) => s.dept_id === deptObj.id);
-            if (exists) {
+            const found = respSpecs.find((s) => s.dept_id === deptObj.id);
+            if (found) {
+                const ok = await confirmRemoveBranch(found, deptObj.name);
+                if (!ok) return;
+                setDirty(true);
                 setRespSpecs((prev) => prev.filter((s) => s.dept_id !== deptObj.id));
             } else {
+                setDirty(true);
                 setCoopSpecs((prev) => prev.filter((s) => s.dept_id !== deptObj.id));
                 setRespSpecs((prev) => [
                     ...prev,
@@ -186,10 +211,14 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
             }
         } else {
             if (respSpecs.some((s) => s.dept_id === deptObj.id)) return;
-            const exists = coopSpecs.some((s) => s.dept_id === deptObj.id);
-            if (exists) {
+            const found = coopSpecs.find((s) => s.dept_id === deptObj.id);
+            if (found) {
+                const ok = await confirmRemoveBranch(found, deptObj.name);
+                if (!ok) return;
+                setDirty(true);
                 setCoopSpecs((prev) => prev.filter((s) => s.dept_id !== deptObj.id));
             } else {
+                setDirty(true);
                 setCoopSpecs((prev) => [
                     ...prev,
                     mapLineSpec(
@@ -252,7 +281,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
         <Drawer
             open={open}
             size="l"
-            eyebrow={`任务编号 ${detail.code}（终身唯一锁定）`}
+            eyebrow={`事项编号 ${displayCode(detail)}（终身唯一锁定）`}
             title="维护任务与节点人员"
             dirty={dirty}
             onClose={onClose}
@@ -282,11 +311,10 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                     </Field>
                     {catFields.assign_date !== false ? (
                         <Field label="交办时间">
-                            <Input
-                                type="date"
+                            <DatePickerCn
                                 value={assignDate}
-                                onChange={(e) => {
-                                    setAssignDate(e.target.value);
+                                onChange={(v) => {
+                                    setAssignDate(v);
                                     setDirty(true);
                                 }}
                             />
@@ -297,14 +325,13 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                         hint="可直接设定整单完成时限，或取主办支线最晚时限"
                     >
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <Input
-                                type="date"
+                            <DatePickerCn
                                 value={deadline}
-                                onChange={(e) => {
-                                    setDeadline(e.target.value);
+                                onChange={(v) => {
+                                    setDeadline(v);
                                     setDirty(true);
                                 }}
-                                data-testid="sup-edit-deadline"
+                                testId="sup-edit-deadline"
                             />
                             {maxRespBranchDeadline ? (
                                 <Button
@@ -376,9 +403,8 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                 ) : null}
 
                 {catFields.issue_leader !== false ? (
-                    <Field label="任务下达领导（按选择顺序串行终审）">
-                        <PersonPicker
-                            multiple
+                    <Field label="任务下达领导（按 ①→② 顺位串行终审）">
+                        <SerialLeaderPicker
                             users={personList}
                             value={issueLeaders}
                             onChange={(v) => {

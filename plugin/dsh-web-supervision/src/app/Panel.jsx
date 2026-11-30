@@ -1,27 +1,38 @@
-// S-Shell 督办应用主壳（QinghengRoot 主题根 + 角色自适应顶栏 Tabs + 全局抽屉调度）
-import React, { useState } from 'react';
-import { Button, EmptyState, QinghengRoot, TableSkeleton, Tabs } from '@dsh-web/ui';
+// 督办应用主壳（QinghengRoot 主题根 + 吸顶千人千面单主场顶栏 + 全局抽屉调度）
+import React, { useEffect, useState } from 'react';
+import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton } from '@dsh-web/ui';
 import { DataProvider, useSupData } from './DataProvider.jsx';
 import { SUP_BASE } from './api.js';
 import { useRoles } from './useRoles.js';
 import { LedgerView } from '../features/ledger/LedgerView.jsx';
 import { TodoView } from '../features/todo/TodoView.jsx';
+import { DeptHomeView } from '../features/dept/DeptHomeView.jsx';
 import { CockpitView } from '../features/cockpit/CockpitView.jsx';
 import { MReportView } from '../features/mreport/MReportView.jsx';
+import { MReportEditor } from '../features/mreport/MReportEditor.jsx';
 import { ConfigView } from '../features/admin/ConfigView.jsx';
 import { OrgAdminView } from '../features/admin/OrgAdminView.jsx';
 import { TaskDrawer } from '../features/task/TaskDrawer.jsx';
 import { CreateDrawer } from '../features/create-import/CreateDrawer.jsx';
 import { ImportDrawer } from '../features/create-import/ImportDrawer.jsx';
 import { TaskListDrawer } from '../features/create-import/TaskListDrawer.jsx';
-import { QaBar } from '../features/cockpit/QaBar.jsx';
+import { QaDrawer } from '../features/cockpit/QaDrawer.jsx';
 
-const QA_TABS = new Set(['cockpit', 'ledger', 'todo', 'mreport']);
+const SUBVIEW_TITLES = {
+    mreport: '周月报工作台',
+    config: '督办规则配置',
+    manage: '组织与权限',
+};
+
+const PATROL_TITLES = {
+    ledger: '全景督办台',
+    cockpit: '指挥驾驶舱',
+    manage: '组织与权限',
+};
 
 function ShellInner({ t }) {
     const {
         me,
-        todos,
         scopeName,
         loading,
         loadError,
@@ -32,21 +43,38 @@ function ShellInner({ t }) {
         closeTask,
         openTask,
         createState,
+        openCreate,
         closeCreate,
         importState,
         openImport,
         closeImport,
         taskListModal,
         closeTaskList,
+        activeMReportId,
+        closeMReportEditor,
+        jumpMReportId,
+        qaOpen,
+        openQa,
+        closeQa,
         cockpitQaCtx,
+        leaderScopeMode,
+        setLeaderScopeMode,
     } = useSupData();
 
-    const roleProfile = useRoles(me, (todos || []).length);
-    const [activeTab, setActiveTab] = useState(null);
+    const roleProfile = useRoles(me);
+    const [patrolView, setPatrolView] = useState(null);
+    const [subView, setSubView] = useState(null); // null | 'mreport' | 'config' | 'manage'
 
-    const validSet = new Set(roleProfile.tabs.map((x) => x.value));
-    const currentTab =
-        activeTab && validSet.has(activeTab) ? activeTab : roleProfile.defaultTab;
+    useEffect(() => {
+        if (jumpMReportId && roleProfile.canMReport) {
+            setSubView('mreport');
+        }
+    }, [jumpMReportId, roleProfile.canMReport]);
+
+    const allowedPatrol = new Set(roleProfile.patrolViews.map((x) => x.value));
+    const activeMainView =
+        patrolView && allowedPatrol.has(patrolView) ? patrolView : roleProfile.homeView;
+    const effectiveView = subView || activeMainView;
 
     if (unauthorized) {
         const loginHref = `${SUP_BASE}/oauth_login?next=${encodeURIComponent(window.location.pathname)}`;
@@ -107,36 +135,148 @@ function ShellInner({ t }) {
         );
     }
 
+    const headTitle = subView
+        ? SUBVIEW_TITLES[subView] || roleProfile.homeTitle
+        : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
+
     return (
         <div className="sup-shell" data-testid="sup-panel">
-            <header className="sup-head">
+            <header className="sup-head" data-testid="sup-sticky-head">
                 <div className="sup-head__left">
-                    <h1 className="sup-head__title">督办</h1>
+                    {subView ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="arrowLeft"
+                            onClick={() => setSubView(null)}
+                            data-testid="sup-back-home"
+                        >
+                            {`返回${roleProfile.homeTitle}`}
+                        </Button>
+                    ) : null}
+
+                    <h1 className="sup-head__title">{headTitle}</h1>
                     {scopeName ? <span className="sup-head__scope">{scopeName}</span> : null}
-                    {!roleProfile.singleView ? (
-                        <Tabs
-                            items={roleProfile.tabs}
-                            value={currentTab}
-                            onChange={setActiveTab}
-                            testId="sup-top-tabs"
+
+                    {!subView && roleProfile.patrolViews.length > 1 ? (
+                        <Segmented
+                            items={roleProfile.patrolViews}
+                            value={activeMainView}
+                            onChange={(v) => setPatrolView(v)}
+                            testId="sup-patrol-switch"
                         />
+                    ) : null}
+
+                    {!subView && roleProfile.showLeaderScopeSwitch && activeMainView === 'cockpit' ? (
+                        <Segmented
+                            items={[
+                                { value: 'mine', label: '我分管 / 牵头' },
+                                { value: 'all', label: '全公司总览' },
+                            ]}
+                            value={leaderScopeMode || 'mine'}
+                            onChange={setLeaderScopeMode}
+                            testId="sup-ck-leader-scope"
+                        />
+                    ) : null}
+                </div>
+
+                <div className="sup-head__right">
+                    {roleProfile.canMReport ? (
+                        <Button
+                            size="sm"
+                            variant={subView === 'mreport' ? 'secondary' : 'ghost'}
+                            icon="fileText"
+                            onClick={() => setSubView((v) => (v === 'mreport' ? null : 'mreport'))}
+                            data-testid="sup-view-mreport"
+                        >
+                            周月报
+                        </Button>
+                    ) : null}
+
+                    {roleProfile.canConfig ? (
+                        <Button
+                            size="sm"
+                            variant={subView === 'config' ? 'secondary' : 'ghost'}
+                            icon="sliders"
+                            onClick={() => setSubView((v) => (v === 'config' ? null : 'config'))}
+                            data-testid="sup-view-config"
+                        >
+                            规则配置
+                        </Button>
+                    ) : null}
+
+                    {roleProfile.canManageOrg ? (
+                        <Button
+                            size="sm"
+                            variant={subView === 'manage' ? 'secondary' : 'ghost'}
+                            icon="users"
+                            onClick={() => setSubView((v) => (v === 'manage' ? null : 'manage'))}
+                            data-testid="sup-view-manage"
+                        >
+                            组织与权限
+                        </Button>
+                    ) : null}
+
+                    {roleProfile.canQa ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="message"
+                            onClick={openQa}
+                            data-testid="sup-qa-btn"
+                        >
+                            智能问数
+                        </Button>
+                    ) : null}
+
+                    {roleProfile.canCreateImport ? (
+                        <>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                icon="upload"
+                                onClick={() => openImport({})}
+                                data-testid="sup-open-import"
+                            >
+                                导入纪要/台账
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                icon="plus"
+                                onClick={() => openCreate(null)}
+                                data-testid="sup-create"
+                            >
+                                新建任务
+                            </Button>
+                        </>
                     ) : null}
                 </div>
             </header>
 
-            <main className={`sup-body ${currentTab === 'cockpit' ? 'sup-body--full' : ''}`.trim()}>
-                {currentTab === 'ledger' ? <LedgerView /> : null}
-                {currentTab === 'todo' ? <TodoView onNavigateTab={setActiveTab} /> : null}
-                {currentTab === 'cockpit' ? <CockpitView /> : null}
-                {currentTab === 'mreport' ? <MReportView /> : null}
-                {currentTab === 'config' ? <ConfigView /> : null}
-                {currentTab === 'manage' ? <OrgAdminView /> : null}
+            <main className={`sup-body ${effectiveView === 'cockpit' ? 'sup-body--full' : ''}`.trim()}>
+                {effectiveView === 'ledger' ? <LedgerView /> : null}
+                {effectiveView === 'dept' ? <DeptHomeView /> : null}
+                {effectiveView === 'todo' ? <TodoView onNavigateMReport={() => setSubView('mreport')} /> : null}
+                {effectiveView === 'cockpit' ? <CockpitView /> : null}
+                {effectiveView === 'mreport' ? <MReportView /> : null}
+                {effectiveView === 'config' ? <ConfigView /> : null}
+                {effectiveView === 'manage' ? <OrgAdminView /> : null}
             </main>
 
-            {QA_TABS.has(currentTab) ? (
-                <QaBar
-                    qaCtx={currentTab === 'cockpit' ? cockpitQaCtx : null}
-                    hasOverlayOpen={Boolean(activeTaskId || createState || importState || taskListModal)}
+            <QaDrawer
+                open={qaOpen}
+                onClose={closeQa}
+                qaCtx={effectiveView === 'cockpit' ? cockpitQaCtx : null}
+                onOpenTask={openTask}
+            />
+
+            {activeMReportId ? (
+                <MReportEditor
+                    reportId={activeMReportId}
+                    me={me}
+                    onClose={closeMReportEditor}
+                    onSavedList={reload}
                     onOpenTask={openTask}
                 />
             ) : null}

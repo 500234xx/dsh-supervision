@@ -6,7 +6,7 @@ import datetime
 import sqlalchemy as sa
 from sqlalchemy import text
 
-from app.db import _now_iso, today_cn
+from app.db import _now_iso, date_str_cn, today_cn
 
 ROLE_LABELS: dict[str, str] = {
     "executor": "具体执行人",
@@ -205,7 +205,7 @@ def compute_held_detail(
 
 
 def period_bounds_for_date(freq: str, ref_date: datetime.date) -> tuple[str, str]:
-    """根据频率与参考日期计算标准周期起止日期（月=YYYY-MM-01..月末，季=季首..季末，周=周一..周日）。"""
+    """根据频率与参考日期计算标准自然周期起止日期（月=YYYY-MM-01..月末，季=季首..季末，周=周一..周日）。"""
     if freq == "monthly":
         last_day = _cal.monthrange(ref_date.year, ref_date.month)[1]
         return (
@@ -224,6 +224,12 @@ def period_bounds_for_date(freq: str, ref_date: datetime.date) -> tuple[str, str
     monday = ref_date - datetime.timedelta(days=ref_date.weekday())
     sunday = monday + datetime.timedelta(days=6)
     return monday.isoformat(), sunday.isoformat()
+
+
+def current_natural_period(freq: str, today: datetime.date) -> tuple[str, str]:
+    """统一自然周期窗口计算（weekly: 本周一~周日；monthly: 本月1日~月末；quarterly: 本季首日~季末）。"""
+    fq = freq if freq in ("weekly", "monthly", "quarterly") else "weekly"
+    return period_bounds_for_date(fq, today)
 
 
 def ensure_rectification_report(
@@ -431,79 +437,194 @@ def build_my_actions(
                     )
                 )
 
-    # 2. 推进阶段：周期进展填报（report，同支线多期未交合并，report_id 指向最早未交期次）
+    # 2. 推进阶段：常态随时填报（report）与流转中撤回重填（withdraw_report）
     if task["stage"] == "active":
+        today_d = today_cn()
         for dl in dept_lines:
             if dl["line_status"] != "active":
                 continue
+            flow_rep = dl.get("flow_report") or next(
+                (rp for rp in (dl.get("open_reports") or []) if rp.get("status") == "flow"),
+                None,
+            )
             is_exec = dl.get("executor") == caller or (
                 not dl.get("executor") and dl["dept_id"] in member_depts
             )
+            if flow_rep is not None:
+                if is_exec or flow_rep.get("submitted_by") == caller:
+                    active_rep_st = next(
+                        (
+                            s
+                            for s in steps_out
+                            if s.get("stage") == "report"
+                            and s.get("report_id") == flow_rep["id"]
+                            and s.get("status") == "active"
+                        ),
+                        None,
+                    )
+                    if active_rep_st:
+                        ap_u = str(active_rep_st.get("approver") or "")
+                        ap_nm = rnames.get(ap_u, ap_u)
+                        ro_nm = ROLE_LABELS.get(str(active_rep_st.get("role") or ""), "")
+                        approver_label = f"{ro_nm} · {ap_nm}" if (ro_nm and ap_nm) else (ap_nm or ro_nm)
+                    else:
+                        hb = str(flow_rep.get("held_by") or "")
+                        approver_label = flow_rep.get("approver_label") or (rnames.get(hb, hb) if hb else "")
+                    actions.append(
+                        _base_item(
+                            "withdraw_report",
+                            report_id=flow_rep["id"],
+                            dept_id=dl["dept_id"],
+                            dept_name=dl["dept_name"],
+                            branch_kind=dl["kind"],
+                            prefill_status=flow_rep.get("report_status") or flow_rep.get("prefill_status") or "推进中",
+                            prefill_pct=(
+                                flow_rep.get("progress_pct")
+                                if flow_rep.get("progress_pct") is not None
+                                else flow_rep.get("prefill_pct")
+                            ),
+                            prefill_note=flow_rep.get("progress_note") or flow_rep.get("prefill_note") or "",
+                            prefill_delay_note=flow_rep.get("delay_note") or "",
+                            submitted_at=str(flow_rep.get("submitted_at") or ""),
+                            approver_label=approver_label,
+                            attachments=flow_rep.get("attachments") or [],
+                        )
+                    )
+                continue
+
             if not is_exec:
                 continue
+
+            freq = (
+                dl.get("freq")
+                if dl.get("freq") in FREQ_LABELS
+                else (
+                    task.get("feedback_freq")
+                    if task.get("feedback_freq") in FREQ_LABELS
+                    else "weekly"
+                )
+            )
+            freq_label = FREQ_LABELS.get(freq, "按周")
+            if "period_satisfied" in dl:
+                period_satisfied = bool(dl["period_satisfied"])
+            else:
+                nat_s, nat_e = period_bounds_for_date(freq, today_d)
+                hist_candidates = list(dl.get("history_reports") or [])
+                if dl.get("prior"):
+                    hist_candidates.append(dl["prior"])
+                period_satisfied = any(
+                    rp
+                    and rp.get("status") != "voided"
+                    and rp.get("submitted_at")
+                    and (
+                        (nat_s <= str(rp.get("period_start") or "")[:10] <= nat_e)
+                        or (nat_s <= date_str_cn(rp.get("submitted_at")) <= nat_e)
+                    )
+                    for rp in hist_candidates
+                )
+
             branch_open = [
                 rp for rp in (dl.get("open_reports") or []) if rp.get("status") == "open"
             ]
-            if not branch_open:
-                continue
-            branch_open_sorted = sorted(branch_open, key=lambda r: r["id"])
-            primary_rep = branch_open_sorted[0]
-            latest_open = branch_open_sorted[-1]
-            prior_rep = dl.get("prior") or {}
+            prior_rep = dl.get("prior") or ((dl.get("history_reports") or [None])[0]) or {}
+            last_note = prior_rep.get("progress_note") or dl.get("progress_note") or ""
+            last_pct = (
+                prior_rep.get("progress_pct")
+                if prior_rep.get("progress_pct") is not None
+                else dl.get("progress_pct")
+            )
 
-            prefill_note = (
-                latest_open.get("progress_note")
-                or primary_rep.get("progress_note")
-                or (prior_rep.get("progress_note") if (dl.get("bounced_comment") or latest_open.get("bounced_comment")) else "")
-                or ""
-            )
-            prefill_status = (
-                latest_open.get("report_status")
-                or primary_rep.get("report_status")
-                or (prior_rep.get("report_status") if (dl.get("bounced_comment") or latest_open.get("bounced_comment")) else "")
-                or "推进中"
-            )
-            prefill_pct = (
-                latest_open.get("progress_pct")
-                if latest_open.get("progress_pct") is not None
-                else (
-                    primary_rep.get("progress_pct")
-                    if primary_rep.get("progress_pct") is not None
+            if branch_open:
+                branch_open_sorted = sorted(branch_open, key=lambda r: r["id"])
+                primary_rep = branch_open_sorted[0]
+                latest_open = branch_open_sorted[-1]
+                has_bounce = bool(dl.get("bounced_comment") or latest_open.get("bounced_comment"))
+                prefill_note = (
+                    latest_open.get("progress_note")
+                    or primary_rep.get("progress_note")
+                    or (prior_rep.get("progress_note") if has_bounce else "")
+                    or ""
+                )
+                prefill_status = (
+                    latest_open.get("report_status")
+                    or primary_rep.get("report_status")
+                    or (prior_rep.get("report_status") if has_bounce else "")
+                    or "推进中"
+                )
+                prefill_pct = (
+                    latest_open.get("progress_pct")
+                    if latest_open.get("progress_pct") is not None
                     else (
-                        prior_rep.get("progress_pct")
-                        if prior_rep.get("progress_pct") is not None
-                        else dl.get("progress_pct")
+                        primary_rep.get("progress_pct")
+                        if primary_rep.get("progress_pct") is not None
+                        else last_pct
                     )
                 )
-            )
-            actions.append(
-                _base_item(
-                    "report",
-                    report_id=primary_rep["id"],
-                    dept_id=dl["dept_id"],
-                    dept_name=dl["dept_name"],
-                    branch_kind=dl["kind"],
-                    bounced_comment=latest_open.get("bounced_comment") or dl.get("bounced_comment") or "",
-                    bounced_by=latest_open.get("bounced_by") or dl.get("bounced_by") or "",
-                    bounced_at=latest_open.get("bounced_at") or dl.get("bounced_at") or "",
-                    prefill_note=prefill_note,
-                    prefill_status=prefill_status,
-                    prefill_pct=prefill_pct,
-                    prefill_delay_note=latest_open.get("delay_note") or "",
-                    periods_count=len(branch_open_sorted),
-                    late_count=sum(1 for rp in branch_open_sorted if rp.get("late")),
-                    open_reports=[
-                        {
-                            "id": rp["id"],
-                            "period_kind": rp["period_kind"],
-                            "period_start": rp["period_start"],
-                            "period_end": rp["period_end"],
-                            "late": rp["late"],
-                        }
-                        for rp in branch_open_sorted
-                    ],
+                actions.append(
+                    _base_item(
+                        "report",
+                        report_id=primary_rep["id"],
+                        dept_id=dl["dept_id"],
+                        dept_name=dl["dept_name"],
+                        branch_kind=dl["kind"],
+                        freq=freq,
+                        freq_label=freq_label,
+                        period_satisfied=period_satisfied,
+                        bounced_comment=latest_open.get("bounced_comment") or dl.get("bounced_comment") or "",
+                        bounced_by=latest_open.get("bounced_by") or dl.get("bounced_by") or "",
+                        bounced_at=latest_open.get("bounced_at") or dl.get("bounced_at") or "",
+                        prefill_note=prefill_note,
+                        prefill_status=prefill_status,
+                        prefill_pct=prefill_pct,
+                        prefill_delay_note=latest_open.get("delay_note") or "",
+                        last_note=last_note,
+                        last_pct=last_pct,
+                        periods_count=len(branch_open_sorted),
+                        late_count=sum(1 for rp in branch_open_sorted if rp.get("late")),
+                        open_reports=[
+                            {
+                                "id": rp["id"],
+                                "period_kind": rp["period_kind"],
+                                "period_start": rp["period_start"],
+                                "period_end": rp["period_end"],
+                                "late": rp["late"],
+                            }
+                            for rp in branch_open_sorted
+                        ],
+                    )
                 )
-            )
+            else:
+                bounced_cm = dl.get("bounced_comment") or ""
+                prefill_note = (prior_rep.get("progress_note") or dl.get("progress_note") or "") if bounced_cm else ""
+                prefill_status = (
+                    (prior_rep.get("report_status") or dl.get("report_status") or "推进中")
+                    if bounced_cm
+                    else "推进中"
+                )
+                actions.append(
+                    _base_item(
+                        "report",
+                        report_id=None,
+                        dept_id=dl["dept_id"],
+                        dept_name=dl["dept_name"],
+                        branch_kind=dl["kind"],
+                        freq=freq,
+                        freq_label=freq_label,
+                        period_satisfied=period_satisfied,
+                        bounced_comment=bounced_cm,
+                        bounced_by=dl.get("bounced_by") or "",
+                        bounced_at=dl.get("bounced_at") or "",
+                        prefill_note=prefill_note,
+                        prefill_status=prefill_status,
+                        prefill_pct=last_pct,
+                        prefill_delay_note="",
+                        last_note=last_note,
+                        last_pct=last_pct,
+                        periods_count=0,
+                        late_count=0,
+                        open_reports=[],
+                    )
+                )
 
     # 3. 各阶段轮到本人签批的步骤（approve_accept / approve_report / score_completion / approve_change / approve_assess）
     stage_action_map = {
@@ -517,6 +638,8 @@ def build_my_actions(
     assess_by_id = {a["id"]: a for a in assessments_out}
     rep_by_id = {}
     for dl in dept_lines:
+        if dl.get("flow_report"):
+            rep_by_id[dl["flow_report"]["id"]] = dl["flow_report"]
         for rp in (dl.get("open_reports") or []) + (dl.get("history_reports") or []):
             rep_by_id[rp["id"]] = rp
 

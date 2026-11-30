@@ -26,7 +26,15 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import get_l1_l2_dict_rows, normalize_category_config
-from app.db import _jload_dict, _jload_list, _safe_date, date_str_cn, engine, today_cn
+from app.db import (
+    _jload_dict,
+    _jload_list,
+    _safe_date,
+    date_str_cn,
+    engine,
+    format_display_code,
+    today_cn,
+)
 from app.llm import LLMServiceError, call_gateway_json
 from app.tasks_flow import DEPT_ABBREV_MAP, _my_todos, line_leaders
 
@@ -255,21 +263,37 @@ def _collect_cockpit_slice(username: str) -> dict:
 
         t_dl = tr["deadline"] or ""
         t_done = tr["stage"] == "archived"
-        overdue_resp = _jload_list(tr.get("overdue_resp_depts"))
-        coop_lag = _jload_list(tr.get("coop_lag_depts"))
-        t_overdue = bool(
-            not t_done
-            and (
+        if t_done:
+            overdue_resp = []
+            coop_lag = []
+            t_overdue = False
+        elif t_lines:
+            uncompleted_resp = [b for b in resp_branches if not b["done"]]
+            overdue_resp = [b["dept_name"] for b in uncompleted_resp if b["overdue"]]
+            coop_lag = [b["dept_name"] for b in coop_branches if not b["done"] and b["overdue"]]
+            t_overdue = bool(
+                len(overdue_resp) > 0
+                or (
+                    len(uncompleted_resp) > 0
+                    and t_dl
+                    and _safe_date(t_dl)
+                    and t_dl < today_iso
+                )
+            )
+        else:
+            overdue_resp = _jload_list(tr.get("overdue_resp_depts"))
+            coop_lag = _jload_list(tr.get("coop_lag_depts"))
+            t_overdue = bool(
                 len(overdue_resp) > 0
                 or (t_dl and _safe_date(t_dl) and t_dl < today_iso)
             )
-        )
         cat_info = cat_by_id.get(tr["category_id"]) or {}
 
         tasks_out.append(
             {
                 "id": tr["id"],
                 "code": code,
+                "display_code": format_display_code(tr),
                 "seq_no": tr.get("seq_no") or tr["seq"],
                 "title": tr["title"],
                 "category_id": tr["category_id"],
@@ -312,17 +336,36 @@ def _collect_cockpit_slice(username: str) -> dict:
             }
         )
 
+    month_end_iso = month_end.isoformat()
+
+    def _risk_sort_key(t: dict) -> tuple:
+        if t["done"]:
+            rank = 5
+        elif t["overdue"]:
+            rank = 0
+        elif len(t.get("coop_lag_depts") or []) > 0:
+            rank = 1
+        elif t["stage"] == "active" and t["deadline"] and today_iso <= t["deadline"] <= month_end_iso:
+            rank = 2
+        elif t["stage"] == "active":
+            rank = 3
+        else:
+            rank = 4
+        return (rank, t["deadline"] or "9999-99-99", -t["id"])
+
+    tasks_out.sort(key=_risk_sort_key)
+
     task_map = {t["id"]: t for t in tasks_out}
     rep_step_for_me = {
         s["report_id"]: s["id"]
         for s in active_rep_steps
         if s["approver"] == username and s["report_id"]
     }
-    line_kind_map = {(l["task_id"], l["dept_id"]): l["kind"] for l in line_rows}
-    line_status_map = {(l["task_id"], l["dept_id"]): l["line_status"] for l in line_rows}
+    line_map = {(l["task_id"], l["dept_id"]): l for l in line_rows}
 
-    # 本周应办周期单（仅限在办 active 任务，剔除已作废及已归档/已结项支线的残留空单）与整体按时反馈健康度
+    # 本周期应办提醒单与全量履约台账 report_ledger（支撑前端按分管/部门/类别/执行人实时重算按时反馈率）
     due_this_week = []
+    report_ledger = []
     total_sched_reps = 0
     on_time_reps = 0
     late_reps = 0
@@ -339,18 +382,50 @@ def _collect_cockpit_slice(username: str) -> dict:
         if scope_type == "dept" and rp["dept_id"] not in lock_depts:
             continue
         tk = task_map[tid]
-        l_st = line_status_map.get((tid, rp["dept_id"]), "")
+        ln = line_map.get((tid, rp["dept_id"]))
+        l_st = (ln["line_status"] if ln else "") or ""
         if rp["status"] == "open" and (tk["stage"] != "active" or l_st != "active"):
             continue
+
+        b_kind = (ln["kind"] if ln else "resp") or "resp"
+        ex_u = (ln["executor"] if ln else "") or ""
+        ex_nm = real_names.get(ex_u, ex_u) if ex_u else "待指派"
+        submitted = bool(rp["submitted_at"] is not None or rp["status"] in ("flow", "done"))
+        is_late = bool(rp["late"])
+        is_on_time = bool(not is_late and (submitted or str(rp["period_end"] or "") >= today_iso))
+
         total_sched_reps += 1
-        if rp["late"]:
+        if is_late:
             late_reps += 1
-        elif rp["submitted_at"] is not None or rp["status"] in ("flow", "done"):
-            on_time_reps += 1
-        elif rp["period_end"] >= today_iso:
+        elif is_on_time:
             on_time_reps += 1
 
-        if tk["stage"] != "active":
+        report_ledger.append(
+            {
+                "report_id": rp["id"],
+                "task_id": tid,
+                "code": tk["code"],
+                "display_code": tk["display_code"],
+                "category_id": tk["category_id"],
+                "is_my_lead": tk["is_my_lead"],
+                "dept_id": rp["dept_id"],
+                "dept_name": dept_names.get(rp["dept_id"], f"#{rp['dept_id']}"),
+                "kind": b_kind,
+                "branch_kind": b_kind,
+                "executor": ex_u,
+                "executor_name": ex_nm,
+                "period_kind": rp["period_kind"],
+                "period_start": rp["period_start"],
+                "period_end": rp["period_end"],
+                "submitted": submitted,
+                "reported": submitted,
+                "late": is_late,
+                "on_time": is_on_time,
+                "status": rp["status"],
+            }
+        )
+
+        if tk["stage"] != "active" or l_st in ("line_completed", "archived"):
             continue
 
         pe = _safe_date(rp["period_end"])
@@ -361,14 +436,15 @@ def _collect_cockpit_slice(username: str) -> dict:
             or (ps and week_start <= ps <= week_end)
             or (sub_d and week_start <= sub_d <= week_end)
         )
+        in_cur_period = bool(ps and pe and ps <= today <= pe)
         is_pending_cycle = rp["status"] in ("open", "flow")
-        if in_this_week or is_pending_cycle:
-            reported = bool(rp["status"] in ("flow", "done") or rp["submitted_at"])
+        if in_this_week or in_cur_period or is_pending_cycle:
             due_this_week.append(
                 {
                     "report_id": rp["id"],
                     "task_id": tid,
                     "code": tk["code"],
+                    "display_code": tk["display_code"],
                     "title": tk["title"],
                     "category_id": tk["category_id"],
                     "category_name": tk["category_name"],
@@ -376,13 +452,18 @@ def _collect_cockpit_slice(username: str) -> dict:
                     "is_my_lead": tk["is_my_lead"],
                     "dept_id": rp["dept_id"],
                     "dept_name": dept_names.get(rp["dept_id"], f"#{rp['dept_id']}"),
-                    "branch_kind": line_kind_map.get((tid, rp["dept_id"]), "resp"),
+                    "kind": b_kind,
+                    "branch_kind": b_kind,
+                    "executor": ex_u,
+                    "executor_name": ex_nm,
                     "period_kind": rp["period_kind"],
                     "period_start": rp["period_start"],
                     "period_end": rp["period_end"],
                     "status": rp["status"],
-                    "reported": reported,
-                    "late": bool(rp["late"]),
+                    "submitted": submitted,
+                    "reported": submitted,
+                    "late": is_late,
+                    "on_time": is_on_time,
                     "report_status": rp["report_status"] or ("待填报" if rp["status"] == "open" else "推进中"),
                     "progress_pct": rp["progress_pct"],
                     "progress_note": rp["progress_note"] or "",
@@ -439,7 +520,9 @@ def _collect_cockpit_slice(username: str) -> dict:
         ),
         "dict_items": dict_rows,
         "tasks": tasks_out,
+        "due_reps": due_this_week,
         "due_this_week": due_this_week,
+        "report_ledger": report_ledger,
         "todos": all_todos,
         "health": {
             "total_reports": total_sched_reps,
@@ -488,6 +571,7 @@ def sup_cockpit_dataset(request: Request):
                 {
                     **b,
                     "code": t["code"],
+                    "display_code": t["display_code"],
                     "task_id": t["id"],
                     "category_id": t["category_id"],
                 }
@@ -513,6 +597,28 @@ def sup_cockpit_dataset(request: Request):
         if r["task_id"] in scoped_ids
         and (not (req_scope == "dept" and want_dept) or r["dept_id"] == int(want_dept))
     ]
+    scoped_ledger = [
+        r
+        for r in (ds.get("report_ledger") or [])
+        if r["task_id"] in scoped_ids
+        and (not (req_scope == "dept" and want_dept) or r["dept_id"] == int(want_dept))
+    ]
+    if view_mode == "mine" or (req_scope == "dept" and want_dept):
+        tot_r = len(scoped_ledger)
+        ot_r = sum(1 for r in scoped_ledger if r["on_time"])
+        lt_r = sum(1 for r in scoped_ledger if r["late"])
+        otr_null = round(ot_r * 100.0 / tot_r, 1) if tot_r > 0 else None
+        eff_health = {
+            **ds["health"],
+            "total_reports": tot_r,
+            "on_time_reports": ot_r,
+            "late_reports": lt_r,
+            "on_time_rate": otr_null if otr_null is not None else 100.0,
+            "on_time_rate_nullable": otr_null,
+        }
+    else:
+        eff_health = ds["health"]
+
     scoped_todos = [
         td
         for td in ds["todos"]
@@ -520,7 +626,7 @@ def sup_cockpit_dataset(request: Request):
         and (not (req_scope == "dept" and want_dept) or not td.get("dept_id") or td.get("dept_id") == int(want_dept))
     ]
     scoped_steps = [td for td in scoped_todos if td.get("step_id")]
-    metrics = compute_cockpit_metrics(tasks, scoped_weekly, scoped_todos, ds["health"], ds["bounds"])
+    metrics = compute_cockpit_metrics(tasks, scoped_weekly, scoped_todos, eff_health, ds["bounds"])
 
     return {
         **ds,
@@ -528,8 +634,11 @@ def sup_cockpit_dataset(request: Request):
         "tasks": tasks,
         "branches": flat_branches,
         "trend": trend,
+        "due_reps": scoped_weekly,
         "weekly_due_reports": scoped_weekly,
+        "report_ledger": scoped_ledger,
         "pending_steps": scoped_steps,
+        "health": eff_health,
         "metrics": metrics,
     }
 
@@ -681,7 +790,11 @@ async def sup_cockpit_qa(request: Request):
     top_role_mode = str((body or {}).get("role_mode") or "").strip()
 
     ds = _collect_cockpit_slice(name)
-    tasks = ds["tasks"]
+    all_ds_tasks = [
+        {**t, "display_code": t.get("display_code") or format_display_code(t)}
+        for t in (ds.get("tasks") or [])
+    ]
+    tasks = all_ds_tasks
     if (ds["scope_type"] == "leader" and leader_mode != "all") or (
         leader_mode == "mine" and ds["scope_type"] in ("leader", "company")
     ):
@@ -799,6 +912,7 @@ async def sup_cockpit_qa(request: Request):
     # 构建完整准确的台账快照送入底座模型网关（严禁编造或本地正则假答兜底；配合模式下清晰透出各协办支线进度与滞后详情）
     compact_tasks = [
         {
+            "display_code": t["display_code"],
             "code": t["code"],
             "title": t["title"],
             "category": t["category_name"],
@@ -863,12 +977,12 @@ async def sup_cockpit_qa(request: Request):
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            "你是国网信通公司督办驾驶舱的「督办智能问答」决策参谋。请严格依据给定的实时督办台账 JSON（含唯一任务编号 code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
+            "你是国网信通公司督办驾驶舱的「智能问数」决策参谋。请严格依据给定的实时督办台账 JSON（含易读展示编号 display_code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
             "1. 严禁编造任何不在台账中的任务编号或虚假数字；\n"
-            "2. 提及具体任务时，必须在正文中用方括号引用其固定任务编号，例如 `[G0S78Q2KQPKW]`；\n"
-            "3. 统计口径严守：全盘按唯一任务编号去重，部门主办与配合分账表述；\n"
+            "2. 提及具体任务时，必须在正文中优先引用其易读展示编号与任务简称（例如 `[DB-2026-001]`），严禁在回答正文裸露 12 位内部随机串 code；\n"
+            "3. 统计口径严守：全盘按唯一任务去重，部门主办与配合分账表述；\n"
             "4. 严格只返回合法 JSON 对象：\n"
-            '{"answer":"简练专业的 Markdown 分析结论（250字以内，含 [任务编号] 引用）","cited_codes":["命中的任务编号1","命中的任务编号2"]}',
+            '{"answer":"简练专业的 Markdown 分析结论（250字以内，用 [DB-YYYY-NNN] 引用具体事项，严禁裸露12位随机串）","cited_codes":["DB-YYYY-NNN"]}',
             json.dumps(
                 {
                     "question": question,
@@ -894,11 +1008,35 @@ async def sup_cockpit_qa(request: Request):
         )
 
     raw_codes = parsed.get("cited_codes") if isinstance(parsed.get("cited_codes"), list) else []
-    inline_codes = re.findall(r"\[([A-Z0-9_-]{6,24})\]", answer)
-    wanted_codes = list(dict.fromkeys([str(c).strip() for c in raw_codes + inline_codes if str(c).strip()]))
+    inline_codes = re.findall(r"\[([A-Za-z0-9_-]{4,24})\]", answer)
+    inline_db_codes = re.findall(r"\b(DB-\d{4}-\d{3,})\b", answer, flags=re.IGNORECASE)
+    wanted_refs = list(
+        dict.fromkeys(
+            str(c).strip()
+            for c in raw_codes + inline_codes + inline_db_codes
+            if str(c).strip()
+        )
+    )
 
     by_code = {t["code"]: t for t in tasks}
-    matched_tasks = [by_code[c] for c in wanted_codes if c in by_code]
+    by_display = {t["display_code"].upper(): t for t in tasks}
+    matched_tasks: list[dict] = []
+    seen_matched_ids: set[int] = set()
+    for ref in wanted_refs:
+        hit = by_code.get(ref) or by_display.get(ref.upper())
+        if hit and hit["id"] not in seen_matched_ids:
+            seen_matched_ids.add(hit["id"])
+            matched_tasks.append(hit)
+
+    # 后端正则替换兜底：将回答正文中出现的任何已知 12 位内部随机串 code 替换为对应易读 display_code
+    for t in all_ds_tasks:
+        raw_c = str(t.get("code") or "")
+        if len(raw_c) >= 10 and raw_c in answer:
+            answer = re.sub(re.escape(raw_c), t["display_code"], answer)
+            if t["id"] not in seen_matched_ids and t in tasks:
+                seen_matched_ids.add(t["id"])
+                matched_tasks.append(t)
+
     if not matched_tasks:
         # 若回答为宏观汇总未点单号，关联卡片默认呈现当前筛选口径下最需关注的超期/临期任务
         matched_tasks = sorted(
@@ -911,6 +1049,7 @@ async def sup_cockpit_qa(request: Request):
         "answer": answer,
         "truncated": truncated,
         "cited_codes": [t["code"] for t in matched_tasks],
+        "cited_display_codes": [t["display_code"] for t in matched_tasks],
         "related_tasks": matched_tasks[:6],
         "tasks": matched_tasks[:6],
     }

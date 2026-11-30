@@ -1,10 +1,11 @@
-"""督办 2.0 定时周期推送生单、相似任务同步填报、异步 AI 三类质检与分级结项汇总打分引擎（2.1）。"""
+"""督办 2.5 常态随时填报、流转中撤回重填、自然周期履约考核、异步 AI 三类质检与分级结项汇总打分引擎（2.1）。"""
 
 import asyncio
 import calendar as _cal
 import datetime
 import threading
 
+import sqlalchemy as sa
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import bindparam, text
@@ -21,8 +22,16 @@ from app.auth_org import (
     _user_member_depts,
 )
 from app.categories import _seed_presets, get_category_row
-from app.db import _now_iso, _safe_date, date_str_cn, engine, today_cn
+from app.db import (
+    _now_iso,
+    _safe_date,
+    date_str_cn,
+    engine,
+    format_display_code,
+    today_cn,
+)
 from app.llm import LLMServiceError, llm_check_report
+from app.task_actions import current_natural_period
 from app.tasks_flow import (
     VALID_STATUSES,
     _attachments_by_entity,
@@ -43,57 +52,71 @@ from app.tasks_flow import (
 def compute_due_window(
     freq: str, today: datetime.date, activated_date: datetime.date | None = None
 ) -> tuple[str, str] | None:
-    """严格按 2.1 定时推送规则计算当前应生成的周期窗口（不支持提前主动生单）：
-    - weekly（按周）：每周一生成，周日 24:00 截止；
-    - monthly（按月）：每月 20 日生成，月末最后一日截止；
-    - quarterly（按季）：每季末月（3/6/9/12 月）20 日生成，季末最后一日截止。
-    支持停机补跑：若任务在周期生成日当天或之前已激活，本周期内补跑幂等补齐；
-    若任务在周期生成日之后才刚立项生效，则严格等待下一周期推送日，绝不提前催报。
+    """计算支线在指定日期所属的自然履约考核周期窗口（取消固定周一/20日封锁）：
+    - weekly（按周）：本周一至周日；
+    - monthly（按月）：本月 1 日至月末最后一日；
+    - quarterly（按季）：本季首月 1 日至季末月最后一日。
     """
-    if freq == "weekly":
-        monday = today - datetime.timedelta(days=today.weekday())
-        sunday = monday + datetime.timedelta(days=6)
-        if today == monday:
-            return monday.isoformat(), sunday.isoformat()
-        if monday < today <= sunday and (activated_date is None or activated_date <= monday):
-            return monday.isoformat(), sunday.isoformat()
+    if freq not in ("weekly", "monthly", "quarterly"):
         return None
+    return current_natural_period(freq, today)
 
-    if freq == "monthly":
-        last_day = _cal.monthrange(today.year, today.month)[1]
-        start_date = datetime.date(today.year, today.month, 1)
-        gen_date = datetime.date(today.year, today.month, 20)
-        end_date = datetime.date(today.year, today.month, last_day)
-        if today == gen_date:
-            return start_date.isoformat(), end_date.isoformat()
-        if gen_date < today <= end_date and (activated_date is None or activated_date <= gen_date):
-            return start_date.isoformat(), end_date.isoformat()
-        return None
 
-    if freq == "quarterly":
-        if today.month not in (3, 6, 9, 12):
-            return None
-        start_month = today.month - 2
-        last_day = _cal.monthrange(today.year, today.month)[1]
-        start_date = datetime.date(today.year, start_month, 1)
-        gen_date = datetime.date(today.year, today.month, 20)
-        end_date = datetime.date(today.year, today.month, last_day)
-        if today == gen_date:
-            return start_date.isoformat(), end_date.isoformat()
-        if gen_date < today <= end_date and (activated_date is None or activated_date <= gen_date):
-            return start_date.isoformat(), end_date.isoformat()
-        return None
-
-    return None
+def _insert_open_report_row(
+    conn,
+    *,
+    rep_cols: set[str],
+    task_id: int,
+    dept_id: int,
+    freq: str,
+    p_start: str,
+    p_end: str,
+    now_iso: str,
+    report_status: str | None = None,
+    progress_note: str | None = None,
+    progress_pct: int | None = None,
+) -> int:
+    cols = ["task_id", "period_start", "period_end", "status", "report_status", "progress_note", "progress_pct"]
+    params: dict = {
+        "task_id": task_id,
+        "period_start": p_start,
+        "period_end": p_end,
+        "status": "open",
+        "report_status": report_status,
+        "progress_note": progress_note,
+        "progress_pct": progress_pct,
+    }
+    if "dept_id" in rep_cols:
+        cols.append("dept_id")
+        params["dept_id"] = dept_id
+    if "period_kind" in rep_cols:
+        cols.append("period_kind")
+        params["period_kind"] = freq
+    if "late" in rep_cols:
+        cols.append("late")
+        params["late"] = False
+    if "created_at" in rep_cols:
+        cols.append("created_at")
+        params["created_at"] = now_iso
+    col_sql = ", ".join(cols)
+    val_sql = ", ".join(f":{c}" for c in cols)
+    rid = conn.execute(
+        text(f"INSERT INTO sup_reports ({col_sql}) VALUES ({val_sql}) RETURNING id"),
+        params,
+    ).scalar()
+    return int(rid)
 
 
 def _run_report_cycle(today: datetime.date) -> dict:
-    """2.1 严格定时周期生单与超期未报标记（日跑 & _cycle 测试钩子同源）。
-    仅对 stage='active' 且支线 line_status='active' 的主办与配合支线按其 freq 生单；
-    已标记 line_completed（本部门已结项）的支线自动跳过免催。
+    """2.5 自然周期最低履约检查与周报/月报自动幂等就绪引擎（日跑 & _cycle 测试钩子同源）。
+    任何 stage='active' & line_status='active' 的支线，若在当前自然周期 [start, end] 内既无已提交填报
+    也无 open/flow 行，幂等补齐 1 条 open 待填提醒单；仅当 period_end < today 且该周期内无任何已提交填报时标 late=true。
     """
     created = 0
     with engine.begin() as conn:
+        insp = sa.inspect(conn)
+        rep_cols = {c["name"] for c in insp.get_columns("sup_reports")} if insp.has_table("sup_reports") else set()
+
         active_branches = conn.execute(
             text(
                 "SELECT d.task_id, d.dept_id, d.freq, d.score, d.progress_note,"
@@ -112,11 +135,30 @@ def _run_report_cycle(today: datetime.date) -> dict:
         now_iso = _now_iso()
         for br in active_branches:
             freq = br["freq"] if br["freq"] in ("weekly", "monthly", "quarterly") else "weekly"
-            act_d = _safe_date(date_str_cn(br["activated_at"] or br["created_at"]))
-            win = compute_due_window(freq, today, act_d)
-            if not win:
+            p_start, p_end = current_natural_period(freq, today)
+
+            already_covered = conn.execute(
+                text(
+                    "SELECT 1 FROM sup_reports"
+                    " WHERE task_id = :t AND dept_id = :d AND status != 'voided'"
+                    " AND ("
+                    "   status = 'flow'"
+                    "   OR (status = 'open' AND period_start <= :e AND period_end >= :s)"
+                    "   OR ("
+                    "     submitted_at IS NOT NULL"
+                    "     AND ("
+                    "       (period_start >= :s AND period_start <= :e)"
+                    "       OR (SUBSTR(submitted_at, 1, 10) >= :s AND SUBSTR(submitted_at, 1, 10) <= :e)"
+                    "     )"
+                    "   )"
+                    " )"
+                    " LIMIT 1"
+                ),
+                {"t": br["task_id"], "d": br["dept_id"], "s": p_start, "e": p_end},
+            ).first()
+            if already_covered:
                 continue
-            p_start, p_end = win
+
             carry_rs = None
             carry_pn = None
             carry_pp = None
@@ -125,7 +167,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
                     text(
                         "SELECT report_status, progress_note, progress_pct"
                         " FROM sup_reports"
-                        " WHERE task_id = :t AND dept_id = :d AND submitted_at IS NOT NULL"
+                        " WHERE task_id = :t AND dept_id = :d AND submitted_at IS NOT NULL AND status != 'voided'"
                         " ORDER BY id DESC LIMIT 1"
                     ),
                     {"t": br["task_id"], "d": br["dept_id"]},
@@ -134,34 +176,61 @@ def _run_report_cycle(today: datetime.date) -> dict:
                 carry_pn = (prior["progress_note"] if prior and prior.get("progress_note") else None) or br.get("progress_note") or ""
                 raw_pp = prior["progress_pct"] if (prior and prior.get("progress_pct") is not None) else br.get("progress_pct")
                 carry_pp = int(round(float(raw_pp))) if raw_pp is not None else None
-            res = conn.execute(
-                text(
-                    "INSERT INTO sup_reports"
-                    " (task_id, dept_id, period_kind, period_start, period_end, status,"
-                    "  report_status, progress_note, progress_pct, created_at)"
-                    " VALUES (:t, :d, :k, :s, :e, 'open', :rs, :pn, :pp, :now)"
-                    " ON CONFLICT (task_id, dept_id, period_kind, period_start) DO NOTHING"
-                ),
-                {
-                    "t": br["task_id"],
-                    "d": br["dept_id"],
-                    "k": freq,
-                    "s": p_start,
-                    "e": p_end,
-                    "rs": carry_rs,
-                    "pn": carry_pn,
-                    "pp": carry_pp,
-                    "now": now_iso,
-                },
+
+            _insert_open_report_row(
+                conn,
+                rep_cols=rep_cols,
+                task_id=br["task_id"],
+                dept_id=br["dept_id"],
+                freq=freq,
+                p_start=p_start,
+                p_end=p_end,
+                now_iso=now_iso,
+                report_status=carry_rs,
+                progress_note=carry_pn,
+                progress_pct=carry_pp,
             )
-            if res.rowcount:
-                created += res.rowcount
+            created += 1
+
+        # 若某已结束周期的 open 提醒单其实同周期内已有其他已提交填报，自动作废该冗余空单，绝不误判逾期
+        conn.execute(
+            text(
+                "UPDATE sup_reports SET status = 'voided', report_status = '已作废'"
+                " WHERE status = 'open' AND period_end < :d AND submitted_at IS NULL"
+                " AND EXISTS ("
+                "   SELECT 1 FROM sup_reports r2"
+                "   WHERE r2.task_id = sup_reports.task_id"
+                "   AND r2.dept_id = sup_reports.dept_id"
+                "   AND r2.id != sup_reports.id"
+                "   AND r2.status != 'voided'"
+                "   AND r2.submitted_at IS NOT NULL"
+                "   AND ("
+                "     (r2.period_start = sup_reports.period_start AND r2.period_end = sup_reports.period_end)"
+                "     OR (SUBSTR(r2.submitted_at, 1, 10) >= sup_reports.period_start"
+                "         AND SUBSTR(r2.submitted_at, 1, 10) <= sup_reports.period_end)"
+                "   )"
+                " )"
+            ),
+            {"d": today.isoformat()},
+        )
 
         marked = conn.execute(
             text(
                 "UPDATE sup_reports SET late = true"
                 " WHERE status = 'open' AND period_end < :d AND submitted_at IS NULL"
                 " AND late = false"
+                " AND NOT EXISTS ("
+                "   SELECT 1 FROM sup_reports r2"
+                "   WHERE r2.task_id = sup_reports.task_id"
+                "   AND r2.dept_id = sup_reports.dept_id"
+                "   AND r2.status != 'voided'"
+                "   AND r2.submitted_at IS NOT NULL"
+                "   AND ("
+                "     (r2.period_start = sup_reports.period_start AND r2.period_end = sup_reports.period_end)"
+                "     OR (SUBSTR(r2.submitted_at, 1, 10) >= sup_reports.period_start"
+                "         AND SUBSTR(r2.submitted_at, 1, 10) <= sup_reports.period_end)"
+                "   )"
+                " )"
             ),
             {"d": today.isoformat()},
         ).rowcount
@@ -174,6 +243,17 @@ def _run_report_cycle(today: datetime.date) -> dict:
         )
         for tid in all_active_ids:
             recompute_task_aggregates(conn, tid, today=today)
+
+        # 自动幂等确保当月月报与当周周报草稿已就绪
+        if (
+            insp.has_table("sup_mreport_issues")
+            and insp.has_table("sup_mreports")
+            and insp.has_table("departments")
+        ):
+            from app.mreports import default_period_key, ensure_period_mreports
+
+            ensure_period_mreports(conn, "monthly", default_period_key("monthly", today))
+            ensure_period_mreports(conn, "weekly", default_period_key("weekly", today))
 
     return {"generated": created, "marked_late": marked, "date": today.isoformat()}
 
@@ -343,7 +423,9 @@ def sup_attention(request: Request):
     with engine.connect() as conn:
         rows = conn.execute(
             text(
-                "SELECT c.*, t.title, t.code, r.dept_id, r.period_end,"
+                "SELECT c.*, t.title, t.code, t.assign_date AS task_assign_date,"
+                " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq,"
+                " r.dept_id, r.period_end,"
                 " r.report_status, r.progress_note, r.progress_pct, r.submitted_by,"
                 " d.kind AS branch_kind"
                 " FROM sup_report_checks c"
@@ -358,6 +440,14 @@ def sup_attention(request: Request):
         "items": [
             {
                 **dict(r),
+                "display_code": format_display_code(
+                    {
+                        "id": r["task_id"],
+                        "seq_no": r.get("task_seq_no") or r.get("task_seq"),
+                        "assign_date": r.get("task_assign_date"),
+                        "created_at": r.get("task_created_at"),
+                    }
+                ),
                 "dept_name": dept_names.get(r["dept_id"], ""),
                 "note": (
                     f"[{r['category']}] {r['opinion']}"
@@ -514,12 +604,7 @@ def _submit_single_report(
     return new_rep_status, actionable, qc_payload
 
 
-async def sup_report_submit(report_id: int, request: Request):
-    """2.1 具体执行人提交周期填报（含佐证附件上传与「☑ 同步更新关联任务」联动）。"""
-    actor, err = _require_browser(request)
-    if err:
-        return err
-    body = await request.json()
+def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]:
     status = str(body.get("report_status") or "").strip()
     note = str(body.get("progress_note") or "").strip()
     raw_pct = body.get("progress_pct")
@@ -528,20 +613,136 @@ async def sup_report_submit(report_id: int, request: Request):
     sync_linked = bool(body.get("sync_linked", False))
 
     if status not in VALID_STATUSES:
-        return JSONResponse({"error": "请选择合法的完成状态（推进中/已完成/延期/滞后）"}, status_code=400)
+        return None, JSONResponse({"error": "请选择合法的完成状态（推进中/已完成/延期/滞后）"}, status_code=400)
     if not note:
-        return JSONResponse({"error": "请填写本期完成情况"}, status_code=400)
+        return None, JSONResponse({"error": "请填写本期完成情况"}, status_code=400)
     if status == "延期" and not delay:
-        return JSONResponse({"error": "完成状态选「延期」时必须填写延期情况说明"}, status_code=400)
+        return None, JSONResponse({"error": "完成状态选「延期」时必须填写延期情况说明"}, status_code=400)
 
     pct: float | None = None
     if raw_pct is not None and raw_pct != "":
         try:
             pct = float(raw_pct)
         except (TypeError, ValueError):
-            return JSONResponse({"error": "形象进度须为 0~100 数字"}, status_code=400)
+            return None, JSONResponse({"error": "形象进度须为 0~100 数字"}, status_code=400)
         if not (0 <= pct <= 100):
-            return JSONResponse({"error": "形象进度须在 0~100 之间"}, status_code=400)
+            return None, JSONResponse({"error": "形象进度须在 0~100 之间"}, status_code=400)
+
+    return {
+        "status": status,
+        "note": note,
+        "pct": pct,
+        "delay": delay,
+        "attachments": attachments,
+        "sync_linked": sync_linked,
+    }, None
+
+
+def _sync_linked_reports_in_tx(
+    conn,
+    *,
+    task,
+    dept_id: int,
+    actor: str,
+    status: str,
+    note: str,
+    pct: float | None,
+    delay: str,
+    attachments: list,
+    qc_jobs: list[tuple[int, int, str]],
+) -> list[str]:
+    synced_codes: list[str] = []
+    linked_list = _linked_tasks_for_code(conn, task["code"])
+    for lk in linked_list:
+        ot = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": lk["task_id"]}
+        ).mappings().first()
+        if not ot or ot["stage"] != "active":
+            continue
+        oline = conn.execute(
+            text(
+                "SELECT * FROM sup_task_depts"
+                " WHERE task_id = :t AND dept_id = :d AND line_status = 'active'"
+            ),
+            {"t": ot["id"], "d": dept_id},
+        ).mappings().first()
+        if not oline:
+            continue
+        if conn.execute(
+            text(
+                "SELECT 1 FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status = 'flow' LIMIT 1"
+            ),
+            {"t": ot["id"], "d": dept_id},
+        ).first():
+            continue
+        orep = conn.execute(
+            text(
+                "SELECT * FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status = 'open'"
+                " ORDER BY id DESC LIMIT 1"
+            ),
+            {"t": ot["id"], "d": dept_id},
+        ).mappings().first()
+        if orep:
+            try:
+                _, _, o_qc = _submit_single_report(
+                    conn,
+                    report_row=orep,
+                    task_row=ot,
+                    line_row=oline,
+                    actor=actor,
+                    status=status,
+                    note=note,
+                    pct=pct,
+                    delay=delay,
+                    attachments=attachments,
+                )
+                qc_jobs.append((ot["id"], orep["id"], o_qc))
+                synced_codes.append(ot["code"])
+            except ValueError:
+                pass
+        else:
+            conn.execute(
+                text(
+                    "UPDATE sup_task_depts SET progress_note = :n,"
+                    " progress_pct = COALESCE(:p, progress_pct),"
+                    " report_status = :rs WHERE id = :lid"
+                ),
+                {"n": note, "p": pct, "rs": status, "lid": oline["id"]},
+            )
+            recompute_task_aggregates(conn, ot["id"])
+            synced_codes.append(ot["code"])
+    return synced_codes
+
+
+def _run_qc_jobs_async(qc_jobs: list[tuple[int, int, str]]) -> None:
+    threads = []
+    for t_id, r_id, pl in qc_jobs:
+        th = threading.Thread(
+            target=_write_quality_check_safe, args=(t_id, r_id, pl), daemon=True
+        )
+        th.start()
+        threads.append(th)
+    for th in threads:
+        th.join(timeout=2.5)
+
+
+async def sup_report_submit(report_id: int, request: Request):
+    """2.1 具体执行人提交指定 open 填报单（含佐证附件上传与「☑ 同步更新关联任务」联动）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    body = await request.json()
+    parsed, p_err = _parse_report_payload(body)
+    if p_err:
+        return p_err
+    status = parsed["status"]
+    note = parsed["note"]
+    pct = parsed["pct"]
+    delay = parsed["delay"]
+    attachments = parsed["attachments"]
+    sync_linked = parsed["sync_linked"]
 
     member_depts = _user_member_depts(actor)
     is_insp = _is_inspector(actor)
@@ -554,8 +755,25 @@ async def sup_report_submit(report_id: int, request: Request):
         ).mappings().first()
         if not rep:
             return JSONResponse({"error": "填报单不存在"}, status_code=404)
+        if rep["status"] == "flow":
+            return JSONResponse(
+                {"error": "当前支线已有签批流转中的填报单，请等待审结或先撤回重填"},
+                status_code=409,
+            )
         if rep["status"] != "open":
             return JSONResponse({"error": "该填报单已提交，不在待填报状态"}, status_code=409)
+        in_flow = conn.execute(
+            text(
+                "SELECT 1 FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status = 'flow' LIMIT 1"
+            ),
+            {"t": rep["task_id"], "d": rep["dept_id"]},
+        ).first()
+        if in_flow:
+            return JSONResponse(
+                {"error": "当前支线已有签批流转中的填报单，请等待审结或先撤回重填"},
+                status_code=409,
+            )
         task = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": rep["task_id"]}
         ).mappings().first()
@@ -571,6 +789,13 @@ async def sup_report_submit(report_id: int, request: Request):
             return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
         if line["executor"] != actor and rep["dept_id"] not in member_depts and not is_insp:
             return JSONResponse({"error": "仅本支线执行人或本部门成员可提交填报"}, status_code=403)
+
+        if line["line_status"] == "rejected":
+            conn.execute(
+                text("UPDATE sup_task_depts SET line_status = 'active' WHERE id = :id"),
+                {"id": line["id"]},
+            )
+            line = {**dict(line), "line_status": "active"}
 
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
@@ -594,80 +819,248 @@ async def sup_report_submit(report_id: int, request: Request):
             return JSONResponse({"error": str(exc)}, status_code=409)
         qc_jobs.append((task["id"], rep["id"], qc_payload))
 
-        # ☑ 同步更新关联任务（按固定 code 双向查绑定的相似任务）
         if sync_linked:
-            linked_list = _linked_tasks_for_code(conn, task["code"])
-            for lk in linked_list:
-                ot = conn.execute(
-                    text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": lk["task_id"]}
-                ).mappings().first()
-                if not ot or ot["stage"] != "active":
-                    continue
-                oline = conn.execute(
-                    text(
-                        "SELECT * FROM sup_task_depts"
-                        " WHERE task_id = :t AND dept_id = :d AND line_status = 'active'"
-                    ),
-                    {"t": ot["id"], "d": rep["dept_id"]},
-                ).mappings().first()
-                if not oline:
-                    continue
-                orep = conn.execute(
-                    text(
-                        "SELECT * FROM sup_reports"
-                        " WHERE task_id = :t AND dept_id = :d AND status = 'open'"
-                        " ORDER BY id DESC LIMIT 1"
-                    ),
-                    {"t": ot["id"], "d": rep["dept_id"]},
-                ).mappings().first()
-                if orep:
-                    try:
-                        _, _, o_qc = _submit_single_report(
-                            conn,
-                            report_row=orep,
-                            task_row=ot,
-                            line_row=oline,
-                            actor=actor,
-                            status=status,
-                            note=note,
-                            pct=pct,
-                            delay=delay,
-                            attachments=attachments,
-                        )
-                        qc_jobs.append((ot["id"], orep["id"], o_qc))
-                        synced_codes.append(ot["code"])
-                    except ValueError:
-                        pass
-                else:
-                    # 关联任务当前无待填报单时，同步刷新本部门支线最新进展摘要
-                    conn.execute(
-                        text(
-                            "UPDATE sup_task_depts SET progress_note = :n,"
-                            " progress_pct = COALESCE(:p, progress_pct),"
-                            " report_status = :rs WHERE id = :lid"
-                        ),
-                        {"n": note, "p": pct, "rs": status, "lid": oline["id"]},
-                    )
-                    recompute_task_aggregates(conn, ot["id"])
-                    synced_codes.append(ot["code"])
+            synced_codes = _sync_linked_reports_in_tx(
+                conn,
+                task=task,
+                dept_id=rep["dept_id"],
+                actor=actor,
+                status=status,
+                note=note,
+                pct=pct,
+                delay=delay,
+                attachments=attachments,
+                qc_jobs=qc_jobs,
+            )
 
-    # 事务提交后启动后台异步质检线程（短等待 2.5s 兼顾快速网关即时回显与慢网关零阻塞）
-    threads = []
-    for t_id, r_id, pl in qc_jobs:
-        th = threading.Thread(
-            target=_write_quality_check_safe, args=(t_id, r_id, pl), daemon=True
-        )
-        th.start()
-        threads.append(th)
-    for th in threads:
-        th.join(timeout=2.5)
-
+    _run_qc_jobs_async(qc_jobs)
     return {
         "ok": True,
+        "report_id": rep["id"],
         "status": new_status,
         "steps": step_cnt,
         "synced_codes": synced_codes,
     }
+
+
+async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request):
+    """2.5 生效即开放常态随时填报接口：若有 open 单复用提交，否则按当前自然周期即时建单并提交审批流。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    body = await request.json()
+    parsed, p_err = _parse_report_payload(body)
+    if p_err:
+        return p_err
+    status = parsed["status"]
+    note = parsed["note"]
+    pct = parsed["pct"]
+    delay = parsed["delay"]
+    attachments = parsed["attachments"]
+    sync_linked = parsed["sync_linked"]
+
+    member_depts = _user_member_depts(actor)
+    is_insp = _is_inspector(actor)
+    qc_jobs: list[tuple[int, int, str]] = []
+    synced_codes: list[str] = []
+
+    with engine.begin() as conn:
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+        line = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+        if not task or not line:
+            return JSONResponse({"error": "关联任务或部门支线不存在"}, status_code=404)
+        if task["stage"] != "active":
+            return JSONResponse({"error": "当前任务未处于在办阶段，无法提交填报"}, status_code=409)
+        if line["line_status"] not in ("active", "rejected"):
+            return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
+
+        if line.get("executor"):
+            allowed = line["executor"] == actor or is_insp
+        else:
+            allowed = dept_id in member_depts or is_insp
+        if not allowed:
+            return JSONResponse({"error": "仅本支线具体执行人或督办专责可提交填报"}, status_code=403)
+
+        in_flow = conn.execute(
+            text(
+                "SELECT id FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status = 'flow' LIMIT 1"
+            ),
+            {"t": task_id, "d": dept_id},
+        ).first()
+        if in_flow:
+            return JSONResponse(
+                {"error": "当前支线已有签批流转中的填报单，请等待审结或先撤回重填"},
+                status_code=409,
+            )
+
+        if line["line_status"] == "rejected":
+            conn.execute(
+                text("UPDATE sup_task_depts SET line_status = 'active' WHERE id = :id"),
+                {"id": line["id"]},
+            )
+            line = {**dict(line), "line_status": "active"}
+
+        rep = conn.execute(
+            text(
+                "SELECT * FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status = 'open'"
+                " ORDER BY id ASC LIMIT 1"
+            ),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+        if not rep:
+            rep_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_reports")}
+            freq = line["freq"] if line.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
+            p_start, p_end = current_natural_period(freq, today_cn())
+            new_rid = _insert_open_report_row(
+                conn,
+                rep_cols=rep_cols,
+                task_id=task_id,
+                dept_id=dept_id,
+                freq=freq,
+                p_start=p_start,
+                p_end=p_end,
+                now_iso=_now_iso(),
+            )
+            rep = conn.execute(
+                text("SELECT * FROM sup_reports WHERE id = :i"), {"i": new_rid}
+            ).mappings().first()
+
+        cat = get_category_row(conn, task["category_id"])
+        cat_fields = (cat or {}).get("config", {}).get("fields", {})
+        if cat_fields.get("progress_pct", True) and pct is None:
+            pct = 100.0 if status == "已完成" else (line.get("progress_pct") or 0.0)
+
+        try:
+            new_status, step_cnt, qc_payload = _submit_single_report(
+                conn,
+                report_row=rep,
+                task_row=task,
+                line_row=line,
+                actor=actor,
+                status=status,
+                note=note,
+                pct=pct,
+                delay=delay,
+                attachments=attachments,
+            )
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=409)
+        qc_jobs.append((task["id"], rep["id"], qc_payload))
+
+        if sync_linked:
+            synced_codes = _sync_linked_reports_in_tx(
+                conn,
+                task=task,
+                dept_id=dept_id,
+                actor=actor,
+                status=status,
+                note=note,
+                pct=pct,
+                delay=delay,
+                attachments=attachments,
+                qc_jobs=qc_jobs,
+            )
+
+    _run_qc_jobs_async(qc_jobs)
+    return {
+        "ok": True,
+        "report_id": rep["id"],
+        "status": new_status,
+        "steps": step_cnt,
+        "synced_codes": synced_codes,
+    }
+
+
+async def sup_report_withdraw(report_id: int, request: Request):
+    """2.5 在途填报单撤回重填：作废未审结步骤与旧质检记录，恢复 status='open' 并保留已填草稿供执行人修改重提。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        rep = conn.execute(
+            text("SELECT * FROM sup_reports WHERE id = :i"), {"i": report_id}
+        ).mappings().first()
+        if not rep:
+            return JSONResponse({"error": "填报单不存在"}, status_code=404)
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": rep["task_id"]}
+        ).mappings().first()
+        if not task:
+            return JSONResponse({"error": "关联任务不存在"}, status_code=404)
+        if task["stage"] == "archived":
+            return JSONResponse({"error": "当前任务已归档，无法撤回填报"}, status_code=409)
+        if rep["status"] != "flow":
+            return JSONResponse({"error": "当前填报单不在签批流转中，无法撤回"}, status_code=409)
+
+        line = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": rep["task_id"], "d": rep["dept_id"]},
+        ).mappings().first()
+        allowed = (
+            (line is not None and line.get("executor") == actor)
+            or rep.get("submitted_by") == actor
+            or _is_inspector(actor)
+        )
+        if not allowed:
+            return JSONResponse({"error": "仅本支线具体执行人、原提交人或督办专责可撤回重填"}, status_code=403)
+
+        upd = conn.execute(
+            text(
+                "UPDATE sup_reports SET status = 'open', submitted_at = NULL"
+                " WHERE id = :i AND status = 'flow'"
+            ),
+            {"i": report_id},
+        )
+        if upd.rowcount != 1:
+            return JSONResponse({"error": "当前填报单状态已变化，请刷新重试"}, status_code=409)
+
+        conn.execute(
+            text(
+                "UPDATE sup_steps SET status = 'voided'"
+                " WHERE report_id = :r AND stage = 'report'"
+                " AND status IN ('active', 'pending', 'merged')"
+            ),
+            {"r": report_id},
+        )
+        if sa.inspect(conn).has_table("sup_report_checks"):
+            conn.execute(
+                text("DELETE FROM sup_report_checks WHERE report_id = :r"),
+                {"r": report_id},
+            )
+
+        if line is not None:
+            prev_done = conn.execute(
+                text(
+                    "SELECT report_status, progress_note, progress_pct FROM sup_reports"
+                    " WHERE task_id = :t AND dept_id = :d AND id != :rid"
+                    " AND submitted_at IS NOT NULL AND status != 'voided'"
+                    " ORDER BY id DESC LIMIT 1"
+                ),
+                {"t": rep["task_id"], "d": rep["dept_id"], "rid": report_id},
+            ).mappings().first()
+            conn.execute(
+                text(
+                    "UPDATE sup_task_depts SET"
+                    " progress_pct = :pct, progress_note = :pn, report_status = :rs"
+                    " WHERE id = :lid"
+                ),
+                {
+                    "pct": prev_done["progress_pct"] if prev_done else None,
+                    "pn": (prev_done["progress_note"] or "") if prev_done else "",
+                    "rs": (prev_done["report_status"] or "推进中") if prev_done else "推进中",
+                    "lid": line["id"],
+                },
+            )
+        recompute_task_aggregates(conn, task["id"])
+
+    return {"ok": True, "report_id": report_id}
 
 
 def sup_reports(request: Request):
@@ -682,6 +1075,8 @@ def sup_reports(request: Request):
 
     sql = (
         "SELECT r.*, t.code AS task_code, t.title AS task_title, t.category_id,"
+        " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+        " t.seq_no AS task_seq_no, t.seq AS task_seq,"
         " t.executor, t.lead_leader, t.issue_leader, t.issue_leaders, t.principal, t.dept_id AS main_dept_id"
         " FROM sup_reports r JOIN sup_tasks t ON t.id = r.task_id"
     )
@@ -729,11 +1124,21 @@ def sup_reports(request: Request):
             _task_people(fake_task, t_lines),
         ):
             continue
+        disp = format_display_code(
+            {
+                "id": r["task_id"],
+                "seq_no": r.get("task_seq_no") or r.get("task_seq"),
+                "assign_date": r.get("task_assign_date"),
+                "created_at": r.get("task_created_at"),
+            }
+        )
         out.append(
             {
                 "id": r["id"],
                 "task_id": r["task_id"],
                 "task_code": r["task_code"],
+                "display_code": disp,
+                "task_display_code": disp,
                 "task_title": r["task_title"],
                 "dept_id": r["dept_id"],
                 "period_kind": r["period_kind"],
@@ -747,7 +1152,7 @@ def sup_reports(request: Request):
                 "delay_note": r["delay_note"] or "",
                 "submitted_by": r["submitted_by"] or "",
                 "submitted_at": str(r["submitted_at"] or ""),
-                "created_at": str(r["created_at"] or ""),
+                "created_at": str(r.get("created_at") or ""),
             }
         )
     return {"reports": out}
@@ -784,9 +1189,12 @@ def sup_report_detail(report_id: int, request: Request):
             {"r": report_id},
         ).mappings().all()
         atts = _attachments_by_entity(conn, r["task_id"]).get(("report", report_id), [])
+    disp = format_display_code(task)
     return {
         **dict(r),
         "task_code": task["code"],
+        "display_code": disp,
+        "task_display_code": disp,
         "task_title": task["title"],
         "steps": [dict(s) for s in steps],
         "attachments": atts,

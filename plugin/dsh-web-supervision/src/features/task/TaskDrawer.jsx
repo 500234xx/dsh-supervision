@@ -1,9 +1,10 @@
+// 任务详情抽屉（4 阶段流转可视化进度条 + 头部显式外露二级动作 + 仅保留删除任务的更多菜单）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Drawer, DropdownMenu, EmptyState, TableSkeleton, Timeline } from '@dsh-web/ui';
+import { Button, Drawer, DropdownMenu, EmptyState, Icon, TableSkeleton, Timeline } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { STAGE_LABELS } from '../../lib/status.js';
-import { buildTaskTimeline } from '../../lib/helpers.js';
+import { buildTaskTimeline, displayCode, uName } from '../../lib/helpers.js';
 import { HoldBar } from './HoldBar.jsx';
 import { MyActionCard } from './MyActionCard.jsx';
 import { OverviewSection } from './sections/OverviewSection.jsx';
@@ -14,6 +15,89 @@ import { AttachmentsSection } from './sections/AttachmentsSection.jsx';
 import { InspectorEditDrawer } from './InspectorEditDrawer.jsx';
 import { DeleteTaskModal } from './DeleteTaskModal.jsx';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.jsx';
+
+function TaskStageBar({ detail }) {
+    if (!detail) return null;
+    const hi = detail.held_info || {};
+    const holdText = hi.display_name
+        ? `${hi.display_name}${hi.action ? ` · ${hi.action}` : ''}`
+        : detail.held_label || '';
+
+    const hasCompletionStep = (detail.steps || []).some(
+        (s) => s.stage === 'completion' && (s.status === 'active' || s.status === 'pending'),
+    );
+    const allLinesCompleted =
+        (detail.lines || []).length > 0 &&
+        (detail.lines || []).every((l) => l.line_status === 'line_completed' || l.line_status === 'archived');
+
+    let curIdx = 1; // 0..3
+    if (detail.stage === 'archived') {
+        curIdx = 4; // 全部完成
+    } else if (detail.stage === 'pending_accept') {
+        curIdx = 1;
+    } else if (hasCompletionStep || allLinesCompleted) {
+        curIdx = 3;
+    } else {
+        curIdx = 2;
+    }
+
+    const steps = [
+        {
+            title: '立项派单',
+            doneSub: detail.created_by ? `${uName(detail.created_by)} 已下发` : '已完成发布',
+        },
+        {
+            title: '部门承接审批',
+            currentSub: holdText || '指派执行人与方案签批',
+            doneSub: '主配方案已生效',
+            pendingSub: '待进入承接',
+        },
+        {
+            title: '常态推进填报',
+            currentSub:
+                detail.progress_pct != null
+                    ? `主办进度 ${Math.round(detail.progress_pct)}%${holdText ? ` · ${holdText}` : ''}`
+                    : holdText || '生效随时可填报进展',
+            doneSub: '各支线已提报完成',
+            pendingSub: '生效后随时填报',
+        },
+        {
+            title: '销项评定归档',
+            currentSub: holdText || '四档销项打分评定中',
+            doneSub: detail.score ? `已归档 · ${detail.score}` : '已办结归档',
+            pendingSub: '全支线完成后评定',
+        },
+    ];
+
+    return (
+        <div className="sup-stage-bar" role="list" aria-label="全生命周期流转阶段" data-testid="sup-task-stage-bar">
+            {steps.map((st, i) => {
+                const state = i < curIdx ? 'done' : i === curIdx ? 'current' : 'upcoming';
+                const sub =
+                    state === 'done'
+                        ? st.doneSub
+                        : state === 'current'
+                          ? st.currentSub
+                          : st.pendingSub;
+                return (
+                    <div key={st.title} role="listitem" className="sup-stage-step" data-state={state}>
+                        <div className="sup-stage-step__head">
+                            {state === 'done' ? (
+                                <Icon name="checkCircle" size={14} />
+                            ) : state === 'current' ? (
+                                <Icon name="clock" size={14} />
+                            ) : (
+                                <span className="q-mono">{i + 1}</span>
+                            )}
+                            <span>{st.title}</span>
+                        </div>
+                        <div className="sup-stage-step__sub" title={sub}>{sub}</div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
 
 export function TaskDrawer({ taskId, onClose }) {
     const { me, cats, depts, dictItems, personList, reload, openTask } = useSupData();
@@ -56,7 +140,7 @@ export function TaskDrawer({ taskId, onClose }) {
     const isAdmin = Boolean(me?.sup_admin || me?.platform_admin);
 
     const canDirect = useMemo(() => {
-        if (!me || !detail) return false;
+        if (!me || !detail || detail.stage === 'archived') return false;
         if (me.principal || me.inspector) return true;
         if ((me.dept_leader_of || []).length > 0) return true;
         if ((detail.issue_leaders || []).includes(me.username)) return true;
@@ -65,7 +149,11 @@ export function TaskDrawer({ taskId, onClose }) {
 
     const myEditableLines = useMemo(() => {
         if (!me || !detail || detail.stage !== 'active') return [];
-        const memberSet = new Set([...(me.member_dept_ids || []), ...(me.dept_head_of || []), ...(me.dept_admin_of || [])]);
+        const memberSet = new Set([
+            ...(me.member_dept_ids || []),
+            ...(me.dept_head_of || []),
+            ...(me.dept_admin_of || []),
+        ]);
         return (detail.lines || []).filter(
             (ln) => ln.line_status === 'active' && (ln.executor === me.username || memberSet.has(ln.dept_id)),
         );
@@ -74,62 +162,74 @@ export function TaskDrawer({ taskId, onClose }) {
     const canManageLinks = useMemo(() => {
         if (!me || !detail) return false;
         if (isInspector || isAdmin) return true;
-        const memberSet = new Set([...(me.member_dept_ids || []), ...(me.dept_head_of || []), ...(me.dept_admin_of || [])]);
+        const memberSet = new Set([
+            ...(me.member_dept_ids || []),
+            ...(me.dept_head_of || []),
+            ...(me.dept_admin_of || []),
+        ]);
         return (detail.lines || []).some((ln) => ln.executor === me.username || memberSet.has(ln.dept_id));
     }, [me, detail, isInspector, isAdmin]);
 
+    // 更多菜单仅保留危险操作「删除任务」
     const moreMenuItems = useMemo(() => {
-        if (!detail) return [];
-        const items = [];
-        if (canDirect) {
-            items.push({
-                key: 'directive',
-                icon: 'message',
-                label: '下达最新要求',
-                onClick: () => setDirectiveOpen(true),
-            });
-        }
-        if (myEditableLines.length > 0) {
-            items.push({
-                key: 'change',
-                icon: 'clock',
-                label: '申请任务变更',
-                onClick: () => setChangeOpen(true),
-            });
-        }
-        if (isInspector) {
-            items.push({
-                key: 'assess',
-                icon: 'shield',
-                label: '发起任务考核',
-                onClick: () => setAssessOpen(true),
-            });
-        }
-        if (isInspector || isAdmin) {
-            if (items.length > 0) items.push({ divider: true });
-            items.push({
+        if (!detail || !(isInspector || isAdmin)) return [];
+        return [
+            {
                 key: 'delete',
                 icon: 'trash',
                 tone: 'danger',
                 label: '删除任务',
                 onClick: () => setDeleteOpen(true),
-            });
-        }
-        return items;
-    }, [detail, canDirect, myEditableLines.length, isInspector, isAdmin]);
+            },
+        ];
+    }, [detail, isInspector, isAdmin]);
 
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
 
     const eyebrow = detail ? (
         <span>
-            <span className="q-mono" data-testid="sup-detail-code">{detail.code}</span>
+            <span className="q-mono" data-testid="sup-detail-code">{displayCode(detail)}</span>
             {detail.category_name ? ` · ${detail.category_name}` : ''}
             {detail.stage ? ` · ${STAGE_LABELS[detail.stage] || detail.stage}` : ''}
         </span>
     ) : '加载中…';
 
+    // 高频二级动作显式外露在抽屉头部操作区
     const tools = detail ? (
         <>
+            {myEditableLines.length > 0 ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="clock"
+                    onClick={() => setChangeOpen(true)}
+                    data-testid="sup-detail-change-btn"
+                >
+                    申请变更
+                </Button>
+            ) : null}
+            {canDirect ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="message"
+                    onClick={() => setDirectiveOpen(true)}
+                    data-testid="sup-detail-directive-btn"
+                >
+                    下达要求
+                </Button>
+            ) : null}
+            {isInspector ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="shield"
+                    onClick={() => setAssessOpen(true)}
+                    data-testid="sup-detail-assess-btn"
+                >
+                    发起考核
+                </Button>
+            ) : null}
             {(isInspector || isAdmin) ? (
                 <Button
                     size="sm"
@@ -170,7 +270,9 @@ export function TaskDrawer({ taskId, onClose }) {
                         action={<Button size="sm" onClick={fetchDetail}>重试</Button>}
                     />
                 ) : detail ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                        <TaskStageBar detail={detail} />
+
                         <MyActionCard
                             detail={detail}
                             personList={personList}

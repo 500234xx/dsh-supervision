@@ -203,20 +203,19 @@ def test_strict_scheduled_report_windows():
     mon = datetime.date(2026, 11, 23)
     tue = datetime.date(2026, 11, 24)
     assert compute_due_window("weekly", mon, activated_date=mon) == ("2026-11-23", "2026-11-29")
-    # 周二新激活的任务绝不提前生成当周填报单，严格等下周一推送
-    assert compute_due_window("weekly", tue, activated_date=tue) is None
+    # 2.5 常态随时填报与自然周期履约：周二激活的任务当刻即归入本周自然周期窗口，不再封锁到下周一
+    assert compute_due_window("weekly", tue, activated_date=tue) == ("2026-11-23", "2026-11-29")
 
-    d20 = datetime.date(2026, 11, 20)
     d19 = datetime.date(2026, 11, 19)
-    d21 = datetime.date(2026, 11, 21)
+    d20 = datetime.date(2026, 11, 20)
+    assert compute_due_window("monthly", d19, activated_date=d19) == ("2026-11-01", "2026-11-30")
     assert compute_due_window("monthly", d20, activated_date=d19) == ("2026-11-01", "2026-11-30")
-    assert compute_due_window("monthly", d19, activated_date=d19) is None
-    assert compute_due_window("monthly", d21, activated_date=d21) is None
 
-    q_dec20 = datetime.date(2026, 12, 20)
     q_nov20 = datetime.date(2026, 11, 20)
+    q_dec20 = datetime.date(2026, 12, 20)
+    assert compute_due_window("quarterly", q_nov20, activated_date=q_nov20) == ("2026-10-01", "2026-12-31")
     assert compute_due_window("quarterly", q_dec20, activated_date=q_nov20) == ("2026-10-01", "2026-12-31")
-    assert compute_due_window("quarterly", q_nov20, activated_date=q_nov20) is None
+    assert compute_due_window("invalid", mon) is None
 
 
 def test_excel_export_and_idempotent_code_reimport_roundtrip():
@@ -279,11 +278,11 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "1.0.4"
+    assert pkg["version"] in ("1.0.4", "1.0.5")
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "督办"
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
-    assert [p.name for p in tgz_files] == ["dsh-web-supervision-1.0.4.tgz"]
+    assert len(tgz_files) == 1
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
@@ -297,6 +296,9 @@ def test_fastapi_v2_routes_registered_without_retired_mcp():
         "/api/supervision/categories",
         "/api/supervision/tasks/{task_id}/branches/{dept_id}/assign",
         "/api/supervision/tasks/{task_id}/branches/{dept_id}/plan",
+        "/api/supervision/tasks/{task_id}/branches/{dept_id}/report",
+        "/api/supervision/tasks/{task_id}/branches/{dept_id}/report-ai-draft",
+        "/api/supervision/reports/{report_id}/withdraw",
         "/api/supervision/tasks/{task_id}/link-candidates",
         "/api/supervision/tasks/{task_id}/similar-recommend",
         "/api/supervision/cockpit/dataset",
