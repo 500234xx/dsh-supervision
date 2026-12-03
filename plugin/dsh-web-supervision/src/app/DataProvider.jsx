@@ -1,11 +1,13 @@
 // 督办全局数据与全局抽屉调度上下文
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useToast } from '@dsh-web/ui';
 import { rootApi, supApi, warmSupSession } from './api.js';
 import { buildPersonOptions, setDirectoryUsers } from '../lib/helpers.js';
 
 const SupDataContext = createContext(null);
 
 export function DataProvider({ children }) {
+    const toast = useToast();
     const [me, setMe] = useState(null);
     const [cats, setCats] = useState([]);
     const [dictItems, setDictItems] = useState([]);
@@ -13,6 +15,7 @@ export function DataProvider({ children }) {
     const [todos, setTodos] = useState([]);
     const [stats, setStats] = useState(null);
     const [depts, setDepts] = useState([]);
+    const [defaultIssueLeaders, setDefaultIssueLeaders] = useState([]);
     const [dirUsers, setDirUsers] = useState([]);
     const [scopeName, setScopeName] = useState('');
     const [attention, setAttention] = useState([]);
@@ -95,7 +98,16 @@ export function DataProvider({ children }) {
                 }
             }
             if (rStats.status === 'fulfilled') setStats(rStats.value || null);
-            if (rDepts.status === 'fulfilled') setDepts(rDepts.value.departments || []);
+            if (rDepts.status === 'fulfilled') {
+                setDepts(rDepts.value.departments || []);
+                const defIls =
+                    rDepts.value.default_issue_leaders ||
+                    meVal?.default_issue_leaders ||
+                    (rDepts.value.principal ? [rDepts.value.principal] : []);
+                setDefaultIssueLeaders(Array.isArray(defIls) ? defIls : []);
+            } else if (Array.isArray(meVal?.default_issue_leaders)) {
+                setDefaultIssueLeaders(meVal.default_issue_leaders);
+            }
             if (rDir.status === 'fulfilled') {
                 const uList = rDir.value.users || [];
                 setDirectoryUsers(uList);
@@ -153,6 +165,43 @@ export function DataProvider({ children }) {
         [dirUsers, depts],
     );
 
+    const [ackingDirectiveId, setAckingDirectiveId] = useState(null);
+
+    const ackDirective = useCallback(
+        async (directiveId, { onAfter } = {}) => {
+            if (!directiveId) return;
+            setAckingDirectiveId(directiveId);
+            try {
+                await supApi(`/directives/${directiveId}/ack`, { method: 'POST', body: {} });
+                toast?.('已签收最新要求');
+                await reload();
+                if (onAfter) await onAfter();
+            } catch (err) {
+                toast?.(err.message || '操作失败', 'danger');
+            } finally {
+                setAckingDirectiveId(null);
+            }
+        },
+        [reload, toast],
+    );
+
+    const dismissBranchTodo = useCallback((taskId, deptId, kinds = ['branch_plan', 'branch_assign']) => {
+        setTodos((prev) => {
+            const next = (prev || []).filter(
+                (td) =>
+                    !(
+                        kinds.includes(td.kind) &&
+                        Number(td.task_id) === Number(taskId) &&
+                        (deptId == null || Number(td.dept_id) === Number(deptId))
+                    ),
+            );
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: next.length } }));
+            }
+            return next;
+        });
+    }, []);
+
     const value = useMemo(
         () => ({
             me,
@@ -162,6 +211,7 @@ export function DataProvider({ children }) {
             todos,
             stats,
             depts,
+            defaultIssueLeaders,
             deptNames,
             dirUsers,
             personList,
@@ -174,6 +224,9 @@ export function DataProvider({ children }) {
             unauthorized,
             refreshTick,
             reload,
+            dismissBranchTodo,
+            ackingDirectiveId,
+            ackDirective,
             activeTaskId,
             openTask: (taskOrId) => {
                 const id = typeof taskOrId === 'object' ? taskOrId?.id || taskOrId?.task_id : taskOrId;
@@ -212,6 +265,7 @@ export function DataProvider({ children }) {
             todos,
             stats,
             depts,
+            defaultIssueLeaders,
             deptNames,
             dirUsers,
             personList,
@@ -224,6 +278,9 @@ export function DataProvider({ children }) {
             unauthorized,
             refreshTick,
             reload,
+            dismissBranchTodo,
+            ackingDirectiveId,
+            ackDirective,
             activeTaskId,
             createState,
             importState,

@@ -32,12 +32,6 @@ export function uName(username) {
     return _userMap[username] || username;
 }
 
-export function uNames(list = []) {
-    const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
-    if (!arr.length) return '—';
-    return arr.map((u) => uName(u)).join('、');
-}
-
 // 多人领导串行顺位格式化：单人显示「张三」，多人显示「① 张三 → ② 李四」
 export function uSerialNames(list = []) {
     const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
@@ -136,12 +130,34 @@ export function buildTaskTimeline(detail) {
     }
 
     const stageZh = {
-        accept: '承接方案',
+        accept: '完成标准',
         report: '进展填报',
         completion: '销项评定',
         change: '任务变更',
         assess: '任务考核',
     };
+
+    for (const ev of detail.branch_events || []) {
+        if (ev.action === 'return_inspector') {
+            events.push({
+                id: `brev-${ev.id}`,
+                time: ev.created_at,
+                actor: uName(ev.actor),
+                summary: `${ev.from_dept_name ? `「${ev.from_dept_name}」` : ''}退回督办专责重派`,
+                comment: ev.comment || '',
+                tone: 'danger',
+            });
+        } else if (ev.action === 'transfer_dept') {
+            events.push({
+                id: `brev-${ev.id}`,
+                time: ev.created_at,
+                actor: uName(ev.actor),
+                summary: `派单由「${ev.from_dept_name || '原部门'}」转发至「${ev.to_dept_name || '目标部门'}」`,
+                comment: ev.comment || '',
+                tone: 'active',
+            });
+        }
+    }
 
     for (const st of detail.steps || []) {
         if (!st.acted_at && st.status !== 'merged') continue;
@@ -179,6 +195,27 @@ export function buildTaskTimeline(detail) {
         }
     }
 
+    for (const lr of detail.leader_reports || []) {
+        events.push({
+            id: `lr-${lr.id}`,
+            time: lr.created_at,
+            actor: lr.author_name || uName(lr.author),
+            summary: '牵头领导向任务下达领导提交阶段汇报',
+            comment: lr.summary || '',
+            tone: 'active',
+        });
+        if (lr.status === 'reviewed' && lr.replied_at) {
+            events.push({
+                id: `lr-rev-${lr.id}`,
+                time: lr.replied_at,
+                actor: lr.replied_by_name || uName(lr.replied_by),
+                summary: '审阅批复牵头领导阶段汇报',
+                comment: lr.reply_comment || '',
+                tone: 'done',
+            });
+        }
+    }
+
     for (const d of detail.directives || []) {
         events.push({
             id: `dir-${d.id}`,
@@ -210,6 +247,33 @@ export function formatHoldSummary(task) {
         return LINE_STATUS_LABELS.pending_accept;
     }
     return task.held_label || '';
+}
+
+// 统一判定事项在指定部门下的主办/配合归属（兼容驾驶舱 resp_dept_ids/coop_dept_ids 与台账 dept_ids/coop_ids）
+export function getTaskDeptRoleFlags(task, deptId) {
+    const did = Number(deptId);
+    if (!task || !Number.isFinite(did)) return { inResp: false, inCoop: false };
+    const respIds = task.resp_dept_ids || task.dept_ids || [];
+    const coopIds = task.coop_dept_ids || task.coop_ids || [];
+    return {
+        inResp: respIds.some((id) => Number(id) === did),
+        inCoop: coopIds.some((id) => Number(id) === did),
+    };
+}
+
+export function taskMatchesDept(task, deptId, roleMode = 'any') {
+    const { inResp, inCoop } = getTaskDeptRoleFlags(task, deptId);
+    if (roleMode === 'resp') return inResp;
+    if (roleMode === 'coop') return inCoop;
+    return inResp || inCoop;
+}
+
+// 统一提取并去重导入候选条中的未知主办/配合单位清单
+export function extractUnresolvedDepts(cand) {
+    const badResp = (cand?.unresolved_resp_depts || []).filter(Boolean);
+    const badCoop = (cand?.unresolved_coop_depts || []).filter(Boolean);
+    const badAll = [...badResp, ...badCoop.filter((u) => !badResp.includes(u))];
+    return { badResp, badCoop, badAll };
 }
 
 export { fmtTime };

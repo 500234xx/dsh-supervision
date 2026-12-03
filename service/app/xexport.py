@@ -354,8 +354,6 @@ def export_tasks_xlsx(
         "配合进展与状态": 24,
         "完成时限": 13,
         "完成状态": 12,
-        "是否纳入督办": 13,
-        "备注": 20,
     }
     for ci, h in enumerate(headers, start=1):
         ws.column_dimensions[get_column_letter(ci)].width = widths.get(h, 16)

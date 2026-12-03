@@ -4,7 +4,7 @@ import { StatusDot, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
 import { isTaskEffectivelyDone } from '../../lib/status.js';
 
-export function TrendPanel({ dynamicTrend = [], chartTheme = 'light' }) {
+export function TrendPanel({ dynamicTrend = [], chartTheme = 'light', onSelectWeek }) {
     const tokens = getChartTokens(chartTheme);
 
     const trendOption = useMemo(
@@ -63,9 +63,17 @@ export function TrendPanel({ dynamicTrend = [], chartTheme = 'light' }) {
         <div className="sup-panel" data-testid="sup-ck-trend">
             <div className="sup-panel__head">
                 <span className="sup-panel__title">近 12 周办结趋势</span>
-                <span className="q-subtle">随当前筛选实时重算</span>
+                <span className="q-subtle">点击任一周柱查看当周到期事项</span>
             </div>
-            <EChartBox height={206} option={trendOption} />
+            <EChartBox
+                height={206}
+                option={trendOption}
+                onBarOrSliceClick={(params) => {
+                    const idx = params?.dataIndex;
+                    if (idx == null || !dynamicTrend[idx]) return;
+                    onSelectWeek?.(dynamicTrend[idx]);
+                }}
+            />
         </div>
     );
 }
@@ -119,7 +127,7 @@ export function CalendarPanel({
         <div className="sup-panel" data-testid="sup-ck-calendar">
             <div className="sup-panel__head">
                 <span className="sup-panel__title">{`本月到期日历（${yy}年${mm}月）`}</span>
-                <span className="q-subtle">点击日期过滤下方事项表</span>
+                <span className="q-subtle">点击日期弹出当日到期事项</span>
             </div>
             <div className="sup-cal-grid">
                 {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
@@ -134,7 +142,7 @@ export function CalendarPanel({
                             type="button"
                             className="sup-cal-cell"
                             data-active={selectedDueDate === c.iso ? 'true' : undefined}
-                            onClick={() => onSelectDueDate?.(selectedDueDate === c.iso ? null : c.iso)}
+                            onClick={() => onSelectDueDate?.(c.iso)}
                         >
                             <span className="q-mono">{c.day}</span>
                             {c.total > 0 ? (

@@ -22,6 +22,8 @@ function computeRoleProfile(me) {
             canConfig: false,
             canManageOrg: false,
             canQa: false,
+            canHelp: false,
+            defaultHelpCard: 'executor',
         };
     }
 
@@ -65,12 +67,30 @@ function computeRoleProfile(me) {
     } else if (isDeptManager) {
         homeView = 'dept';
         homeTitle = '部门督办工作台';
+        patrolViews = [
+            { value: 'dept', label: '部门工作台', testId: 'sup-view-dept' },
+            { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
+        ];
     } else {
         homeView = 'todo';
         homeTitle = '我的督办';
     }
 
-    const showLeaderScopeSwitch = Boolean(isLeader && !isPrincipal && !isInspector && !pureAdmin);
+    const hasCompanyView = Boolean(
+        me.company_view || me.principal || isInspector || isAnyAdmin,
+    );
+    const showLeaderScopeSwitch = Boolean(
+        isLeader && !hasCompanyView && me.allow_leader_company_switch,
+    );
+
+    let defaultHelpCard = 'executor';
+    if (isInspector || pureAdmin) {
+        defaultHelpCard = 'inspector';
+    } else if (isLeader) {
+        defaultHelpCard = 'leader';
+    } else if (isDeptManager) {
+        defaultHelpCard = 'dept_head';
+    }
 
     return {
         isInspector,
@@ -91,6 +111,8 @@ function computeRoleProfile(me) {
         canConfig: Boolean(isInspector || isAnyAdmin),
         canManageOrg: Boolean(isAnyAdmin && !pureAdmin),
         canQa: Boolean(isLeader || isInspector || isDeptManager || isAnyAdmin),
+        canHelp: true,
+        defaultHelpCard,
     };
 }
 

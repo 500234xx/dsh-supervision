@@ -1,12 +1,78 @@
-import React, { useMemo } from 'react';
-import { Combobox, Field, IconButton, Input, InlineNotice, Switch, Tag, Textarea } from '@dsh-web/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Button, Field, IconButton, Input, InlineNotice, Tag, Textarea } from '@dsh-web/ui';
 import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
-import { displayCode } from '../../lib/helpers.js';
+import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
+import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
+import { displayCode, extractUnresolvedDepts } from '../../lib/helpers.js';
 
-export function CandidateList({ candidates = [], onChange, depts = [], dictItems = [] }) {
-    const deptOptions = depts
-        .filter((d) => d.enabled !== false)
-        .map((d) => ({ value: d.id, label: d.name }));
+function calcAutoRows(text) {
+    const s = String(text || '');
+    const lineBreaks = (s.match(/\n/g) || []).length;
+    const estLines = Math.ceil(s.length / 40) + lineBreaks;
+    return Math.max(3, Math.min(12, estLines));
+}
+
+export function CandidateList({
+    candidates = [],
+    onChange,
+    depts = [],
+    dictItems = [],
+    personList = [],
+    showLeadLeader = true,
+    showIssueLeader = true,
+    forceExpandIdx = null,
+}) {
+    const enabledDepts = useMemo(() => (depts || []).filter((d) => d.enabled !== false), [depts]);
+    const deptsById = useMemo(() => {
+        const m = {};
+        for (const d of enabledDepts) m[Number(d.id)] = d;
+        return m;
+    }, [enabledDepts]);
+
+    // 重点强调条目（一是/二是/三是/四是…，is_emphasis !== false）默认展开；其余子项（1. 2. …）默认折叠为仅显内容的缩略框 + 右外侧快捷删除
+    const [expandedMap, setExpandedMap] = useState({});
+
+    useEffect(() => {
+        setExpandedMap((prev) => {
+            const next = {};
+            candidates.forEach((c, idx) => {
+                if (Object.prototype.hasOwnProperty.call(prev, idx)) {
+                    next[idx] = prev[idx];
+                } else {
+                    next[idx] = c?.is_emphasis !== false;
+                }
+            });
+            return next;
+        });
+    }, [candidates.length]);
+
+    useEffect(() => {
+        if (forceExpandIdx != null && forceExpandIdx >= 0) {
+            setExpandedMap((prev) => ({ ...prev, [forceExpandIdx]: true }));
+        }
+    }, [forceExpandIdx]);
+
+    const hasSubItems = useMemo(
+        () => candidates.some((c) => c?.is_emphasis === false),
+        [candidates],
+    );
+
+    const allExpanded = useMemo(
+        () => candidates.every((c, idx) => (expandedMap[idx] ?? (c?.is_emphasis !== false))),
+        [candidates, expandedMap],
+    );
+
+    const setAllExpanded = (flag) => {
+        const next = {};
+        candidates.forEach((c, idx) => {
+            next[idx] = flag ? true : c?.is_emphasis !== false;
+        });
+        setExpandedMap(next);
+    };
+
+    const toggleExpand = (idx, curVal) => {
+        setExpandedMap((prev) => ({ ...prev, [idx]: !curVal }));
+    };
 
     const l1Suggestions = useMemo(
         () => [...new Set((dictItems || []).map((d) => d.l1_name).filter(Boolean))],
@@ -19,45 +85,180 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
     };
 
     const removeAt = (idx) => {
+        setExpandedMap((prev) => {
+            const next = {};
+            let dst = 0;
+            for (let i = 0; i < candidates.length; i += 1) {
+                if (i === idx) continue;
+                next[dst] = prev[i] ?? (candidates[i]?.is_emphasis !== false);
+                dst += 1;
+            }
+            return next;
+        });
         onChange(candidates.filter((_, i) => i !== idx));
     };
 
+    const addDeptToCandidate = (idx, cand, kind, did) => {
+        const bLeaders = { ...(cand.branch_leaders || {}) };
+        const key = String(did);
+        if (!Object.prototype.hasOwnProperty.call(bLeaders, key)) {
+            const defLdr = deptsById[did]?.roles?.leader;
+            bLeaders[key] = defLdr ? [defLdr] : [];
+        }
+        if (kind === 'resp') {
+            const curResp = (cand.resp_dept_ids || []).map(Number);
+            const nextResp = curResp.includes(did) ? curResp : [...curResp, did];
+            const nextCoop = (cand.coop_dept_ids || []).map(Number).filter((x) => x !== did);
+            updateAt(idx, {
+                resp_dept_ids: nextResp,
+                coop_dept_ids: nextCoop,
+                branch_leaders: bLeaders,
+                dept_names: undefined,
+                unresolved_resp_depts: [],
+            });
+        } else {
+            const curResp = (cand.resp_dept_ids || []).map(Number);
+            if (curResp.includes(did)) return;
+            const curCoop = (cand.coop_dept_ids || []).map(Number);
+            const nextCoop = curCoop.includes(did) ? curCoop : [...curCoop, did];
+            updateAt(idx, {
+                coop_dept_ids: nextCoop,
+                branch_leaders: bLeaders,
+                assist_names: undefined,
+                unresolved_coop_depts: [],
+            });
+        }
+    };
+
+    const removeDeptFromCandidate = (idx, cand, kind, did) => {
+        const bLeaders = { ...(cand.branch_leaders || {}) };
+        delete bLeaders[String(did)];
+        delete bLeaders[did];
+        if (kind === 'resp') {
+            updateAt(idx, {
+                resp_dept_ids: (cand.resp_dept_ids || []).map(Number).filter((x) => x !== did),
+                branch_leaders: bLeaders,
+                dept_names: undefined,
+            });
+        } else {
+            updateAt(idx, {
+                coop_dept_ids: (cand.coop_dept_ids || []).map(Number).filter((x) => x !== did),
+                branch_leaders: bLeaders,
+                assist_names: undefined,
+            });
+        }
+    };
+
+    const updateCandDeptLeaders = (idx, cand, did, nextLdrs) => {
+        const bLeaders = { ...(cand.branch_leaders || {}) };
+        bLeaders[String(did)] = nextLdrs || [];
+        updateAt(idx, { branch_leaders: bLeaders });
+    };
+
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="sup-import-candidates">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="sup-import-candidates">
             <datalist id="sup-cand-l1-list">
                 {l1Suggestions.map((s) => (
                     <option key={s} value={s} />
                 ))}
             </datalist>
 
+            {hasSubItems ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span className="q-subtle">
+                        纪要开头重点部署条目默认展开核对；其余分节子项缩略展示任务原文，可点击展开编辑或直接点右侧「删除」移除
+                    </span>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setAllExpanded(!allExpanded)}
+                        data-testid="sup-cand-toggle-all"
+                    >
+                        {allExpanded ? '仅展开重点条目' : '展开全部子项'}
+                    </Button>
+                </div>
+            ) : null}
+
             {candidates.map((cand, idx) => {
-                const badResp = (cand.unresolved_resp_depts || []).filter(Boolean);
-                const badCoop = (cand.unresolved_coop_depts || []).filter(Boolean);
-                const badDepts = [...badResp, ...badCoop.filter((u) => !badResp.includes(u))];
+                const isExpanded = expandedMap[idx] ?? (cand?.is_emphasis !== false);
+                const { badResp, badCoop, badAll: badDepts } = extractUnresolvedDepts(cand);
                 const l2Subset = cand.l1_name
                     ? (dictItems || []).filter((d) => d.l1_name === cand.l1_name)
                     : dictItems || [];
                 const l2Suggestions = [...new Set(l2Subset.map((d) => d.l2_name).filter(Boolean))];
+                const l3Subset = cand.l2_name
+                    ? l2Subset.filter((d) => d.l2_name === cand.l2_name)
+                    : l2Subset;
+                const l3Suggestions = [...new Set(l3Subset.map((d) => d.l3_name).filter(Boolean))];
                 const l2ListId = `sup-cand-l2-list-${idx}`;
+                const l3ListId = `sup-cand-l3-list-${idx}`;
                 const shownCode = displayCode(cand);
 
+                // 非重点条目默认缩略框：左为纯原文缩略框，右外侧独立放置显眼「删除」按钮方便一键移除
+                if (!isExpanded) {
+                    return (
+                        <div key={idx} className="sup-cand-compact-wrap" data-testid={`sup-cand-compact-wrap-${idx}`}>
+                            <div
+                                className="sup-cand-compact"
+                                role="button"
+                                tabIndex={0}
+                                data-testid={`sup-cand-compact-${idx}`}
+                                onClick={() => toggleExpand(idx, false)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        toggleExpand(idx, false);
+                                    }
+                                }}
+                            >
+                                <div className="sup-cand-compact__text">{cand.title || '（空内容，点击展开填写）'}</div>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="danger"
+                                icon="trash"
+                                onClick={() => removeAt(idx)}
+                                data-testid={`sup-cand-del-${idx}`}
+                            >
+                                删除
+                            </Button>
+                        </div>
+                    );
+                }
+
                 return (
-                    <div key={idx} className="sup-branch-card">
+                    <div key={idx} className="sup-branch-card" data-testid={`sup-cand-card-${idx}`}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                 <span style={{ fontWeight: 600 }}>事项 #{idx + 1}</span>
                                 {cand.code ? (
                                     <Tag>{`命中已有编号 ${shownCode}（原地更新）`}</Tag>
+                                ) : cand.is_emphasis === false ? (
+                                    <Tag>分节子项</Tag>
                                 ) : (
-                                    <Tag>新建事项</Tag>
+                                    <Tag>重点部署</Tag>
                                 )}
                             </div>
-                            <IconButton
-                                icon="trash"
-                                label="移除该候选条"
-                                size="sm"
-                                onClick={() => removeAt(idx)}
-                            />
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                {cand.is_emphasis === false ? (
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => toggleExpand(idx, true)}
+                                    >
+                                        收起缩略
+                                    </Button>
+                                ) : null}
+                                <Button
+                                    size="sm"
+                                    variant="danger"
+                                    icon="trash"
+                                    onClick={() => removeAt(idx)}
+                                    data-testid={`sup-cand-del-${idx}`}
+                                >
+                                    删除
+                                </Button>
+                            </div>
                         </div>
 
                         {badDepts.length > 0 ? (
@@ -70,9 +271,9 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                             </InlineNotice>
                         ) : null}
 
-                        <Field label="任务内容" required>
+                        <Field label="任务内容（纪要原文完整保留）" required>
                             <Textarea
-                                rows={2}
+                                rows={calcAutoRows(cand.title)}
                                 value={cand.title || ''}
                                 onChange={(e) => updateAt(idx, { title: e.target.value })}
                             />
@@ -84,6 +285,7 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     list="sup-cand-l1-list"
                                     value={cand.l1_name || ''}
                                     onChange={(e) => updateAt(idx, { l1_name: e.target.value })}
+                                    placeholder="选择或输入Ⅰ级分类"
                                 />
                             </Field>
                             <Field label="Ⅱ级分类">
@@ -91,6 +293,7 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     list={l2ListId}
                                     value={cand.l2_name || ''}
                                     onChange={(e) => updateAt(idx, { l2_name: e.target.value })}
+                                    placeholder="选择或输入Ⅱ级分类"
                                 />
                                 <datalist id={l2ListId}>
                                     {l2Suggestions.map((s) => (
@@ -100,93 +303,100 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                             </Field>
                             <Field label="Ⅲ级分类">
                                 <Input
+                                    list={l3ListId}
                                     value={cand.l3_name || ''}
                                     onChange={(e) => updateAt(idx, { l3_name: e.target.value })}
+                                    placeholder="选择或输入Ⅲ级分类"
                                 />
+                                <datalist id={l3ListId}>
+                                    {l3Suggestions.map((s) => (
+                                        <option key={s} value={s} />
+                                    ))}
+                                </datalist>
                             </Field>
                         </div>
 
-                        <div className="sup-kv-grid">
-                            <Field label="主办部门" required>
-                                <Combobox
-                                    multiple
-                                    searchable
-                                    value={cand.resp_dept_ids || []}
-                                    onChange={(vals) => {
-                                        const nextResp = vals.map(Number);
-                                        const nextRespSet = new Set(nextResp);
-                                        updateAt(idx, {
-                                            resp_dept_ids: nextResp,
-                                            coop_dept_ids: (cand.coop_dept_ids || []).filter(
-                                                (id) => !nextRespSet.has(Number(id)),
-                                            ),
-                                            dept_names: undefined,
-                                            unresolved_resp_depts: [],
-                                        });
-                                    }}
-                                    options={deptOptions}
-                                    placeholder="选择主办部门"
-                                />
-                                {badResp.length > 0 ? (
-                                    <div className="sup-unknown-tags" data-testid={`sup-cand-unknown-resp-${idx}`}>
-                                        {badResp.map((u) => (
-                                            <Tag
-                                                key={u}
-                                                icon="alert"
-                                                className="sup-unknown-tag"
-                                                onRemove={() =>
-                                                    updateAt(idx, {
-                                                        unresolved_resp_depts: badResp.filter((x) => x !== u),
-                                                    })
-                                                }
-                                            >
-                                                {`未知主办：${u}`}
-                                            </Tag>
-                                        ))}
-                                    </div>
-                                ) : null}
-                            </Field>
-                            <Field label="配合部门">
-                                <Combobox
-                                    multiple
-                                    searchable
-                                    value={cand.coop_dept_ids || []}
-                                    onChange={(vals) =>
-                                        updateAt(idx, {
-                                            coop_dept_ids: vals
-                                                .map(Number)
-                                                .filter((id) => !(cand.resp_dept_ids || []).includes(id)),
-                                            assist_names: undefined,
-                                            unresolved_coop_depts: [],
-                                        })
-                                    }
-                                    options={deptOptions.filter(
-                                        (o) => !(cand.resp_dept_ids || []).includes(Number(o.value)),
-                                    )}
-                                    placeholder="可选配合部门"
-                                />
-                                {badCoop.length > 0 ? (
-                                    <div className="sup-unknown-tags" data-testid={`sup-cand-unknown-coop-${idx}`}>
-                                        {badCoop.map((u) => (
-                                            <Tag
-                                                key={u}
-                                                icon="alert"
-                                                className="sup-unknown-tag"
-                                                onRemove={() =>
-                                                    updateAt(idx, {
-                                                        unresolved_coop_depts: badCoop.filter((x) => x !== u),
-                                                    })
-                                                }
-                                            >
-                                                {`未知协办：${u}`}
-                                            </Tag>
-                                        ))}
-                                    </div>
-                                ) : null}
-                            </Field>
-                        </div>
+                        <Field label="主办部门（选入后逐行一一对应本中心分管领导）" required>
+                            <DeptLeaderListPicker
+                                kindLabel="主办"
+                                selectedIds={cand.resp_dept_ids || []}
+                                depts={enabledDepts}
+                                personList={personList}
+                                branchLeaders={cand.branch_leaders || {}}
+                                showLeader={showLeadLeader}
+                                placeholder="点击下拉添加主办部门…"
+                                onAddDept={(did) => addDeptToCandidate(idx, cand, 'resp', did)}
+                                onRemoveDept={(did) => removeDeptFromCandidate(idx, cand, 'resp', did)}
+                                onChangeLeaders={(did, v) => updateCandDeptLeaders(idx, cand, did, v)}
+                                testIdPrefix={`sup-cand-resp-${idx}`}
+                            />
+                            {badResp.length > 0 ? (
+                                <div className="sup-unknown-tags" data-testid={`sup-cand-unknown-resp-${idx}`}>
+                                    {badResp.map((u) => (
+                                        <Tag
+                                            key={u}
+                                            icon="alert"
+                                            className="sup-unknown-tag"
+                                            onRemove={() =>
+                                                updateAt(idx, {
+                                                    unresolved_resp_depts: badResp.filter((x) => x !== u),
+                                                })
+                                            }
+                                        >
+                                            {`未知主办：${u}`}
+                                        </Tag>
+                                    ))}
+                                </div>
+                            ) : null}
+                        </Field>
+
+                        <Field label="配合部门（可选，选入后逐行一一对应本中心分管领导）">
+                            <DeptLeaderListPicker
+                                kindLabel="配合"
+                                selectedIds={cand.coop_dept_ids || []}
+                                excludeIds={cand.resp_dept_ids || []}
+                                depts={enabledDepts}
+                                personList={personList}
+                                branchLeaders={cand.branch_leaders || {}}
+                                showLeader={showLeadLeader}
+                                placeholder="可选添加配合部门…"
+                                onAddDept={(did) => addDeptToCandidate(idx, cand, 'coop', did)}
+                                onRemoveDept={(did) => removeDeptFromCandidate(idx, cand, 'coop', did)}
+                                onChangeLeaders={(did, v) => updateCandDeptLeaders(idx, cand, did, v)}
+                                testIdPrefix={`sup-cand-coop-${idx}`}
+                            />
+                            {badCoop.length > 0 ? (
+                                <div className="sup-unknown-tags" data-testid={`sup-cand-unknown-coop-${idx}`}>
+                                    {badCoop.map((u) => (
+                                        <Tag
+                                            key={u}
+                                            icon="alert"
+                                            className="sup-unknown-tag"
+                                            onRemove={() =>
+                                                updateAt(idx, {
+                                                    unresolved_coop_depts: badCoop.filter((x) => x !== u),
+                                                })
+                                            }
+                                        >
+                                            {`未知协办：${u}`}
+                                        </Tag>
+                                    ))}
+                                </div>
+                            ) : null}
+                        </Field>
 
                         <div className="sup-kv-grid">
+                            {showIssueLeader ? (
+                                <Field label="任务下达领导（默认主要负责人，可修改）">
+                                    <SerialLeaderPicker
+                                        users={personList}
+                                        value={cand.issue_leaders || []}
+                                        onChange={(v) => updateAt(idx, { issue_leaders: v, _issue_custom: true })}
+                                        placeholder="选择任务下达领导"
+                                        testId={`sup-cand-issue-${idx}`}
+                                    />
+                                </Field>
+                            ) : null}
                             <Field label="交办时间">
                                 <DatePickerCn
                                     value={cand.assign_date || ''}
@@ -199,24 +409,7 @@ export function CandidateList({ candidates = [], onChange, depts = [], dictItems
                                     onChange={(v) => updateAt(idx, { deadline: v })}
                                 />
                             </Field>
-                            <Field label="纳入督办统计">
-                                <div style={{ paddingTop: 6 }}>
-                                    <Switch
-                                        checked={cand.included !== false}
-                                        onChange={(v) => updateAt(idx, { included: v })}
-                                        label="纳入督办统计"
-                                    />
-                                </div>
-                            </Field>
                         </div>
-
-                        <Field label="备注（可选）">
-                            <Input
-                                value={cand.remark || ''}
-                                onChange={(e) => updateAt(idx, { remark: e.target.value })}
-                                placeholder="补充说明或来源备注…"
-                            />
-                        </Field>
                     </div>
                 );
             })}

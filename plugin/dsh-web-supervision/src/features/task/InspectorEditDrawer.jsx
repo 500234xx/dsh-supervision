@@ -7,7 +7,6 @@ import {
     Field,
     Input,
     PersonPicker,
-    Switch,
     Tag,
     Textarea,
     useConfirm,
@@ -20,13 +19,20 @@ import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from './CustomFieldsGrid.jsx';
 
-function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate }) {
+function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate, onRemove }) {
     const isResp = kind === 'resp';
     return (
         <div className="sup-branch-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Tag>{isResp ? '主办' : '配合'}</Tag>
-                <span style={{ fontWeight: 600 }}>{deptName}</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Tag>{isResp ? '主办' : '配合'}</Tag>
+                    <span style={{ fontWeight: 600 }}>{deptName}</span>
+                </div>
+                {onRemove ? (
+                    <Button size="sm" variant="danger" icon="trash" onClick={onRemove}>
+                        移除部门
+                    </Button>
+                ) : null}
             </div>
             <div className="sup-kv-grid">
                 <Field label="具体执行人">
@@ -37,16 +43,6 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate 
                         onChange={(v) => onUpdate(kind, spec.dept_id, { executor: v })}
                     />
                 </Field>
-                {catFields.supervisor_head !== false ? (
-                    <Field label="任务监管主任">
-                        <PersonPicker
-                            users={personList}
-                            preferDeptName={deptName}
-                            value={spec.supervisor_head}
-                            onChange={(v) => onUpdate(kind, spec.dept_id, { supervisor_head: v })}
-                        />
-                    </Field>
-                ) : null}
                 {catFields.dept_head !== false ? (
                     <Field label="部门负责人">
                         <PersonPicker
@@ -58,7 +54,7 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate 
                     </Field>
                 ) : null}
                 {catFields.lead_leader !== false ? (
-                    <Field label="牵头领导（支持多人 ①→② 串行）">
+                    <Field label="本中心分管领导（牵头领导）">
                         <SerialLeaderPicker
                             users={personList}
                             value={spec.lead_leaders}
@@ -122,8 +118,6 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
     const [assignDate, setAssignDate] = useState(detail.assign_date || '');
     const [deadline, setDeadline] = useState(detail.deadline || '');
     const [issueLeaders, setIssueLeaders] = useState(detail.issue_leaders || []);
-    const [included, setIncluded] = useState(Boolean(detail.included));
-    const [remark, setRemark] = useState(detail.remark || '');
     const [extra, setExtra] = useState({ ...(detail.extra || {}) });
 
     const existingDeptIds = useMemo(
@@ -164,6 +158,14 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
         return [...set].map((v) => ({ value: v, label: v }));
     }, [dictItems, l1, l2]);
 
+    const l3Options = useMemo(() => {
+        let rows = l1 ? (dictItems || []).filter((d) => d.l1_name === l1) : dictItems || [];
+        if (l2) rows = rows.filter((d) => d.l2_name === l2);
+        const set = new Set(rows.map((d) => d.l3_name).filter(Boolean));
+        if (l3) set.add(l3);
+        return [...set].map((v) => ({ value: v, label: v }));
+    }, [dictItems, l1, l2, l3]);
+
     const maxRespBranchDeadline = useMemo(() => {
         const valid = respSpecs.map((s) => s.deadline).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || ''));
         if (!valid.length) return '';
@@ -183,7 +185,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
         if (!hasData || !confirm) return true;
         return confirm({
             title: `确认移除「${deptName}」承办支线？`,
-            body: '移除已有部门支线后，保存时将一并清理该部门已配置的节点人员与承接方案数据。',
+            body: '移除已有部门支线后，保存时将一并清理该部门已配置的节点人员与完成标准数据。',
             confirmText: '确认移除',
             cancelText: '保留支线',
             tone: 'danger',
@@ -258,8 +260,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                     assign_date: assignDate,
                     deadline,
                     issue_leaders: issueLeaders,
-                    included,
-                    remark: remark.trim(),
+                    included: true,
                     extra,
                     resp_depts: respSpecs,
                     coop_depts: coopSpecs,
@@ -392,12 +393,16 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                         </Field>
                         <Field label="Ⅲ级分类">
                             <Input
+                                list="sup-edit-l3-datalist"
                                 value={l3}
                                 onChange={(e) => {
                                     setL3(e.target.value);
                                     setDirty(true);
                                 }}
                             />
+                            <datalist id="sup-edit-l3-datalist">
+                                {l3Options.map((o) => <option key={o.value} value={o.value} />)}
+                            </datalist>
                         </Field>
                     </div>
                 ) : null}
@@ -417,22 +422,20 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                 ) : null}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div className="q-section-title">主办部门选择与节点配置</div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {enabledDepts.map((d) => {
-                            const checked = respSpecs.some((s) => s.dept_id === d.id);
-                            return (
-                                <Button
-                                    key={d.id}
-                                    size="sm"
-                                    variant={checked ? 'primary' : 'secondary'}
-                                    onClick={() => toggleDept('resp', d)}
-                                >
-                                    {d.name}
-                                </Button>
-                            );
-                        })}
-                    </div>
+                    <div className="q-section-title">主办部门列表与本中心分管领导配置</div>
+                    <Combobox
+                        searchable
+                        value=""
+                        onChange={(val) => {
+                            if (!val) return;
+                            const dObj = deptsById[Number(val)];
+                            if (dObj) toggleDept('resp', dObj);
+                        }}
+                        options={enabledDepts
+                            .filter((d) => !respSpecs.some((s) => s.dept_id === d.id))
+                            .map((d) => ({ value: String(d.id), label: d.name }))}
+                        placeholder="点击下拉添加主办部门…"
+                    />
                     {respSpecs.map((sp) => (
                         <BranchSpecCard
                             key={sp.dept_id}
@@ -442,30 +445,34 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                             catFields={catFields}
                             personList={personList}
                             onUpdate={updateBranch}
+                            onRemove={() => {
+                                const dObj = deptsById[sp.dept_id] || { id: sp.dept_id, name: `#${sp.dept_id}` };
+                                toggleDept('resp', dObj);
+                            }}
                         />
                     ))}
                 </div>
 
                 {catFields.coop_depts !== false ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div className="q-section-title">配合部门选择与节点配置</div>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            {enabledDepts
-                                .filter((d) => !respSpecs.some((s) => s.dept_id === d.id))
-                                .map((d) => {
-                                    const checked = coopSpecs.some((s) => s.dept_id === d.id);
-                                    return (
-                                        <Button
-                                            key={d.id}
-                                            size="sm"
-                                            variant={checked ? 'primary' : 'secondary'}
-                                            onClick={() => toggleDept('coop', d)}
-                                        >
-                                            {d.name}
-                                        </Button>
-                                    );
-                                })}
-                        </div>
+                        <div className="q-section-title">配合部门列表与本中心分管领导配置</div>
+                        <Combobox
+                            searchable
+                            value=""
+                            onChange={(val) => {
+                                if (!val) return;
+                                const dObj = deptsById[Number(val)];
+                                if (dObj) toggleDept('coop', dObj);
+                            }}
+                            options={enabledDepts
+                                .filter(
+                                    (d) =>
+                                        !respSpecs.some((s) => s.dept_id === d.id) &&
+                                        !coopSpecs.some((s) => s.dept_id === d.id),
+                                )
+                                .map((d) => ({ value: String(d.id), label: d.name }))}
+                            placeholder="可选添加配合部门…"
+                        />
                         {coopSpecs.map((sp) => (
                             <BranchSpecCard
                                 key={sp.dept_id}
@@ -475,6 +482,10 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                 catFields={catFields}
                                 personList={personList}
                                 onUpdate={updateBranch}
+                                onRemove={() => {
+                                    const dObj = deptsById[sp.dept_id] || { id: sp.dept_id, name: `#${sp.dept_id}` };
+                                    toggleDept('coop', dObj);
+                                }}
                             />
                         ))}
                     </div>
@@ -490,33 +501,6 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                         setDirty(true);
                     }}
                 />
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                        <Switch
-                            checked={included}
-                            onChange={(v) => {
-                                setIncluded(v);
-                                setDirty(true);
-                            }}
-                            label="纳入驾驶舱督办统计"
-                        />
-                        <span>纳入驾驶舱督办统计</span>
-                    </label>
-                </div>
-
-                {catFields.remark !== false ? (
-                    <Field label="备注">
-                        <Textarea
-                            rows={2}
-                            value={remark}
-                            onChange={(e) => {
-                                setRemark(e.target.value);
-                                setDirty(true);
-                            }}
-                        />
-                    </Field>
-                ) : null}
             </div>
         </Drawer>
     );

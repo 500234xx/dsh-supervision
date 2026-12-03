@@ -90,13 +90,10 @@ _MR_DEFAULT_WEEKLY_TEMPLATE = {
     ],
 }
 
-# 向后兼容别名
-_MR_DEFAULT_TEMPLATE = _MR_DEFAULT_MONTHLY_TEMPLATE
-
 _LINE_STATUS_ZH = {
     "pending_assign": "待指派",
-    "pending_plan": "待填方案",
-    "pending_accept": "方案审批中",
+    "pending_plan": "待确认完成标准",
+    "pending_accept": "完成标准审核中",
     "branch_approved": "待终审",
     "active": "推进中",
     "line_completed": "本部门已结项",
@@ -950,31 +947,6 @@ async def sup_mreport_template_delete(template_id: int, request: Request):
     return {"ok": True}
 
 
-async def sup_mreport_issue_create(request: Request):
-    """兼容旧期次发起接口：内部统一调用幂等 ensure_period_mreports 补齐草稿。"""
-    actor, err = _require_inspector(request)
-    if err:
-        return err
-    body = await request.json()
-    raw_period = str(body.get("period") or body.get("month") or "").strip()
-    pt = normalize_period_type(body.get("period_type"), raw_period)
-    if not raw_period:
-        raw_period = default_period_key(pt)
-    norm_key, v_err = validate_period_key(pt, raw_period)
-    if v_err or not norm_key:
-        return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
-
-    with engine.begin() as conn:
-        issue_id = ensure_period_mreports(
-            conn,
-            pt,
-            norm_key,
-            actor=actor,
-            template_id=body.get("template_id"),
-        )
-    return {"ok": True, "issue_id": issue_id, "period_type": pt, "period": norm_key}
-
-
 def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
     """统一计算用户对周月报的全盘可见性与归属/分管部门集合。"""
     my_depts = (
@@ -1280,63 +1252,6 @@ async def sup_mreport_save(report_id: int, request: Request):
             "i": report_id,
             **ver_params,
         }
-        conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
-    return {
-        "ok": True,
-        "version": new_ver,
-        "updated_by": actor,
-        "updated_at": now_iso,
-        "sections": guarded,
-        "stats": stats,
-    }
-
-
-async def sup_mreport_patch_sections(report_id: int, request: Request):
-    """按章节增量更新报告正文（支持 base_version 乐观并发校验）。"""
-    actor, err = _require_browser(request)
-    if err:
-        return err
-    body = await request.json()
-    patch_secs = body.get("sections")
-    if not isinstance(patch_secs, dict):
-        return JSONResponse({"error": "sections 必须为对象"}, status_code=400)
-    now_iso = _now_iso()
-    with engine.begin() as conn:
-        mr = _load_mreport_with_issue(conn, report_id)
-        if not mr:
-            return JSONResponse({"error": "报告不存在"}, status_code=404)
-        if not _mr_editable(request, mr):
-            return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
-        if mr["status"] == "submitted":
-            return JSONResponse({"error": "已提交归档的报告不可直接修改（需专责退回后修改）"}, status_code=409)
-        conflict_resp = _check_mr_base_version(mr, body.get("base_version"))
-        if conflict_resp is not None:
-            return conflict_resp
-
-        pt = normalize_period_type(mr.get("period_type"), mr["month"])
-        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
-        secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
-        stats = _mr_stats_sentence(conn, mr["dept_id"], mr["month"], period_type=pt)
-        merged_secs = {**_jload_dict(mr["sections"]), **patch_secs}
-        guarded = _mr_guard_stats(
-            merged_secs, stats, secs_order[0] if secs_order else None
-        )
-        new_ver = int(mr.get("version") or 1) + 1
-        ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
-        sets = [
-            "sections = :s",
-            "urged_at = NULL",
-            "status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END",
-        ]
-        params: dict = {
-            "s": json.dumps(guarded, ensure_ascii=False),
-            "i": report_id,
-            **ver_params,
-        }
-        if "tables" in body and isinstance(body["tables"], list):
-            sets.append("tables = :t")
-            params["t"] = json.dumps(body["tables"], ensure_ascii=False)
-        sets.extend(ver_sets)
         conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
     return {
         "ok": True,

@@ -132,8 +132,20 @@ export function ScoreForm({ action, lines = [], onDone }) {
         </div>
     );
 
+    const endorsements = action.leader_endorsements || [];
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {endorsements.length > 0 ? (
+                <InlineNotice tone="default" title="牵头领导完结把关汇报意见" testId="sup-score-endorsements">
+                    {endorsements.map((ed, i) => (
+                        <div key={`${ed.approver}-${i}`}>
+                            <strong>{ed.approver_name}</strong>：{ed.comment}
+                        </div>
+                    ))}
+                </InlineNotice>
+            ) : null}
+
             {scoreRequired ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <InlineNotice tone="default" title="局部退回补充整改指引" testId="sup-score-bounce-guide">

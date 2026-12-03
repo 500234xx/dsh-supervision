@@ -1,8 +1,8 @@
 """督办 2.5 常态随时填报、流转中撤回重填、自然周期履约考核、异步 AI 三类质检与分级结项汇总打分引擎（2.1）。"""
 
 import asyncio
-import calendar as _cal
 import datetime
+import sys
 import threading
 
 import sqlalchemy as sa
@@ -15,6 +15,7 @@ from app.auth_org import (
     _is_inspector,
     _my_dept_roles,
     _org_map,
+    _real_names_map,
     _require_browser,
     _require_inspector,
     _require_inspector_or_admin,
@@ -25,7 +26,6 @@ from app.categories import _seed_presets, get_category_row
 from app.db import (
     _now_iso,
     _safe_date,
-    date_str_cn,
     engine,
     format_display_code,
     today_cn,
@@ -40,6 +40,7 @@ from app.tasks_flow import (
     _highest_completion_approvers,
     _linked_tasks_for_code,
     _save_attachments,
+    _task_issue_leaders,
     _task_lines,
     _task_people,
     _task_visible,
@@ -47,19 +48,6 @@ from app.tasks_flow import (
     insert_step_rows,
     recompute_task_aggregates,
 )
-
-
-def compute_due_window(
-    freq: str, today: datetime.date, activated_date: datetime.date | None = None
-) -> tuple[str, str] | None:
-    """计算支线在指定日期所属的自然履约考核周期窗口（取消固定周一/20日封锁）：
-    - weekly（按周）：本周一至周日；
-    - monthly（按月）：本月 1 日至月末最后一日；
-    - quarterly（按季）：本季首月 1 日至季末月最后一日。
-    """
-    if freq not in ("weekly", "monthly", "quarterly"):
-        return None
-    return current_natural_period(freq, today)
 
 
 def _insert_open_report_row(
@@ -334,9 +322,19 @@ def _write_quality_check_safe(task_id: int, report_id: int, payload: str) -> Non
     """后台异步执行 AI 三类问题质检（不阻断填报提交事务）。"""
     try:
         verdict = llm_check_report(payload)
-    except LLMServiceError:
+    except LLMServiceError as exc:
+        print(
+            f"[sup-qc-warn] report={report_id} task={task_id} AI 质检调用失败: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
         return
-    except Exception:
+    except Exception as exc:
+        print(
+            f"[sup-qc-warn] report={report_id} task={task_id} AI 质检未预期异常: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
         return
     try:
         with engine.begin() as conn:
@@ -359,8 +357,12 @@ def _write_quality_check_safe(task_id: int, report_id: int, payload: str) -> Non
                     "now": _now_iso(),
                 },
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        print(
+            f"[sup-qc-warn] report={report_id} task={task_id} 写入质检结果失败: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 async def sup_report_ai_check(report_id: int, request: Request):
@@ -414,12 +416,13 @@ async def sup_report_ai_check(report_id: int, request: Request):
 
 
 def sup_attention(request: Request):
-    """督办专责台账顶部「需要关注」质检诊断提醒栏。"""
+    """督办专责台账顶部「需要关注」质检诊断与错派退转提醒栏。"""
     _, err = _require_inspector(request)
     if err:
         return err
     org = _org_map()
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
+    real_names = _real_names_map()
     with engine.connect() as conn:
         rows = conn.execute(
             text(
@@ -436,8 +439,63 @@ def sup_attention(request: Request):
                 " ORDER BY c.id DESC"
             )
         ).mappings().all()
+        ev_rows = []
+        if sa.inspect(conn).has_table("sup_branch_events"):
+            ev_rows = conn.execute(
+                text(
+                    "SELECT e.*, t.title, t.code, t.assign_date AS task_assign_date,"
+                    " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq"
+                    " FROM sup_branch_events e"
+                    " JOIN sup_tasks t ON t.id = e.task_id"
+                    " WHERE t.stage != 'archived'"
+                    " AND ((e.action = 'return_inspector' AND e.resolved_at IS NULL)"
+                    "      OR e.action = 'transfer_dept')"
+                    " ORDER BY e.id DESC LIMIT 50"
+                )
+            ).mappings().all()
+
+    event_items = []
+    for ev in ev_rows:
+        disp = format_display_code(
+            {
+                "id": ev["task_id"],
+                "seq_no": ev.get("task_seq_no") or ev.get("task_seq"),
+                "assign_date": ev.get("task_assign_date"),
+                "created_at": ev.get("task_created_at"),
+            }
+        )
+        from_nm = dept_names.get(ev["from_dept_id"], f"#{ev['from_dept_id']}")
+        to_nm = dept_names.get(ev["to_dept_id"], "") if ev.get("to_dept_id") else ""
+        actor_nm = real_names.get(ev["actor"], ev["actor"])
+        if ev["action"] == "return_inspector":
+            cat_label = "错派退回重派"
+            op_txt = f"{from_nm}（{actor_nm}）退回专责重派：{ev.get('comment') or '非本部门职责'}"
+        else:
+            cat_label = "部门转派留痕"
+            op_txt = (
+                f"{from_nm}（{actor_nm}）已转发至「{to_nm}」"
+                + (f"：{ev['comment']}" if ev.get("comment") else "")
+            )
+        event_items.append(
+            {
+                "id": f"ev-{ev['id']}",
+                "task_id": ev["task_id"],
+                "code": ev["code"],
+                "display_code": disp,
+                "title": ev["title"],
+                "dept_id": ev["to_dept_id"] or ev["from_dept_id"],
+                "dept_name": to_nm or from_nm,
+                "branch_kind": ev.get("branch_kind") or "resp",
+                "has_issue": True,
+                "category": cat_label,
+                "opinion": op_txt,
+                "note": f"[{cat_label}] {op_txt}",
+                "created_at": str(ev.get("created_at") or ""),
+            }
+        )
+
     return {
-        "items": [
+        "items": event_items + [
             {
                 **dict(r),
                 "display_code": format_display_code(
@@ -460,6 +518,13 @@ def sup_attention(request: Request):
     }
 
 
+NO_PROGRESS_LABELS = {
+    "weekly": "本周无进展",
+    "monthly": "本月无进展",
+    "quarterly": "本季无进展",
+}
+
+
 def _submit_single_report(
     conn,
     *,
@@ -472,15 +537,105 @@ def _submit_single_report(
     pct: float | None,
     delay: str,
     attachments: list | None = None,
+    offline_reported: bool = False,
+    no_progress: bool = False,
 ) -> tuple[str, int, str]:
-    """提交单条支线周期填报并生成本线审批链，返回 (new_rep_status, step_count, qc_payload)。"""
+    """提交单条支线周期填报并生成本线审批链，返回 (new_rep_status, step_count, qc_payload)。
+    - no_progress=True：本周期无新进展，免往上推、免审批、免质检，直接 status='done' 闭环本期；
+    - offline_reported=True：已线下向领导汇报，免 AI 空话套话检测，线上正常走本中心负责人→分管领导签批。
+    """
     all_lines = _task_lines(conn, task_row["id"])
     cat = get_category_row(conn, task_row["category_id"])
     cat_fields = (cat or {}).get("config", {}).get("fields", {})
     if not cat_fields.get("progress_pct", True):
         pct = None
 
-    raw_pairs = _branch_role_pairs(cat_fields, line_row)
+    insp = sa.inspect(conn)
+    rep_cols = {c["name"] for c in insp.get_columns("sup_reports")} if insp.has_table("sup_reports") else set()
+    extra_flag_sql = ""
+    extra_flag_params: dict = {}
+    if "offline_reported" in rep_cols:
+        extra_flag_sql += ", offline_reported = :off_rep"
+        extra_flag_params["off_rep"] = bool(offline_reported and not no_progress)
+    if "no_progress" in rep_cols:
+        extra_flag_sql += ", no_progress = :no_prog"
+        extra_flag_params["no_prog"] = bool(no_progress)
+
+    now_iso = _now_iso()
+    today_iso = today_cn().isoformat()
+
+    if no_progress:
+        freq = line_row.get("freq") if line_row.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
+        np_label = NO_PROGRESS_LABELS.get(freq, "本周无进展")
+        eff_note = note or np_label
+        keep_pct = line_row.get("progress_pct") if cat_fields.get("progress_pct", True) else None
+        upd = conn.execute(
+            text(
+                "UPDATE sup_reports SET"
+                " report_status = :rs, progress_note = :n, progress_pct = :p,"
+                " delay_note = '', status = 'done', submitted_by = :u, submitted_at = :now,"
+                f" late = (late OR (submitted_at IS NULL AND period_end < :today_iso)){extra_flag_sql}"
+                " WHERE id = :i AND status = 'open'"
+            ),
+            {
+                "rs": np_label,
+                "n": eff_note,
+                "p": int(round(float(keep_pct))) if keep_pct is not None else None,
+                "u": actor,
+                "now": now_iso,
+                "today_iso": today_iso,
+                "i": report_row["id"],
+                **extra_flag_params,
+            },
+        )
+        if upd.rowcount == 0:
+            raise ValueError("该填报单已提交或不在待填报状态")
+
+        keep_line_rs = line_row.get("report_status")
+        if not keep_line_rs or keep_line_rs in ("本周无进展", "本月无进展", "本季无进展"):
+            keep_line_rs = "推进中"
+        conn.execute(
+            text(
+                "UPDATE sup_task_depts SET"
+                " executor = COALESCE(executor, :u),"
+                " progress_note = :n,"
+                " report_status = :rs"
+                " WHERE id = :lid"
+            ),
+            {
+                "u": actor,
+                "n": eff_note,
+                "rs": keep_line_rs,
+                "lid": line_row["id"],
+            },
+        )
+        _save_attachments(
+            conn,
+            task_id=task_row["id"],
+            task_code=task_row["code"],
+            entity_type="report",
+            entity_id=report_row["id"],
+            attachments=attachments,
+            uploaded_by=actor,
+        )
+        if insp.has_table("sup_report_checks"):
+            conn.execute(
+                text("DELETE FROM sup_report_checks WHERE report_id = :r"),
+                {"r": report_row["id"]},
+            )
+        recompute_task_aggregates(conn, task_row["id"])
+        return "done", 0, ""
+
+    is_abnormal_escalation = status in ("延期", "滞后")
+    if is_abnormal_escalation:
+        # 延期/滞后风险升级呈报：经本中心负责人 → 本中心分管领导核实后，呈报任务下达领导（大领导）审阅批示
+        issue_leaders = _task_issue_leaders(cat_fields, task_row)
+        raw_pairs = (
+            _branch_role_pairs(cat_fields, line_row)
+            + [("issue_leader", u) for u in issue_leaders]
+        )
+    else:
+        raw_pairs = _branch_role_pairs(cat_fields, line_row)
     # 若本次支线填报「已完成」，与后续全单四档销项打分终审人做同人后置合并：
     # - 无下达领导/牵头领导的多部门任务（如领导指示批示任务）：仅当其余支线均已结项（本单审结后立即触发全单汇总打分）
     #   且本线负责人确实位列全单汇总终审节点时才合并，严禁在其他支线尚未完成时跳过本线部门负责人审核！
@@ -522,15 +677,13 @@ def _submit_single_report(
     )
     actionable = sum(1 for s in step_defs if s["status"] in ("active", "pending"))
     new_rep_status = "flow" if actionable > 0 else "done"
-    now_iso = _now_iso()
-    today_iso = today_cn().isoformat()
 
     upd = conn.execute(
         text(
             "UPDATE sup_reports SET"
             " report_status = :rs, progress_note = :n, progress_pct = :p,"
             " delay_note = :d, status = :s, submitted_by = :u, submitted_at = :now,"
-            " late = (late OR (submitted_at IS NULL AND period_end < :today_iso))"
+            f" late = (late OR (submitted_at IS NULL AND period_end < :today_iso)){extra_flag_sql}"
             " WHERE id = :i AND status = 'open'"
         ),
         {
@@ -543,6 +696,7 @@ def _submit_single_report(
             "now": now_iso,
             "today_iso": today_iso,
             "i": report_row["id"],
+            **extra_flag_params,
         },
     )
     if upd.rowcount == 0:
@@ -589,6 +743,14 @@ def _submit_single_report(
     else:
         recompute_task_aggregates(conn, task_row["id"])
 
+    if offline_reported:
+        if insp.has_table("sup_report_checks"):
+            conn.execute(
+                text("DELETE FROM sup_report_checks WHERE report_id = :r"),
+                {"r": report_row["id"]},
+            )
+        return new_rep_status, actionable, ""
+
     qc_payload = _build_quality_payload(
         conn,
         task_row,
@@ -611,6 +773,25 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
     delay = str(body.get("delay_note") or "").strip()
     attachments = body.get("attachments") or []
     sync_linked = bool(body.get("sync_linked", False))
+    offline_reported = bool(body.get("offline_reported", False))
+    no_progress = bool(body.get("no_progress", False)) or status in (
+        "本周无进展",
+        "本月无进展",
+        "本季无进展",
+        "无新进展",
+    )
+
+    if no_progress:
+        return {
+            "status": "推进中",
+            "note": note,
+            "pct": None,
+            "delay": "",
+            "attachments": attachments,
+            "sync_linked": sync_linked,
+            "offline_reported": False,
+            "no_progress": True,
+        }, None
 
     if status not in VALID_STATUSES:
         return None, JSONResponse({"error": "请选择合法的完成状态（推进中/已完成/延期/滞后）"}, status_code=400)
@@ -635,6 +816,8 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
         "delay": delay,
         "attachments": attachments,
         "sync_linked": sync_linked,
+        "offline_reported": offline_reported,
+        "no_progress": False,
     }, None
 
 
@@ -650,6 +833,8 @@ def _sync_linked_reports_in_tx(
     delay: str,
     attachments: list,
     qc_jobs: list[tuple[int, int, str]],
+    offline_reported: bool = False,
+    no_progress: bool = False,
 ) -> list[str]:
     synced_codes: list[str] = []
     linked_list = _linked_tasks_for_code(conn, task["code"])
@@ -697,19 +882,24 @@ def _sync_linked_reports_in_tx(
                     pct=pct,
                     delay=delay,
                     attachments=attachments,
+                    offline_reported=offline_reported,
+                    no_progress=no_progress,
                 )
-                qc_jobs.append((ot["id"], orep["id"], o_qc))
+                if o_qc:
+                    qc_jobs.append((ot["id"], orep["id"], o_qc))
                 synced_codes.append(ot["code"])
             except ValueError:
                 pass
         else:
+            eff_n = note or NO_PROGRESS_LABELS.get(oline.get("freq") or "weekly", "本周无进展") if no_progress else note
+            eff_rs = (oline.get("report_status") or "推进中") if no_progress else status
             conn.execute(
                 text(
                     "UPDATE sup_task_depts SET progress_note = :n,"
                     " progress_pct = COALESCE(:p, progress_pct),"
                     " report_status = :rs WHERE id = :lid"
                 ),
-                {"n": note, "p": pct, "rs": status, "lid": oline["id"]},
+                {"n": eff_n, "p": pct, "rs": eff_rs, "lid": oline["id"]},
             )
             recompute_task_aggregates(conn, ot["id"])
             synced_codes.append(ot["code"])
@@ -743,8 +933,10 @@ async def sup_report_submit(report_id: int, request: Request):
     delay = parsed["delay"]
     attachments = parsed["attachments"]
     sync_linked = parsed["sync_linked"]
+    offline_reported = parsed["offline_reported"]
+    no_progress = parsed["no_progress"]
 
-    member_depts = _user_member_depts(actor)
+    member_depts = _user_member_depts(actor) | _my_dept_roles(actor)
     is_insp = _is_inspector(actor)
     qc_jobs: list[tuple[int, int, str]] = []
     synced_codes: list[str] = []
@@ -787,8 +979,13 @@ async def sup_report_submit(report_id: int, request: Request):
             return JSONResponse({"error": "当前任务未处于在办阶段，无法提交周期填报"}, status_code=409)
         if line["line_status"] not in ("active", "rejected"):
             return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
-        if line["executor"] != actor and rep["dept_id"] not in member_depts and not is_insp:
-            return JSONResponse({"error": "仅本支线执行人或本部门成员可提交填报"}, status_code=403)
+        if (
+            line["executor"] != actor
+            and actor not in (line.get("dept_head"), line.get("dept_admin"))
+            and rep["dept_id"] not in member_depts
+            and not is_insp
+        ):
+            return JSONResponse({"error": "仅本支线执行人、部门管理员或本部门成员可提交填报"}, status_code=403)
 
         if line["line_status"] == "rejected":
             conn.execute(
@@ -799,7 +996,7 @@ async def sup_report_submit(report_id: int, request: Request):
 
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
-        if cat_fields.get("progress_pct", True) and pct is None:
+        if not no_progress and cat_fields.get("progress_pct", True) and pct is None:
             pct = 100.0 if status == "已完成" else (line.get("progress_pct") or 0.0)
 
         try:
@@ -814,10 +1011,13 @@ async def sup_report_submit(report_id: int, request: Request):
                 pct=pct,
                 delay=delay,
                 attachments=attachments,
+                offline_reported=offline_reported,
+                no_progress=no_progress,
             )
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=409)
-        qc_jobs.append((task["id"], rep["id"], qc_payload))
+        if qc_payload:
+            qc_jobs.append((task["id"], rep["id"], qc_payload))
 
         if sync_linked:
             synced_codes = _sync_linked_reports_in_tx(
@@ -831,14 +1031,19 @@ async def sup_report_submit(report_id: int, request: Request):
                 delay=delay,
                 attachments=attachments,
                 qc_jobs=qc_jobs,
+                offline_reported=offline_reported,
+                no_progress=no_progress,
             )
 
-    _run_qc_jobs_async(qc_jobs)
+    if qc_jobs:
+        _run_qc_jobs_async(qc_jobs)
     return {
         "ok": True,
         "report_id": rep["id"],
         "status": new_status,
         "steps": step_cnt,
+        "no_progress": no_progress,
+        "offline_reported": offline_reported,
         "synced_codes": synced_codes,
     }
 
@@ -858,8 +1063,11 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
     delay = parsed["delay"]
     attachments = parsed["attachments"]
     sync_linked = parsed["sync_linked"]
+    offline_reported = parsed["offline_reported"]
+    no_progress = parsed["no_progress"]
 
     member_depts = _user_member_depts(actor)
+    dept_roles_me = _my_dept_roles(actor)
     is_insp = _is_inspector(actor)
     qc_jobs: list[tuple[int, int, str]] = []
     synced_codes: list[str] = []
@@ -879,12 +1087,13 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         if line["line_status"] not in ("active", "rejected"):
             return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
 
+        is_mgr = actor in (line.get("dept_head"), line.get("dept_admin")) or dept_id in dept_roles_me
         if line.get("executor"):
-            allowed = line["executor"] == actor or is_insp
+            allowed = line["executor"] == actor or is_mgr or is_insp
         else:
-            allowed = dept_id in member_depts or is_insp
+            allowed = dept_id in member_depts or is_mgr or is_insp
         if not allowed:
-            return JSONResponse({"error": "仅本支线具体执行人或督办专责可提交填报"}, status_code=403)
+            return JSONResponse({"error": "仅本支线具体执行人、部门管理员、部门负责人或督办专责可提交填报"}, status_code=403)
 
         in_flow = conn.execute(
             text(
@@ -934,7 +1143,7 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
 
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
-        if cat_fields.get("progress_pct", True) and pct is None:
+        if not no_progress and cat_fields.get("progress_pct", True) and pct is None:
             pct = 100.0 if status == "已完成" else (line.get("progress_pct") or 0.0)
 
         try:
@@ -949,10 +1158,13 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
                 pct=pct,
                 delay=delay,
                 attachments=attachments,
+                offline_reported=offline_reported,
+                no_progress=no_progress,
             )
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=409)
-        qc_jobs.append((task["id"], rep["id"], qc_payload))
+        if qc_payload:
+            qc_jobs.append((task["id"], rep["id"], qc_payload))
 
         if sync_linked:
             synced_codes = _sync_linked_reports_in_tx(
@@ -966,14 +1178,19 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
                 delay=delay,
                 attachments=attachments,
                 qc_jobs=qc_jobs,
+                offline_reported=offline_reported,
+                no_progress=no_progress,
             )
 
-    _run_qc_jobs_async(qc_jobs)
+    if qc_jobs:
+        _run_qc_jobs_async(qc_jobs)
     return {
         "ok": True,
         "report_id": rep["id"],
         "status": new_status,
         "steps": step_cnt,
+        "no_progress": no_progress,
+        "offline_reported": offline_reported,
         "synced_codes": synced_codes,
     }
 
@@ -1004,12 +1221,19 @@ async def sup_report_withdraw(report_id: int, request: Request):
             {"t": rep["task_id"], "d": rep["dept_id"]},
         ).mappings().first()
         allowed = (
-            (line is not None and line.get("executor") == actor)
+            (
+                line is not None
+                and (
+                    line.get("executor") == actor
+                    or actor in (line.get("dept_head"), line.get("dept_admin"))
+                    or rep["dept_id"] in _my_dept_roles(actor)
+                )
+            )
             or rep.get("submitted_by") == actor
             or _is_inspector(actor)
         )
         if not allowed:
-            return JSONResponse({"error": "仅本支线具体执行人、原提交人或督办专责可撤回重填"}, status_code=403)
+            return JSONResponse({"error": "仅本支线具体执行人、部门管理员、部门负责人、原提交人或督办专责可撤回重填"}, status_code=403)
 
         upd = conn.execute(
             text(

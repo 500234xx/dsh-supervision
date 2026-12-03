@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Button, IconButton, StatusDot, Tag, useToast } from '@dsh-web/ui';
+import { Button, IconButton, StatusDot, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { useSupData } from '../../../app/DataProvider.jsx';
 import { displayCode, uName, uSerialNames } from '../../../lib/helpers.js';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
-export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onReloadDetail }) {
+export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask, onReloadDetail }) {
     const toast = useToast();
     const { deptNames } = useSupData();
     const [simOpen, setSimOpen] = useState(false);
@@ -22,6 +22,14 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
     const customFields = detail.category_config?.custom_fields || [];
     const cls = [detail.l1_name, detail.l2_name, detail.l3_name].filter(Boolean).join(' / ');
     const links = detail.links || [];
+    const respDeptNames = (detail.resp_lines || [])
+        .map((l) => l.dept_name || deptNames?.[l.dept_id])
+        .filter(Boolean)
+        .join('、');
+    const coopDeptNames = (detail.coop_lines || [])
+        .map((l) => l.dept_name || deptNames?.[l.dept_id])
+        .filter(Boolean)
+        .join('、');
 
     const handleBindLink = async (code, itemObj) => {
         try {
@@ -51,71 +59,75 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
     };
 
     return (
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="q-section-head">
-                <span className="q-section-title">基础信息</span>
-                {!detail.included ? <Tag>未纳入督办统计</Tag> : null}
-            </div>
-
-            <div className="sup-kv-grid">
-                {catFields.l1_l2_l3 !== false && cls ? (
-                    <div>
-                        <div className="sup-kv__label">三级业务分类</div>
-                        <div className="sup-kv__val">{cls}</div>
-                    </div>
-                ) : null}
-                {catFields.assign_date !== false ? (
-                    <div>
-                        <div className="sup-kv__label">交办时间</div>
-                        <div className="sup-kv__val q-mono">{detail.assign_date || '—'}</div>
-                    </div>
-                ) : null}
-                <div>
-                    <div className="sup-kv__label">完成时限</div>
-                    <div className="sup-kv__val q-mono">{detail.deadline || '—'}</div>
+        <>
+            <section className="sup-section-card" data-testid="sup-overview-card">
+                <div className="q-section-head">
+                    <span className="q-section-title">基础信息</span>
                 </div>
-                {catFields.issue_leader !== false ? (
-                    <div>
-                        <div className="sup-kv__label">任务下达领导</div>
-                        <div className="sup-kv__val">{uSerialNames(detail.issue_leaders)}</div>
-                    </div>
-                ) : null}
-                {catFields.lead_leader !== false ? (
-                    <div>
-                        <div className="sup-kv__label">牵头领导</div>
-                        <div className="sup-kv__val">{uSerialNames(detail.lead_leaders)}</div>
-                    </div>
-                ) : null}
-                {catFields.progress_pct !== false ? (
-                    <div>
-                        <div className="sup-kv__label">主办整体进度</div>
-                        <div className="sup-kv__val">
-                            {detail.progress_pct != null ? `${Math.round(detail.progress_pct)}%` : '—'}
-                            {detail.coop_progress_pct != null ? (
-                                <span className="q-subtle" style={{ marginLeft: 8 }}>
-                                    {`（配合 ${Math.round(detail.coop_progress_pct)}%）`}
-                                </span>
-                            ) : null}
+
+                <div className="sup-kv-grid">
+                    {isInspector && catFields.l1_l2_l3 !== false && cls ? (
+                        <div>
+                            <div className="sup-kv__label">三级业务分类</div>
+                            <div className="sup-kv__val">{cls}</div>
                         </div>
+                    ) : null}
+                    {catFields.assign_date !== false ? (
+                        <div>
+                            <div className="sup-kv__label">交办时间</div>
+                            <div className="sup-kv__val q-mono">{detail.assign_date || '—'}</div>
+                        </div>
+                    ) : null}
+                    <div>
+                        <div className="sup-kv__label">完成时限</div>
+                        <div className="sup-kv__val q-mono">{detail.deadline || '—'}</div>
                     </div>
-                ) : null}
-                {customFields.map((cf) => (
-                    <div key={cf.key}>
-                        <div className="sup-kv__label">{cf.label}</div>
-                        <div className="sup-kv__val">{formatExtraVal(cf, detail.extra?.[cf.key])}</div>
+                    <div>
+                        <div className="sup-kv__label">主办部门</div>
+                        <div className="sup-kv__val">{respDeptNames || '—'}</div>
                     </div>
-                ))}
-            </div>
-
-            {catFields.remark !== false && detail.remark ? (
-                <div>
-                    <div className="sup-kv__label">备注说明</div>
-                    <div className="q-prose">{detail.remark}</div>
+                    {catFields.coop_depts !== false ? (
+                        <div>
+                            <div className="sup-kv__label">配合部门</div>
+                            <div className="sup-kv__val">{coopDeptNames || '—'}</div>
+                        </div>
+                    ) : null}
+                    {catFields.lead_leader !== false ? (
+                        <div>
+                            <div className="sup-kv__label">牵头领导</div>
+                            <div className="sup-kv__val">{uSerialNames(detail.lead_leaders)}</div>
+                        </div>
+                    ) : null}
+                    {catFields.issue_leader !== false ? (
+                        <div>
+                            <div className="sup-kv__label">任务下达领导</div>
+                            <div className="sup-kv__val">{uSerialNames(detail.issue_leaders)}</div>
+                        </div>
+                    ) : null}
+                    {catFields.progress_pct !== false ? (
+                        <div>
+                            <div className="sup-kv__label">主办整体进度</div>
+                            <div className="sup-kv__val">
+                                {detail.progress_pct != null ? `${Math.round(detail.progress_pct)}%` : '—'}
+                                {detail.coop_progress_pct != null ? (
+                                    <span className="q-subtle" style={{ marginLeft: 8 }}>
+                                        {`（配合 ${Math.round(detail.coop_progress_pct)}%）`}
+                                    </span>
+                                ) : null}
+                            </div>
+                        </div>
+                    ) : null}
+                    {customFields.map((cf) => (
+                        <div key={cf.key}>
+                            <div className="sup-kv__label">{cf.label}</div>
+                            <div className="sup-kv__val">{formatExtraVal(cf, detail.extra?.[cf.key])}</div>
+                        </div>
+                    ))}
                 </div>
-            ) : null}
+            </section>
 
             {(links.length > 0 || canManageLinks) ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
+                <section className="sup-section-card" data-testid="sup-links-card">
                     <div className="q-section-head">
                         <span className="q-section-title">{`关联同源任务 · ${links.length} 项`}</span>
                         {canManageLinks ? (
@@ -162,7 +174,7 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                     ) : (
                         <div className="q-subtle">尚未绑定同源关联任务，绑定后支持填报一键同步更新。</div>
                     )}
-                </div>
+                </section>
             ) : null}
 
             {simOpen ? (
@@ -177,6 +189,6 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                     onClose={() => setSimOpen(false)}
                 />
             ) : null}
-        </section>
+        </>
     );
 }

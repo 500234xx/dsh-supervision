@@ -1,5 +1,5 @@
 // 督办业务应用宿主侧（Cordis 插件）：仅保留实例侧侧栏徽标（SideBadge）只读代理与安全审计探针。
-// 所有全屏业务交互均经浏览器会话直连 /services/supervision/*；实例通道持宿主安全令牌写操作一律 403。
+// 全屏业务交互经浏览器同源直连 /services/platform/apps/supervision/* 或 /services/supervision/*；实例通道写操作一律 403。
 import fs from 'node:fs';
 
 export const name = 'dsh-web-supervision';
@@ -34,10 +34,16 @@ function readHostHubToken() {
 
 function serviceUrl() {
     try {
-        return (JSON.parse(process.env.DSH_SERVICE_URLS || '{}').supervision) || 'http://supervision:8000';
-    } catch {
-        return 'http://supervision:8000';
+        const urls = JSON.parse(process.env.DSH_SERVICE_URLS || '{}');
+        if (urls && urls.supervision) {
+            return String(urls.supervision).replace(/\/+$/, '');
+        }
+    } catch {}
+    const platUrl = String(process.env.DSH_PLATFORM_URL || '').trim().replace(/\/+$/, '');
+    if (platUrl) {
+        return `${platUrl}/apps/supervision`;
     }
+    return 'http://supervision:8000';
 }
 
 export const inject = ['connection'];

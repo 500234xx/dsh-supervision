@@ -1,8 +1,9 @@
-// 督办专责专属单主场（全景督办台）：顶部 6 格无框状态总览条直驱满宽表格 + 单行 AttentionStrip 质检与导入提醒
+// 督办专责专属单主场（全景督办台）：顶部 6 格无框状态总览条直驱满宽表格 + 多选批量删除 + AttentionStrip 提醒
 import React, { useMemo, useState } from 'react';
-import { AttentionStrip, Button, MetricStrip } from '@dsh-web/ui';
+import { AttentionStrip, Button, MetricStrip, Modal, useToast } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { buildSupDownloadUrl } from '../../app/api.js';
+import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { displayCode, taskMatchesDept } from '../../lib/helpers.js';
 import {
     getActiveCoopLagDepts,
     isTaskEffectivelyDone,
@@ -37,14 +38,19 @@ export function LedgerView() {
         openCreate,
         openImport,
     } = useSupData();
+    const toast = useToast();
 
     const [statusTab, setStatusTab] = useState('all'); // 'all' | 'pending_accept' | 'active' | 'risk' | 'mine' | 'archived'
     const [catFilter, setCatFilter] = useState('all');
     const [kw, setKw] = useState('');
     const [deptId, setDeptId] = useState('');
     const [attentionOpen, setAttentionOpen] = useState(false);
+    const [selectedIds, setSelectedIds] = useState(() => new Set());
+    const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+    const [batchDeleting, setBatchDeleting] = useState(false);
 
     const isInspector = Boolean(me?.inspector);
+    const canBatchDelete = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
     const today = todayIsoCn();
 
     const todoTaskIds = useMemo(
@@ -63,14 +69,9 @@ export function LedgerView() {
         const q = kw.trim().toLowerCase();
         return (tasks || []).filter((t) => {
             if (catFilter !== 'all' && String(t.category_id) !== String(catFilter)) return false;
-            if (deptId) {
-                const did = Number(deptId);
-                const inResp = (t.dept_ids || []).includes(did);
-                const inCoop = (t.coop_ids || []).includes(did);
-                if (!inResp && !inCoop) return false;
-            }
+            if (deptId && !taskMatchesDept(t, deptId)) return false;
             if (q) {
-                const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.l1_name || ''} ${t.l2_name || ''} ${t.l3_name || ''} ${t.remark || ''}`.toLowerCase();
+                const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.l1_name || ''} ${t.l2_name || ''} ${t.l3_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
@@ -123,6 +124,62 @@ export function LedgerView() {
         });
     }, [deptScopedTasks, statusTab, today, todoTaskIds]);
 
+    const existingIdSet = useMemo(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
+    const validSelectedIds = useMemo(() => {
+        const next = new Set();
+        for (const id of selectedIds) {
+            if (existingIdSet.has(id)) next.add(id);
+        }
+        return next;
+    }, [existingIdSet, selectedIds]);
+
+    const selectedSampleCodes = useMemo(() => {
+        return (tasks || [])
+            .filter((t) => validSelectedIds.has(t.id))
+            .slice(0, 6)
+            .map((t) => displayCode(t));
+    }, [tasks, validSelectedIds]);
+
+    const toggleSelectOne = (id, checked) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (checked) next.add(id);
+            else next.delete(id);
+            return next;
+        });
+    };
+
+    const toggleSelectAll = (checked, rowIds) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of rowIds) {
+                if (checked) next.add(id);
+                else next.delete(id);
+            }
+            return next;
+        });
+    };
+
+    const handleConfirmBatchDelete = async () => {
+        const ids = [...validSelectedIds];
+        if (!ids.length) return;
+        setBatchDeleting(true);
+        try {
+            const res = await supApi('/tasks/batch-delete', {
+                method: 'POST',
+                body: { task_ids: ids },
+            });
+            toast?.(`已批量删除 ${res.deleted_count ?? ids.length} 项督办任务`);
+            setSelectedIds(new Set());
+            setBatchDeleteOpen(false);
+            await reload();
+        } catch (err) {
+            toast?.(err.message || '批量删除失败', 'danger');
+        } finally {
+            setBatchDeleting(false);
+        }
+    };
+
     const deptOptions = useMemo(
         () =>
             (depts || [])
@@ -134,7 +191,7 @@ export function LedgerView() {
     const attentionSegments = useMemo(() => {
         const segs = [];
         if (attention.length > 0) {
-            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条填报质量需关注` });
+            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条错派退转与质量诊断需关注` });
         }
         if (pendingImports.length > 0) {
             segs.push({ key: 'imp', tone: 'active', label: `${pendingImports.length} 批纪要待核对入库` });
@@ -190,6 +247,10 @@ export function LedgerView() {
                 onDeptChange={setDeptId}
                 deptOptions={deptOptions}
                 filteredCount={filteredRows.length}
+                selectedCount={validSelectedIds.size}
+                canBatchDelete={canBatchDelete}
+                onClearSelection={() => setSelectedIds(new Set())}
+                onBatchDelete={() => setBatchDeleteOpen(true)}
                 onExport={handleExport}
                 onReset={resetFilters}
             />
@@ -199,6 +260,11 @@ export function LedgerView() {
                 loading={loading}
                 error={loadError}
                 onRetry={reload}
+                isInspector={isInspector}
+                canBatchSelect={canBatchDelete}
+                selectedIds={validSelectedIds}
+                onToggleSelect={toggleSelectOne}
+                onToggleSelectAll={toggleSelectAll}
                 deptNames={deptNames}
                 todoTaskIds={todoTaskIds}
                 onOpenTask={openTask}
@@ -232,8 +298,40 @@ export function LedgerView() {
                 attention={attention}
                 pendingImports={pendingImports}
                 onOpenTask={openTask}
-                onResumeImport={openImport}
+                onOpenImport={(impId) => openImport({ importId: impId })}
             />
+
+            <Modal
+                open={batchDeleteOpen}
+                size="s"
+                title="批量删除督办任务"
+                onClose={() => setBatchDeleteOpen(false)}
+                testId="sup-batch-delete-modal"
+                footer={
+                    <>
+                        <Button variant="ghost" onClick={() => setBatchDeleteOpen(false)}>取消</Button>
+                        <Button
+                            variant="danger-solid"
+                            busy={batchDeleting}
+                            onClick={handleConfirmBatchDelete}
+                            data-testid="sup-batch-delete-confirm"
+                        >
+                            {`确认永久删除（${validSelectedIds.size} 项）`}
+                        </Button>
+                    </>
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div>
+                        即将永久删除已勾选的 <strong>{validSelectedIds.size}</strong> 项督办任务（含关联支线、填报记录、审批历史及附件），删除后不可恢复。
+                    </div>
+                    {selectedSampleCodes.length > 0 ? (
+                        <div className="q-subtle">
+                            {`涉及编号：${selectedSampleCodes.join('、')}${validSelectedIds.size > selectedSampleCodes.length ? ' 等' : ''}`}
+                        </div>
+                    ) : null}
+                </div>
+            </Modal>
         </div>
     );
 }

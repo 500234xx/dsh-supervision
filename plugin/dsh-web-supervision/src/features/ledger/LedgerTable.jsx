@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, DataTable, StatusDot, Tag } from '@dsh-web/ui';
+import { Button, DataTable, StatusDot } from '@dsh-web/ui';
 import {
     daysUntil,
     getActiveCoopLagDepts,
@@ -15,21 +15,74 @@ export function LedgerTable({
     loading,
     error,
     onRetry,
+    isInspector = true,
+    canBatchSelect = false,
+    selectedIds,
+    onToggleSelect,
+    onToggleSelectAll,
     deptNames,
     todoTaskIds,
     onOpenTask,
     emptyAction,
 }) {
     const today = todayIsoCn();
+    const rowIds = useMemo(() => (rows || []).map((r) => r.id), [rows]);
+    const allSelected = Boolean(
+        canBatchSelect &&
+            rowIds.length > 0 &&
+            selectedIds &&
+            rowIds.every((id) => selectedIds.has(id)),
+    );
 
-    const columns = useMemo(
-        () => [
+    const columns = useMemo(() => {
+        const base = [];
+        if (canBatchSelect) {
+            base.push({
+                key: 'select',
+                title: (
+                    <label
+                        className="q-check"
+                        onClick={(e) => e.stopPropagation()}
+                        title="全选当前筛选结果"
+                    >
+                        <input
+                            type="checkbox"
+                            checked={allSelected}
+                            onChange={(e) => onToggleSelectAll?.(e.target.checked, rowIds)}
+                            aria-label="全选当前列表任务"
+                            data-testid="sup-ledger-select-all"
+                        />
+                    </label>
+                ),
+                width: 40,
+                render: (row) => {
+                    const checked = Boolean(selectedIds?.has(row.id));
+                    return (
+                        <label
+                            className="q-check"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => onToggleSelect?.(row.id, e.target.checked)}
+                                aria-label={`选择任务 ${displayCode(row)}`}
+                                data-testid={`sup-ledger-sel-${row.id}`}
+                            />
+                        </label>
+                    );
+                },
+            });
+        }
+        base.push(
             {
                 key: 'title',
                 title: '事项',
                 render: (row) => {
                     const shown = displayCode(row);
-                    const cls = [row.l1_name, row.l2_name, row.l3_name].filter(Boolean).join(' / ');
+                    const cls = isInspector
+                        ? [row.l1_name, row.l2_name, row.l3_name].filter(Boolean).join(' / ')
+                        : '';
                     return (
                         <div>
                             <div className="q-cell-title">{row.title}</div>
@@ -47,7 +100,6 @@ export function LedgerTable({
                                         <span>{cls}</span>
                                     </>
                                 ) : null}
-                                {!row.included ? <Tag>未纳入督办</Tag> : null}
                             </div>
                         </div>
                     );
@@ -99,7 +151,7 @@ export function LedgerTable({
             {
                 key: 'status',
                 title: '状态与当前责任',
-                width: '23%',
+                width: '22%',
                 render: (row) => {
                     const stMeta = resolveTaskStatusMeta(row, today);
                     const holdText = formatHoldSummary(row);
@@ -127,7 +179,7 @@ export function LedgerTable({
             {
                 key: 'actions',
                 title: '',
-                width: 96,
+                width: 92,
                 isActions: true,
                 alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
                 render: (row) => {
@@ -157,9 +209,9 @@ export function LedgerTable({
                     );
                 },
             },
-        ],
-        [deptNames, onOpenTask, today, todoTaskIds],
-    );
+        );
+        return base;
+    }, [allSelected, canBatchSelect, deptNames, isInspector, onOpenTask, onToggleSelect, onToggleSelectAll, rowIds, selectedIds, today, todoTaskIds]);
 
     return (
         <DataTable

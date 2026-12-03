@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-supervision",
-  "version": "1.0.5",
+  "version": "2.0.0",
   "type": "module",
   "main": "host.js",
   "files": [
@@ -16,7 +16,8 @@
     "./locale/*": "./locale/*"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "pack:web": "python3 ../../tools/pack_all_in_one.py"
   },
   "devDependencies": {
     "echarts": "^5.6.0",
@@ -28,6 +29,12 @@
     "kind": "plugin",
     "appKind": "business-app",
     "title": "督办",
+    "requiresHostBoot": true,
+    "backend": {
+      "serviceName": "supervision",
+      "port": 8000,
+      "healthz": "/healthz"
+    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

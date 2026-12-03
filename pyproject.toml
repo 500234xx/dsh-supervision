@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsh-supervision"
+version = "2.0.0"
+description = "渝电光明底座独立业务应用：智能督察督办（2.0.0 全栈一体包双模版）"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+packages = []
+py-modules = []
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+exclude = [".git", ".venv", "**/node_modules", "**/__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = [
+    "E501",
+    "E402",
+    "E702",
+    "E741",
+    "I001",
+    "UP012",
+    "UP017",
+    "UP031",
+    "UP034",
+    "B007",
+    "B905",
+]

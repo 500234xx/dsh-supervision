@@ -7,6 +7,7 @@
 - 人员与组织名录 100% 消费底座标准 /api/idp/directory。
 """
 
+import datetime
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -21,12 +22,16 @@ from app.ai_assist import (
     sup_report_ai_draft,
 )
 from app.auth_org import (
+    _DIR_CACHE,
+    _browser_user,
     admin_create_dept,
     admin_directory,
     admin_get_scope,
     admin_set_dept_roles,
     admin_set_inspectors,
+    admin_set_leader_policy,
     admin_set_principal,
+    admin_set_qc_policy,
     admin_set_scope,
     admin_set_sup_admins,
     admin_set_user_dept,
@@ -53,18 +58,16 @@ from app.categories import (
     sup_update_category,
 )
 from app.cockpit import (
-    sup_charts,
     sup_cockpit_dataset,
     sup_cockpit_qa,
     sup_export_tasks,
     sup_stats,
 )
 from app.db import CN_TZ, SERVICE_PATH, _AuthDenied, today_cn
+from app.help_kb import sup_help_asset, sup_help_docs, sup_help_qa
 from app.mreports import (
     sup_mreport_detail,
     sup_mreport_export,
-    sup_mreport_issue_create,
-    sup_mreport_patch_sections,
     sup_mreport_reject,
     sup_mreport_save,
     sup_mreport_submit,
@@ -92,8 +95,11 @@ from app.tasks_flow import (
     sup_assess_create,
     sup_assessment_file,
     sup_attachment_serve,
+    sup_batch_delete_tasks,
     sup_branch_assign,
     sup_branch_plan,
+    sup_branch_return_inspector,
+    sup_branch_transfer_dept,
     sup_change_create,
     sup_create_task,
     sup_delete_task,
@@ -106,6 +112,8 @@ from app.tasks_flow import (
     sup_import_detail,
     sup_import_discard,
     sup_import_list,
+    sup_leader_report_create,
+    sup_leader_report_review,
     sup_link_candidates,
     sup_link_create,
     sup_link_delete,
@@ -141,6 +149,8 @@ def _register_routes() -> None:
         ("/api/admin/users/{username}/department", admin_set_user_dept, ["PUT"]),
         ("/api/admin/departments/{dept_id}/roles", admin_set_dept_roles, ["PUT"]),
         ("/api/admin/org/principal", admin_set_principal, ["PUT"]),
+        ("/api/admin/org/leader-policy", admin_set_leader_policy, ["PUT"]),
+        ("/api/admin/org/qc-policy", admin_set_qc_policy, ["PUT"]),
         ("/api/admin/org/inspectors", admin_set_inspectors, ["PUT"]),
         # 5 大预置任务类别 + 自定义类别 + 一二级分类标准词库（静态路由先于参数路由）
         ("/api/supervision/categories", sup_categories, ["GET"]),
@@ -157,10 +167,13 @@ def _register_routes() -> None:
         ("/api/supervision/depts", sup_depts, ["GET"]),
         ("/api/supervision/tasks", sup_tasks, ["GET"]),
         ("/api/supervision/tasks", sup_create_task, ["POST"]),
+        ("/api/supervision/tasks/batch-delete", sup_batch_delete_tasks, ["POST"]),
         ("/api/supervision/tasks/{task_id}", sup_task_detail, ["GET"]),
         ("/api/supervision/tasks/{task_id}", sup_update_task, ["PATCH"]),
         ("/api/supervision/tasks/{task_id}", sup_delete_task, ["DELETE"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/assign", sup_branch_assign, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/return-inspector", sup_branch_return_inspector, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/transfer-dept", sup_branch_transfer_dept, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/plan", sup_branch_plan, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/report", sup_branch_report_submit, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/report-ai-draft", sup_branch_report_ai_draft, ["POST"]),
@@ -170,6 +183,8 @@ def _register_routes() -> None:
         ("/api/supervision/tasks/{task_id}/links/{other_ref}", sup_link_delete, ["DELETE"]),
         ("/api/supervision/tasks/{task_id}/changes", sup_change_create, ["POST"]),
         ("/api/supervision/tasks/{task_id}/directives", sup_directive_create, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/leader-reports", sup_leader_report_create, ["POST"]),
+        ("/api/supervision/leader-reports/{report_id}/review", sup_leader_report_review, ["POST"]),
         ("/api/supervision/directives/{directive_id}/ack", sup_directive_ack, ["POST"]),
         ("/api/supervision/tasks/{task_id}/assess", sup_assess_create, ["POST"]),
         ("/api/supervision/assessments/{assessment_id}/file", sup_assessment_file, ["GET"]),
@@ -181,19 +196,21 @@ def _register_routes() -> None:
         ("/api/supervision/cockpit/dataset", sup_cockpit_dataset, ["GET"]),
         ("/api/supervision/cockpit/qa", sup_cockpit_qa, ["POST"]),
         ("/api/supervision/stats", sup_stats, ["GET"]),
-        ("/api/supervision/charts", sup_charts, ["GET"]),
         ("/api/supervision/export/tasks", sup_export_tasks, ["GET"]),
+        # 场景自闭环「督办助手」图文帮助知识库（速查卡 / 实机截图 / 图文检索问答）
+        ("/api/supervision/help/docs", sup_help_docs, ["GET"]),
+        ("/api/supervision/help/qa", sup_help_qa, ["POST"]),
+        ("/api/supervision/help/assets/{filename}", sup_help_asset, ["GET"]),
+        ("/api/supervision/help/assets/{filename:path}", sup_help_asset, ["GET"]),
         # 周月报（免锁直编 + 主办/配合双表 + 分类 AI 汇编）
         ("/api/supervision/mreport/templates", sup_mreport_templates, ["GET"]),
         ("/api/supervision/mreport/templates", sup_mreport_template_create, ["POST"]),
         ("/api/supervision/mreport/templates/{template_id}", sup_mreport_template_update, ["PUT"]),
         ("/api/supervision/mreport/templates/{template_id}", sup_mreport_template_delete, ["DELETE"]),
-        ("/api/supervision/mreport/issues", sup_mreport_issue_create, ["POST"]),
         ("/api/supervision/mreport/urge-all", sup_mreport_urge_batch, ["POST"]),
         ("/api/supervision/mreports", sup_mreports_list, ["GET"]),
         ("/api/supervision/mreports/{report_id}", sup_mreport_detail, ["GET"]),
         ("/api/supervision/mreports/{report_id}", sup_mreport_save, ["PUT"]),
-        ("/api/supervision/mreports/{report_id}/sections", sup_mreport_patch_sections, ["PATCH"]),
         ("/api/supervision/mreports/{report_id}/urge", sup_mreport_urge, ["POST"]),
         ("/api/supervision/mreports/{report_id}/ai-draft", sup_mreport_ai_draft, ["POST"]),
         ("/api/supervision/mreports/{report_id}/submit", sup_mreport_submit, ["POST"]),
@@ -268,6 +285,42 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="dsh-web supervision", lifespan=_lifespan)
+
+_AUDIT_SKIP_PATHS = frozenset(
+    {
+        "/api/supervision/cockpit/qa",
+        "/api/supervision/help/qa",
+        f"{SERVICE_PATH}/api/supervision/cockpit/qa",
+        f"{SERVICE_PATH}/api/supervision/help/qa",
+    }
+)
+
+
+@app.middleware("http")
+async def _beijing_audit_log(request: Request, call_next):
+    resp = await call_next(request)
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and resp.status_code < 400
+        and request.url.path not in _AUDIT_SKIP_PATHS
+    ):
+        actor = (request.headers.get("x-dsh-user") or "").strip() or _browser_user(request) or ""
+        if actor:
+            cached = _DIR_CACHE.get("data") or {}
+            real_name = next(
+                (
+                    u.get("real_name") or actor
+                    for u in (cached.get("users") or [])
+                    if u.get("username") == actor
+                ),
+                actor,
+            )
+            now_str = datetime.datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+            print(
+                f"[督办审计] {now_str} 操作人={actor} 姓名={real_name} 动作={request.method} {request.url.path} 状态={resp.status_code}",
+                flush=True,
+            )
+    return resp
 
 
 @app.exception_handler(_AuthDenied)

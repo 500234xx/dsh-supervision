@@ -1,58 +1,39 @@
-"""智慧督办 2.0 真实试用组织初始化：
-- 锚定 ISC「信息通信分公司 (o1)」（自动隔离非信通人员如 waibuce）；
-- 授予邓钧霖（dengjunlin）与易剋㔁（yikedeng）督办场景管理员（sup_admin）；
-- 设置主要负责人何迎春（heyingchun）、督办专责易剋㔁（yikedeng），并配置全部部门三权角色（分管领导：何闯 / 黄正杰）。
+"""智慧督办 2.0 真实通讯录组织与角色初始化：
+- 锚定 ISC「信息通信分公司 (o1)」（自动隔离非信通人员如 waibuce / zhoumin）；
+- 授予邓钧霖（dengjunlin）与易剋燈（yikedeng）督办场景管理员（sup_admin）；
+- 设置主要负责人张津铭（zhangjinming）、督办专责易剋燈（yikedeng），
+  并按真实通讯录配置全部 10 个部门/中心三权角色（重点覆盖数据资产运营中心与数字平台架构中心，分管领导：汤卫中 / 谢禄江 / 戴诚）。
 
 用法：python3 tools/demo-org-setup.py [ORIGIN]
 """
 import os
-import re
-import sys
-import urllib3
 
-import requests
+from _demo_common import login as _isc_login, require_env_pass, resolve_origin
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-ORIGIN = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DSH_PUBLIC_ORIGIN", "https://dsh.500234.cn")).rstrip("/")
+ORIGIN = resolve_origin()
 API = f"{ORIGIN}/services/supervision/api"
 
 DEPT_ROLES_BY_NAME = {
-    "综合管理部": {"admin": "yikedeng", "head": "yikedeng", "leader": "hechuang"},
-    "技术发展部": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"},
-    "安全监察部": {"admin": "chenyu", "head": "chenyu", "leader": "huangzhengjie"},
-    "党委党建部": {"admin": "yikedeng", "head": "yikedeng", "leader": "heyingchun"},
-    "财务资产部": {"admin": "yikedeng", "head": "yikedeng", "leader": "huangzhengjie"},
-    "调控中心": {"admin": "liyou", "head": "liyou", "leader": "huangzhengjie"},
-    "数字业务服务中心": {"admin": "shenzhenghua", "head": "shenzhenghua", "leader": "hechuang"},
-    "数字平台架构中心": {"admin": "shenzhenghua", "head": "shenzhenghua", "leader": "hechuang"},
-    "数据资产运营中心": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"},
-    "通信建设运维中心": {"admin": "liyou", "head": "liyou", "leader": "huangzhengjie"},
+    "综合管理部": {"admin": "zhangju", "head": "moting", "leader": "tangweizhong"},
+    "技术发展部": {"admin": "huluona", "head": "zhangxing", "leader": "daicheng"},
+    "安全监察部": {"admin": "xiangjiaxing", "head": "zhengwei", "leader": "zhengyuanbing"},
+    "党委党建部": {"admin": "liangshichen", "head": "chenfan", "leader": "zhengying"},
+    "财务资产部": {"admin": "tangyu", "head": "liangtao", "leader": "songliping"},
+    "调控中心": {"admin": "xuzhongyu", "head": "tianbojin", "leader": "daicheng"},
+    "调度控制（网安）中心": {"admin": "xuzhongyu", "head": "tianbojin", "leader": "daicheng"},
+    "数字业务服务中心": {"admin": "wangwenjuan", "head": "zhuoling", "leader": "xielujiang"},
+    "数字平台架构中心": {"admin": "wulinxia", "head": "wangjizhe", "leader": "xielujiang"},
+    "数据资产运营中心": {"admin": "zhuyunyou", "head": "duanli", "leader": "xielujiang"},
+    "通信建设运维中心": {"admin": "chenke", "head": "zhangdao", "leader": "zhengyuanbing"},
 }
 
 
-def login(username, password):
-    s = requests.Session()
-    s.trust_env = False
-    s.verify = False
-    r = s.get(f"{ORIGIN}/hub/login", timeout=30)
-    assert "isc_sso/oauth2.0/authorize" in r.url, r.url
-    hidden = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', r.text))
-    r = s.post(r.url, data={
-        "login_name": username,
-        "password": password,
-        **hidden,
-    }, timeout=30, allow_redirects=True)
-    assert "账号或口令错误" not in r.text, f"ISC 登录失败: {username}"
-    r = s.get(f"{ORIGIN}/services/supervision/oauth_login", timeout=30, allow_redirects=True)
-    assert r.status_code == 200, f"OAuth 回跳失败: {r.status_code}"
-    return s
-
-
 if __name__ == "__main__":
-    sa = login(
+    sa = _isc_login(
+        ORIGIN,
         os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin"),
-        os.environ.get("DSH_ADMIN_PASS", "Cqep.1234"),
+        require_env_pass("DSH_ADMIN_PASS", "DSH_DEMO_PASS"),
+        service="supervision",
     )
     tree = sa.get(f"{API}/admin/org/scope", timeout=20).json().get("orgs", [])
     xt = next(
@@ -76,10 +57,10 @@ if __name__ == "__main__":
             assert rr.status_code == 200, f"roles {dp['name']}: {rr.text}"
             print(f"[roles] {dp['name']} -> {roles}")
 
-    r = sa.put(f"{API}/admin/org/principal", json={"username": "heyingchun"}, timeout=15)
+    r = sa.put(f"{API}/admin/org/principal", json={"username": "zhangjinming"}, timeout=15)
     assert r.status_code == 200, r.text
     r = sa.put(f"{API}/admin/org/inspectors", json={"usernames": ["yikedeng"]}, timeout=15)
     assert r.status_code == 200, r.text
     r = sa.put(f"{API}/admin/org/admins", json={"usernames": ["dengjunlin", "yikedeng"]}, timeout=15)
     assert r.status_code == 200, r.text
-    print("[org] principal=heyingchun, inspectors=['yikedeng'], sup_admins=['dengjunlin','yikedeng'] DONE")
+    print("[org] principal=zhangjinming, inspectors=['yikedeng'], sup_admins=['dengjunlin','yikedeng'] DONE")

@@ -14,7 +14,12 @@ function describeTodoMeta(item) {
     if (item.kind === 'branch_assign') {
         parts.push({ text: '承接指派执行人' });
     } else if (item.kind === 'branch_plan') {
-        parts.push({ text: item.deadline ? `拟定承接方案 · 时限 ${item.deadline}` : '拟定承接方案' });
+        parts.push({ text: item.deadline ? `确认完成标准 · 时限 ${item.deadline}` : '确认完成标准' });
+    } else if (item.kind === 'branch_returned') {
+        parts.push({
+            tone: 'danger',
+            text: item.bounced_by ? `${uName(item.bounced_by)}退回督办专责重派` : '部门退回督办专责重派',
+        });
     } else if (item.kind === 'report_fill') {
         if (item.periods_count > 1) {
             parts.push({
@@ -40,7 +45,8 @@ function actionLabelFor(item) {
     if (item.kind === 'completion_approve' && item.score_required) return '评定';
     if (item.kind && item.kind.endsWith('_approve')) return '签批';
     if (item.kind === 'branch_assign') return '指派';
-    if (item.kind === 'branch_plan') return '拟定方案';
+    if (item.kind === 'branch_plan') return '确认完成标准';
+    if (item.kind === 'branch_returned') return '改派部门';
     if (item.kind === 'report_fill') return '填报进展';
     if (item.kind === 'mr_urge') return '去编写';
     if (item.kind === 'directive') return '知晓';
@@ -98,6 +104,11 @@ export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                                 {item.kind === 'directive' && item.text ? (
                                     <div className="q-subtle" style={{ marginTop: 4 }}>
                                         最新要求：{item.text}
+                                    </div>
+                                ) : null}
+                                {item.kind === 'branch_returned' && item.bounced_comment ? (
+                                    <div className="q-subtle" style={{ marginTop: 4 }}>
+                                        退回原因：{item.bounced_comment}
                                     </div>
                                 ) : null}
                             </div>

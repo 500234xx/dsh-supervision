@@ -1,6 +1,6 @@
-// 任务详情抽屉（4 阶段流转可视化进度条 + 头部显式外露二级动作 + 仅保留删除任务的更多菜单）
+// 任务详情抽屉（4 阶段流转可视化进度条 + 头部显式外露二级动作与删除任务按钮）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Drawer, DropdownMenu, EmptyState, Icon, TableSkeleton, Timeline } from '@dsh-web/ui';
+import { Button, Drawer, EmptyState, Icon, TableSkeleton, Timeline } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { STAGE_LABELS } from '../../lib/status.js';
@@ -48,8 +48,8 @@ function TaskStageBar({ detail }) {
         },
         {
             title: '部门承接审批',
-            currentSub: holdText || '指派执行人与方案签批',
-            doneSub: '主配方案已生效',
+            currentSub: holdText || '指派执行人与完成标准审核',
+            doneSub: '主配完成标准已生效',
             pendingSub: '待进入承接',
         },
         {
@@ -100,7 +100,7 @@ function TaskStageBar({ detail }) {
 }
 
 export function TaskDrawer({ taskId, onClose }) {
-    const { me, cats, depts, dictItems, personList, reload, openTask } = useSupData();
+    const { me, cats, depts, dictItems, personList, reload, dismissBranchTodo, openTask } = useSupData();
     const [detail, setDetail] = useState(null);
     const [loading, setLoading] = useState(true);
     const [err, setErr] = useState(null);
@@ -109,6 +109,7 @@ export function TaskDrawer({ taskId, onClose }) {
     const [editOpen, setEditOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [directiveOpen, setDirectiveOpen] = useState(false);
+    const [leaderReportOpen, setLeaderReportOpen] = useState(false);
     const [changeOpen, setChangeOpen] = useState(false);
     const [assessOpen, setAssessOpen] = useState(false);
     const [previewAtt, setPreviewAtt] = useState(null);
@@ -134,6 +135,15 @@ export function TaskDrawer({ taskId, onClose }) {
     const handleActionDone = async () => {
         setDirty(false);
         await Promise.all([fetchDetail(), reload()]);
+    };
+
+    const handleCloseAfterAction = async (deptId = null) => {
+        setDirty(false);
+        if (dismissBranchTodo && taskId) {
+            dismissBranchTodo(taskId, deptId);
+        }
+        onClose();
+        await reload();
     };
 
     const isInspector = Boolean(me?.inspector);
@@ -170,20 +180,6 @@ export function TaskDrawer({ taskId, onClose }) {
         return (detail.lines || []).some((ln) => ln.executor === me.username || memberSet.has(ln.dept_id));
     }, [me, detail, isInspector, isAdmin]);
 
-    // 更多菜单仅保留危险操作「删除任务」
-    const moreMenuItems = useMemo(() => {
-        if (!detail || !(isInspector || isAdmin)) return [];
-        return [
-            {
-                key: 'delete',
-                icon: 'trash',
-                tone: 'danger',
-                label: '删除任务',
-                onClick: () => setDeleteOpen(true),
-            },
-        ];
-    }, [detail, isInspector, isAdmin]);
-
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
 
     const eyebrow = detail ? (
@@ -206,6 +202,17 @@ export function TaskDrawer({ taskId, onClose }) {
                     data-testid="sup-detail-change-btn"
                 >
                     申请变更
+                </Button>
+            ) : null}
+            {detail.can_leader_report ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="send"
+                    onClick={() => setLeaderReportOpen(true)}
+                    data-testid="sup-detail-leader-report-btn"
+                >
+                    向任务下达领导汇报
                 </Button>
             ) : null}
             {canDirect ? (
@@ -231,18 +238,26 @@ export function TaskDrawer({ taskId, onClose }) {
                 </Button>
             ) : null}
             {(isInspector || isAdmin) ? (
-                <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="pencil"
-                    onClick={() => setEditOpen(true)}
-                    data-testid="sup-detail-edit-btn"
-                >
-                    维护任务
-                </Button>
-            ) : null}
-            {moreMenuItems.length > 0 ? (
-                <DropdownMenu items={moreMenuItems} testId="sup-detail-more" />
+                <>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="pencil"
+                        onClick={() => setEditOpen(true)}
+                        data-testid="sup-detail-edit-btn"
+                    >
+                        维护任务
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="danger"
+                        icon="trash"
+                        onClick={() => setDeleteOpen(true)}
+                        data-testid="sup-detail-delete-btn"
+                    >
+                        删除任务
+                    </Button>
+                </>
             ) : null}
         </>
     ) : null;
@@ -270,19 +285,23 @@ export function TaskDrawer({ taskId, onClose }) {
                         action={<Button size="sm" onClick={fetchDetail}>重试</Button>}
                     />
                 ) : detail ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                         <TaskStageBar detail={detail} />
 
                         <MyActionCard
                             detail={detail}
+                            depts={depts}
                             personList={personList}
                             onDone={handleActionDone}
+                            onCloseAfterAction={handleCloseAfterAction}
+                            onOpenEdit={() => setEditOpen(true)}
                             onDirtyChange={setDirty}
                             onPreviewAttachment={setPreviewAtt}
                         />
 
                         <OverviewSection
                             detail={detail}
+                            isInspector={isInspector}
                             canManageLinks={canManageLinks}
                             onOpenOtherTask={(id) => openTask(id)}
                             onReloadDetail={handleActionDone}
@@ -291,6 +310,7 @@ export function TaskDrawer({ taskId, onClose }) {
                         <BranchesSection
                             detail={detail}
                             isInspector={isInspector}
+                            canViewQc={Boolean(detail.can_view_qc)}
                             onReloadDetail={handleActionDone}
                             onPreviewAttachment={setPreviewAtt}
                         />
@@ -299,6 +319,8 @@ export function TaskDrawer({ taskId, onClose }) {
                             detail={detail}
                             createOpen={directiveOpen}
                             onCloseCreate={() => setDirectiveOpen(false)}
+                            leaderReportOpen={leaderReportOpen}
+                            onCloseLeaderReport={() => setLeaderReportOpen(false)}
                             onReload={handleActionDone}
                         />
 
@@ -315,7 +337,9 @@ export function TaskDrawer({ taskId, onClose }) {
 
                         <AttachmentsSection detail={detail} onPreview={setPreviewAtt} />
 
-                        <Timeline items={timelineItems} title="流转记录" defaultCount={3} testId="sup-detail-timeline" />
+                        <section className="sup-section-card">
+                            <Timeline items={timelineItems} title="流转记录" defaultCount={3} testId="sup-detail-timeline" />
+                        </section>
                     </div>
                 ) : null}
             </Drawer>

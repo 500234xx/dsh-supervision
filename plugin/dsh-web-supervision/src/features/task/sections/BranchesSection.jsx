@@ -4,7 +4,7 @@ import { supApi } from '../../../app/api.js';
 import { FREQ_LABELS, resolveBranchStatusMeta, todayIsoCn } from '../../../lib/status.js';
 import { uName, uSerialNames } from '../../../lib/helpers.js';
 
-function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail, onPreviewAttachment }) {
+function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onReloadDetail, onPreviewAttachment }) {
     const toast = useToast();
     const [showHistory, setShowHistory] = useState(false);
     const [qcBusyId, setQcBusyId] = useState(null);
@@ -26,22 +26,58 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
         }
     };
 
+    const showStd = catFields?.standard !== false;
+    const stdText = String(branch.standard || '').trim();
+    const progText = String(branch.progress_note || '').trim();
+
     return (
         <div className="sup-branch-card" data-testid={`sup-branch-${branch.dept_id}`}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Tag>{branch.kind === 'resp' ? '主办' : '配合'}</Tag>
                     <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)' }}>{branch.dept_name}</span>
+                    {latestRep?.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
+                    {latestRep?.no_progress ? <Tag>{latestRep.report_status || '本周无进展'}</Tag> : null}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     {branch.flow_report ? <Tag>在途签批中</Tag> : null}
                     <StatusDot tone={stMeta.tone} label={stMeta.label} />
                     {catFields?.progress_pct !== false && branch.progress_pct != null ? (
-                        <span className="q-mono q-subtle">{Math.round(branch.progress_pct)}%</span>
+                        <span className="q-mono" style={{ fontWeight: 600, color: 'var(--q-brand-text)' }}>
+                            {Math.round(branch.progress_pct)}%
+                        </span>
                     ) : null}
                 </div>
             </div>
 
+            {/* 最重要内容置顶紧挨对比：完成标准 vs 最新填报进展 */}
+            {(showStd || progText) ? (
+                <div className="sup-std-vs-prog" data-testid={`sup-branch-compare-${branch.dept_id}`}>
+                    {showStd ? (
+                        <div className="sup-std-vs-prog__col">
+                            <div className="sup-std-vs-prog__label">完成标准</div>
+                            <div className="sup-std-vs-prog__body">
+                                {stdText || <span className="q-subtle">待确认完成标准</span>}
+                            </div>
+                        </div>
+                    ) : null}
+                    <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
+                        <div className="sup-std-vs-prog__label">最新填报进展</div>
+                        <div className="sup-std-vs-prog__body">
+                            {progText || <span className="q-subtle">暂未填报进展</span>}
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
+            {branch.bounced_comment ? (
+                <InlineNotice tone="danger" title="本支线退回修改意见">
+                    {branch.bounced_by ? `${uName(branch.bounced_by)}：` : ''}
+                    {branch.bounced_comment}
+                </InlineNotice>
+            ) : null}
+
+            {/* 次要节点责任人与频率后置 */}
             <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                 <span>执行人：{branch.executor ? uName(branch.executor) : '待指派'}</span>
                 {catFields?.dept_head !== false && branch.dept_head ? (
@@ -50,16 +86,16 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                         <span>负责人：{uName(branch.dept_head)}</span>
                     </>
                 ) : null}
-                {catFields?.supervisor_head !== false && branch.supervisor_head ? (
+                {branch.dept_admin ? (
                     <>
                         <span>·</span>
-                        <span>监管主任：{uName(branch.supervisor_head)}</span>
+                        <span>管理员：{uName(branch.dept_admin)}</span>
                     </>
                 ) : null}
                 {catFields?.lead_leader !== false && (branch.lead_leaders || []).length > 0 ? (
                     <>
                         <span>·</span>
-                        <span>牵头领导：{uSerialNames(branch.lead_leaders)}</span>
+                        <span>分管领导：{uSerialNames(branch.lead_leaders)}</span>
                     </>
                 ) : null}
                 {branch.deadline ? (
@@ -72,28 +108,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                 <span>{FREQ_LABELS[branch.freq] || '按周'}反馈</span>
             </div>
 
-            {catFields?.standard !== false && branch.standard ? (
-                <div style={{ fontSize: 'var(--q-fs-body-sm)', color: 'var(--q-text-2)' }}>
-                    <span className="q-subtle">完成标准：</span>
-                    {branch.standard}
-                </div>
-            ) : null}
-
-            {branch.bounced_comment ? (
-                <InlineNotice tone="danger" title="本支线退回修改意见">
-                    {branch.bounced_by ? `${uName(branch.bounced_by)}：` : ''}
-                    {branch.bounced_comment}
-                </InlineNotice>
-            ) : null}
-
-            {branch.progress_note ? (
-                <div className="q-prose" style={{ paddingTop: 4 }}>
-                    <span className="q-subtle">最新进展：</span>
-                    {branch.progress_note}
-                </div>
-            ) : null}
-
-            {latestRep?.check?.has_issue ? (
+            {canViewQc && latestRep?.check?.has_issue ? (
                 <InlineNotice
                     tone="warn"
                     title={`质量诊断 · ${latestRep.check.category || '需关注'}`}
@@ -115,7 +130,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
             ) : null}
 
             {history.length > 0 ? (
-                <div style={{ paddingTop: 4 }}>
+                <div style={{ paddingTop: 2 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <Button
                             size="sm"
@@ -124,7 +139,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                         >
                             {showHistory ? '收起历史填报' : `查看历次填报（${history.length} 次）`}
                         </Button>
-                        {isInspector && latestRep && !latestRep.check?.has_issue ? (
+                        {isInspector && canViewQc && latestRep && !latestRep.check?.has_issue && !latestRep.offline_reported && !latestRep.no_progress ? (
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -139,11 +154,13 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
                         <div className="sup-flat-list" style={{ marginTop: 8 }}>
                             {history.map((rp) => (
                                 <div key={rp.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--q-line)' }}>
-                                    <div className="q-cell-meta">
+                                    <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                                         <span className="q-mono">{rp.period_start} ~ {rp.period_end}</span>
                                         <span>·</span>
                                         <span>{rp.report_status || '推进中'}</span>
                                         {rp.progress_pct != null ? <span>· {Math.round(rp.progress_pct)}%</span> : null}
+                                        {rp.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
+                                        {rp.no_progress ? <Tag>免推免审</Tag> : null}
                                         <span>·</span>
                                         <span>{uName(rp.submitted_by)} 提交于 {fmtTime(rp.submitted_at)}</span>
                                     </div>
@@ -173,13 +190,26 @@ function BranchCard({ branch, taskStage, catFields, isInspector, onReloadDetail,
     );
 }
 
-export function BranchesSection({ detail, isInspector, onReloadDetail, onPreviewAttachment }) {
+export function BranchesSection({ detail, isInspector, canViewQc = false, onReloadDetail, onPreviewAttachment }) {
     const respLines = detail.resp_lines || [];
     const coopLines = detail.coop_lines || [];
     const catFields = detail.category_config?.fields || {};
+    const allLines = [...respLines, ...coopLines];
+    const hasBranchProgressOrStandard = allLines.some(
+        (ln) =>
+            Boolean(ln.standard && String(ln.standard).trim()) ||
+            Boolean(ln.progress_note && String(ln.progress_note).trim()) ||
+            Boolean(ln.bounced_comment && String(ln.bounced_comment).trim()) ||
+            (ln.history_reports || []).length > 0 ||
+            Boolean(ln.flow_report),
+    );
+
+    if (!isInspector && detail.stage === 'pending_accept' && !hasBranchProgressOrStandard) {
+        return null;
+    }
 
     return (
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <section className="sup-section-card" data-testid="sup-branches-card">
             <div className="q-section-head">
                 <span className="q-section-title">
                     {`承办部门支线 · 主办 ${respLines.length} / 配合 ${coopLines.length}`}
@@ -193,6 +223,7 @@ export function BranchesSection({ detail, isInspector, onReloadDetail, onPreview
                         taskStage={detail.stage}
                         catFields={catFields}
                         isInspector={isInspector}
+                        canViewQc={canViewQc}
                         onReloadDetail={onReloadDetail}
                         onPreviewAttachment={onPreviewAttachment}
                     />
@@ -204,6 +235,7 @@ export function BranchesSection({ detail, isInspector, onReloadDetail, onPreview
                         taskStage={detail.stage}
                         catFields={catFields}
                         isInspector={isInspector}
+                        canViewQc={canViewQc}
                         onReloadDetail={onReloadDetail}
                         onPreviewAttachment={onPreviewAttachment}
                     />

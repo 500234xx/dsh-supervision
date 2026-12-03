@@ -105,20 +105,35 @@ export function CategoryDonutPanel({
         <div className="sup-panel" data-testid="sup-ck-donut">
             <div className="sup-panel__head">
                 <span className="sup-panel__title">任务类别构成</span>
-                <span className="q-subtle">点击扇区筛选类别</span>
+                <span className="q-subtle">点击扇区或类别弹出明细</span>
             </div>
             {data.length === 0 ? (
-                <EmptyState icon="inbox" title="暂无统计任务" desc="可切换右上角「统计类别」或清除联动筛选条件。" />
+                <EmptyState icon="inbox" title="暂无统计任务" desc="可切换右上角「统计类别」或清除筛选条件。" />
             ) : (
-                <EChartBox
-                    height={220}
-                    option={option}
-                    onBarOrSliceClick={(params) => {
-                        const cid = params?.data?.catId;
-                        if (cid == null) return;
-                        onSelectCategory?.(Number(selectedCategoryId) === Number(cid) ? null : Number(cid));
-                    }}
-                />
+                <>
+                    <EChartBox
+                        height={186}
+                        option={option}
+                        onBarOrSliceClick={(params) => {
+                            const cid = params?.data?.catId;
+                            if (cid == null) return;
+                            onSelectCategory?.(Number(cid));
+                        }}
+                    />
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {data.map((d) => (
+                            <button
+                                key={d.id}
+                                type="button"
+                                className="sup-pill-btn"
+                                onClick={() => onSelectCategory?.(Number(d.id))}
+                                data-testid={`sup-ck-cat-pill-${d.id}`}
+                            >
+                                {`${d.name} (${d.value})`}
+                            </button>
+                        ))}
+                    </div>
+                </>
             )}
         </div>
     );

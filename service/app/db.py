@@ -12,21 +12,46 @@ from sqlalchemy import create_engine, text
 
 CN_TZ = ZoneInfo("Asia/Shanghai")
 
+APP_NAME = os.environ.get("DSH_APP_NAME", "").strip()
+IS_MANAGED_APP = bool(APP_NAME)
 
-HUB_API = os.environ["JUPYTERHUB_API_URL"].rstrip("/")
+HUB_API = (
+    os.environ.get("JUPYTERHUB_API_URL")
+    if IS_MANAGED_APP
+    else os.environ["JUPYTERHUB_API_URL"]
+)
+HUB_API = (HUB_API or "http://hub:8081/hub/api").rstrip("/")
 
-PUBLIC_ORIGIN = os.environ["DSH_PUBLIC_ORIGIN"].rstrip("/")
+PUBLIC_ORIGIN = (
+    os.environ.get("DSH_PUBLIC_ORIGIN", "")
+    if IS_MANAGED_APP
+    else os.environ["DSH_PUBLIC_ORIGIN"]
+).rstrip("/")
 
-SERVICE_TOKEN = os.environ["DSH_SUPERVISION_API_TOKEN"]
+SERVICE_TOKEN = (
+    os.environ.get("DSH_SUPERVISION_API_TOKEN")
+    or os.environ.get("DSH_SERVICE_TOKEN")
+    or os.environ["DSH_SUPERVISION_API_TOKEN"]
+)
 
-DATABASE_URL = os.environ["DATABASE_URL"]
+DATABASE_URL = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("DSH_APP_DB_URL")
+    or os.environ["DATABASE_URL"]
+)
 
-SERVICE_PATH = "/services/supervision"
+SERVICE_PATH = (
+    f"/services/platform/apps/{APP_NAME}"
+    if IS_MANAGED_APP
+    else "/services/supervision"
+)
 
 SESSION_COOKIE = "dsh-platform-session"
 
 signer = URLSafeTimedSerializer(
-    os.environ["DSH_PLATFORM_SECRET"], salt="dsh-platform"
+    os.environ.get("DSH_PLATFORM_SECRET")
+    or (SERVICE_TOKEN if IS_MANAGED_APP else os.environ["DSH_PLATFORM_SECRET"]),
+    salt="dsh-platform",
 )
 
 engine = create_engine(
@@ -46,8 +71,10 @@ HUB_ADMIN_ROLE = "platform-admin"
 
 DEPT_ROLES = ("admin", "head", "leader")
 
-PLATFORM_INTERNAL_URL = os.environ.get(
-    "DSH_PLATFORM_INTERNAL_URL", "http://platform:8000"
+PLATFORM_INTERNAL_URL = (
+    os.environ.get("DSH_PLATFORM_INTERNAL_URL")
+    or os.environ.get("DSH_PLATFORM_URL")
+    or "http://platform:8000"
 ).rstrip("/")
 
 _CODE_ALPHABET = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"

@@ -24,15 +24,17 @@ function SummaryGroupBlock({ label, tagLabel, items = [] }) {
                         <strong>{it.dept_name}</strong>
                         {it.deadline ? <span>· 时限 {it.deadline}</span> : null}
                         {it.freq_label ? <span>· {it.freq_label}反馈</span> : null}
+                        {it.progress_pct != null ? <span>· 进度 {Math.round(it.progress_pct)}%</span> : null}
                     </div>
                     {it.standard ? <div className="q-prose">{it.standard}</div> : null}
+                    {it.progress_note ? <div className="q-subtle">{`完结进展：${it.progress_note}`}</div> : null}
                 </div>
             ))}
         </div>
     );
 }
 
-export function ApproveForm({ action, onDone, onPreviewAttachment }) {
+export function ApproveForm({ action, branchStandard = '', canViewQc = false, onDone, onPreviewAttachment }) {
     const toast = useToast();
     const [comment, setComment] = useState('');
     const [busyAction, setBusyAction] = useState('');
@@ -63,13 +65,25 @@ export function ApproveForm({ action, onDone, onPreviewAttachment }) {
     const summaryGroups = action.summary_groups;
     const planSummary = action.plan_summary;
     const changeSummary = action.change_summary;
+    const endorsements = action.leader_endorsements || [];
+    const isReportingToIssuer = Boolean(action.is_reporting_to_issuer);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {endorsements.length > 0 ? (
+                <InlineNotice tone="default" title="牵头领导汇报把关意见" testId="sup-leader-endorsements">
+                    {endorsements.map((ed, i) => (
+                        <div key={`${ed.approver}-${i}`}>
+                            <strong>{ed.approver_name}</strong>：{ed.comment}
+                        </div>
+                    ))}
+                </InlineNotice>
+            ) : null}
+
             {summaryGroups ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <SummaryGroupBlock label="责任部门承接方案" tagLabel="主办" items={summaryGroups.resp} />
-                    <SummaryGroupBlock label="配合部门协同方案" tagLabel="配合" items={summaryGroups.coop} />
+                    <SummaryGroupBlock label="主办部门完成标准" tagLabel="主办" items={summaryGroups.resp} />
+                    <SummaryGroupBlock label="配合部门协同标准" tagLabel="配合" items={summaryGroups.coop} />
                 </div>
             ) : planSummary ? (
                 <div
@@ -109,14 +123,28 @@ export function ApproveForm({ action, onDone, onPreviewAttachment }) {
                     {changeSummary.reason ? <div className="q-prose">变更理由：{changeSummary.reason}</div> : null}
                 </div>
             ) : action.prefill_note ? (
-                <div className="q-prose" style={{ background: 'var(--q-bg)', padding: '10px 12px', borderRadius: 'var(--q-r-md)' }}>
-                    {action.prefill_status ? <strong style={{ marginRight: 8 }}>[{action.prefill_status}]</strong> : null}
-                    {action.prefill_note}
-                    {action.prefill_pct != null ? `（${Math.round(action.prefill_pct)}%）` : ''}
+                <div className="sup-std-vs-prog">
+                    {branchStandard ? (
+                        <div className="sup-std-vs-prog__col">
+                            <div className="sup-std-vs-prog__label">完成标准</div>
+                            <div className="sup-std-vs-prog__body">{branchStandard}</div>
+                        </div>
+                    ) : null}
+                    <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
+                        <div className="sup-std-vs-prog__label">
+                            {`本期填报进展${action.prefill_status ? ` · ${action.prefill_status}` : ''}${action.prefill_pct != null ? ` (${Math.round(action.prefill_pct)}%)` : ''}`}
+                        </div>
+                        <div className="sup-std-vs-prog__body">{action.prefill_note}</div>
+                        {action.delay_note ? (
+                            <div className="q-subtle" style={{ marginTop: 4 }}>
+                                {`延期/滞后原因：${action.delay_note}`}
+                            </div>
+                        ) : null}
+                    </div>
                 </div>
             ) : null}
 
-            {action.report_check?.has_issue ? (
+            {canViewQc && action.report_check?.has_issue ? (
                 <InlineNotice
                     tone="warn"
                     title={`质量诊断 · ${action.report_check.category || '需关注'}`}
@@ -141,12 +169,16 @@ export function ApproveForm({ action, onDone, onPreviewAttachment }) {
                 </div>
             ) : null}
 
-            <Field label="签批意见（退回时必填）">
+            <Field label={isReportingToIssuer ? '向任务下达领导呈报意见（退回时必填）' : '签批意见（退回时必填）'}>
                 <Textarea
                     rows={2}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="可填写审核意见；如退回请写明具体修改要求…"
+                    placeholder={
+                        isReportingToIssuer
+                            ? '请填写本事项核实把关与汇报意见，通过后将呈报任务下达领导审定…'
+                            : '可填写审核意见；如退回请写明具体修改要求…'
+                    }
                     data-testid="sup-approve-comment"
                 />
             </Field>
@@ -169,7 +201,7 @@ export function ApproveForm({ action, onDone, onPreviewAttachment }) {
                     onClick={() => act('approve')}
                     data-testid="sup-approve-pass"
                 >
-                    签批通过
+                    {isReportingToIssuer ? '签署把关并呈报' : '签批通过'}
                 </Button>
             </div>
         </div>

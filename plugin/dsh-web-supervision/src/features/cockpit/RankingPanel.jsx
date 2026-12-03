@@ -1,7 +1,8 @@
-// 部门履约排行面板：标题内聚「主办履约 | 配合协同」切换，每行右侧配显式「下钻 ›」按钮，下钻态支持一键面包屑返回全公司排行
+// 履约排行面板：大领导支持「按牵头领导 | 按承办部门」双维问责排行与逐级下钻（牵头领导 → 承办部门 → 执行人），内聚「主办履约 | 配合协同」物理分账
 import React, { useMemo } from 'react';
 import { Button, EmptyState, Segmented, StatusDot } from '@dsh-web/ui';
-import { isTaskEffectivelyDone } from '../../lib/status.js';
+import { uName } from '../../lib/helpers.js';
+import { isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
 
 function isBranchDone(b, taskDone) {
     if (taskDone || b.done) return true;
@@ -13,20 +14,34 @@ function isBranchDone(b, taskDone) {
 export function RankingPanel({
     tasks = [],
     depts = [],
+    leaders = [],
+    today = '',
+    canSwitchDim = false,
+    rankDim = 'dept', // 'leader' | 'dept'
+    onRankDimChange,
     roleMode = 'resp',
     onRoleModeChange,
+    drillLeader = null,
+    drilledLeaderName = null,
+    onExitLeaderDrill,
     scopeDeptId = null,
     drilledDeptName = null,
     onExitDrill,
     restrictToDepts = false,
+    selectedLeadLeader = null,
     selectedDeptId = null,
     selectedExecutor = null,
+    onSelectLeadLeader,
+    onDrillLeader,
     onSelectDept,
     onDrillDept,
     onSelectExecutor,
+    onInspectRow,
 }) {
+    const effectiveMode = scopeDeptId ? 'exec' : (canSwitchDim && rankDim === 'leader' && !drillLeader) ? 'leader' : 'dept';
+
     const rows = useMemo(() => {
-        if (scopeDeptId) {
+        if (effectiveMode === 'exec') {
             const byExec = new Map();
             for (const t of tasks) {
                 const tDone = isTaskEffectivelyDone(t);
@@ -48,6 +63,51 @@ export function RankingPanel({
             return [...byExec.values()].sort((a, b) => b.total - a.total || b.overdue - a.overdue);
         }
 
+        if (effectiveMode === 'leader') {
+            const byLdr = new Map();
+            for (const ldr of leaders) {
+                if (ldr.username) {
+                    byLdr.set(ldr.username, {
+                        key: ldr.username,
+                        name: ldr.name || uName(ldr.username),
+                        done: 0,
+                        normal: 0,
+                        overdue: 0,
+                        total: 0,
+                    });
+                }
+            }
+            for (const t of tasks) {
+                const tDone = isTaskEffectivelyDone(t);
+                const tOver = roleMode === 'coop'
+                    ? (t.coop_branches || []).some((b) => !isBranchDone(b, tDone) && b.overdue)
+                    : isTaskRespOverdue(t, today);
+                const lls = roleMode === 'coop'
+                    ? (t.coop_lead_leaders || [])
+                    : (t.lead_leaders?.length ? t.lead_leaders : ['__unassigned__']);
+                for (const u of lls) {
+                    if (!byLdr.has(u)) {
+                        byLdr.set(u, {
+                            key: u,
+                            name: u === '__unassigned__' ? '未指定牵头领导' : uName(u),
+                            done: 0,
+                            normal: 0,
+                            overdue: 0,
+                            total: 0,
+                        });
+                    }
+                    const rec = byLdr.get(u);
+                    rec.total += 1;
+                    if (tDone) rec.done += 1;
+                    else if (tOver) rec.overdue += 1;
+                    else rec.normal += 1;
+                }
+            }
+            return [...byLdr.values()]
+                .filter((r) => r.total > 0)
+                .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
+        }
+
         const byDept = new Map();
         for (const d of depts) {
             byDept.set(d.id, { key: d.id, name: d.name, done: 0, normal: 0, overdue: 0, total: 0 });
@@ -56,6 +116,9 @@ export function RankingPanel({
             const tDone = isTaskEffectivelyDone(t);
             const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
             for (const b of brs) {
+                if (drillLeader && !(b.lead_leaders || []).includes(drillLeader)) {
+                    continue;
+                }
                 if (!byDept.has(b.dept_id)) {
                     if (restrictToDepts) continue;
                     byDept.set(b.dept_id, { key: b.dept_id, name: b.dept_name, done: 0, normal: 0, overdue: 0, total: 0 });
@@ -70,7 +133,7 @@ export function RankingPanel({
         return [...byDept.values()]
             .filter((r) => r.total > 0)
             .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
-    }, [tasks, depts, roleMode, scopeDeptId, restrictToDepts]);
+    }, [tasks, depts, leaders, today, effectiveMode, roleMode, scopeDeptId, drillLeader, restrictToDepts]);
 
     const maxTotal = useMemo(
         () => rows.reduce((acc, r) => Math.max(acc, r.total), 1),
@@ -90,11 +153,35 @@ export function RankingPanel({
                                 onClick={onExitDrill}
                                 data-testid="sup-ck-drill-back"
                             >
-                                全公司排行
+                                {drillLeader ? drilledLeaderName || '返回部门' : '返回排行'}
                             </Button>
                             <span className="q-sep">/</span>
                             <span className="sup-panel__title">{`${drilledDeptName || '部门'} · 执行人履约明细`}</span>
                         </>
+                    ) : drillLeader && onExitLeaderDrill ? (
+                        <>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                icon="arrowLeft"
+                                onClick={onExitLeaderDrill}
+                                data-testid="sup-ck-leader-drill-back"
+                            >
+                                牵头领导排行
+                            </Button>
+                            <span className="q-sep">/</span>
+                            <span className="sup-panel__title">{`${drilledLeaderName || uName(drillLeader)} · 分管部门履约`}</span>
+                        </>
+                    ) : canSwitchDim && onRankDimChange ? (
+                        <Segmented
+                            items={[
+                                { value: 'leader', label: '按牵头领导' },
+                                { value: 'dept', label: '按承办部门' },
+                            ]}
+                            value={rankDim}
+                            onChange={onRankDimChange}
+                            testId="sup-ck-rank-dim"
+                        />
                     ) : (
                         <span className="sup-panel__title">
                             {scopeDeptId ? '部门执行人承接分布' : '部门履约排行'}
@@ -122,23 +209,35 @@ export function RankingPanel({
                     <StatusDot tone="danger" label="超期滞后" />
                 </div>
                 <span className="q-subtle">
-                    {scopeDeptId ? '点击执行人筛选下方明细表' : '点击部门筛选下方表格，点「下钻」查看执行人'}
+                    {effectiveMode === 'exec'
+                        ? '点击横条或色段查看该执行人事项'
+                        : effectiveMode === 'leader'
+                          ? '点击横条或色段弹出事项，点「下钻」查所辖部门'
+                          : '点击横条或色段弹出事项，点「下钻」查执行人'}
                 </span>
             </div>
 
             {rows.length === 0 ? (
                 <EmptyState
                     icon="inbox"
-                    title="当前范围暂无支线数据"
-                    desc="可切换「主办履约 / 配合协同」或调整上方筛选条件。"
+                    title="当前范围暂无履约数据"
+                    desc="可切换维度、「主办履约 / 配合协同」或调整上方筛选条件。"
                 />
             ) : (
                 <div className="sup-rank-list" style={{ maxHeight: 210, overflowY: 'auto' }}>
                     {rows.map((r) => {
-                        const isSel = scopeDeptId
-                            ? selectedExecutor === r.key
-                            : selectedDeptId != null && Number(selectedDeptId) === Number(r.key);
-                        const hasAnySel = scopeDeptId ? selectedExecutor != null : selectedDeptId != null;
+                        const isSel =
+                            effectiveMode === 'exec'
+                                ? selectedExecutor === r.key
+                                : effectiveMode === 'leader'
+                                  ? selectedLeadLeader === r.key
+                                  : selectedDeptId != null && Number(selectedDeptId) === Number(r.key);
+                        const hasAnySel =
+                            effectiveMode === 'exec'
+                                ? selectedExecutor != null
+                                : effectiveMode === 'leader'
+                                  ? selectedLeadLeader != null
+                                  : selectedDeptId != null;
                         const pctScale = Math.max(8, Math.round((r.total / maxTotal) * 100));
                         const doneW = r.total > 0 ? (r.done / r.total) * 100 : 0;
                         const normW = r.total > 0 ? (r.normal / r.total) * 100 : 0;
@@ -151,8 +250,14 @@ export function RankingPanel({
                                 data-selected={isSel ? 'true' : undefined}
                                 data-dimmed={hasAnySel && !isSel ? 'true' : undefined}
                                 onClick={() => {
-                                    if (scopeDeptId) {
+                                    if (onInspectRow) {
+                                        onInspectRow(effectiveMode, r, 'all');
+                                        return;
+                                    }
+                                    if (effectiveMode === 'exec') {
                                         onSelectExecutor?.(isSel ? null : r.key);
+                                    } else if (effectiveMode === 'leader') {
+                                        onSelectLeadLeader?.(isSel ? null : String(r.key));
                                     } else {
                                         onSelectDept?.(isSel ? null : Number(r.key));
                                     }
@@ -166,28 +271,73 @@ export function RankingPanel({
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <div className="sup-rank-track" style={{ width: `${pctScale}%` }}>
                                             {doneW > 0 ? (
-                                                <div className="sup-rank-seg--done" style={{ width: `${doneW}%` }} />
+                                                <div
+                                                    className="sup-rank-seg--done"
+                                                    style={{ width: `${doneW}%` }}
+                                                    title={`已完成 ${r.done} 项（点击查看）`}
+                                                    onClick={(e) => {
+                                                        if (!onInspectRow) return;
+                                                        e.stopPropagation();
+                                                        onInspectRow(effectiveMode, r, 'done');
+                                                    }}
+                                                />
                                             ) : null}
                                             {normW > 0 ? (
-                                                <div className="sup-rank-seg--normal" style={{ width: `${normW}%` }} />
+                                                <div
+                                                    className="sup-rank-seg--normal"
+                                                    style={{ width: `${normW}%` }}
+                                                    title={`推进中 ${r.normal} 项（点击查看）`}
+                                                    onClick={(e) => {
+                                                        if (!onInspectRow) return;
+                                                        e.stopPropagation();
+                                                        onInspectRow(effectiveMode, r, 'normal');
+                                                    }}
+                                                />
                                             ) : null}
                                             {overW > 0 ? (
-                                                <div className="sup-rank-seg--overdue" style={{ width: `${overW}%` }} />
+                                                <div
+                                                    className="sup-rank-seg--overdue"
+                                                    style={{ width: `${overW}%` }}
+                                                    title={`超期滞后 ${r.overdue} 项（点击查看）`}
+                                                    onClick={(e) => {
+                                                        if (!onInspectRow) return;
+                                                        e.stopPropagation();
+                                                        onInspectRow(effectiveMode, r, 'overdue');
+                                                    }}
+                                                />
                                             ) : null}
                                         </div>
                                     </div>
                                     <span className="q-mono q-subtle" style={{ fontSize: 'var(--q-fs-caption)', flexShrink: 0 }}>
                                         {`${r.total}项`}
                                         {r.overdue > 0 ? (
-                                            <span style={{ color: 'var(--q-danger)', marginLeft: 4 }}>
+                                            <button
+                                                type="button"
+                                                className="sup-pill-btn sup-pill-btn--danger"
+                                                style={{ marginLeft: 4 }}
+                                                onClick={(e) => {
+                                                    if (!onInspectRow) return;
+                                                    e.stopPropagation();
+                                                    onInspectRow(effectiveMode, r, 'overdue');
+                                                }}
+                                            >
                                                 {`超${r.overdue}`}
-                                            </span>
+                                            </button>
                                         ) : null}
                                     </span>
                                 </div>
 
                                 <div className="sup-rank-row__right" onClick={(e) => e.stopPropagation()}>
-                                    {!scopeDeptId && onDrillDept ? (
+                                    {effectiveMode === 'leader' && r.key !== '__unassigned__' && onDrillLeader ? (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onDrillLeader(String(r.key))}
+                                            data-testid={`sup-ck-drill-leader-${r.key}`}
+                                        >
+                                            下钻 ›
+                                        </Button>
+                                    ) : effectiveMode === 'dept' && onDrillDept ? (
                                         <Button
                                             size="sm"
                                             variant="ghost"

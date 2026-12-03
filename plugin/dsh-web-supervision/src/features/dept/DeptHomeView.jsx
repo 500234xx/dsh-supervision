@@ -1,4 +1,4 @@
-// 部门负责人 / 监管主任 / 部门管理员专属单主场：5 格部门总览条原地切换明细 + 一键打开本部门周月报
+// 部门负责人 / 部门管理员专属单主场：6 格部门总览条（含本周期应办/未办补报） + 代填报直达 + 周月报入口
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -7,6 +7,7 @@ import {
     EmptyState,
     MetricStrip,
     SearchInput,
+    Segmented,
     StatusDot,
     TableSkeleton,
     Tag,
@@ -17,6 +18,7 @@ import { supApi } from '../../app/api.js';
 import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
 import {
     daysUntil,
+    FREQ_LABELS,
     getActiveCoopLagDepts,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
@@ -36,13 +38,23 @@ export function DeptHomeView() {
         deptNames,
         loading,
         refreshTick,
-        reload,
+        ackingDirectiveId,
+        ackDirective,
         openTask,
         openMReportEditor,
     } = useSupData();
     const toast = useToast();
     const today = todayIsoCn();
     const curMonth = today.slice(0, 7);
+
+    const isPureDeptAdmin = useMemo(
+        () =>
+            Boolean((me?.dept_admin_of || []).length > 0) &&
+            (me?.dept_head_of || []).length === 0 &&
+            (me?.dept_leader_of || []).length === 0 &&
+            !me?.principal,
+        [me],
+    );
 
     const managedDeptIds = useMemo(() => {
         const ids = new Set([
@@ -58,11 +70,12 @@ export function DeptHomeView() {
     }, [me]);
 
     const [selectedDeptId, setSelectedDeptId] = useState('');
-    const [tab, setTab] = useState(null); // 'todo' | 'resp' | 'coop' | 'risk'
+    const [tab, setTab] = useState(null); // 'todo' | 'cycle' | 'resp' | 'coop' | 'risk'
+    const [cycleSubFilter, setCycleSubFilter] = useState('all'); // 'all' | 'undue' | 'done'
     const [kw, setKw] = useState('');
     const [execFilter, setExecFilter] = useState('');
-    const [ackingId, setAckingId] = useState(null);
     const [deptMReport, setDeptMReport] = useState(null);
+    const [cycleItems, setCycleItems] = useState([]);
 
     const activeDeptSet = useMemo(() => {
         if (selectedDeptId) return new Set([Number(selectedDeptId)]);
@@ -71,21 +84,29 @@ export function DeptHomeView() {
 
     const primaryDeptId = selectedDeptId ? Number(selectedDeptId) : managedDeptIds[0] || null;
 
-    // 拉取本部门当月工作汇报状态（供第 5 格展示并一键直达 MReportEditor）
-    const loadDeptMReport = useCallback(async () => {
+    const loadDeptAux = useCallback(async () => {
         if (!primaryDeptId) return;
-        try {
-            const res = await supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`);
-            const hit = (res.items || []).find((it) => Number(it.dept_id) === Number(primaryDeptId)) || res.items?.[0] || null;
+        const [mrRes, ckRes] = await Promise.allSettled([
+            supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`),
+            supApi('/cockpit/dataset'),
+        ]);
+        if (mrRes.status === 'fulfilled') {
+            const items = mrRes.value?.items || [];
+            const hit = items.find((it) => Number(it.dept_id) === Number(primaryDeptId)) || items[0] || null;
             setDeptMReport(hit);
-        } catch {
+        } else {
             setDeptMReport(null);
+        }
+        if (ckRes.status === 'fulfilled') {
+            setCycleItems(ckRes.value?.due_reps || ckRes.value?.due_this_week || []);
+        } else {
+            setCycleItems([]);
         }
     }, [primaryDeptId, curMonth]);
 
     useEffect(() => {
-        loadDeptMReport();
-    }, [loadDeptMReport, refreshTick]);
+        loadDeptAux();
+    }, [loadDeptAux, refreshTick]);
 
     const deptTodos = useMemo(() => {
         return (todos || []).filter((td) => {
@@ -94,6 +115,20 @@ export function DeptHomeView() {
             return Number(td.dept_id) === Number(selectedDeptId);
         });
     }, [todos, selectedDeptId]);
+
+    const scopedCycleItems = useMemo(() => {
+        return (cycleItems || []).filter((c) => activeDeptSet.has(Number(c.dept_id)));
+    }, [cycleItems, activeDeptSet]);
+
+    const cycleStats = useMemo(() => {
+        let done = 0;
+        let undue = 0;
+        for (const c of scopedCycleItems) {
+            if (c.reported || c.submitted) done += 1;
+            else undue += 1;
+        }
+        return { total: scopedCycleItems.length, done, undue };
+    }, [scopedCycleItems]);
 
     const respTasks = useMemo(
         () =>
@@ -134,8 +169,7 @@ export function DeptHomeView() {
         });
     }, [tasks, activeDeptSet, today, deptNames]);
 
-    // 默认选中：有待办停在「待我指派/审核」，为 0 自动落到「本部门主办」
-    const effectiveTab = tab || (deptTodos.length > 0 ? 'todo' : 'resp');
+    const effectiveTab = tab || (deptTodos.length > 0 ? 'todo' : cycleStats.undue > 0 ? 'cycle' : 'resp');
 
     const executorOptions = useMemo(() => {
         const seen = new Set();
@@ -166,12 +200,29 @@ export function DeptHomeView() {
                 if (!hit) return false;
             }
             if (q) {
-                const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.l1_name || ''} ${t.l2_name || ''}`.toLowerCase();
+                const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
         });
     }, [currentSourceTasks, execFilter, kw, activeDeptSet]);
+
+    const filteredCycleRows = useMemo(() => {
+        const q = kw.trim().toLowerCase();
+        return scopedCycleItems.filter((c) => {
+            const isDone = Boolean(c.reported || c.submitted);
+            if (cycleSubFilter === 'undue' && isDone) return false;
+            if (cycleSubFilter === 'done' && !isDone) return false;
+            if (execFilter) {
+                if ((c.executor || '__unassigned__') !== execFilter) return false;
+            }
+            if (q) {
+                const hay = `${c.display_code || ''} ${c.code || ''} ${c.title || ''} ${c.executor_name || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [scopedCycleItems, cycleSubFilter, execFilter, kw]);
 
     const filteredTodos = useMemo(() => {
         const q = kw.trim().toLowerCase();
@@ -201,19 +252,6 @@ export function DeptHomeView() {
         if (item.task_id) openTask(item.task_id);
     };
 
-    const handleQuickAck = async (directiveId) => {
-        setAckingId(directiveId);
-        try {
-            await supApi(`/directives/${directiveId}/ack`, { method: 'POST', body: {} });
-            toast?.('已签收最新要求');
-            await reload();
-        } catch (err) {
-            toast?.(err.message || '操作失败', 'danger');
-        } finally {
-            setAckingId(null);
-        }
-    };
-
     const mrStatusMeta = deptMReport
         ? MREPORT_STATUS_META[deptMReport.status] || { label: deptMReport.status, tone: 'idle' }
         : { label: '草稿待编', tone: 'idle' };
@@ -224,25 +262,33 @@ export function DeptHomeView() {
         () => [
             {
                 key: 'todo',
-                label: '待我指派 / 审核',
+                label: isPureDeptAdmin ? '待我指派 / 签收' : '待我指派 / 审核',
                 value: deptTodos.length,
                 tone: deptTodos.length > 0 ? 'warn' : undefined,
-                sub: deptTodos.length > 0 ? '点击立即处理' : '当前无积压待办',
+                sub: isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 签批审核',
                 testId: 'sup-dept-kpi-todo',
+            },
+            {
+                key: 'cycle',
+                label: '本周期应办 / 未办',
+                value: `${cycleStats.done}/${cycleStats.total}`,
+                tone: cycleStats.undue > 0 ? 'warn' : 'brand',
+                sub: cycleStats.undue > 0 ? `未办 ${cycleStats.undue} 项 · 支持代填报` : '本期已全部填报',
+                testId: 'sup-dept-kpi-cycle',
             },
             {
                 key: 'resp',
                 label: '本部门主办',
                 value: respTasks.length,
                 tone: 'brand',
-                sub: '牵头承担事项',
+                sub: '牵头承担事项明细',
                 testId: 'sup-dept-kpi-resp',
             },
             {
                 key: 'coop',
                 label: '配合协同',
                 value: coopTasks.length,
-                sub: '协办配合事项',
+                sub: '协办配合事项明细',
                 testId: 'sup-dept-kpi-coop',
             },
             {
@@ -277,7 +323,22 @@ export function DeptHomeView() {
                 testId: 'sup-dept-kpi-mreport',
             },
         ],
-        [deptTodos.length, respTasks.length, coopTasks.length, riskTasks.length, mrStatusMeta.label, deptMReport, curY, curM, curMonth, primaryDeptId, openMReportEditor, toast],
+        [
+            isPureDeptAdmin,
+            deptTodos.length,
+            cycleStats,
+            respTasks.length,
+            coopTasks.length,
+            riskTasks.length,
+            mrStatusMeta.label,
+            deptMReport,
+            curY,
+            curM,
+            curMonth,
+            primaryDeptId,
+            openMReportEditor,
+            toast,
+        ],
     );
 
     const columns = useMemo(
@@ -287,14 +348,20 @@ export function DeptHomeView() {
                 title: '事项',
                 render: (row) => {
                     const shown = displayCode(row);
+                    const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
+                    const b = myBrs[0];
                     return (
-                        <div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <div className="q-cell-title">{row.title}</div>
                             <div className="q-cell-meta">
                                 <span className="q-mono">{shown}</span>
                                 {row.category_name ? <span>· {row.category_name}</span> : null}
-                                {!row.included ? <Tag>一般事项</Tag> : null}
                             </div>
+                            {b?.standard ? (
+                                <div className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
+                                    {`完成标准：${b.standard}`}
+                                </div>
+                            ) : null}
                         </div>
                     );
                 },
@@ -350,7 +417,7 @@ export function DeptHomeView() {
                 key: 'status',
                 title: '整单状态与当前环节',
                 priority: 3,
-                width: '22%',
+                width: '20%',
                 render: (row) => {
                     const st = resolveTaskStatusMeta(row, today);
                     const hold = formatHoldSummary(row);
@@ -365,20 +432,26 @@ export function DeptHomeView() {
             {
                 key: 'actions',
                 title: '',
-                width: 108,
+                width: 124,
                 isActions: true,
-                alwaysShowActions: (row) => Boolean(row.held_info?.is_me),
-                render: (row) => (
-                    <div onClick={(e) => e.stopPropagation()}>
-                        <Button
-                            size="sm"
-                            variant={row.held_info?.is_me ? 'primary' : 'secondary'}
-                            onClick={() => openTask(row.id)}
-                        >
-                            {row.held_info?.is_me ? '立即处理' : '查看详情'}
-                        </Button>
-                    </div>
-                ),
+                alwaysShowActions: (row) => Boolean(row.held_info?.is_me || row.stage === 'active'),
+                render: (row) => {
+                    const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
+                    const b = myBrs[0];
+                    const canProxyFill = row.stage === 'active' && b?.line_status === 'active';
+                    return (
+                        <div onClick={(e) => e.stopPropagation()}>
+                            <Button
+                                size="sm"
+                                variant={row.held_info?.is_me ? 'primary' : 'secondary'}
+                                onClick={() => openTask(row.id)}
+                                data-testid={`sup-dept-act-${row.id}`}
+                            >
+                                {row.held_info?.is_me ? '立即处理' : canProxyFill ? '查看 / 代填报' : '查看详情'}
+                            </Button>
+                        </div>
+                    );
+                },
             },
         ],
         [activeDeptSet, today, openTask],
@@ -425,6 +498,18 @@ export function DeptHomeView() {
                         style={{ width: 260 }}
                         data-testid="sup-dept-search"
                     />
+                    {effectiveTab === 'cycle' ? (
+                        <Segmented
+                            items={[
+                                { value: 'all', label: `全部应办 (${cycleStats.total})` },
+                                { value: 'undue', label: `本期未办 (${cycleStats.undue})` },
+                                { value: 'done', label: `本期已办 (${cycleStats.done})` },
+                            ]}
+                            value={cycleSubFilter}
+                            onChange={setCycleSubFilter}
+                            testId="sup-dept-cycle-seg"
+                        />
+                    ) : null}
                     {effectiveTab !== 'todo' ? (
                         <Combobox
                             inline
@@ -436,13 +521,14 @@ export function DeptHomeView() {
                             testId="sup-dept-exec-filter"
                         />
                     ) : null}
-                    {(kw || execFilter) ? (
+                    {(kw || execFilter || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
                         <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => {
                                 setKw('');
                                 setExecFilter('');
+                                setCycleSubFilter('all');
                             }}
                         >
                             重置筛选
@@ -455,10 +541,14 @@ export function DeptHomeView() {
                 filteredTodos.length === 0 ? (
                     <EmptyState
                         icon="checkCircle"
-                        title="本部门待指派与待审核事项已全部处理完毕"
-                        desc="可切换上方「本部门主办」或「配合协同」卡片查阅部门全部督办事项。"
+                        title="本部门待指派与待处理事项已全部清零"
+                        desc="可切换上方「本周期应办/未办」跟进执行人填报进度（执行人出差时可直接代填报），或点击右上角「指挥驾驶舱」查看部门总览图表。"
                         action={
-                            respTasks.length > 0 ? (
+                            cycleStats.undue > 0 ? (
+                                <Button size="sm" variant="primary" onClick={() => setTab('cycle')}>
+                                    {`查看本周期未办（${cycleStats.undue} 项）`}
+                                </Button>
+                            ) : respTasks.length > 0 ? (
                                 <Button size="sm" variant="secondary" onClick={() => setTab('resp')}>
                                     查看本部门主办事项
                                 </Button>
@@ -468,14 +558,87 @@ export function DeptHomeView() {
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                         <TodoGroup title="待指派具体执行人" items={todoGroups.assign} onItemClick={handleTodoClick} />
-                        <TodoGroup title="待我审核与签批" items={todoGroups.approve} onItemClick={handleTodoClick} />
+                        {!isPureDeptAdmin ? (
+                            <TodoGroup title="待我审核与签批" items={todoGroups.approve} onItemClick={handleTodoClick} />
+                        ) : null}
                         <TodoGroup
                             title="其他待办与要求"
                             items={todoGroups.other}
                             onItemClick={handleTodoClick}
-                            onQuickAck={handleQuickAck}
-                            ackingId={ackingId}
+                            onQuickAck={ackDirective}
+                            ackingId={ackingDirectiveId}
                         />
+                    </div>
+                )
+            ) : effectiveTab === 'cycle' ? (
+                filteredCycleRows.length === 0 ? (
+                    <EmptyState
+                        icon="checkCircle"
+                        title={cycleSubFilter === 'undue' ? '本部门本周期所有应办事项均已完成填报' : '当前筛选下暂无周期应办记录'}
+                        desc="任务生效后按周/月/季自动纳入本周期应办统计；如执行人出差在外，部门管理员与负责人均可直接点击代填报。"
+                    />
+                ) : (
+                    <div className="sup-todo-list" data-testid="sup-dept-cycle-list">
+                        {filteredCycleRows.map((c) => {
+                            const isDone = Boolean(c.reported || c.submitted);
+                            const tone = isDone ? (c.status === 'flow' ? 'active' : 'done') : c.late ? 'danger' : 'warn';
+                            const stLabel = isDone
+                                ? c.no_progress
+                                    ? '已报无进展'
+                                    : c.status === 'flow'
+                                      ? '已报 · 签批中'
+                                      : '本期已审结'
+                                : c.late
+                                  ? '逾期未办'
+                                  : '本期未办';
+                            return (
+                                <div
+                                    key={`${c.task_id}-${c.dept_id}-${c.report_id || 'cur'}`}
+                                    className="sup-todo-row"
+                                    onClick={() => openTask(c.task_id)}
+                                >
+                                    <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <div className="q-cell-title">{c.title}</div>
+                                        <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                            <span className="q-mono">{c.display_code || c.code}</span>
+                                            <span>·</span>
+                                            <Tag>{c.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
+                                            <span>执行人：{c.executor_name || '待指派'}</span>
+                                            <span>·</span>
+                                            <span>{FREQ_LABELS[c.period_kind] || '按周'}（至 {c.period_end}）</span>
+                                            <span>·</span>
+                                            <StatusDot tone={tone} label={stLabel} />
+                                        </div>
+                                        {(c.standard || c.progress_note) ? (
+                                            <div className="sup-std-vs-prog sup-std-vs-prog--compact">
+                                                {c.standard ? (
+                                                    <div className="sup-std-vs-prog__col">
+                                                        <span className="sup-std-vs-prog__label">标准：</span>
+                                                        <span>{c.standard}</span>
+                                                    </div>
+                                                ) : null}
+                                                {c.progress_note ? (
+                                                    <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
+                                                        <span className="sup-std-vs-prog__label">最新进展：</span>
+                                                        <span>{c.progress_note}</span>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                    <div onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
+                                        <Button
+                                            size="sm"
+                                            variant={isDone ? 'secondary' : 'primary'}
+                                            onClick={() => openTask(c.task_id)}
+                                            data-testid={`sup-dept-cycle-act-${c.task_id}`}
+                                        >
+                                            {isDone ? '查看详情' : '代填报 / 督办'}
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 )
             ) : (

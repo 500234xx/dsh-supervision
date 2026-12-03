@@ -78,9 +78,8 @@ def test_lock_free_mreport_dual_tables_and_excel_idempotent_reimport(ck_env):
     d1 = ck_env["d1"]
     ym = datetime.date.today().strftime("%Y-%m")
 
-    # 1. 免锁月报发起与主办/配合双附表校验 + Word 导出
-    s["insp"].post(f"{SUP}/mreport/issues", json={"month": ym}, timeout=15).raise_for_status()
-    mrs = s["head"].get(f"{SUP}/mreports", timeout=15).json()["items"]
+    # 1. 免锁月报自动幂等就绪与主办/配合双附表校验 + Word 导出
+    mrs = s["head"].get(f"{SUP}/mreports?month={ym}", timeout=15).json()["items"]
     my_mr = next(m for m in mrs if m["dept_id"] == d1 and m["month"] == ym)
     mr_det = s["head"].get(f"{SUP}/mreports/{my_mr['id']}", timeout=15).json()
     assert len(mr_det["tables"]) == 2

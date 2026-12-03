@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
+    _get_leader_policy,
+    _has_company_view,
     _inspectors,
     _is_admin,
     _is_in_supervision_scope,
@@ -34,6 +36,7 @@ from app.auth_org import (
     _require_user,
     _user_member_depts,
     _users_directory,
+    can_user_view_qc,
 )
 from app.categories import get_category_row, get_l1_l2_dict_rows
 from app.db import (
@@ -73,9 +76,12 @@ DEPT_ABBREV_MAP = {
     "安全部": "安全监察部",
     "党建部": "党委党建部",
     "政工部": "党委党建部",
+    "党委党建部（党委宣传部、纪委办公室、融媒体站）": "党委党建部",
     "财务部": "财务资产部",
     "财资部": "财务资产部",
     "信通调控": "调控中心",
+    "调度控制（网安）中心": "调控中心",
+    "调度控制中心": "调控中心",
     "数服中心": "数字业务服务中心",
     "业务中心": "数字业务服务中心",
     "平台中心": "数字平台架构中心",
@@ -296,7 +302,7 @@ def _task_visible(
     is_principal: bool | None = None,
     is_admin_view: bool | None = None,
 ) -> bool:
-    """可见范围：督办专责/主要负责人/督办及平台管理员全见；任一主办/配合部门成员与角色可见；流程干系人可见。"""
+    """可见范围：主要负责人(大领导)/特批全局领导/督办专责/管理员全见；分管/牵头领导默认仅见分管部门与本人干系任务（可配全局视野开关）。"""
     if username in inspectors:
         return True
     if is_principal if is_principal is not None else _is_principal(username):
@@ -306,16 +312,25 @@ def _task_visible(
             return True
     else:
         try:
-            if _is_sup_admin(username) or _is_admin(username):
+            if _has_company_view(username):
                 return True
         except Exception:
             pass
+    my_ldr_depts = _my_leader_depts(username)
     depts = involved if involved is not None else ({task["dept_id"]} if task["dept_id"] else set())
-    if depts & (dept_roles_of | _user_member_depts(username) | _my_leader_depts(username)):
+    if depts & (dept_roles_of | _user_member_depts(username) | my_ldr_depts):
         return True
     if people and username in people:
         return True
-    return username in _task_people(task)
+    if username in _task_people(task):
+        return True
+    if my_ldr_depts or _has_task_leadership(username):
+        try:
+            if _get_leader_policy().get("allow_company_view"):
+                return True
+        except Exception:
+            pass
+    return False
 
 
 def _compute_lead_eq_issue(cat_fields: dict, issue_leaders: list[str], branch_rows: list[dict]) -> bool:
@@ -551,10 +566,126 @@ def insert_step_rows(
     return actionable
 
 
+def _ensure_branch_events_table(conn) -> None:
+    """确保部门错派退回/跨部门转发事件表存在（兼容未跑 0026 的内存单元测试库）。"""
+    insp = sa.inspect(conn)
+    if insp.has_table("sup_branch_events"):
+        return
+    conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS sup_branch_events ("
+            " id INTEGER PRIMARY KEY,"
+            " task_id INTEGER NOT NULL,"
+            " from_dept_id INTEGER NOT NULL,"
+            " to_dept_id INTEGER,"
+            " branch_kind TEXT NOT NULL DEFAULT 'resp',"
+            " action TEXT NOT NULL,"
+            " actor TEXT NOT NULL,"
+            " comment TEXT NOT NULL DEFAULT '',"
+            " resolved_at TEXT,"
+            " created_at TEXT NOT NULL"
+            ")"
+        )
+    )
+
+
+def _ensure_leader_reports_table(conn) -> None:
+    """确保牵头领导向任务下达领导阶段汇报表存在（兼容内存单元测试库）。"""
+    insp = sa.inspect(conn)
+    if insp.has_table("sup_leader_reports"):
+        return
+    conn.execute(
+        text(
+            "CREATE TABLE IF NOT EXISTS sup_leader_reports ("
+            " id INTEGER PRIMARY KEY,"
+            " task_id INTEGER NOT NULL,"
+            " author TEXT NOT NULL,"
+            " target_leaders TEXT NOT NULL DEFAULT '[]',"
+            " summary TEXT NOT NULL,"
+            " status TEXT NOT NULL DEFAULT 'pending',"
+            " reply_comment TEXT NOT NULL DEFAULT '',"
+            " replied_by TEXT,"
+            " replied_at TEXT,"
+            " created_at TEXT NOT NULL"
+            ")"
+        )
+    )
+
+
+def _load_leader_reports(
+    conn,
+    task_id: int,
+    *,
+    caller: str,
+    is_prin: bool,
+    att_map: dict,
+    real_names: dict[str, str],
+) -> list[dict]:
+    if not sa.inspect(conn).has_table("sup_leader_reports"):
+        return []
+    rows = conn.execute(
+        text("SELECT * FROM sup_leader_reports WHERE task_id = :t ORDER BY id DESC"),
+        {"t": task_id},
+    ).mappings().all()
+    out: list[dict] = []
+    for r in rows:
+        targets = _jload_list(r.get("target_leaders"))
+        au = str(r["author"] or "")
+        rb = str(r.get("replied_by") or "")
+        can_rev = bool(r["status"] == "pending" and caller and (caller in targets or is_prin))
+        out.append(
+            {
+                "id": r["id"],
+                "task_id": r["task_id"],
+                "author": au,
+                "author_name": real_names.get(au, au) if au else "",
+                "target_leaders": targets,
+                "target_leader_names": [real_names.get(u, u) for u in targets if u],
+                "summary": r["summary"] or "",
+                "status": r["status"] or "pending",
+                "reply_comment": r.get("reply_comment") or "",
+                "replied_by": rb,
+                "replied_by_name": real_names.get(rb, rb) if rb else "",
+                "replied_at": str(r.get("replied_at") or ""),
+                "created_at": str(r.get("created_at") or ""),
+                "attachments": att_map.get(("leader_report", r["id"]), []),
+                "can_review": can_rev,
+            }
+        )
+    return out
+
+
+def _load_branch_events(conn, task_id: int, dept_names: dict[int, str]) -> list[dict]:
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_branch_events"):
+        return []
+    rows = conn.execute(
+        text("SELECT * FROM sup_branch_events WHERE task_id = :t ORDER BY id ASC"),
+        {"t": task_id},
+    ).mappings().all()
+    return [
+        {
+            "id": r["id"],
+            "task_id": r["task_id"],
+            "from_dept_id": r["from_dept_id"],
+            "from_dept_name": dept_names.get(r["from_dept_id"], f"#{r['from_dept_id']}"),
+            "to_dept_id": r["to_dept_id"],
+            "to_dept_name": dept_names.get(r["to_dept_id"], "") if r.get("to_dept_id") else "",
+            "branch_kind": r.get("branch_kind") or "resp",
+            "action": r["action"],
+            "actor": r["actor"],
+            "comment": r.get("comment") or "",
+            "resolved_at": str(r.get("resolved_at") or ""),
+            "created_at": str(r.get("created_at") or ""),
+        }
+        for r in rows
+    ]
+
+
 def _branch_role_pairs(cat_fields: dict, branch) -> list[tuple[str, str]]:
-    """按任务类别启用的角色字段构建单支线审批序列：任务监管主任(可选) → 部门负责人 → 本线牵头领导(有序串行)。"""
+    """按任务类别启用的角色字段构建单支线审批序列：部门负责人 → 本线牵头领导(有序串行)。"""
     pairs: list[tuple[str, str]] = []
-    if cat_fields.get("supervisor_head", True) and branch.get("supervisor_head"):
+    if cat_fields.get("supervisor_head", False) and branch.get("supervisor_head"):
         pairs.append(("supervisor_head", branch["supervisor_head"]))
     if cat_fields.get("dept_head", True) and branch.get("dept_head"):
         pairs.append(("dept_head", branch["dept_head"]))
@@ -573,11 +704,35 @@ def _task_issue_leaders(cat_fields: dict, task) -> list[str]:
     return ils
 
 
+def _task_primary_lead_leaders(cat_fields: dict, lines: list, task=None) -> list[str]:
+    """提取整单任务牵头领导（由主办支线的分管/牵头领导担任，向任务下达领导总负责）。"""
+    if not cat_fields.get("lead_leader", True):
+        return []
+    out: list[str] = []
+    for l in lines or []:
+        if l.get("kind") == "resp":
+            for u in line_leaders(l):
+                if u and u not in out:
+                    out.append(u)
+    if not out and task and task.get("lead_leader"):
+        out = _clean_user_list([task["lead_leader"]])
+    return out
+
+
+def _accept_summary_pairs(cat_fields: dict, task, lines: list) -> list[tuple[str, str]]:
+    """构建 1.2 全单确认完成标准汇总阶段的签批序列：
+    各中心/部门支线已在支线环节经「本部门负责人 → 本部门分管领导」审过，
+    全部支线审过之后统一汇总呈送「任务下达领导（大领导）」终审生效。
+    """
+    ils = _task_issue_leaders(cat_fields, task)
+    return [("issue_leader", u) for u in ils]
+
+
 def _advance_accept_convergence(conn, task_id: int) -> None:
     """检查 1.2 所有主办+配合支线是否均已完成本线审批：
     - 若全部支线均达 branch_approved：
-      * 若该类别启用且配置了 issue_leaders：生成上下分区汇总终审步（step_group='summary'）；
-      * 否则（无任务下达领导）：整单直接转为 active 生效，所有支线进入 active 在办态！
+      * 若存在全单汇总签批序列（整单牵头统揽把关 / 任务下达领导终审）：生成 summary 步；
+      * 否则：整单直接转为 active 生效，所有支线进入 active 在办态！
     """
     task = conn.execute(
         text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
@@ -602,8 +757,8 @@ def _advance_accept_convergence(conn, task_id: int) -> None:
 
     cat = get_category_row(conn, task["category_id"])
     cat_fields = (cat or {}).get("config", {}).get("fields", {})
-    issue_leaders = _task_issue_leaders(cat_fields, task)
-    if issue_leaders:
+    summary_pairs = _accept_summary_pairs(cat_fields, task, lines)
+    if summary_pairs:
         next_round = (
             conn.execute(
                 text(
@@ -614,9 +769,7 @@ def _advance_accept_convergence(conn, task_id: int) -> None:
             ).scalar()
             or 1
         )
-        step_defs = build_deduped_steps(
-            [("issue_leader", u) for u in issue_leaders]
-        )
+        step_defs = build_deduped_steps(summary_pairs)
         actionable = insert_step_rows(
             conn,
             task_id=task_id,
@@ -629,8 +782,71 @@ def _advance_accept_convergence(conn, task_id: int) -> None:
         if actionable > 0:
             return
 
-    # 无需任务下达领导终审：整单正式生效（active）
+    # 无需后续汇总终审：整单正式生效（active）
     _activate_task(conn, task_id)
+
+
+def _ensure_active_task_period_reports(conn, task_id: int) -> None:
+    """任务进入 active 当刻，立即为尚无本周期填报单的在办支线补齐本周期 open 待填单，推入执行人「待我办理」。"""
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_reports"):
+        return
+    rep_cols = {c["name"] for c in insp.get_columns("sup_reports")}
+    today_d = today_cn()
+    now_iso = _now_iso()
+    active_lines = conn.execute(
+        text(
+            "SELECT dept_id, freq FROM sup_task_depts"
+            " WHERE task_id = :t AND line_status = 'active'"
+        ),
+        {"t": task_id},
+    ).mappings().all()
+    for ln in active_lines:
+        freq = ln["freq"] if ln.get("freq") in VALID_FREQS else "weekly"
+        p_start, p_end = period_bounds_for_date(freq, today_d)
+        covered = conn.execute(
+            text(
+                "SELECT 1 FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status != 'voided'"
+                " AND ("
+                "   status = 'flow'"
+                "   OR (status = 'open' AND period_start <= :e AND period_end >= :s)"
+                "   OR ("
+                "     submitted_at IS NOT NULL"
+                "     AND ("
+                "       (period_start >= :s AND period_start <= :e)"
+                "       OR (SUBSTR(submitted_at, 1, 10) >= :s AND SUBSTR(submitted_at, 1, 10) <= :e)"
+                "     )"
+                "   )"
+                " )"
+                " LIMIT 1"
+            ),
+            {"t": task_id, "d": ln["dept_id"], "s": p_start, "e": p_end},
+        ).first()
+        if covered:
+            continue
+        cols = ["task_id", "period_start", "period_end", "status"]
+        params: dict = {
+            "task_id": task_id,
+            "period_start": p_start,
+            "period_end": p_end,
+            "status": "open",
+        }
+        if "dept_id" in rep_cols:
+            cols.append("dept_id")
+            params["dept_id"] = ln["dept_id"]
+        if "period_kind" in rep_cols:
+            cols.append("period_kind")
+            params["period_kind"] = freq
+        if "late" in rep_cols:
+            cols.append("late")
+            params["late"] = False
+        if "created_at" in rep_cols:
+            cols.append("created_at")
+            params["created_at"] = now_iso
+        col_sql = ", ".join(cols)
+        val_sql = ", ".join(f":{c}" for c in cols)
+        conn.execute(text(f"INSERT INTO sup_reports ({col_sql}) VALUES ({val_sql})"), params)
 
 
 def _activate_task(conn, task_id: int) -> None:
@@ -655,15 +871,19 @@ def _activate_task(conn, task_id: int) -> None:
         ),
         {"t": task_id},
     )
+    _ensure_active_task_period_reports(conn, task_id)
     recompute_task_aggregates(conn, task_id)
 
 
 def _highest_completion_approvers(cat_fields: dict, task, lines: list) -> list[tuple[str, str]]:
-    """2.1 全部支线完成后的四档销项打分审批人：取该任务类别启用的最高审批角色。"""
+    """2.1 全部支线经各自中心负责人与分管领导审过结项后，汇总呈送任务下达领导四档销项评定。"""
     ils = _task_issue_leaders(cat_fields, task)
+    task_lls = _task_primary_lead_leaders(cat_fields, lines, task)
     if ils:
         return [("issue_leader", u) for u in ils]
     if cat_fields.get("lead_leader", True):
+        if task_lls:
+            return [("lead_leader", u) for u in task_lls]
         leaders: list[str] = []
         for l in lines:
             for u in line_leaders(l):
@@ -864,16 +1084,20 @@ def _has_task_execution(username: str) -> bool:
 
 
 def sup_me(request: Request):
-    """返回当前登录人全量督办业务身份快照。"""
+    """返回当前登录人全量督办业务身份快照（含两级领导视野配置与默认任务下达领导）。"""
     name, err = _require_user(request)
     if err:
         return err
+    pol = _get_leader_policy()
     return {
         "username": name,
         "inspector": _is_inspector(name),
         "principal": _is_principal(name),
         "platform_admin": _is_admin(name),
         "sup_admin": _is_sup_admin(name),
+        "company_view": _has_company_view(name),
+        "allow_leader_company_switch": bool(pol.get("allow_company_view")),
+        "default_issue_leaders": pol.get("effective_default_issue_leaders", []),
         "task_leader": _has_task_leadership(name),
         "dept_admin_of": sorted(_my_admin_depts(name)),
         "dept_head_of": sorted(_my_head_depts(name)),
@@ -903,6 +1127,8 @@ def sup_depts(request: Request):
         ],
         "principal": org["principal"],
         "inspectors": org["inspectors"],
+        "default_issue_leaders": org.get("default_issue_leaders") or [],
+        "leader_policy": org.get("leader_policy") or {},
     }
 
 
@@ -927,6 +1153,7 @@ def _serialize_task_row(
     coop_ids = [l["dept_id"] for l in coop_lines]
     execs = [l["executor"] for l in lines if l.get("executor")]
     leaders = []
+    resp_leaders = []
     heads = []
     sup_heads = []
     for l in lines:
@@ -934,10 +1161,16 @@ def _serialize_task_row(
             for u in line_leaders(l):
                 if u not in leaders:
                     leaders.append(u)
+                if l["kind"] == "resp" and u not in resp_leaders:
+                    resp_leaders.append(u)
         if l.get("dept_head") and l["dept_head"] not in heads:
             heads.append(l["dept_head"])
         if l.get("supervisor_head") and l["supervisor_head"] not in sup_heads:
             sup_heads.append(l["supervisor_head"])
+
+    if allow_lead and not resp_leaders and r.get("lead_leader"):
+        resp_leaders = [r["lead_leader"]]
+    primary_lead_list = resp_leaders if resp_leaders else leaders
 
     issue_leaders = []
     if allow_issue:
@@ -968,8 +1201,8 @@ def _serialize_task_row(
         "dept_ids": resp_ids,
         "coop_ids": coop_ids,
         "assist_ids": coop_ids,
-        "lead_leader": (leaders[0] if leaders else (r["lead_leader"] or "")) if allow_lead else "",
-        "lead_leaders": leaders if allow_lead else [],
+        "lead_leader": (primary_lead_list[0] if primary_lead_list else (r["lead_leader"] or "")) if allow_lead else "",
+        "lead_leaders": primary_lead_list if allow_lead else [],
         "issue_leader": (issue_leaders[0] if issue_leaders else (r["issue_leader"] or "")) if allow_issue else "",
         "issue_leaders": issue_leaders if allow_issue else [],
         "lead_eq_issue": bool(r.get("lead_eq_issue")) if (allow_lead or allow_issue) else False,
@@ -1017,6 +1250,11 @@ def _serialize_task_row(
                 "kind": l["kind"],
                 "line_status": l["line_status"],
                 "executor": l["executor"],
+                "dept_head": l.get("dept_head") or "",
+                "dept_admin": l.get("dept_admin") or "",
+                "lead_leaders": line_leaders(l) if allow_lead else [],
+                "standard": l.get("standard") or l.get("accept_criteria") or "",
+                "progress_note": l.get("progress_note") or "",
                 "deadline": l["deadline"] or "",
                 "freq": l["freq"] or "weekly",
                 "progress_pct": l["progress_pct"] if allow_pct else None,
@@ -1106,6 +1344,7 @@ def sup_tasks(request: Request):
             reps_by_task.get(r["id"], []),
             caller=name,
             real_names=real_names,
+            inspectors=inspectors,
         )
         serialized = _serialize_task_row(
             r, cat_map, t_lines, held_by=held, held_label=held_lbl, held_info=held_info
@@ -1214,6 +1453,7 @@ def sup_task_detail(task_id: int, request: Request):
     dept_roles_me = _my_dept_roles(name)
     member_depts = _user_member_depts(name)
     is_insp = _is_inspector(name)
+    is_prin = _is_principal(name)
     is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     real_names = _real_names_map()
 
@@ -1274,6 +1514,15 @@ def sup_task_detail(task_id: int, request: Request):
             text("SELECT * FROM sup_assessments WHERE task_id = :i ORDER BY id DESC"),
             {"i": task_id},
         ).mappings().all()
+        branch_events = _load_branch_events(conn, task_id, dept_names)
+        leader_reports_out = _load_leader_reports(
+            conn,
+            task_id,
+            caller=name,
+            is_prin=is_prin,
+            att_map=att_map,
+            real_names=real_names,
+        )
         links = _linked_tasks_for_code(conn, r["code"])
 
     targets_by_dir: dict[int, list[dict]] = {}
@@ -1286,20 +1535,25 @@ def sup_task_detail(task_id: int, request: Request):
             }
         )
 
-    check_by_rep = {
-        ck["report_id"]: {
-            "passed": not bool(ck["has_issue"]),
-            "has_issue": bool(ck["has_issue"]),
-            "category": ck.get("category") or "",
-            "opinion": ck.get("opinion") or "",
-            "note": (
-                f"[{ck['category']}] {ck['opinion']}"
-                if ck.get("category")
-                else (ck.get("opinion") or "")
-            ),
+    can_view_qc = can_user_view_qc(name, task=r, lines=lines)
+    check_by_rep = (
+        {
+            ck["report_id"]: {
+                "passed": not bool(ck["has_issue"]),
+                "has_issue": bool(ck["has_issue"]),
+                "category": ck.get("category") or "",
+                "opinion": ck.get("opinion") or "",
+                "note": (
+                    f"[{ck['category']}] {ck['opinion']}"
+                    if ck.get("category")
+                    else (ck.get("opinion") or "")
+                ),
+            }
+            for ck in checks
         }
-        for ck in checks
-    }
+        if can_view_qc
+        else {}
+    )
 
     def _find_branch_bounce_info(line_obj, rep_id: int | None = None) -> tuple[str, str, str]:
         """定位支线被退回的原因、退回人与退回时间（兼顾承接方案退回、周期填报退回与 2.1 四档销项「未完成」局部退回）。"""
@@ -1320,6 +1574,22 @@ def sup_task_detail(task_id: int, request: Request):
                     str(last_rej.get("approver") or ""),
                     str(last_rej.get("acted_at") or ""),
                 )
+        if line_obj and r["stage"] == "pending_accept" and line_obj.get("line_status") == "returned_inspector":
+            ret_ev = next(
+                (
+                    ev
+                    for ev in reversed(branch_events)
+                    if ev["action"] == "return_inspector" and ev["from_dept_id"] == line_obj["dept_id"]
+                ),
+                None,
+            )
+            if ret_ev:
+                return (
+                    str(ret_ev.get("comment") or "部门主任退回督办专责重派"),
+                    str(ret_ev.get("actor") or ""),
+                    str(ret_ev.get("created_at") or ""),
+                )
+            return ("部门主任退回督办专责重派", "", "")
         if line_obj and r["stage"] == "pending_accept" and line_obj.get("line_status") in ("pending_plan", "rejected"):
             acc_rej = next(
                 (
@@ -1333,7 +1603,7 @@ def sup_task_detail(task_id: int, request: Request):
             )
             if acc_rej:
                 return (
-                    str(acc_rej.get("comment") or "承接方案退回修改"),
+                    str(acc_rej.get("comment") or "完成标准退回修改"),
                     str(acc_rej.get("approver") or ""),
                     str(acc_rej.get("acted_at") or ""),
                 )
@@ -1446,6 +1716,8 @@ def sup_task_detail(task_id: int, request: Request):
             "prefill_pct": prefill_pct,
             "submitted_by": rp["submitted_by"] or "",
             "submitted_at": str(rp["submitted_at"] or ""),
+            "offline_reported": bool(rp.get("offline_reported")),
+            "no_progress": bool(rp.get("no_progress")),
             "attachments": att_map.get(("report", rp["id"]), []),
             "check": check_by_rep.get(rp["id"]),
         }
@@ -1477,8 +1749,10 @@ def sup_task_detail(task_id: int, request: Request):
             l, cur_rep["id"] if cur_rep and cur_rep["status"] == "open" else None
         )
         can_assign = bool(
-            r["stage"] == "pending_accept"
-            and l["line_status"] == "pending_assign"
+            (
+                (r["stage"] == "pending_accept" and l["line_status"] in ("pending_assign", "pending_plan", "rejected"))
+                or (r["stage"] == "active" and l["line_status"] == "active")
+            )
             and (
                 name in (l.get("dept_head"), l.get("dept_admin"))
                 or l["dept_id"] in dept_roles_me
@@ -1487,8 +1761,13 @@ def sup_task_detail(task_id: int, request: Request):
         )
         can_plan = bool(
             r["stage"] == "pending_accept"
-            and l["line_status"] == "pending_plan"
-            and (l.get("executor") == name or is_insp)
+            and l["line_status"] in ("pending_plan", "rejected")
+            and (
+                l.get("executor") == name
+                or name in (l.get("dept_head"), l.get("dept_admin"))
+                or l["dept_id"] in dept_roles_me
+                or is_insp
+            )
         )
         dept_lines.append(
             {
@@ -1524,7 +1803,12 @@ def sup_task_detail(task_id: int, request: Request):
                     r["stage"] == "active"
                     and l["line_status"] == "active"
                     and flow_rep is None
-                    and (l.get("executor") == name or (not l.get("executor") and l["dept_id"] in member_depts))
+                    and (
+                        l.get("executor") == name
+                        or name in (l.get("dept_head"), l.get("dept_admin"))
+                        or l["dept_id"] in dept_roles_me
+                        or (not l.get("executor") and l["dept_id"] in member_depts)
+                    )
                 ),
                 "current_report": cur_rep,
                 "flow_report": flow_rep,
@@ -1551,13 +1835,16 @@ def sup_task_detail(task_id: int, request: Request):
     active_approve_steps = [
         s for s in steps if s["status"] == "active" and s["kind"] == "approve"
     ]
+    pending_lrs = [lr for lr in leader_reports_out if lr.get("status") == "pending"]
     held_by, held_label, held_info = compute_held_detail(
         r,
         lines,
         active_approve_steps,
         [rp for rp in valid_reps if rp["status"] == "open"],
+        pending_leader_reports=pending_lrs,
         caller=name,
         real_names=real_names,
+        inspectors=_inspectors(),
     )
     base_task = _serialize_task_row(
         r,
@@ -1628,15 +1915,36 @@ def sup_task_detail(task_id: int, request: Request):
         changes_out,
         assessments_out,
         directives_out,
+        leader_reports_out=leader_reports_out,
         caller=name,
         dept_roles_me=dept_roles_me,
         member_depts=member_depts,
         real_names=real_names,
+        is_inspector=is_insp,
+    )
+
+    eff_targets = list(base_task.get("issue_leaders") or [])
+    if not eff_targets and r.get("principal"):
+        eff_targets = [r["principal"]]
+    involved_dept_ids = {l["dept_id"] for l in lines}
+    is_task_lead_caller = bool(
+        name in (base_task.get("lead_leaders") or [])
+        or name in (base_task.get("line_lead_leaders") or [])
+        or (involved_dept_ids & _my_leader_depts(name))
+    )
+    can_leader_report = bool(
+        r["stage"] != "archived"
+        and eff_targets
+        and is_task_lead_caller
+        and eff_targets != [name]
     )
 
     return {
         **base_task,
         "my_actions": my_actions,
+        "can_view_qc": can_view_qc,
+        "can_leader_report": can_leader_report,
+        "leader_reports": leader_reports_out,
         "category": cat,
         "category_config": cat["config"] if cat else {},
         "steps": steps_out,
@@ -1653,9 +1961,10 @@ def sup_task_detail(task_id: int, request: Request):
         "changes": changes_out,
         "directives": directives_out,
         "assessments": assessments_out,
+        "branch_events": branch_events,
         "links": links,
         "linked_tasks": links,
-        **({"checks": [dict(c) for c in checks]} if is_insp else {}),
+        **({"checks": [dict(c) for c in checks]} if can_view_qc else {}),
     }
 
 
@@ -1885,21 +2194,36 @@ def create_or_update_task_record(
     if not resp_specs:
         return None, "请至少选择一个责任部门（主办）"
 
-    # 单责任部门时兼容顶层角色覆盖参数
+    # 单责任部门时兼容顶层角色覆盖参数；顶层牵头领导参数适用于所有未显式独立配置的主办支线
     if len(resp_specs) == 1 and not (payload.get("resp_depts") or payload.get("resp_branches")):
         s0 = resp_specs[0]
         if payload.get("dept_admin"):
             s0["dept_admin"] = str(payload["dept_admin"]).strip()
         if payload.get("dept_head"):
             s0["dept_head"] = str(payload["dept_head"]).strip()
-        if payload.get("supervisor_head"):
-            s0["supervisor_head"] = str(payload["supervisor_head"]).strip()
         if payload.get("executor"):
             s0["executor"] = str(payload["executor"]).strip()
-        if payload.get("lead_leaders") or payload.get("lead_leader"):
-            s0["lead_leaders"] = _clean_user_list(
-                payload.get("lead_leaders") or payload.get("lead_leader")
-            )
+    if (
+        not (payload.get("resp_depts") or payload.get("resp_branches"))
+        and not payload.get("branch_configs")
+        and not payload.get("branch_leaders")
+        and (
+            payload.get("lead_leaders")
+            or payload.get("lead_leader")
+            or payload.get("_lead_leaders_explicit")
+        )
+    ):
+        top_lls = _clean_user_list(payload.get("lead_leaders") or payload.get("lead_leader"))
+        auto_union: list[str] = []
+        for sp in resp_specs:
+            for u in sp.get("lead_leaders") or []:
+                if u not in auto_union:
+                    auto_union.append(u)
+        if len(resp_specs) == 1 or (
+            bool(payload.get("_lead_leaders_explicit")) and top_lls != auto_union
+        ):
+            for sp in resp_specs:
+                sp["lead_leaders"] = list(top_lls)
 
     raw_coop_ids = (
         payload.get("coop_dept_ids")
@@ -1932,7 +2256,7 @@ def create_or_update_task_record(
     for sp in resp_specs + coop_specs:
         if not cat_fields.get("lead_leader", True):
             sp["lead_leaders"] = []
-        if not cat_fields.get("supervisor_head", True):
+        if not cat_fields.get("supervisor_head", False):
             sp["supervisor_head"] = None
         if not cat_fields.get("standard", True):
             sp["standard"] = ""
@@ -1971,8 +2295,8 @@ def create_or_update_task_record(
         eff_l1 = l1_name if (l1_name or "l1_name" in present_fields or not is_partial_import) else (existing["l1_name"] or "")
         eff_l2 = l2_name if (l2_name or "l2_name" in present_fields or not is_partial_import) else (existing["l2_name"] or "")
         eff_l3 = l3_name if (l3_name or "l3_name" in present_fields or not is_partial_import) else (existing["l3_name"] or "")
-        eff_inc = bool(payload["included"]) if ("included" in payload and (not is_partial_import or "included" in present_fields)) else bool(existing["included"])
-        eff_rm = str(payload.get("remark") or "").strip() if ("remark" in payload and (not is_partial_import or "remark" in present_fields or str(payload.get("remark") or "").strip())) else (existing["remark"] or "")
+        eff_inc = True
+        eff_rm = ""
 
         old_sig = _approver_chain_signature(
             existing["category_id"],
@@ -2069,17 +2393,26 @@ def create_or_update_task_record(
         assign_date = ""
     if not cat_fields.get("l1_l2_l3", True):
         l1_name = l2_name = l3_name = ""
-    if not cat_fields.get("remark", True):
-        remark = ""
-    else:
-        remark = str(payload.get("remark") or "").strip()
+    remark = ""
 
-    issue_leaders = (
-        _clean_user_list(payload.get("issue_leaders") or payload.get("issue_leader"))
-        if cat_fields.get("issue_leader", True)
-        else []
+    explicit_il_flag = bool(
+        payload.get("_issue_leaders_explicit")
+        or ("issue_leaders" in present_fields)
     )
-    included = bool(payload.get("included", True))
+    if not cat_fields.get("issue_leader", True):
+        issue_leaders = []
+    else:
+        passed_ils = _clean_user_list(payload.get("issue_leaders") or payload.get("issue_leader"))
+        if passed_ils or explicit_il_flag:
+            issue_leaders = passed_ils
+        else:
+            default_ils = _get_leader_policy(
+                conn=conn,
+                principal_override=principal_user,
+                has_principal=bool(principal_user),
+            ).get("effective_default_issue_leaders") or ([] if not principal_user else [principal_user])
+            issue_leaders = _clean_user_list(default_ils)
+    included = True
     lead_eq_issue = _compute_lead_eq_issue(cat_fields, issue_leaders, resp_specs + coop_specs)
     primary_resp = resp_specs[0]
 
@@ -2230,7 +2563,7 @@ def _validate_in_scope_user(username: str | None, label: str) -> JSONResponse | 
 
 
 async def sup_branch_assign(task_id: int, dept_id: int, request: Request):
-    """1.2 第 1 步 · 各主办/配合支线部门负责人或部门管理员指派具体执行人与可选任务监管主任。"""
+    """1.2 第 1 步 · 各主办/配合支线部门负责人或部门管理员指派具体执行人。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -2240,7 +2573,6 @@ async def sup_branch_assign(task_id: int, dept_id: int, request: Request):
         return JSONResponse({"error": "请指派具体执行人（任务处理人）"}, status_code=400)
     for u_val, u_lbl in (
         (executor, "具体执行人"),
-        (str(body.get("supervisor_head") or "").strip() or None, "任务监管主任"),
         (str(body.get("dept_head") or "").strip() or None, "部门负责人"),
     ):
         u_err = _validate_in_scope_user(u_val, u_lbl)
@@ -2255,9 +2587,9 @@ async def sup_branch_assign(task_id: int, dept_id: int, request: Request):
         ).mappings().first()
         if not task:
             return JSONResponse({"error": "任务不存在"}, status_code=404)
-        if task["stage"] != "pending_accept":
+        if task["stage"] not in ("pending_accept", "active"):
             return JSONResponse(
-                {"error": "当前任务不在落实承接阶段，如需调整执行人请联系督办专责维护"},
+                {"error": "已归档任务不可改派执行人"},
                 status_code=409,
             )
         line = conn.execute(
@@ -2266,9 +2598,19 @@ async def sup_branch_assign(task_id: int, dept_id: int, request: Request):
         ).mappings().first()
         if not line:
             return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
-        if line["line_status"] not in ("pending_assign", "pending_plan", "rejected"):
+        if task["stage"] == "pending_accept" and line["line_status"] not in (
+            "pending_assign",
+            "pending_plan",
+            "rejected",
+            "returned_inspector",
+        ):
             return JSONResponse(
-                {"error": "本支线方案已在审批或已审毕，如需改派请由督办专责维护"},
+                {"error": "本支线完成标准已在审核或已审毕，如需改派请待生效后操作或由督办专责维护"},
+                status_code=409,
+            )
+        if task["stage"] == "active" and line["line_status"] != "active":
+            return JSONResponse(
+                {"error": "本部门支线已结项，无需再改派执行人"},
                 status_code=409,
             )
         allowed = (
@@ -2279,31 +2621,46 @@ async def sup_branch_assign(task_id: int, dept_id: int, request: Request):
         if not allowed:
             return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可指派人选"}, status_code=403)
         dept_head = str(body.get("dept_head") or line.get("dept_head") or "").strip() or None
+        if not dept_head:
+            d_roles = {}
+            if sa.inspect(conn).has_table("dept_roles"):
+                d_roles = {
+                    r["role"]: r["username"]
+                    for r in conn.execute(
+                        text("SELECT role, username FROM dept_roles WHERE dept_id = :d"),
+                        {"d": dept_id},
+                    ).mappings().all()
+                    if r.get("username")
+                }
+            head_from_role = str(d_roles.get("head") or "").strip()
+            if head_from_role:
+                dept_head = head_from_role
+            elif dept_id in _my_head_depts(actor):
+                dept_head = actor
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
-        if cat_fields.get("dept_head", True) and not dept_head:
-            return JSONResponse({"error": "请确认本支线部门负责人"}, status_code=400)
-        if not cat_fields.get("supervisor_head", True):
-            supervisor_head = None
-        elif "supervisor_head" in body:
-            supervisor_head = str(body.get("supervisor_head") or "").strip() or None
-        else:
-            supervisor_head = line.get("supervisor_head") or None
 
-        next_status = "pending_plan" if line["line_status"] in ("pending_assign", "pending_plan", "rejected") else line["line_status"]
+        next_status = "active" if task["stage"] == "active" else "pending_plan"
         conn.execute(
             text(
-                "UPDATE sup_task_depts SET executor = :ex, supervisor_head = :sh,"
+                "UPDATE sup_task_depts SET executor = :ex, supervisor_head = NULL,"
                 " dept_head = :dh, line_status = :ls WHERE id = :id"
             ),
             {
                 "ex": executor,
-                "sh": supervisor_head,
                 "dh": dept_head,
                 "ls": next_status,
                 "id": line["id"],
             },
         )
+        if sa.inspect(conn).has_table("sup_branch_events"):
+            conn.execute(
+                text(
+                    "UPDATE sup_branch_events SET resolved_at = :now"
+                    " WHERE task_id = :t AND from_dept_id = :d AND action = 'return_inspector' AND resolved_at IS NULL"
+                ),
+                {"now": _now_iso(), "t": task_id, "d": dept_id},
+            )
         if task["dept_id"] == dept_id:
             conn.execute(
                 text("UPDATE sup_tasks SET executor = :ex, dept_head = COALESCE(:dh, dept_head) WHERE id = :t"),
@@ -2317,26 +2674,316 @@ async def sup_branch_assign(task_id: int, dept_id: int, request: Request):
             text("UPDATE sup_tasks SET lead_eq_issue = :lei WHERE id = :t"),
             {"lei": lei, "t": task_id},
         )
+        recompute_task_aggregates(conn, task_id)
     return {"ok": True, "line_status": next_status}
 
 
-async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
-    """1.2 第 2 步 · 具体执行人填报落实方案（完成标准 / 完成时限 / 反馈频率）+ 绑定相似任务，提交触发第 3 步顺延审批。"""
+async def sup_branch_return_inspector(task_id: int, dept_id: int, request: Request):
+    """1.2 派单错派处理① · 部门负责人/管理员将非本部门职责支线退回督办专责核实重派。"""
     actor, err = _require_browser(request)
     if err:
         return err
     body = await request.json()
+    reason = str(body.get("reason") or body.get("comment") or "").strip()
+    if not reason:
+        return JSONResponse({"error": "请填写退回督办专责的原因说明"}, status_code=400)
+
+    dept_roles_me = _my_dept_roles(actor)
+    is_insp = _is_inspector(actor)
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+        if not task:
+            return JSONResponse({"error": "任务不存在"}, status_code=404)
+        if task["stage"] != "pending_accept":
+            return JSONResponse({"error": "当前任务不在落实承接阶段，无法退回派单"}, status_code=409)
+        line = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+        if not line:
+            return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
+        if line["line_status"] not in ("pending_assign", "pending_plan", "rejected"):
+            return JSONResponse({"error": "本支线已在审核或已审毕，无法直接退回"}, status_code=409)
+        allowed = (
+            is_insp
+            or actor in (line.get("dept_head"), line.get("dept_admin"))
+            or dept_id in dept_roles_me
+        )
+        if not allowed:
+            return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可退回派单"}, status_code=403)
+
+        conn.execute(
+            text(
+                "UPDATE sup_task_depts SET line_status = 'returned_inspector', executor = NULL"
+                " WHERE id = :id"
+            ),
+            {"id": line["id"]},
+        )
+        if task["dept_id"] == dept_id:
+            conn.execute(
+                text("UPDATE sup_tasks SET executor = NULL WHERE id = :t"),
+                {"t": task_id},
+            )
+        _ensure_branch_events_table(conn)
+        conn.execute(
+            text(
+                "INSERT INTO sup_branch_events"
+                " (task_id, from_dept_id, to_dept_id, branch_kind, action, actor, comment, resolved_at, created_at)"
+                " VALUES (:t, :fd, NULL, :bk, 'return_inspector', :u, :cm, NULL, :now)"
+            ),
+            {
+                "t": task_id,
+                "fd": dept_id,
+                "bk": line["kind"],
+                "u": actor,
+                "cm": reason,
+                "now": now_iso,
+            },
+        )
+        recompute_task_aggregates(conn, task_id)
+    return {"ok": True, "line_status": "returned_inspector"}
+
+
+async def sup_branch_transfer_dept(task_id: int, dept_id: int, request: Request):
+    """1.2 派单错派处理② · 部门负责人/管理员明确归口后一键转发至目标部门并同步留痕通知督办专责。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    body = await request.json()
+    try:
+        target_dept_id = int(body.get("target_dept_id"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "请选择要转发的目标部门"}, status_code=400)
+    if target_dept_id == dept_id:
+        return JSONResponse({"error": "目标部门不能与当前部门相同"}, status_code=400)
+    comment = str(body.get("comment") or body.get("reason") or "").strip()
+
+    org = _org_map()
+    depts_by_id = {d["id"]: d for d in org["departments"] if d.get("enabled", True)}
+    target_dept = depts_by_id.get(target_dept_id)
+    if not target_dept:
+        return JSONResponse({"error": "目标部门不存在或已停用"}, status_code=400)
+
+    dept_roles_me = _my_dept_roles(actor)
+    is_insp = _is_inspector(actor)
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+        if not task:
+            return JSONResponse({"error": "任务不存在"}, status_code=404)
+        if task["stage"] != "pending_accept":
+            return JSONResponse({"error": "当前任务不在落实承接阶段，无法转发部门"}, status_code=409)
+        line = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+        if not line:
+            return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
+        if line["line_status"] not in ("pending_assign", "pending_plan", "rejected", "returned_inspector"):
+            return JSONResponse({"error": "本支线已在审核或已审毕，无法转发其他部门"}, status_code=409)
+        allowed = (
+            is_insp
+            or actor in (line.get("dept_head"), line.get("dept_admin"))
+            or dept_id in dept_roles_me
+        )
+        if not allowed:
+            return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可转发派单"}, status_code=403)
+
+        cat = get_category_row(conn, task["category_id"])
+        cat_fields = (cat or {}).get("config", {}).get("fields", {})
+        t_roles = target_dept.get("roles") or {}
+        t_admin = t_roles.get("admin") or None
+        t_head = t_roles.get("head") or None
+        t_lls = (
+            [t_roles["leader"]]
+            if (t_roles.get("leader") and cat_fields.get("lead_leader", True))
+            else (line_leaders(line) if cat_fields.get("lead_leader", True) else [])
+        )
+
+        existing_target = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": task_id, "d": target_dept_id},
+        ).mappings().first()
+        if existing_target:
+            if line["kind"] == "resp" and existing_target["kind"] != "resp":
+                conn.execute(
+                    text("UPDATE sup_task_depts SET kind = 'resp' WHERE id = :id"),
+                    {"id": existing_target["id"]},
+                )
+            conn.execute(
+                text("DELETE FROM sup_task_depts WHERE id = :id"),
+                {"id": line["id"]},
+            )
+        else:
+            conn.execute(
+                text(
+                    "UPDATE sup_task_depts SET"
+                    " dept_id = :td, dept_admin = :da, supervisor_head = NULL,"
+                    " dept_head = :dh, lead_leader = :ll, lead_leaders = :lls,"
+                    " executor = NULL, standard = '', accept_criteria = '',"
+                    " line_status = 'pending_assign'"
+                    " WHERE id = :id"
+                ),
+                {
+                    "td": target_dept_id,
+                    "da": t_admin,
+                    "dh": t_head,
+                    "ll": t_lls[0] if t_lls else None,
+                    "lls": json.dumps(t_lls, ensure_ascii=False),
+                    "id": line["id"],
+                },
+            )
+
+        _ensure_branch_events_table(conn)
+        conn.execute(
+            text(
+                "UPDATE sup_branch_events SET resolved_at = :now"
+                " WHERE task_id = :t AND from_dept_id = :fd AND action = 'return_inspector' AND resolved_at IS NULL"
+            ),
+            {"now": now_iso, "t": task_id, "fd": dept_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO sup_branch_events"
+                " (task_id, from_dept_id, to_dept_id, branch_kind, action, actor, comment, resolved_at, created_at)"
+                " VALUES (:t, :fd, :td, :bk, 'transfer_dept', :u, :cm, :now, :now)"
+            ),
+            {
+                "t": task_id,
+                "fd": dept_id,
+                "td": target_dept_id,
+                "bk": line["kind"],
+                "u": actor,
+                "cm": comment,
+                "now": now_iso,
+            },
+        )
+
+        updated_lines = [dict(l) for l in _task_lines(conn, task_id)]
+        if updated_lines:
+            p0 = next((l for l in updated_lines if l["kind"] == "resp"), updated_lines[0])
+            p0_lls = line_leaders(p0) if cat_fields.get("lead_leader", True) else []
+            lei = _compute_lead_eq_issue(
+                cat_fields, _task_issue_leaders(cat_fields, task), updated_lines
+            )
+            conn.execute(
+                text(
+                    "UPDATE sup_tasks SET dept_id = :did, dept_admin = :da, dept_head = :dh,"
+                    " lead_leader = :ll, executor = :ex, lead_eq_issue = :lei WHERE id = :t"
+                ),
+                {
+                    "did": p0["dept_id"],
+                    "da": p0["dept_admin"],
+                    "dh": p0["dept_head"],
+                    "ll": p0_lls[0] if p0_lls else None,
+                    "ex": p0.get("executor") or None,
+                    "lei": lei,
+                    "t": task_id,
+                },
+            )
+        recompute_task_aggregates(conn, task_id)
+        _advance_accept_convergence(conn, task_id)
+    return {
+        "ok": True,
+        "target_dept_id": target_dept_id,
+        "target_dept_name": target_dept["name"],
+    }
+
+
+def _sync_plan_similar_links(
+    conn,
+    task,
+    actor: str,
+    similar_codes,
+    *,
+    inspectors_set: set[str],
+    dept_roles_actor: dict,
+    is_prin_actor: bool,
+    replace_existing: bool = False,
+) -> None:
+    if not isinstance(similar_codes, list):
+        return
+    if not similar_codes and not replace_existing:
+        return
+    wanted_pairs: set[tuple[str, str]] = set()
+    for oc in similar_codes:
+        oc_str = str(oc or "").strip()
+        if not oc_str:
+            continue
+        other_t = _find_task_by_code_or_display(conn, oc_str)
+        if other_t and other_t["code"] != task["code"]:
+            o_lines = _task_lines(conn, other_t["id"])
+            if _task_visible(
+                other_t,
+                actor,
+                inspectors_set,
+                dept_roles_actor,
+                {ol["dept_id"] for ol in o_lines},
+                _task_people(other_t, o_lines),
+                is_principal=is_prin_actor,
+            ):
+                ca, cb = sorted((task["code"], other_t["code"]))
+                wanted_pairs.add((ca, cb))
+    if replace_existing:
+        existing_rows = conn.execute(
+            text(
+                "SELECT code_a, code_b FROM sup_task_links"
+                " WHERE (code_a = :c OR code_b = :c) AND reason = '落实环节关联' AND created_by = :u"
+            ),
+            {"c": task["code"], "u": actor},
+        ).mappings().all()
+        for er in existing_rows:
+            pair = (er["code_a"], er["code_b"])
+            if pair not in wanted_pairs:
+                conn.execute(
+                    text("DELETE FROM sup_task_links WHERE code_a = :a AND code_b = :b"),
+                    {"a": pair[0], "b": pair[1]},
+                )
+    for ca, cb in wanted_pairs:
+        conn.execute(
+            text(
+                "INSERT INTO sup_task_links (code_a, code_b, reason, created_by)"
+                " VALUES (:a, :b, '落实环节关联', :u)"
+                " ON CONFLICT (code_a, code_b) DO NOTHING"
+            ),
+            {"a": ca, "b": cb, "u": actor},
+        )
+
+
+async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
+    """1.2 第 2 步 · 具体执行人确认完成标准（支持 draft=true 暂存草稿，或正式提交触发第 3 步顺延审批）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    body = await request.json()
+    is_draft = bool(body.get("draft", False))
     standard = str(body.get("standard") if "standard" in body else body.get("accept_criteria") or "").strip()
     deadline = str(body.get("deadline") or "").strip()
     freq = str(body.get("freq") or body.get("feedback_freq") or "").strip()
+    has_similar_key = "similar_codes" in body
     similar_codes = body.get("similar_codes") or []
 
-    if not deadline or not _safe_date(deadline):
-        return JSONResponse({"error": "请填写合法的完成时限（YYYY-MM-DD）"}, status_code=400)
-    if freq not in VALID_FREQS:
-        return JSONResponse({"error": "反馈频率须为 按周(weekly) / 按月(monthly) / 按季(quarterly)"}, status_code=400)
+    if is_draft:
+        if deadline and not _safe_date(deadline):
+            return JSONResponse({"error": "请填写合法的完成时限（YYYY-MM-DD）"}, status_code=400)
+        if freq and freq not in VALID_FREQS:
+            return JSONResponse({"error": "反馈频率须为 按周(weekly) / 按月(monthly) / 按季(quarterly)"}, status_code=400)
+    else:
+        if not deadline or not _safe_date(deadline):
+            return JSONResponse({"error": "请填写合法的完成时限（YYYY-MM-DD）"}, status_code=400)
+        if freq not in VALID_FREQS:
+            return JSONResponse({"error": "反馈频率须为 按周(weekly) / 按月(monthly) / 按季(quarterly)"}, status_code=400)
 
     is_insp = _is_inspector(actor)
+    need_link_sync = bool(has_similar_key or (isinstance(similar_codes, list) and similar_codes))
+    inspectors_set = _inspectors() if need_link_sync else set()
+    dept_roles_actor = _my_dept_roles(actor) if need_link_sync else {}
+    is_prin_actor = _is_principal(actor) if need_link_sync else False
     with engine.begin() as conn:
         task = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
@@ -2351,21 +2998,93 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
         ).mappings().first()
         if not line:
             return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
-        if line["line_status"] == "pending_assign" or not line.get("executor"):
-            return JSONResponse({"error": "请先由部门负责人指派具体执行人后再提交落实方案"}, status_code=409)
-        if line["executor"] != actor and not is_insp:
-            return JSONResponse({"error": "仅本支线具体执行人可提交落实方案"}, status_code=403)
+        if line["line_status"] in ("pending_assign", "returned_inspector") or not line.get("executor"):
+            return JSONResponse({"error": "请先由部门负责人指派具体执行人后再确认完成标准"}, status_code=409)
+        can_proxy_plan = (
+            actor in (line.get("dept_head"), line.get("dept_admin"))
+            or dept_id in _my_dept_roles(actor)
+        )
+        if line["executor"] != actor and not can_proxy_plan and not is_insp:
+            return JSONResponse({"error": "仅本支线具体执行人、部门管理员或部门负责人可保存或提交完成标准"}, status_code=403)
         if line["line_status"] not in ("pending_plan", "rejected"):
-            return JSONResponse({"error": "本支线方案已提交审批，请勿重复提交"}, status_code=409)
+            return JSONResponse({"error": "本支线完成标准已提交审核，请勿重复提交"}, status_code=409)
 
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
-        if cat_fields.get("standard", True) and not standard:
-            return JSONResponse({"error": "该任务类别要求填写量化「完成标准」"}, status_code=400)
         if not cat_fields.get("standard", True):
             standard = ""
-        if cat_fields.get("dept_head", True) and not line.get("dept_head"):
-            return JSONResponse({"error": "本支线尚未配置部门负责人，无法提交审批"}, status_code=400)
+
+        if is_draft:
+            eff_dl = deadline if "deadline" in body else (line["deadline"] or "")
+            eff_fq = freq if freq in VALID_FREQS else (line["freq"] if line.get("freq") in VALID_FREQS else "weekly")
+            conn.execute(
+                text(
+                    "UPDATE sup_task_depts SET"
+                    " standard = :std, accept_criteria = :std, deadline = :dl,"
+                    " freq = :fq, feedback_freq = :fq"
+                    " WHERE id = :id"
+                ),
+                {
+                    "std": standard,
+                    "dl": eff_dl,
+                    "fq": eff_fq,
+                    "id": line["id"],
+                },
+            )
+            if has_similar_key:
+                _sync_plan_similar_links(
+                    conn,
+                    task,
+                    actor,
+                    similar_codes,
+                    inspectors_set=inspectors_set,
+                    dept_roles_actor=dept_roles_actor,
+                    is_prin_actor=is_prin_actor,
+                    replace_existing=True,
+                )
+            if task["dept_id"] == dept_id:
+                conn.execute(
+                    text(
+                        "UPDATE sup_tasks SET accept_criteria = :std, feedback_freq = :fq"
+                        " WHERE id = :t"
+                    ),
+                    {"std": standard, "fq": eff_fq, "t": task_id},
+                )
+            recompute_task_aggregates(conn, task_id, sync_deadline=bool(eff_dl))
+            return {
+                "ok": True,
+                "draft": True,
+                "line_status": line["line_status"],
+                "task_stage": task["stage"],
+            }
+
+        if cat_fields.get("standard", True) and not standard:
+            return JSONResponse({"error": "请填写量化可核验的「完成标准」"}, status_code=400)
+
+        eff_line = dict(line)
+        if cat_fields.get("dept_head", True) and not eff_line.get("dept_head"):
+            d_roles = {}
+            if sa.inspect(conn).has_table("dept_roles"):
+                d_roles = {
+                    r["role"]: r["username"]
+                    for r in conn.execute(
+                        text("SELECT role, username FROM dept_roles WHERE dept_id = :d"),
+                        {"d": dept_id},
+                    ).mappings().all()
+                    if r.get("username")
+                }
+            auto_dh = d_roles.get("head") or None
+            if auto_dh:
+                eff_line["dept_head"] = auto_dh
+                conn.execute(
+                    text("UPDATE sup_task_depts SET dept_head = :dh WHERE id = :id"),
+                    {"dh": auto_dh, "id": line["id"]},
+                )
+                if task["dept_id"] == dept_id:
+                    conn.execute(
+                        text("UPDATE sup_tasks SET dept_head = COALESCE(dept_head, :dh) WHERE id = :t"),
+                        {"dh": auto_dh, "t": task_id},
+                    )
 
         claimed = conn.execute(
             text(
@@ -2384,47 +3103,28 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
             },
         )
         if claimed.rowcount != 1:
-            return JSONResponse({"error": "本支线方案已提交审批，请勿重复提交"}, status_code=409)
+            return JSONResponse({"error": "本支线完成标准已提交审核，请勿重复提交"}, status_code=409)
 
-        # 绑定勾选的相似任务（以固定 code 双向存储，支持传 display_code 或 code，且仅允许绑定当前用户可见任务）
-        if isinstance(similar_codes, list) and similar_codes:
-            inspectors_set = _inspectors()
-            dept_roles_actor = _my_dept_roles(actor)
-            is_prin_actor = _is_principal(actor)
-            for oc in similar_codes:
-                oc_str = str(oc or "").strip()
-                if not oc_str:
-                    continue
-                other_t = _find_task_by_code_or_display(conn, oc_str)
-                if other_t and other_t["code"] != task["code"]:
-                    o_lines = _task_lines(conn, other_t["id"])
-                    if _task_visible(
-                        other_t,
-                        actor,
-                        inspectors_set,
-                        dept_roles_actor,
-                        {ol["dept_id"] for ol in o_lines},
-                        _task_people(other_t, o_lines),
-                        is_principal=is_prin_actor,
-                    ):
-                        ca, cb = sorted((task["code"], other_t["code"]))
-                        conn.execute(
-                            text(
-                                "INSERT INTO sup_task_links (code_a, code_b, reason, created_by)"
-                                " VALUES (:a, :b, '落实环节关联', :u)"
-                                " ON CONFLICT (code_a, code_b) DO NOTHING"
-                            ),
-                            {"a": ca, "b": cb, "u": actor},
-                        )
+        _sync_plan_similar_links(
+            conn,
+            task,
+            actor,
+            similar_codes,
+            inspectors_set=inspectors_set,
+            dept_roles_actor=dept_roles_actor,
+            is_prin_actor=is_prin_actor,
+            replace_existing=has_similar_key,
+        )
 
-        # 生成本支线第 3 步审批链（同人后置合并：若审批人亦在 issue_leaders 中，留至终审签一次）
-        issue_leaders = _task_issue_leaders(cat_fields, task)
-        raw_pairs = _branch_role_pairs(cat_fields, line)
+        # 生成本支线第 3 步审批链（同人后置合并：若审批人亦在全单汇总把关/终审序列中，留至汇总阶段签一次）
+        all_lines = _task_lines(conn, task_id)
+        summary_pairs = _accept_summary_pairs(cat_fields, task, all_lines)
+        raw_pairs = _branch_role_pairs(cat_fields, eff_line)
 
         step_defs = build_deduped_steps(
             raw_pairs,
-            later_users=set(issue_leaders),
-            later_label="任务下达领导终审",
+            later_users={u for _, u in summary_pairs},
+            later_label="全单汇总把关/终审",
         )
         next_round = (
             conn.execute(
@@ -2471,15 +3171,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
 
 
 def _has_global_task_view(username: str) -> bool:
-    if _is_inspector(username):
-        return True
-    try:
-        if _is_principal(username) or _is_sup_admin(username) or _is_admin(username):
-            return True
-    except Exception as exc:
-        if "no such table" not in str(exc).lower():
-            raise
-    return False
+    return _has_company_view(username)
 
 
 def _allowed_link_depts(username: str) -> set[int]:
@@ -2806,9 +3498,9 @@ def _rebuild_unapproved_chain_steps(
             if not ln:
                 continue
             full_pairs = _branch_role_pairs(cat_fields, ln)
-            later_u = set(issue_leaders)
+            later_u = {u for _, u in _accept_summary_pairs(cat_fields, task_row, all_lines)}
         elif stage == "accept" and step_group == "summary":
-            full_pairs = [("issue_leader", u) for u in issue_leaders]
+            full_pairs = _accept_summary_pairs(cat_fields, task_row, all_lines)
         elif stage == "report":
             ln = line_by_dept.get(dept_id)
             if not ln:
@@ -2928,6 +3620,7 @@ def _sync_task_branches_on_edit(
     )
     desired_ids = {s["dept_id"] for _, s in desired}
 
+    has_events_tbl = sa.inspect(conn).has_table("sup_branch_events")
     # 移除已被取消勾选的支线（作废未交 open 填报与未审步骤，保留历史已交记录）
     for old_did in set(existing_lines.keys()) - desired_ids:
         _void_open_reports(conn, task["id"], old_did)
@@ -2938,6 +3631,14 @@ def _sync_task_branches_on_edit(
             ),
             {"t": task["id"], "d": old_did},
         )
+        if has_events_tbl:
+            conn.execute(
+                text(
+                    "UPDATE sup_branch_events SET resolved_at = :now"
+                    " WHERE task_id = :t AND from_dept_id = :d AND resolved_at IS NULL"
+                ),
+                {"now": _now_iso(), "t": task["id"], "d": old_did},
+            )
         conn.execute(
             text("DELETE FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
             {"t": task["id"], "d": old_did},
@@ -2960,7 +3661,17 @@ def _sync_task_branches_on_edit(
             else:
                 new_exec = raw_ex
             new_ls = cur["line_status"]
-            if new_ls == "pending_assign" and new_exec:
+            if new_ls == "returned_inspector" and not preserve_roles_when_omitted:
+                new_ls = "pending_plan" if new_exec else "pending_assign"
+                if has_events_tbl:
+                    conn.execute(
+                        text(
+                            "UPDATE sup_branch_events SET resolved_at = :now"
+                            " WHERE task_id = :t AND from_dept_id = :d AND resolved_at IS NULL"
+                        ),
+                        {"now": _now_iso(), "t": task["id"], "d": did},
+                    )
+            elif new_ls == "pending_assign" and new_exec:
                 new_ls = "pending_plan"
             elif new_ls == "pending_plan" and not new_exec:
                 new_ls = "pending_assign"
@@ -3299,35 +4010,78 @@ async def sup_update_task(task_id: int, request: Request):
     }
 
 
-async def sup_delete_task(task_id: int, request: Request):
-    """督办专责或督办管理员删除误建任务。"""
-    _, err = _require_inspector_or_admin(request)
-    if err:
-        return err
-    with engine.begin() as conn:
-        t = conn.execute(
-            text("SELECT id, code FROM sup_tasks WHERE id = :i"), {"i": task_id}
-        ).mappings().first()
-        if not t:
-            return JSONResponse({"error": "任务不存在"}, status_code=404)
-        for tbl in (
-            "sup_attachments",
-            "sup_directive_targets",
-            "sup_directives",
-            "sup_report_checks",
-            "sup_steps",
-            "sup_reports",
-            "sup_changes",
-            "sup_assessments",
-            "sup_task_depts",
-        ):
+def _delete_task_cascade(conn, task_id: int, existing_tbls: set[str] | None = None) -> bool:
+    t = conn.execute(
+        text("SELECT id, code FROM sup_tasks WHERE id = :i"), {"i": task_id}
+    ).mappings().first()
+    if not t:
+        return False
+    tbls = existing_tbls if existing_tbls is not None else set(sa.inspect(conn).get_table_names())
+    for tbl in (
+        "sup_attachments",
+        "sup_directive_targets",
+        "sup_directives",
+        "sup_leader_reports",
+        "sup_branch_events",
+        "sup_report_checks",
+        "sup_steps",
+        "sup_reports",
+        "sup_changes",
+        "sup_assessments",
+        "sup_task_depts",
+    ):
+        if tbl in tbls:
             conn.execute(text(f"DELETE FROM {tbl} WHERE task_id = :i"), {"i": task_id})
+    if "sup_task_links" in tbls:
         conn.execute(
             text("DELETE FROM sup_task_links WHERE code_a = :c OR code_b = :c"),
             {"c": t["code"]},
         )
-        conn.execute(text("DELETE FROM sup_tasks WHERE id = :i"), {"i": task_id})
+    conn.execute(text("DELETE FROM sup_tasks WHERE id = :i"), {"i": task_id})
+    return True
+
+
+async def sup_delete_task(task_id: int, request: Request):
+    """督办专责或督办管理员删除误建或历史测试任务。"""
+    _, err = _require_inspector_or_admin(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        if not _delete_task_cascade(conn, task_id):
+            return JSONResponse({"error": "任务不存在"}, status_code=404)
     return {"ok": True}
+
+
+async def sup_batch_delete_tasks(request: Request):
+    """督办专责或督办管理员批量删除已入库或历史归档任务。"""
+    _, err = _require_inspector_or_admin(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    raw_ids = body.get("task_ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return JSONResponse({"error": "请至少选择一条要删除的任务"}, status_code=400)
+    clean_ids: list[int] = []
+    for raw in raw_ids:
+        try:
+            tid = int(raw)
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "任务 ID 格式非法"}, status_code=400)
+        if tid > 0 and tid not in clean_ids:
+            clean_ids.append(tid)
+    if not clean_ids:
+        return JSONResponse({"error": "请至少选择一条要删除的任务"}, status_code=400)
+
+    deleted_count = 0
+    with engine.begin() as conn:
+        tbls = set(sa.inspect(conn).get_table_names())
+        for tid in clean_ids:
+            if _delete_task_cascade(conn, tid, tbls):
+                deleted_count += 1
+    return {"ok": True, "deleted_count": deleted_count}
 
 
 # ==================== 2.2 执行人发起任务变更（标准 / 时限 / 频率 + 可选附件） ====================
@@ -3380,8 +4134,12 @@ async def sup_change_create(task_id: int, request: Request):
         )
         if not line:
             return JSONResponse({"error": "未找到对应的部门办理支线"}, status_code=404)
-        if line["executor"] != actor and line["dept_id"] not in member_depts:
-            return JSONResponse({"error": "仅本支线执行人或部门成员可发起变更申请"}, status_code=403)
+        if (
+            line["executor"] != actor
+            and actor not in (line.get("dept_head"), line.get("dept_admin"))
+            and line["dept_id"] not in member_depts
+        ):
+            return JSONResponse({"error": "仅本支线执行人、部门管理员或部门负责人可发起变更申请"}, status_code=403)
         if line["line_status"] != "active":
             return JSONResponse({"error": "该部门支线已结项或未在办，无法申请变更"}, status_code=409)
 
@@ -3396,9 +4154,10 @@ async def sup_change_create(task_id: int, request: Request):
 
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
-        raw_pairs = _branch_role_pairs(cat_fields, line) + [
-            ("issue_leader", u) for u in _task_issue_leaders(cat_fields, task)
-        ]
+        raw_pairs = (
+            _branch_role_pairs(cat_fields, line)
+            + [("issue_leader", u) for u in _task_issue_leaders(cat_fields, task)]
+        )
         step_defs = build_deduped_steps(raw_pairs)
 
         ch_id = conn.execute(
@@ -3474,8 +4233,62 @@ def _apply_approved_change(conn, change_id: int) -> None:
 # ==================== 领导最新要求双推机制 & 2.3 任务考核 ====================
 
 
+def _insert_directive_targets(
+    conn,
+    *,
+    directive_id: int,
+    task_id: int,
+    actor: str,
+    author_role: str,
+    task,
+    lines: list,
+    cat_fields: dict,
+) -> None:
+    """按层级职责链推送领导最新要求（排除下达人自身，同人保留最高职责标签去重）：
+    - 任务下达领导/主要负责人下达：推送【牵头领导 + 部门负责人 + 具体执行人 + 督办专责】；
+    - 牵头/分管领导下达：推送【部门负责人 + 具体执行人 + 督办专责】；
+    - 督办专责下达催办要求：推送【部门负责人 + 具体执行人】。
+    """
+    ordered_targets: list[tuple[str, str]] = []
+    if author_role in ("principal", "issue_leader"):
+        for u in _task_primary_lead_leaders(cat_fields, lines, task):
+            ordered_targets.append((u, "lead_leader"))
+        for l in lines:
+            for u in line_leaders(l):
+                ordered_targets.append((u, "lead_leader"))
+
+    for l in lines:
+        if l.get("dept_head"):
+            ordered_targets.append((l["dept_head"], "dept_head"))
+        if l.get("dept_admin"):
+            ordered_targets.append((l["dept_admin"], "dept_admin"))
+        exec_u = l.get("executor")
+        if exec_u:
+            ordered_targets.append((exec_u, "executor"))
+
+    insp_rows = conn.execute(
+        text("SELECT username FROM platform_roles WHERE role = 'inspector'")
+    ).scalars().all()
+    for insp_u in insp_rows:
+        ordered_targets.append((insp_u, "inspector"))
+
+    seen_u: set[str] = {actor}
+    for u, trole in ordered_targets:
+        u_clean = str(u or "").strip()
+        if not u_clean or u_clean in seen_u:
+            continue
+        seen_u.add(u_clean)
+        conn.execute(
+            text(
+                "INSERT INTO sup_directive_targets (directive_id, task_id, username, target_role)"
+                " VALUES (:did, :tid, :u, :r) ON CONFLICT DO NOTHING"
+            ),
+            {"did": directive_id, "tid": task_id, "u": u_clean, "r": trole},
+        )
+
+
 async def sup_directive_create(task_id: int, request: Request):
-    """领导随时追加最新要求（双推机制：同时直推「督办专责」与各支线「具体执行人」待办，各自独立点知晓消除）。"""
+    """领导随时追加最新要求（按科层责任链同步直推牵头领导、部门负责人、具体执行人与督办专责）。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -3494,6 +4307,8 @@ async def sup_directive_create(task_id: int, request: Request):
         if not task:
             return JSONResponse({"error": "任务不存在"}, status_code=404)
         lines = _task_lines(conn, task_id)
+        cat = get_category_row(conn, task["category_id"])
+        cat_fields = (cat or {}).get("config", {}).get("fields", {})
 
         role = None
         if is_prin or task["principal"] == actor:
@@ -3522,27 +4337,171 @@ async def sup_directive_create(task_id: int, request: Request):
             {"t": task_id, "a": actor, "r": role, "x": txt, "now": _now_iso()},
         ).scalar()
 
-        # 双推目标集：① 全体督办专责；② 各主办与配合支线的具体执行人（若尚未派执行人则推该支线负责人/管理员）
-        inspectors = _inspectors()
-        for insp_u in inspectors:
-            conn.execute(
-                text(
-                    "INSERT INTO sup_directive_targets (directive_id, task_id, username, target_role)"
-                    " VALUES (:did, :tid, :u, 'inspector') ON CONFLICT DO NOTHING"
-                ),
-                {"did": did, "tid": task_id, "u": insp_u},
-            )
-        for l in lines:
-            target_u = l.get("executor") or l.get("dept_head") or l.get("dept_admin")
-            if target_u:
-                conn.execute(
-                    text(
-                        "INSERT INTO sup_directive_targets (directive_id, task_id, username, target_role)"
-                        " VALUES (:did, :tid, :u, 'executor') ON CONFLICT DO NOTHING"
-                    ),
-                    {"did": did, "tid": task_id, "u": target_u},
-                )
+        _insert_directive_targets(
+            conn,
+            directive_id=int(did),
+            task_id=task_id,
+            actor=actor,
+            author_role=role,
+            task=task,
+            lines=lines,
+            cat_fields=cat_fields,
+        )
     return {"ok": True, "id": did}
+
+
+async def sup_leader_report_create(task_id: int, request: Request):
+    """牵头领导（分管领导）随时向任务下达领导（大领导）发起阶段专报（推送大领导待办审阅并在详情留痕）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    body = await request.json()
+    summary = str(body.get("summary") or body.get("note") or body.get("text") or "").strip()
+    attachments = body.get("attachments") or []
+    if not summary:
+        return JSONResponse({"error": "请填写向任务下达领导汇报的内容"}, status_code=400)
+
+    is_insp = _is_inspector(actor)
+    my_ldr_depts = _my_leader_depts(actor)
+    with engine.begin() as conn:
+        _ensure_leader_reports_table(conn)
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+        if not task:
+            return JSONResponse({"error": "任务不存在"}, status_code=404)
+        if task["stage"] == "archived":
+            return JSONResponse({"error": "已归档任务无需提交阶段汇报"}, status_code=409)
+
+        lines = _task_lines(conn, task_id)
+        cat = get_category_row(conn, task["category_id"])
+        cat_fields = (cat or {}).get("config", {}).get("fields", {})
+        task_lls = _task_primary_lead_leaders(cat_fields, lines, task)
+        involved_depts = {l["dept_id"] for l in lines}
+
+        is_allowed = bool(
+            actor in task_lls
+            or any(actor in line_leaders(l) for l in lines)
+            or (involved_depts & my_ldr_depts)
+            or is_insp
+        )
+        if not is_allowed:
+            return JSONResponse(
+                {"error": "仅本任务牵头领导（分管领导）或督办专责可向任务下达领导发起阶段汇报"},
+                status_code=403,
+            )
+
+        targets = _task_issue_leaders(cat_fields, task)
+        if not targets and task.get("principal"):
+            targets = [task["principal"]]
+        if not targets:
+            pol_ils = _get_leader_policy(conn=conn).get("effective_default_issue_leaders") or []
+            targets = _clean_user_list(pol_ils)
+        if not targets:
+            return JSONResponse(
+                {"error": "当前任务尚未配置任务下达领导，请先指定任务下达领导"},
+                status_code=400,
+            )
+
+        now_iso = _now_iso()
+        lr_id = conn.execute(
+            text(
+                "INSERT INTO sup_leader_reports"
+                " (task_id, author, target_leaders, summary, status, reply_comment, created_at)"
+                " VALUES (:t, :a, :tl, :s, 'pending', '', :now) RETURNING id"
+            ),
+            {
+                "t": task_id,
+                "a": actor,
+                "tl": json.dumps(targets, ensure_ascii=False),
+                "s": summary,
+                "now": now_iso,
+            },
+        ).scalar()
+        _save_attachments(
+            conn,
+            task_id=task_id,
+            task_code=task["code"],
+            entity_type="leader_report",
+            entity_id=int(lr_id),
+            attachments=attachments,
+            uploaded_by=actor,
+        )
+    return {"ok": True, "id": lr_id, "target_leaders": targets}
+
+
+async def sup_leader_report_review(report_id: int, request: Request):
+    """任务下达领导（大领导）审阅牵头领导阶段汇报（支持可选将批复意见同步转为最新要求下发全链路）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    reply_comment = str((body or {}).get("reply_comment") or (body or {}).get("comment") or "").strip()
+    sync_directive = bool((body or {}).get("sync_directive", False))
+
+    is_prin = _is_principal(actor)
+    with engine.begin() as conn:
+        _ensure_leader_reports_table(conn)
+        lr = conn.execute(
+            text("SELECT * FROM sup_leader_reports WHERE id = :i"),
+            {"i": report_id},
+        ).mappings().first()
+        if not lr:
+            return JSONResponse({"error": "阶段汇报记录不存在"}, status_code=404)
+        targets = _jload_list(lr.get("target_leaders"))
+        if actor not in targets and not is_prin:
+            return JSONResponse({"error": "仅任务下达领导或单位主要负责人可审阅该阶段汇报"}, status_code=403)
+        if lr["status"] != "pending":
+            return JSONResponse({"error": "该阶段汇报已审阅处理"}, status_code=409)
+
+        now_iso = _now_iso()
+        eff_reply = reply_comment or "已审阅知悉"
+        conn.execute(
+            text(
+                "UPDATE sup_leader_reports SET status = 'reviewed',"
+                " reply_comment = :rc, replied_by = :u, replied_at = :now"
+                " WHERE id = :i"
+            ),
+            {"rc": eff_reply, "u": actor, "now": now_iso, "i": report_id},
+        )
+
+        directive_id = None
+        if sync_directive and reply_comment:
+            task = conn.execute(
+                text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": lr["task_id"]}
+            ).mappings().first()
+            if task:
+                lines = _task_lines(conn, lr["task_id"])
+                cat = get_category_row(conn, task["category_id"])
+                cat_fields = (cat or {}).get("config", {}).get("fields", {})
+                role_code = "principal" if is_prin else "issue_leader"
+                directive_id = conn.execute(
+                    text(
+                        "INSERT INTO sup_directives (task_id, author, role, text, created_at)"
+                        " VALUES (:t, :a, :r, :x, :now) RETURNING id"
+                    ),
+                    {
+                        "t": lr["task_id"],
+                        "a": actor,
+                        "r": role_code,
+                        "x": reply_comment,
+                        "now": now_iso,
+                    },
+                ).scalar()
+                _insert_directive_targets(
+                    conn,
+                    directive_id=int(directive_id),
+                    task_id=lr["task_id"],
+                    actor=actor,
+                    author_role=role_code,
+                    task=task,
+                    lines=lines,
+                    cat_fields=cat_fields,
+                )
+    return {"ok": True, "id": report_id, "directive_id": directive_id}
 
 
 def sup_directive_ack(directive_id: int, request: Request):
@@ -4287,7 +5246,9 @@ def _my_todos(name: str) -> list[dict]:
             for r in conn.execute(text("SELECT id, name FROM departments")).all()
         }
 
-        # 1. 1.2 派单指派 & 方案填报
+        # 1. 1.2 派单指派 / 确认完成标准 / 错派退回重派
+        is_insp_me = _is_inspector(name)
+        has_ev_tbl = sa.inspect(conn).has_table("sup_branch_events")
         pending_lines = conn.execute(
             text(
                 "SELECT d.*, t.code, t.title, t.category_id, t.stage,"
@@ -4296,7 +5257,7 @@ def _my_todos(name: str) -> list[dict]:
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
                 " WHERE t.stage = 'pending_accept'"
-                " AND d.line_status IN ('pending_assign', 'pending_plan')"
+                " AND d.line_status IN ('pending_assign', 'pending_plan', 'rejected', 'returned_inspector')"
                 " ORDER BY d.id DESC"
             )
         ).mappings().all()
@@ -4325,7 +5286,7 @@ def _my_todos(name: str) -> list[dict]:
                             "branch_kind": l["kind"],
                         }
                     )
-            elif l["line_status"] == "pending_plan":
+            elif l["line_status"] in ("pending_plan", "rejected"):
                 if l.get("executor") == name:
                     todos.append(
                         {
@@ -4341,6 +5302,36 @@ def _my_todos(name: str) -> list[dict]:
                             "deadline": l["deadline"] or "",
                         }
                     )
+            elif l["line_status"] == "returned_inspector" and is_insp_me:
+                ret_cm = ""
+                ret_by = ""
+                if has_ev_tbl:
+                    ev_row = conn.execute(
+                        text(
+                            "SELECT actor, comment FROM sup_branch_events"
+                            " WHERE task_id = :t AND from_dept_id = :d AND action = 'return_inspector'"
+                            " ORDER BY id DESC LIMIT 1"
+                        ),
+                        {"t": l["task_id"], "d": l["dept_id"]},
+                    ).mappings().first()
+                    if ev_row:
+                        ret_cm = ev_row["comment"] or ""
+                        ret_by = ev_row["actor"] or ""
+                todos.append(
+                    {
+                        "kind": "branch_returned",
+                        "task_id": l["task_id"],
+                        "code": l["code"],
+                        "display_code": t_disp,
+                        "title": l["title"],
+                        "category_id": l["category_id"],
+                        "dept_id": l["dept_id"],
+                        "dept_name": dnm,
+                        "branch_kind": l["kind"],
+                        "bounced_comment": ret_cm,
+                        "bounced_by": ret_by,
+                    }
+                )
 
         # 2. 2.1 定时周期填报（仅限 active 支线的 open 填报单；同支线多期未交合并为单条待办）
         open_reps = conn.execute(
@@ -4397,6 +5388,84 @@ def _my_todos(name: str) -> list[dict]:
                     "dept_id": primary_rp["dept_id"],
                     "dept_name": dept_names.get(primary_rp["dept_id"], ""),
                     "branch_kind": primary_rp["branch_kind"],
+                }
+            )
+
+        # 补充检测：若某 active 支线在当前自然周期（周/月/季）内尚无 open/flow/已交记录，即时纳入执行人「待我办理」（填后即消，下周期首日再推）
+        today_d = today_cn()
+        my_active_lines = conn.execute(
+            text(
+                "SELECT d.task_id, d.dept_id, d.kind AS branch_kind, d.freq, d.executor,"
+                " t.code, t.title, t.category_id,"
+                " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                " t.seq_no AS task_seq_no, t.seq AS task_seq"
+                " FROM sup_task_depts d"
+                " JOIN sup_tasks t ON t.id = d.task_id"
+                " WHERE t.stage = 'active' AND d.line_status = 'active'"
+                " AND NOT EXISTS ("
+                "   SELECT 1 FROM sup_steps s"
+                "   WHERE s.task_id = t.id AND s.stage = 'completion'"
+                "   AND s.status IN ('active', 'pending')"
+                " )"
+                " ORDER BY d.id DESC"
+            )
+        ).mappings().all()
+        for al in my_active_lines:
+            key = (al["task_id"], al["dept_id"])
+            if key in grouped_open:
+                continue
+            if not (al["executor"] == name or (not al["executor"] and al["dept_id"] in member_depts)):
+                continue
+            freq = al["freq"] if al["freq"] in VALID_FREQS else "weekly"
+            p_start, p_end = period_bounds_for_date(freq, today_d)
+            has_covered = conn.execute(
+                text(
+                    "SELECT 1 FROM sup_reports"
+                    " WHERE task_id = :t AND dept_id = :d AND status != 'voided'"
+                    " AND ("
+                    "   status = 'flow'"
+                    "   OR (status = 'open' AND period_start <= :e AND period_end >= :s)"
+                    "   OR ("
+                    "     submitted_at IS NOT NULL"
+                    "     AND ("
+                    "       (period_start >= :s AND period_start <= :e)"
+                    "       OR (SUBSTR(submitted_at, 1, 10) >= :s AND SUBSTR(submitted_at, 1, 10) <= :e)"
+                    "     )"
+                    "   )"
+                    " )"
+                    " LIMIT 1"
+                ),
+                {"t": al["task_id"], "d": al["dept_id"], "s": p_start, "e": p_end},
+            ).first()
+            if has_covered:
+                continue
+            al_disp = format_display_code(
+                {
+                    "id": al["task_id"],
+                    "seq_no": al["task_seq_no"] or al["task_seq"],
+                    "assign_date": al["task_assign_date"],
+                    "created_at": al["task_created_at"],
+                }
+            )
+            todos.append(
+                {
+                    "kind": "report_fill",
+                    "task_id": al["task_id"],
+                    "code": al["code"],
+                    "display_code": al_disp,
+                    "title": al["title"],
+                    "category_id": al["category_id"],
+                    "report_id": None,
+                    "period_kind": freq,
+                    "period_start": p_start,
+                    "period_end": p_end,
+                    "late": False,
+                    "late_count": 0,
+                    "periods_count": 1,
+                    "open_reports": [],
+                    "dept_id": al["dept_id"],
+                    "dept_name": dept_names.get(al["dept_id"], ""),
+                    "branch_kind": al["branch_kind"],
                 }
             )
 
@@ -4462,6 +5531,47 @@ def _my_todos(name: str) -> list[dict]:
                     "score_required": bool(s["stage"] == "completion" and not has_later),
                 }
             )
+
+        # 3b. 牵头领导提交的阶段专报待任务下达领导审阅
+        if sa.inspect(conn).has_table("sup_leader_reports"):
+            is_prin_me = _is_principal(name)
+            pend_lrs = conn.execute(
+                text(
+                    "SELECT lr.*, t.code, t.title, t.category_id,"
+                    " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                    " t.seq_no AS task_seq_no, t.seq AS task_seq"
+                    " FROM sup_leader_reports lr"
+                    " JOIN sup_tasks t ON t.id = lr.task_id"
+                    " WHERE lr.status = 'pending' AND t.stage != 'archived'"
+                    " ORDER BY lr.id DESC"
+                )
+            ).mappings().all()
+            for lr in pend_lrs:
+                targets = _jload_list(lr.get("target_leaders"))
+                if name not in targets and not is_prin_me:
+                    continue
+                lr_disp = format_display_code(
+                    {
+                        "id": lr["task_id"],
+                        "seq_no": lr["task_seq_no"] or lr["task_seq"],
+                        "assign_date": lr["task_assign_date"],
+                        "created_at": lr["task_created_at"],
+                    }
+                )
+                todos.append(
+                    {
+                        "kind": "leader_report_review",
+                        "leader_report_id": lr["id"],
+                        "task_id": lr["task_id"],
+                        "code": lr["code"],
+                        "display_code": lr_disp,
+                        "title": lr["title"],
+                        "category_id": lr["category_id"],
+                        "author": lr["author"],
+                        "summary": lr["summary"] or "",
+                        "created_at": str(lr["created_at"] or ""),
+                    }
+                )
 
         # 4. 领导最新要求双推待知晓
         unacked_dirs = conn.execute(
@@ -4615,12 +5725,12 @@ def _extract_structured_sheet_candidates(
         if not headers:
             continue
 
-        def _col(*keys) -> int:
-            exact = next((i for i, h in enumerate(headers) if h in keys), -1)
+        def _col(*keys, _hdrs=headers) -> int:
+            exact = next((i for i, h in enumerate(_hdrs) if h in keys), -1)
             if exact >= 0:
                 return exact
             return next(
-                (i for i, h in enumerate(headers) if any(k and k in h for k in keys)),
+                (i for i, h in enumerate(_hdrs) if any(k and k in h for k in keys)),
                 -1,
             )
 
@@ -4676,8 +5786,8 @@ def _extract_structured_sheet_candidates(
             present_cols.append("extra")
 
         for row in sh.get("rows") or []:
-            def _val(idx: int) -> str:
-                return str(row[idx] if 0 <= idx < len(row) and row[idx] is not None else "").strip()
+            def _val(idx: int, _row=row) -> str:
+                return str(_row[idx] if 0 <= idx < len(_row) and _row[idx] is not None else "").strip()
 
             title = _val(idx_title)
             if not title:
@@ -4695,6 +5805,16 @@ def _extract_structured_sheet_candidates(
 
             issue_leaders = _resolve_sheet_users(_val(idx_issue), user_lookup) if idx_issue >= 0 else []
             lead_leaders = _resolve_sheet_users(_val(idx_lead), user_lookup) if idx_lead >= 0 else []
+            if not lead_leaders and resp_ids and idx_lead < 0:
+                dept_ldr_map = {
+                    d["id"]: d.get("roles", {}).get("leader")
+                    for d in org_depts
+                    if d.get("roles", {}).get("leader")
+                }
+                for r_did in resp_ids:
+                    ldr = dept_ldr_map.get(r_did)
+                    if ldr and ldr not in lead_leaders:
+                        lead_leaders.append(ldr)
 
             ad_raw = _val(idx_assign)[:10]
             dl_raw = _val(idx_dl)[:10]
@@ -4988,12 +6108,32 @@ async def sup_import_confirm(import_id: int, request: Request):
 
             existing_code_str = str(cand.get("code") or "").strip() or None
             present_f = list(cand.get("_present_fields") or [])
+            cand_has_il = (
+                "issue_leaders" in cand
+                and (
+                    "issue_leaders" in present_f
+                    or bool(cand.get("_issue_custom"))
+                    or bool(cand.get("issue_leaders"))
+                )
+            )
             explicit_ils = (
                 cand.get("issue_leaders")
-                if ("issue_leaders" in cand and ("issue_leaders" in present_f or cand.get("issue_leaders")))
+                if cand_has_il
                 else (body.get("issue_leaders") or [])
             )
-            explicit_lls = cand.get("lead_leaders") or []
+            cand_has_ll = (
+                "lead_leaders" in cand
+                and (
+                    "lead_leaders" in present_f
+                    or bool(cand.get("_lead_custom"))
+                    or bool(cand.get("lead_leaders"))
+                )
+            )
+            explicit_lls = (
+                cand.get("lead_leaders")
+                if cand_has_ll
+                else (body.get("lead_leaders") or [])
+            )
             row_cat = cat
             cand_cat_name = str(cand.get("category_name") or "").strip()
             if cand_cat_name and not existing_code_str:
@@ -5015,12 +6155,24 @@ async def sup_import_confirm(import_id: int, request: Request):
                 "resp_depts": cand.get("resp_depts") or cand.get("resp_branches"),
                 "coop_dept_ids": coop_ids,
                 "coop_depts": cand.get("coop_depts") or cand.get("coop_branches"),
+                "branch_configs": cand.get("branch_configs"),
+                "branch_leaders": cand.get("branch_leaders"),
                 "issue_leaders": explicit_ils,
-                "_issue_leaders_explicit": bool(explicit_ils or "issue_leaders" in present_f),
+                "_issue_leaders_explicit": bool(
+                    explicit_ils
+                    or "issue_leaders" in present_f
+                    or cand.get("_issue_custom")
+                    or body.get("_issue_leaders_explicit")
+                ),
                 "lead_leaders": explicit_lls,
-                "_lead_leaders_explicit": bool(explicit_lls or "lead_leaders" in present_f),
-                "included": cand.get("included", True),
-                "remark": cand.get("remark", ""),
+                "_lead_leaders_explicit": bool(
+                    explicit_lls
+                    or "lead_leaders" in present_f
+                    or cand.get("_lead_custom")
+                    or body.get("_lead_leaders_explicit")
+                ),
+                "included": True,
+                "remark": "",
                 "extra": cand.get("extra") or {},
                 "_import_partial": bool(existing_code_str),
                 "_present_fields": present_f,

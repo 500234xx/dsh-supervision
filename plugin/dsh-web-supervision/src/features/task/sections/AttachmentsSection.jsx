@@ -47,7 +47,7 @@ export function AttachmentsSection({ detail, onPreview }) {
     if (allFiles.length === 0) return null;
 
     return (
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <section className="sup-section-card">
             <div className="q-section-head">
                 <span className="q-section-title">佐证附件 · {allFiles.length} 份</span>
             </div>

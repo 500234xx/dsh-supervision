@@ -19,6 +19,7 @@ export function DictConfigPanel() {
     const [kw, setKw] = useState('');
     const [l1, setL1] = useState('');
     const [l2, setL2] = useState('');
+    const [l3, setL3] = useState('');
     const [sortNo, setSortNo] = useState('100');
     const [busy, setBusy] = useState(false);
 
@@ -26,6 +27,7 @@ export function DictConfigPanel() {
     const [editRow, setEditRow] = useState(null);
     const [editL1, setEditL1] = useState('');
     const [editL2, setEditL2] = useState('');
+    const [editL3, setEditL3] = useState('');
     const [editSortNo, setEditSortNo] = useState('100');
     const [editBusy, setEditBusy] = useState(false);
     const [deletingId, setDeletingId] = useState(null);
@@ -33,7 +35,9 @@ export function DictConfigPanel() {
     const filtered = useMemo(() => {
         const q = kw.trim().toLowerCase();
         if (!q) return dictItems || [];
-        return (dictItems || []).filter((d) => `${d.l1_name} ${d.l2_name}`.toLowerCase().includes(q));
+        return (dictItems || []).filter((d) =>
+            `${d.l1_name || ''} ${d.l2_name || ''} ${d.l3_name || ''}`.toLowerCase().includes(q),
+        );
     }, [dictItems, kw]);
 
     const handleAdd = async (e) => {
@@ -46,9 +50,14 @@ export function DictConfigPanel() {
         try {
             await supApi('/dict', {
                 method: 'POST',
-                body: { l1_name: l1.trim(), l2_name: l2.trim(), sort_no: Number(sortNo) || 100 },
+                body: {
+                    l1_name: l1.trim(),
+                    l2_name: l2.trim(),
+                    l3_name: l3.trim(),
+                    sort_no: Number(sortNo) || 100,
+                },
             });
-            setL2('');
+            setL3('');
             toast?.('已新增分类词条');
             await reload();
         } catch (err) {
@@ -62,6 +71,7 @@ export function DictConfigPanel() {
         setEditRow(row);
         setEditL1(row.l1_name || '');
         setEditL2(row.l2_name || '');
+        setEditL3(row.l3_name || '');
         setEditSortNo(String(row.sort_no ?? 100));
     };
 
@@ -78,6 +88,7 @@ export function DictConfigPanel() {
                 body: {
                     l1_name: editL1.trim(),
                     l2_name: editL2.trim(),
+                    l3_name: editL3.trim(),
                     sort_no: Number(editSortNo) || 100,
                 },
             });
@@ -124,12 +135,17 @@ export function DictConfigPanel() {
 
     const columns = useMemo(
         () => [
-            { key: 'l1_name', title: 'Ⅰ级分类' },
-            { key: 'l2_name', title: 'Ⅱ级分类' },
+            { key: 'l1_name', title: 'Ⅰ级分类', width: '22%' },
+            { key: 'l2_name', title: 'Ⅱ级分类', width: '26%' },
+            {
+                key: 'l3_name',
+                title: 'Ⅲ级分类',
+                render: (row) => (row.l3_name ? <span>{row.l3_name}</span> : <span className="q-muted">—</span>),
+            },
             {
                 key: 'sort_no',
                 title: '排序号',
-                width: 100,
+                width: 96,
                 render: (row) => <span className="q-mono">{row.sort_no}</span>,
             },
             {
@@ -163,8 +179,8 @@ export function DictConfigPanel() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-dict-admin">
             <div className="sup-subhead">
                 <div>
-                    <div className="q-section-title">一、二级标准分类词库</div>
-                    <div className="q-subtle">供手工立项联想与纪要智能抽取自动归类使用</div>
+                    <div className="q-section-title">一、二、三级标准分类词库</div>
+                    <div className="q-subtle">供督办专责手工立项三级级联联想与纪要智能抽取自动归类使用</div>
                 </div>
                 <Button
                     size="sm"
@@ -181,10 +197,13 @@ export function DictConfigPanel() {
                 style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}
             >
                 <Field label="Ⅰ级分类">
-                    <Input value={l1} onChange={(e) => setL1(e.target.value)} placeholder="如：数智赋能" />
+                    <Input value={l1} onChange={(e) => setL1(e.target.value)} placeholder="如：信息" />
                 </Field>
                 <Field label="Ⅱ级分类">
-                    <Input value={l2} onChange={(e) => setL2(e.target.value)} placeholder="如：平台建设" />
+                    <Input value={l2} onChange={(e) => setL2(e.target.value)} placeholder="如：人工智能规模化应用" />
+                </Field>
+                <Field label="Ⅲ级分类（可选）">
+                    <Input value={l3} onChange={(e) => setL3(e.target.value)} placeholder="如：智能运检" />
                 </Field>
                 <Field label="排序号">
                     <Input
@@ -200,7 +219,7 @@ export function DictConfigPanel() {
             </form>
 
             <FileDropzone
-                label="上传 Excel 批量导入或更新分类词库"
+                label="上传 Excel 批量导入或更新一二三级标准分类词库"
                 accept=".xlsx"
                 disabled={busy}
                 onFiles={handleImport}
@@ -209,8 +228,8 @@ export function DictConfigPanel() {
             <SearchInput
                 value={kw}
                 onChange={setKw}
-                placeholder="筛选Ⅰ级或Ⅱ级分类名称…"
-                style={{ width: 260 }}
+                placeholder="筛选Ⅰ级、Ⅱ级或Ⅲ级分类名称…"
+                style={{ width: 280 }}
             />
 
             <DataTable
@@ -243,6 +262,9 @@ export function DictConfigPanel() {
                     </Field>
                     <Field label="Ⅱ级分类" required>
                         <Input value={editL2} onChange={(e) => setEditL2(e.target.value)} />
+                    </Field>
+                    <Field label="Ⅲ级分类（可选）">
+                        <Input value={editL3} onChange={(e) => setEditL3(e.target.value)} />
                     </Field>
                     <Field label="排序号">
                         <Input

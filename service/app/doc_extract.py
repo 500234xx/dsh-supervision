@@ -1,17 +1,25 @@
-"""文档转纯净全文模块（Fail-Loud 去噪规则）。
+"""文档转纯净全文模块（Fail-Loud 去噪规则，复用底座开放文档服务 + 本地离线双模）。
 
-上传的 Word (.docx) / PDF 文件经 MarkItDown 转为文本后：
-1. 彻底剥离内嵌 `data:image/...;base64,...`、Markdown data-URI 图片及 HTML base64 `<img>` 噪音；
-2. 严禁任何硬编码长度截断（如 `[:5000]`），保留完整干净正文送入底座模型网关；
-3. 扫描件或纯图无文字时显式抛出 NoTextExtracted，由调用侧向前端返回可读中文错误。
+上传的 Word (.doc / .docx) / PDF 文件解析规则：
+1. 配置 `DSH_OPEN_API_URL` 时优先调用底座 `POST /api/open/v1/doc/extract`（支持 `.doc` 旧版二进制公文无损转换提取）；
+2. 未配置 `DSH_OPEN_API_URL` 时（离线单测/独立服务），`.docx / .pdf` 使用本地 MarkItDown 或 `python-docx` + `pypdf` 提取；
+3. 彻底剥离内嵌 `data:image/...;base64,...`、Markdown data-URI 图片及 HTML base64 `<img>` 噪音，保留 100% 干净正文；
+4. 扫描件或纯图无文字时显式抛出 NoTextExtracted，由调用侧向前端返回可读中文错误。
 """
 
+import base64
 import io
+import os
 import re
 
-from markitdown import MarkItDown
+import httpx
 
-_DOC_EXTS = {".docx", ".pdf", ".txt", ".md"}
+try:
+    from markitdown import MarkItDown
+except ImportError:  # pragma: no cover - dsh-web-platform:local 离线底座镜像无 markitdown
+    MarkItDown = None  # type: ignore[assignment]
+
+_DOC_EXTS = {".doc", ".docx", ".pdf", ".txt", ".md"}
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _UNSAFE_FS_RE = re.compile(r'[<>:"|?*]+')
 
@@ -68,6 +76,65 @@ def clean_extracted_text(raw: str) -> str:
     return cleaned.strip()
 
 
+def _extract_via_open_gateway(filename: str, data: bytes) -> str | None:
+    open_url = (os.environ.get("DSH_OPEN_API_URL") or "").strip().rstrip("/")
+    if not open_url:
+        return None
+    token = (
+        os.environ.get("DSH_OPEN_API_KEY")
+        or os.environ.get("DSH_SUPERVISION_API_TOKEN")
+        or os.environ.get("DSH_SERVICE_TOKEN")
+        or ""
+    ).strip()
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    safe_name = sanitize_filename(filename, fallback="document.docx")
+    payload = {
+        "filename": safe_name,
+        "content_base64": base64.b64encode(data).decode("ascii"),
+        "include_chunks": False,
+    }
+    resp = httpx.post(
+        f"{open_url}/doc/extract",
+        headers=headers,
+        json=payload,
+        timeout=90,
+    )
+    if resp.status_code != 200:
+        err_msg = ""
+        try:
+            err_msg = str(resp.json().get("error") or "")
+        except Exception:
+            err_msg = (resp.text or "").strip()[:160]
+        raise RuntimeError(err_msg or f"开放文档解析服务返回 HTTP {resp.status_code}")
+    body = resp.json()
+    return str(body.get("markdown") or body.get("text") or "")
+
+
+def _extract_local_office_or_pdf(ext: str | None, data: bytes) -> str:
+    if MarkItDown is not None:
+        md = MarkItDown()
+        result = md.convert(io.BytesIO(data), file_extension=ext)
+        return result.text_content or ""
+    if ext == ".docx":
+        from docx import Document
+
+        doc = Document(io.BytesIO(data))
+        parts: list[str] = [p.text.strip() for p in doc.paragraphs if p.text and p.text.strip()]
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                cells = [c.text.strip().replace("\n", " ") for c in row.cells]
+                if any(cells):
+                    parts.append(" | ".join(cells))
+        return "\n\n".join(parts)
+    if ext == ".pdf":
+        from pypdf import PdfReader
+
+        reader = PdfReader(io.BytesIO(data))
+        pages = [(pg.extract_text() or "").strip() for pg in reader.pages]
+        return "\n\n".join(p for p in pages if p)
+    raise RuntimeError(f"不支持离线本地解析的文件类型：{ext or '未知'}")
+
+
 def extract_text(filename: str, data: bytes) -> str:
     """转成去噪纯文本；转不出文字抛 NoTextExtracted。"""
     ext = (
@@ -77,10 +144,27 @@ def extract_text(filename: str, data: bytes) -> str:
     )
     if ext in (".txt", ".md"):
         raw_text = data.decode("utf-8", errors="replace")
+    elif ext == ".doc":
+        open_url = (os.environ.get("DSH_OPEN_API_URL") or "").strip()
+        if not open_url:
+            raise RuntimeError(
+                "解析旧版 .doc 公文需连接平台开放文档服务（DSH_OPEN_API_URL），请另存为 .docx 后重试或检查平台公共能力状态。"
+            )
+        try:
+            raw_text = _extract_via_open_gateway(filename, data) or ""
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"无法连接平台开放文档解析服务：{exc}") from exc
     else:
-        md = MarkItDown()
-        result = md.convert(io.BytesIO(data), file_extension=ext)
-        raw_text = result.text_content or ""
+        raw_text = ""
+        if (os.environ.get("DSH_OPEN_API_URL") or "").strip():
+            try:
+                via_gw = _extract_via_open_gateway(filename, data)
+                if via_gw is not None:
+                    raw_text = via_gw
+            except httpx.HTTPError:
+                raw_text = ""
+        if not raw_text:
+            raw_text = _extract_local_office_or_pdf(ext, data)
     text = clean_extracted_text(raw_text)
     if not text:
         raise NoTextExtracted(filename)

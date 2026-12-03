@@ -21,7 +21,7 @@ services:
       # 填报质检：直接调模型网关（不经用户实例）
       DSH_LLM_GATEWAY_URL: ${DSH_LLM_GATEWAY_URL}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      DSH_PLATFORM_MODEL: ${DSH_PLATFORM_MODEL:-dsh-default}
+      DSH_DEFAULT_MODEL: ${DSH_DEFAULT_MODEL:-dsh-default}
     networks:
       - internal
     depends_on:

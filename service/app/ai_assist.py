@@ -17,13 +17,14 @@ from sqlalchemy import text
 
 from app.auth_org import (
     _is_inspector,
+    _my_dept_roles,
     _org_map,
     _platform_directory,
     _require_browser,
     _require_inspector,
     _user_member_depts,
 )
-from app.categories import get_category_row, get_l1_l2_dict_rows
+from app.categories import build_dict_hierarchy, get_category_row, get_l1_l2_dict_rows
 from app.db import _jload_list, _now_iso, _safe_date, engine, format_display_code, today_cn
 from app.llm import LLMServiceError, call_gateway_json
 from app.task_actions import current_natural_period
@@ -73,24 +74,133 @@ def _dept_aliases_for_id(org_depts: list[dict]) -> dict[int, set[str]]:
     return aliases
 
 
-def _filter_explicit_depts_in_text(
-    dept_ids: list[int], source_text: str, aliases_by_id: dict[int, set[str]]
-) -> list[int]:
-    """硬规则 4 二次护栏：仅原文明确写出部门全称/简称（或写明「各部门/各中心」）才保留，杜绝模型脑补。"""
-    if not dept_ids or not source_text:
+_LEADING_ENUM_RE = re.compile(
+    r"^\s*(?:会议(?:强调|要求|指出)[，,：:]\s*)?"
+    r"(?:[一二三四五六七八九十百]+是[，,、\s]*|\d+\s*[.、．]\s*|[（(]\d+[)）]\s*|[一二三四五六七八九十]+[、.．]\s*)"
+)
+_EMPHASIS_SPLIT_RE = re.compile(
+    r"(?:^|[。；！？\n])\s*(?:会议(?:强调|要求|指出)[，,：:]\s*)?([一二三四五六七八九十]+是)[，,、\s]*"
+)
+_SECTION_HEADING_RE = re.compile(r"^\s*[一二三四五六七八九十]+[、.．]\s*.{1,24}(?:方面|工作|事项|要求)\s*$")
+_NUMBERED_LINE_RE = re.compile(r"^\s*(?:\d+\s*[.、．]|[（(]\d+[)）])\s*(.+?)\s*$")
+_NON_BODY_HEAD_RE = re.compile(r"^\s*(?:出席|请假|列席|主持|抄送|主送|发至|[（(]此件不公开)")
+
+
+def _strip_enum_prefix(text_val: str) -> str:
+    return _LEADING_ENUM_RE.sub("", str(text_val or "").strip()).strip()
+
+
+def _parse_verbatim_doc_segments(source_text: str) -> list[dict]:
+    """从会议纪要原文中切分出带原始完整文字的条目片段（仅用于大模型抽取后的原文一字不落对齐与重点项判定）。"""
+    if not source_text or not isinstance(source_text, str):
         return []
-    if any(kw in source_text for kw in ("各部门", "各中心", "全体部门")):
+    segments: list[dict] = []
+    for raw_line in source_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if _NON_BODY_HEAD_RE.match(line):
+            break
+        if _SECTION_HEADING_RE.match(line):
+            continue
+
+        emp_matches = list(_EMPHASIS_SPLIT_RE.finditer(line))
+        if emp_matches:
+            for i, m in enumerate(emp_matches):
+                seg_start = m.end()
+                seg_end = emp_matches[i + 1].start() + 1 if i + 1 < len(emp_matches) else len(line)
+                clause = line[seg_start:seg_end].strip()
+                if clause and clause[-1] not in "。；！？" and seg_end <= len(line):
+                    if seg_end < len(line) and line[seg_end - 1] in "。；！？":
+                        clause = clause + line[seg_end - 1]
+                    elif not clause.endswith("。"):
+                        clause = clause + "。"
+                if len(clause) >= 6:
+                    segments.append({"text": clause, "is_emphasis": True})
+            continue
+
+        num_m = _NUMBERED_LINE_RE.match(line)
+        if num_m:
+            body = num_m.group(1).strip()
+            if len(body) >= 6:
+                segments.append({"text": body, "is_emphasis": False})
+            continue
+
+        cn_top_m = re.match(r"^\s*[一二三四五六七八九十]+[、.．]\s*(.+?)\s*$", line)
+        if cn_top_m and len(cn_top_m.group(1).strip()) >= 12:
+            segments.append({"text": cn_top_m.group(1).strip(), "is_emphasis": False})
+    return segments
+
+
+def _cjk_chars_and_bigrams(s: str) -> tuple[set[str], set[str]]:
+    norm = re.sub(r"[\s，。、；：！？“”‘’（）()《》【】—\-·,.!?;:'\"]+", "", s)
+    chars = set(norm)
+    bigrams = {norm[i : i + 2] for i in range(len(norm) - 1)} if len(norm) >= 2 else set()
+    return chars, bigrams
+
+
+def _snap_to_verbatim_segment(
+    llm_title: str,
+    doc_segments: list[dict],
+    used_indices: set[int],
+) -> tuple[str, bool | None]:
+    """将大模型提取的事项与原文自然条目比对，若被缩写或截断则无损还原为 100% 一字不落原文。"""
+    cleaned = _strip_enum_prefix(llm_title)
+    if not cleaned or not doc_segments:
+        return cleaned or llm_title, None
+
+    norm_clean = re.sub(r"\s+", "", cleaned).rstrip("。；")
+    for idx, seg in enumerate(doc_segments):
+        if idx in used_indices:
+            continue
+        seg_norm = re.sub(r"\s+", "", seg["text"]).rstrip("。；")
+        if norm_clean == seg_norm or (len(norm_clean) >= 8 and norm_clean in seg_norm):
+            used_indices.add(idx)
+            return seg["text"], seg["is_emphasis"]
+
+    q_chars, q_bi = _cjk_chars_and_bigrams(cleaned)
+    if not q_chars:
+        return cleaned, None
+
+    best_idx = -1
+    best_score = 0.0
+    for idx, seg in enumerate(doc_segments):
+        if idx in used_indices:
+            continue
+        s_chars, s_bi = _cjk_chars_and_bigrams(seg["text"])
+        if not s_chars:
+            continue
+        char_recall = len(q_chars & s_chars) / len(q_chars)
+        bi_recall = (len(q_bi & s_bi) / len(q_bi)) if q_bi else char_recall
+        score = 0.65 * bi_recall + 0.35 * char_recall
+        if char_recall >= 0.68 and bi_recall >= 0.42 and score > best_score:
+            best_score = score
+            best_idx = idx
+
+    if best_idx >= 0:
+        used_indices.add(best_idx)
+        return doc_segments[best_idx]["text"], doc_segments[best_idx]["is_emphasis"]
+    return cleaned, None
+
+
+def _filter_explicit_depts_in_text(
+    dept_ids: list[int], item_text: str, aliases_by_id: dict[int, set[str]]
+) -> list[int]:
+    """硬规则 4 二次护栏：仅该事项自身原文明确写出具体部门全称/简称（或明确写「各部门/全体部门」）才保留，杜绝把「相关部门、中心」脑补为默认部门。"""
+    if not dept_ids or not item_text:
+        return []
+    if any(kw in item_text for kw in ("各部门", "全体部门")):
         return dept_ids
     kept = []
     for did in dept_ids:
         names = aliases_by_id.get(did, set())
-        if any(nm and nm in source_text for nm in names):
+        if any(nm and nm in item_text for nm in names):
             kept.append(did)
     return kept
 
 
 async def sup_import_ai_extract(import_id: int, request: Request):
-    """1.1 AI 智能提取候选任务（严格执行 6 条硬规则 + Fail-Loud 零兜底）。"""
+    """1.1 AI 智能提取候选任务（100% 原文一字不落 + 三级词库自动归类 + 重点/分项折叠标记 + Fail-Loud 零兜底）。"""
     actor, err = _require_inspector(request)
     if err:
         return err
@@ -119,11 +229,7 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         for d in enabled_depts
     ]
 
-    dict_tree: dict[str, list[str]] = {}
-    for dr in dict_rows:
-        dict_tree.setdefault(dr["l1_name"], [])
-        if dr["l2_name"] not in dict_tree[dr["l1_name"]]:
-            dict_tree[dr["l1_name"]].append(dr["l2_name"])
+    dict_hierarchy = build_dict_hierarchy(dict_rows)
 
     norm = json.loads(r["normalized"] or "{}")
     is_doc = isinstance(norm, dict) and norm.get("kind") == "doc"
@@ -134,22 +240,39 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         else json.dumps(full_source_content, ensure_ascii=False)
     )
 
+    doc_segments = _parse_verbatim_doc_segments(source_plain_text) if is_doc else []
+    use_deterministic_doc_items = bool(is_doc and len(doc_segments) >= 2)
+
     system_prompt = (
         "你是国网信通公司重点工作督办立项智能抽取专家。请严格遵循以下 6 条硬规则从给定全文或表格数据中提取工作任务：\n"
-        "1. 【任务内容拆分】：按语义精准拆分为独立、原子的单条工作事项（title），彻底过滤公文标题、会议时间地点、主持人、参会人员名单及套话背景；\n"
-        "2. 【Ⅰ级与Ⅱ级分类】：优先从给定的 standard_l1_l2_dict 标准词库中匹配最贴切的 l1_name（Ⅰ级分类）和 l2_name（Ⅱ级分类）；若标准词库实在无相似项，请根据事项语义直接生成简练准确的 4~6 字新分类名；\n"
-        "3. 【Ⅲ级分类固定留空】：l3_name 必须始终返回空字符串 \"\"，留交督办专责人工填写；\n"
-        "4. 【责任部门与配合部门】：resp_dept_names（责任/牵头/主办部门）和 coop_dept_names（配合/协办部门）均为字符串数组。仅当原文明确点名某部门（含简称，如技发部→技术发展部、安监部→安全监察部、综合部→综合管理部、平台中心→数字平台架构中心、通信中心/运检中心→通信建设运维中心等）时才填入对应的标准部门全称；原文未明确点名的必须返回空数组 []，严禁猜测或填充默认部门；\n"
-        "5. 【交办时间与完成时限】：assign_date 仅提取原文明确记载的会议召开日或文件印发日（YYYY-MM-DD），deadline 仅提取该事项原文明确写出的完成截止日（YYYY-MM-DD）；原文未明确写出的必须返回空字符串 \"\"，严禁推算或编造默认日期；\n"
+        "1. 【任务内容 100% 原文一字不落（最高铁律，严禁总结缩写）】：彻底过滤公文标题、会议时间地点、主持人、参会/请假名单及通报套话；"
+        "若输入已提供 verbatim_items 列表，必须严格按 verbatim_items 的每一项逐条对应输出（保留相同 index，严禁拆分、合并、遗漏或总结改写 title）；"
+        "对每一条具体工作部署事项，除剥离最开头的序号前缀（如「一是」「二是」「三是」「四是」「1.」「2.」「（1）」）外，"
+        "title 字段必须 **100% 逐字原样照抄原文整句/整段内容（包含前置背景状语、部门简称提法、具体要求及句末句号）**，严禁做任何总结、归纳、改写、缩写或漏字！\n"
+        "2. 【重点强调项标识（is_emphasis）】：凡属纪要开篇「会议强调 / 会议要求：一是…二是…三是…四是…」核心强调部署事项，is_emphasis 设为 true；"
+        "其余各专业章节（如一、安全生产方面 1. 2. …）下的分项任务，is_emphasis 设为 false；\n"
+        "3. 【一、二、三级标准分类自动匹配】：优先从给定的 standard_l1_l2_l3_dict 三级标准词库中匹配最贴切的 l1_name（Ⅰ级分类）、l2_name（Ⅱ级分类）和 l3_name（Ⅲ级分类）；词库无贴切三级项时可留空或生成简练分类名；\n"
+        "4. 【责任部门与配合部门】：resp_dept_names（责任/牵头/主办部门）和 coop_dept_names（配合/协办部门）均为字符串数组。仅当该条事项原文明确点名某具体部门（含简称，如技发部→技术发展部、安监部→安全监察部、综合部→综合管理部、业务中心→数字业务服务中心、平台中心→数字平台架构中心、数运中心→数据资产运营中心、调控中心→调控中心、通信中心→通信建设运维中心、党建部→党委党建部、财务部→财务资产部）时才填入对应的标准部门全称；若原文仅写「相关部门、中心」「相关中心」而未点名具体部门，必须返回空数组 []，严禁猜测填充！\n"
+        "5. 【交办时间与完成时限】：assign_date 仅提取原文明确记载的会议召开日或文件印发日（YYYY-MM-DD），deadline 仅提取该事项原文明确写出的具体截止日（YYYY-MM-DD，若原文仅写「本月」「本月底前」可结合会议召开月份换算为当月最后一天 YYYY-MM-DD，未提及任何时间则必须返回 \"\"）；\n"
         "6. 【输出格式】：严格只返回合法 JSON 数组，格式为：\n"
-        '[{"code":"若原表自带任务编号则保留否则留空","title":"独立事项内容","l1_name":"Ⅰ级分类","l2_name":"Ⅱ级分类","l3_name":"","resp_dept_names":[],"coop_dept_names":[],"assign_date":"","deadline":"","remark":""}]'
+        '[{"index":0,"code":"若原表自带任务编号则保留否则留空","title":"原文一字不落完整内容","is_emphasis":true,"l1_name":"Ⅰ级分类","l2_name":"Ⅱ级分类","l3_name":"Ⅲ级分类","resp_dept_names":[],"coop_dept_names":[],"assign_date":"","deadline":""}]'
     )
     user_payload = {
         "target_category": cat["name"] if cat else "",
-        "standard_l1_l2_dict": dict_tree,
+        "standard_l1_l2_l3_dict": dict_hierarchy,
         "valid_departments": dept_hint_list,
         "source_kind": "document_full_text" if is_doc else "normalized_excel_sheets",
         "source_content": full_source_content,
+        **(
+            {
+                "verbatim_items": [
+                    {"index": idx, "text": seg["text"], "is_emphasis": seg["is_emphasis"]}
+                    for idx, seg in enumerate(doc_segments)
+                ]
+            }
+            if use_deterministic_doc_items
+            else {}
+        ),
     }
 
     try:
@@ -158,27 +281,32 @@ async def sup_import_ai_extract(import_id: int, request: Request):
             system_prompt,
             json.dumps(user_payload, ensure_ascii=False),
             expect_type=list,
-            timeout=90,
-            max_tokens=4096,
+            timeout=120,
+            max_tokens=8192,
         )
     except LLMServiceError as exc:
         return JSONResponse(
             {"error": exc.message, "retryable": True}, status_code=exc.status_code
         )
 
-    cands: list[dict] = []
-    for item in parsed_list:
-        if not isinstance(item, dict):
-            continue
-        title = str(item.get("title") or "").strip()
-        if not title:
-            continue
+    valid_llm_items = [it for it in (parsed_list or []) if isinstance(it, dict)]
+    id_to_name = {d["id"]: d["name"] for d in enabled_depts}
+    id_to_leader = {
+        d["id"]: [d["roles"]["leader"]]
+        for d in enabled_depts
+        if d.get("roles", {}).get("leader")
+    }
+
+    def _build_cand_from_item(item: dict, locked_title: str, locked_emp: bool) -> dict:
         l1 = str(item.get("l1_name") or "").strip()
         l2 = str(item.get("l2_name") or "").strip()
+        l3 = str(item.get("l3_name") or "").strip()
         if not l1 and isinstance(item.get("classify"), list) and item["classify"]:
             l1 = str(item["classify"][0] or "").strip()
             if len(item["classify"]) > 1:
                 l2 = str(item["classify"][1] or "").strip()
+            if len(item["classify"]) > 2:
+                l3 = str(item["classify"][2] or "").strip()
 
         raw_resp = item.get("resp_dept_names") or item.get("dept_names") or []
         raw_coop = item.get("coop_dept_names") or item.get("assist_names") or []
@@ -189,10 +317,10 @@ async def sup_import_ai_extract(import_id: int, request: Request):
             raw_coop if isinstance(raw_coop, list) else [raw_coop], enabled_depts
         )
         if is_doc:
-            resp_ids = _filter_explicit_depts_in_text(resp_ids, source_plain_text, aliases_by_id)
-            coop_ids = _filter_explicit_depts_in_text(coop_ids, source_plain_text, aliases_by_id)
-            bad_resp = [b for b in bad_resp if b in source_plain_text]
-            bad_coop = [b for b in bad_coop if b in source_plain_text]
+            resp_ids = _filter_explicit_depts_in_text(resp_ids, locked_title, aliases_by_id)
+            coop_ids = _filter_explicit_depts_in_text(coop_ids, locked_title, aliases_by_id)
+            bad_resp = [b for b in bad_resp if b in locked_title]
+            bad_coop = [b for b in bad_coop if b in locked_title]
         coop_ids = [d for d in coop_ids if d not in resp_ids]
 
         raw_ad = str(item.get("assign_date") or "").strip()[:10]
@@ -200,26 +328,106 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         assign_date = raw_ad if _safe_date(raw_ad) else ""
         deadline = raw_dl if _safe_date(raw_dl) else ""
 
-        id_to_name = {d["id"]: d["name"] for d in enabled_depts}
-        cands.append(
-            {
-                "code": str(item.get("code") or "").strip(),
-                "title": title,
-                "l1_name": l1,
-                "l2_name": l2,
-                "l3_name": "",  # 硬规则 3：Ⅲ级分类提取时固定留空
-                "resp_dept_ids": resp_ids,
-                "coop_dept_ids": coop_ids,
-                "dept_names": [id_to_name[d] for d in resp_ids if d in id_to_name],
-                "assist_names": [id_to_name[d] for d in coop_ids if d in id_to_name],
-                "unresolved_resp_depts": bad_resp,
-                "unresolved_coop_depts": bad_coop,
-                "assign_date": assign_date,
-                "deadline": deadline,
-                "included": True,
-                "remark": str(item.get("remark") or "").strip(),
-            }
+        default_lls: list[str] = []
+        for r_did in resp_ids:
+            for ldr in id_to_leader.get(r_did, []):
+                if ldr and ldr not in default_lls:
+                    default_lls.append(ldr)
+
+        return {
+            "code": str(item.get("code") or "").strip(),
+            "title": locked_title,
+            "is_emphasis": locked_emp,
+            "l1_name": l1,
+            "l2_name": l2,
+            "l3_name": l3,
+            "resp_dept_ids": resp_ids,
+            "coop_dept_ids": coop_ids,
+            "lead_leaders": default_lls,
+            "dept_names": [id_to_name[d] for d in resp_ids if d in id_to_name],
+            "assist_names": [id_to_name[d] for d in coop_ids if d in id_to_name],
+            "unresolved_resp_depts": bad_resp,
+            "unresolved_coop_depts": bad_coop,
+            "assign_date": assign_date,
+            "deadline": deadline,
+            "included": True,
+            "remark": "",
+        }
+
+    cands: list[dict] = []
+    if use_deterministic_doc_items and valid_llm_items:
+        # 结构化纪要 100% 确定性原文锁定：首次/二次/多次重导均严格与原文自然条目 1:1 对齐，零总结、零截断、零拆碎
+        doc_assign_fallback = next(
+            (
+                str(it.get("assign_date") or "").strip()[:10]
+                for it in valid_llm_items
+                if _safe_date(str(it.get("assign_date") or "").strip()[:10])
+            ),
+            "",
         )
+        by_explicit_idx: dict[int, dict] = {}
+        for it in valid_llm_items:
+            raw_idx = it.get("index")
+            if isinstance(raw_idx, int) and 0 <= raw_idx < len(doc_segments) and raw_idx not in by_explicit_idx:
+                by_explicit_idx[raw_idx] = it
+
+        used_llm_pos: set[int] = set()
+        for seg_idx, seg in enumerate(doc_segments):
+            matched_it: dict | None = None
+            if seg_idx in by_explicit_idx:
+                matched_it = by_explicit_idx[seg_idx]
+                for pos, cand_it in enumerate(valid_llm_items):
+                    if cand_it is matched_it:
+                        used_llm_pos.add(pos)
+                        break
+            else:
+                s_chars, s_bi = _cjk_chars_and_bigrams(seg["text"])
+                best_pos = -1
+                best_sc = -1.0
+                for pos, cand_it in enumerate(valid_llm_items):
+                    if pos in used_llm_pos:
+                        continue
+                    q_txt = _strip_enum_prefix(str(cand_it.get("title") or ""))
+                    q_chars, q_bi = _cjk_chars_and_bigrams(q_txt)
+                    if not q_chars or not s_chars:
+                        continue
+                    c_rec = len(q_chars & s_chars) / len(q_chars)
+                    b_rec = (len(q_bi & s_bi) / len(q_bi)) if q_bi else c_rec
+                    sc = 0.65 * b_rec + 0.35 * c_rec
+                    if sc > best_sc and c_rec >= 0.30:
+                        best_sc = sc
+                        best_pos = pos
+                if best_pos >= 0:
+                    used_llm_pos.add(best_pos)
+                    matched_it = valid_llm_items[best_pos]
+
+            eff_item = dict(matched_it or {})
+            if not eff_item.get("assign_date") and doc_assign_fallback:
+                eff_item["assign_date"] = doc_assign_fallback
+            cands.append(_build_cand_from_item(eff_item, seg["text"], bool(seg["is_emphasis"])))
+    else:
+        used_seg_indices: set[int] = set()
+        for item in valid_llm_items:
+            raw_title = str(item.get("title") or "").strip()
+            if not raw_title:
+                continue
+            snapped_emp: bool | None = None
+            if is_doc and doc_segments:
+                title, snapped_emp = _snap_to_verbatim_segment(raw_title, doc_segments, used_seg_indices)
+            else:
+                title = _strip_enum_prefix(raw_title) or raw_title
+            if not title:
+                continue
+            if snapped_emp is not None:
+                is_emphasis = bool(snapped_emp)
+            elif "is_emphasis" in item:
+                is_emphasis = bool(item.get("is_emphasis"))
+            else:
+                is_emphasis = not is_doc or len(valid_llm_items) == 1
+            cands.append(_build_cand_from_item(item, title, is_emphasis))
+
+        if cands and not any(c.get("is_emphasis") for c in cands) and len(cands) == 1:
+            cands[0]["is_emphasis"] = True
 
     if not cands:
         return JSONResponse(
@@ -297,6 +505,8 @@ async def _handle_report_ai_draft(
             return JSONResponse({"error": "关联任务或部门支线不存在"}, status_code=404)
         if (
             line["executor"] != actor
+            and actor not in (line.get("dept_head"), line.get("dept_admin"))
+            and eff_did not in _my_dept_roles(actor)
             and eff_did not in _user_member_depts(actor)
             and not _is_inspector(actor)
         ):
@@ -358,7 +568,7 @@ async def _handle_report_ai_draft(
     pct_val = parsed.get("progress_pct") if has_pct else None
     if pct_val is not None:
         try:
-            pct_val = max(0, min(100, int(round(float(pct_val)))))
+            pct_val = max(0, min(100, int(round(float(pct_val) / 5.0) * 5)))
         except (TypeError, ValueError):
             pct_val = None
 

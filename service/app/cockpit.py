@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
+    _get_leader_policy,
+    _has_company_view,
     _inspectors,
     _is_admin,
     _is_principal,
@@ -24,6 +26,7 @@ from app.auth_org import (
     _require_inspector,
     _require_user,
     _user_member_depts,
+    can_user_view_qc,
 )
 from app.categories import get_l1_l2_dict_rows, normalize_category_config
 from app.db import (
@@ -36,6 +39,7 @@ from app.db import (
     today_cn,
 )
 from app.llm import LLMServiceError, call_gateway_json
+from app.task_actions import current_natural_period
 from app.tasks_flow import DEPT_ABBREV_MAP, _my_todos, line_leaders
 
 
@@ -106,7 +110,15 @@ def _collect_cockpit_slice(username: str) -> dict:
     real_names = _real_names_map()
 
     inspectors = _inspectors()
-    is_comp = (username in inspectors) or _is_principal(username) or _is_sup_admin(username) or _is_admin(username)
+    leader_policy = org.get("leader_policy") or _get_leader_policy()
+    allow_leader_all = bool(leader_policy.get("allow_company_view", False))
+    is_comp = (
+        (username in inspectors)
+        or _is_principal(username)
+        or _is_sup_admin(username)
+        or _is_admin(username)
+        or _has_company_view(username)
+    )
     my_leader_depts = _my_leader_depts(username)
     my_mgmt_depts = _my_head_depts(username) | _my_admin_depts(username) | _my_supervisor_depts(username)
     my_member_depts = _user_member_depts(username)
@@ -199,10 +211,11 @@ def _collect_cockpit_slice(username: str) -> dict:
 
     lock_depts = my_mgmt_depts or my_member_depts
 
-    # 按唯一 code 去重构建任务切片
+    # 按唯一 code 去重构建任务切片（默认严格分管隔离：牵头领导仅看分管部门及本人牵头/下达任务）
     seen_codes: set[str] = set()
     tasks_out: list[dict] = []
     vis_task_ids: set[int] = set()
+    involved_vis_depts: set[int] = set()
 
     for tr in task_rows:
         code = tr["code"]
@@ -215,9 +228,6 @@ def _collect_cockpit_slice(username: str) -> dict:
             if not (involved_depts & lock_depts):
                 continue
 
-        seen_codes.add(code)
-        vis_task_ids.add(tr["id"])
-
         issue_leaders = _jload_list(tr.get("issue_leaders"))
         if not issue_leaders and tr.get("issue_leader"):
             issue_leaders = [tr["issue_leader"]]
@@ -227,6 +237,13 @@ def _collect_cockpit_slice(username: str) -> dict:
             or (involved_depts & my_leader_depts)
             or any(username in line_leaders(l) for l in t_lines)
         )
+
+        if scope_type == "leader" and not allow_leader_all and not is_my_lead:
+            continue
+
+        seen_codes.add(code)
+        vis_task_ids.add(tr["id"])
+        involved_vis_depts |= involved_depts
 
         resp_branches = []
         coop_branches = []
@@ -245,12 +262,14 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "executor_name": real_names.get(ex_u, ex_u) if ex_u else "待指派",
                 "supervisor_head": l.get("supervisor_head") or "",
                 "dept_head": l.get("dept_head") or "",
+                "dept_admin": l.get("dept_admin") or "",
                 "lead_leaders": line_leaders(l),
                 "line_status": "archived" if tr["stage"] == "archived" else l["line_status"],
                 "done": is_line_done,
                 "overdue": is_line_overdue,
                 "deadline": dl,
                 "freq": l.get("freq") or "weekly",
+                "standard": l.get("standard") or l.get("accept_criteria") or "",
                 "progress_pct": l.get("progress_pct"),
                 "progress_note": l.get("progress_note") or "",
                 "report_status": l.get("report_status") or "推进中",
@@ -289,6 +308,20 @@ def _collect_cockpit_slice(username: str) -> dict:
             )
         cat_info = cat_by_id.get(tr["category_id"]) or {}
 
+        task_lead_leaders: list[str] = []
+        for b in resp_branches:
+            for u in b.get("lead_leaders") or []:
+                if u and u not in task_lead_leaders:
+                    task_lead_leaders.append(u)
+        if not task_lead_leaders and tr.get("lead_leader"):
+            task_lead_leaders = [tr["lead_leader"]]
+        coop_lead_leaders: list[str] = []
+        for b in coop_branches:
+            for u in b.get("lead_leaders") or []:
+                if u and u not in coop_lead_leaders:
+                    coop_lead_leaders.append(u)
+        lead_leader_names = [real_names.get(u, u) for u in task_lead_leaders]
+
         tasks_out.append(
             {
                 "id": tr["id"],
@@ -322,7 +355,12 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "created_at": date_str_cn(tr.get("created_at")),
                 "activated_at": date_str_cn(tr.get("activated_at") or tr.get("created_at")),
                 "archived_at": date_str_cn(tr.get("archived_at")),
+                "lead_leaders": task_lead_leaders,
+                "lead_leader_names": lead_leader_names,
+                "lead_leader_label": "、".join(lead_leader_names),
+                "coop_lead_leaders": coop_lead_leaders,
                 "issue_leaders": issue_leaders,
+                "issue_leader_names": [real_names.get(u, u) for u in issue_leaders],
                 "is_my_lead": is_my_lead,
                 "dual_lead": len(resp_branches) > 1,
                 "dept_ids": [b["dept_id"] for b in resp_branches],
@@ -465,11 +503,68 @@ def _collect_cockpit_slice(username: str) -> dict:
                     "late": is_late,
                     "on_time": is_on_time,
                     "report_status": rp["report_status"] or ("待填报" if rp["status"] == "open" else "推进中"),
+                    "standard": (ln.get("standard") or ln.get("accept_criteria") or "") if ln else "",
                     "progress_pct": rp["progress_pct"],
                     "progress_note": rp["progress_note"] or "",
+                    "offline_reported": bool(rp.get("offline_reported")),
+                    "no_progress": bool(rp.get("no_progress")),
                     "my_step_id": rep_step_for_me.get(rp["id"]),
                 }
             )
+
+    covered_cur_cycle = {
+        (int(item["task_id"]), int(item["dept_id"]))
+        for item in due_this_week
+    }
+    for (tid, did), ln in line_map.items():
+        if tid not in vis_task_ids:
+            continue
+        if scope_type == "dept" and did not in lock_depts:
+            continue
+        tk = task_map.get(tid)
+        if not tk or tk["stage"] != "active" or ln["line_status"] != "active":
+            continue
+        if (tid, did) in covered_cur_cycle:
+            continue
+        fq = ln["freq"] if ln.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
+        ps_iso, pe_iso = current_natural_period(fq, today)
+        ex_u = ln.get("executor") or ""
+        ex_nm = real_names.get(ex_u, ex_u) if ex_u else "待指派"
+        b_kind = ln.get("kind") or "resp"
+        due_this_week.append(
+            {
+                "report_id": None,
+                "task_id": tid,
+                "code": tk["code"],
+                "display_code": tk["display_code"],
+                "title": tk["title"],
+                "category_id": tk["category_id"],
+                "category_name": tk["category_name"],
+                "cockpit_collapse": tk["cockpit_collapse"],
+                "is_my_lead": tk["is_my_lead"],
+                "dept_id": did,
+                "dept_name": dept_names.get(did, f"#{did}"),
+                "kind": b_kind,
+                "branch_kind": b_kind,
+                "executor": ex_u,
+                "executor_name": ex_nm,
+                "period_kind": fq,
+                "period_start": ps_iso,
+                "period_end": pe_iso,
+                "status": "open",
+                "submitted": False,
+                "reported": False,
+                "late": False,
+                "on_time": True,
+                "report_status": "待填报",
+                "standard": ln.get("standard") or ln.get("accept_criteria") or "",
+                "progress_pct": ln.get("progress_pct"),
+                "progress_note": ln.get("progress_note") or "",
+                "offline_reported": False,
+                "no_progress": False,
+                "my_step_id": None,
+            }
+        )
 
     # 近 12 周时间轴边界（供前端交叉筛选时毫秒级重算周趋势曲线）
     weeks_12 = []
@@ -512,11 +607,41 @@ def _collect_cockpit_slice(username: str) -> dict:
         "can_direct": bool(
             _is_principal(username) or my_leader_depts or is_task_leader
         ),
+        "allow_leader_company_switch": allow_leader_all,
+        "leaders": [
+            {
+                "username": u,
+                "name": real_names.get(u, u),
+                "dept_ids": sorted(
+                    d["id"]
+                    for d in org["departments"]
+                    if d.get("enabled", True) and (d.get("roles") or {}).get("leader") == u
+                ),
+            }
+            for u in dict.fromkeys(
+                [
+                    (d.get("roles") or {}).get("leader")
+                    for d in org["departments"]
+                    if d.get("enabled", True) and (d.get("roles") or {}).get("leader")
+                ]
+                + [
+                    u2
+                    for tk in tasks_out
+                    for u2 in (tk.get("lead_leaders") or []) + (tk.get("coop_lead_leaders") or [])
+                    if u2
+                ]
+            )
+            if u
+        ],
         "categories": categories,
         "departments": (
             [d for d in enabled_depts if d["id"] in lock_depts]
             if scope_type == "dept"
-            else enabled_depts
+            else (
+                [d for d in enabled_depts if d["id"] in (my_leader_depts | involved_vis_depts)]
+                if (scope_type == "leader" and not allow_leader_all)
+                else enabled_depts
+            )
         ),
         "dict_items": dict_rows,
         "tasks": tasks_out,
@@ -530,7 +655,11 @@ def _collect_cockpit_slice(username: str) -> dict:
             "late_reports": late_reps,
             "on_time_rate": on_time_rate,
             "on_time_rate_nullable": on_time_rate_nullable,
-            "quality_alert_count": int(qc_issue_cnt),
+            "quality_alert_count": (
+                int(qc_issue_cnt)
+                if can_user_view_qc(username, qc_policy=org.get("qc_policy"))
+                else 0
+            ),
         },
         "bounds": {
             "today": today_iso,
@@ -705,69 +834,6 @@ def sup_stats(request: Request):
     }
 
 
-def sup_charts(request: Request):
-    """图表聚合快照（全盘按单号去重，部门榜严格区分 resp_departments 与 coop_departments）。"""
-    name, err = _require_user(request)
-    if err:
-        return err
-    ds = _collect_cockpit_slice(name)
-    tasks = (
-        [t for t in ds["tasks"] if t["is_my_lead"]]
-        if ds["scope_type"] == "leader"
-        else ds["tasks"]
-    )
-
-    resp_dept_agg: dict[int, dict] = {}
-    coop_dept_agg: dict[int, dict] = {}
-    cat_agg: dict[int, int] = {}
-
-    for t in tasks:
-        if t["in_cockpit_chart"]:
-            cat_agg[t["category_id"]] = cat_agg.get(t["category_id"], 0) + 1
-        for b in t["resp_branches"]:
-            st = resp_dept_agg.setdefault(
-                b["dept_id"],
-                {"dept_id": b["dept_id"], "name": b["dept_name"], "total": 0, "done": 0, "overdue": 0, "dual_lead_count": 0},
-            )
-            st["total"] += 1
-            if b["done"]:
-                st["done"] += 1
-            if b["overdue"]:
-                st["overdue"] += 1
-            if t["dual_lead"]:
-                st["dual_lead_count"] += 1
-        for b in t["coop_branches"]:
-            st = coop_dept_agg.setdefault(
-                b["dept_id"],
-                {"dept_id": b["dept_id"], "name": b["dept_name"], "total": 0, "done": 0, "overdue": 0},
-            )
-            st["total"] += 1
-            if b["done"]:
-                st["done"] += 1
-            if b["overdue"]:
-                st["overdue"] += 1
-
-    def _finalize(agg_map: dict) -> list[dict]:
-        items = []
-        for v in agg_map.values():
-            rate = round(v["done"] * 100.0 / v["total"], 1) if v["total"] else 0.0
-            items.append({**v, "rate": rate})
-        return sorted(items, key=lambda x: (-x["rate"], -x["total"], x["dept_id"]))
-
-    cat_names = {c["id"]: c["name"] for c in ds["categories"]}
-    return {
-        "scope_level": ds["scope_type"],
-        "scope_dept_names": ds["my_dept_names"] or ds["my_leader_dept_names"],
-        "departments": _finalize(resp_dept_agg),
-        "resp_departments": _finalize(resp_dept_agg),
-        "coop_departments": _finalize(coop_dept_agg),
-        "categories": [
-            {"category_id": cid, "name": cat_names.get(cid, str(cid)), "total": cnt}
-            for cid, cnt in sorted(cat_agg.items())
-        ],
-    }
-
-
 async def sup_cockpit_qa(request: Request):
     """驾驶舱底栏内嵌督办智能问答（结合 Ⅰ/Ⅱ/Ⅲ级分类与实时台账精准问数，严守 Fail-Loud 零兜底铁律）。"""
     name, err = _require_user(request)
@@ -814,6 +880,18 @@ async def sup_cockpit_qa(request: Request):
     if view_filter.get("categoryId"):
         tasks = [t for t in tasks if str(t["category_id"]) == str(view_filter["categoryId"])]
     rmode = view_filter.get("roleMode") or top_role_mode or "resp"
+    if view_filter.get("leadLeader"):
+        want_ll = str(view_filter["leadLeader"]).strip()
+        if want_ll:
+            tasks = [
+                t
+                for t in tasks
+                if want_ll in (
+                    (t.get("coop_lead_leaders") or [])
+                    if rmode == "coop"
+                    else (t.get("lead_leaders") or ["__unassigned__"])
+                )
+            ]
     if view_filter.get("deptId") and str(view_filter["deptId"]).isdigit():
         did = int(view_filter["deptId"])
         tasks = [
@@ -919,6 +997,7 @@ async def sup_cockpit_qa(request: Request):
             "l1": t["l1_name"],
             "l2": t["l2_name"],
             "l3": t["l3_name"],
+            "lead_leaders": t.get("lead_leader_label") or "",
             "resp_depts": t["resp_dept_label"],
             "coop_depts": t["coop_dept_label"],
             "deadline": t["deadline"],
@@ -1057,7 +1136,7 @@ async def sup_cockpit_qa(request: Request):
 
 def sup_export_tasks(request: Request):
     """督办专责导出标准台账 Excel：
-    第 1 列恒为唯一不可变「任务编号」，完整包含任务类别、任务下达领导、牵头领导、是否纳入督办、备注与扩展字段，支持无损幂等回导！
+    第 1 列恒为唯一不可变「任务编号」，完整包含任务类别、任务下达领导、牵头领导与扩展字段，支持无损幂等回导！
     """
     _, err = _require_inspector(request)
     if err:
@@ -1137,8 +1216,6 @@ def sup_export_tasks(request: Request):
         "配合进展与状态",
         "完成时限",
         "完成状态",
-        "是否纳入督办",
-        "备注",
     ]
     cf_headers = [cf["label"] for cf in custom_fields if cf.get("label")]
     headers = base_headers + cf_headers
@@ -1204,8 +1281,6 @@ def sup_export_tasks(request: Request):
             _fmt_branch_prog(coop_l),
             t["deadline"] or "",
             "已完成" if t["stage"] == "archived" else (t["status"] or "推进中"),
-            "是" if t["included"] else "否",
-            t["remark"] or "",
         ]
         for cf in custom_fields:
             if cf.get("label"):

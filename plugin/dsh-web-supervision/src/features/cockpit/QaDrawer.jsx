@@ -1,16 +1,65 @@
-// 顶栏滑出独立「智能问数」右侧抽屉（彻底取代原右下角遮挡按钮的悬浮气泡，支持 DB-YYYY-NNN 点击直穿详情）
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Drawer, InlineNotice, Input } from '@dsh-web/ui';
+// 顶栏滑出全角色「督办助手」右侧抽屉（集成功能使用指南图文问答、分角色速查卡与管理层台账智能问数）
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Drawer, InlineNotice, Input, Modal, SearchInput, Segmented, Skeleton } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode } from '../../lib/helpers.js';
 
-const PRESET_QUESTIONS = [
+const GUIDE_PRESET_QUESTIONS = [
+    '填报提交错了怎么撤回重填？',
+    '怎么承接任务并确认完成标准？',
+    '周报和月报怎么编辑并导出横版附表？',
+    '会议纪要怎么上传自动拆单立项？',
+];
+
+const LEDGER_PRESET_QUESTIONS = [
     '哪些部门主办任务存在超期？',
     '各部门配合协同滞后情况如何？',
     '本月即将到期的重点事项有哪些？',
     '按分类汇总当前重点督办事项推进情况',
 ];
+
+const ROLE_CARD_PILLS = [
+    { id: 'executor', label: '具体执行人' },
+    { id: 'dept_head', label: '部门负责人' },
+    { id: 'leader', label: '分管与主要领导' },
+    { id: 'inspector', label: '督办专责与管理员' },
+    { id: 'faq', label: '常见问题 FAQ' },
+];
+
+const ROLE_CARD_LABELS = {
+    executor: '具体执行人速查卡',
+    dept_head: '部门负责人速查卡',
+    leader: '分管与主要领导速查卡',
+    inspector: '督办专责与管理员速查卡',
+};
+
+function isSafeSameOriginUrl(url) {
+    const s = String(url || '').trim();
+    return s.startsWith('/') && !s.startsWith('//') && !s.includes('..');
+}
+
+function HelpShotFigure({ url, caption, onPreview, keyName }) {
+    if (!isSafeSameOriginUrl(url)) return null;
+    const label = String(caption || '实机界面图示').trim();
+    return (
+        <figure key={keyName} className="sup-help-shot">
+            <button
+                type="button"
+                className="sup-help-shot__btn"
+                onClick={() => onPreview?.({ url, caption: label })}
+                title="点击放大查看高清原图"
+                data-testid="sup-help-shot-zoom"
+            >
+                <img src={url} alt={label} loading="lazy" className="sup-help-shot__img" />
+            </button>
+            <figcaption className="sup-help-shot__cap">
+                <span>{label}</span>
+                <span className="sup-help-shot__hint">点击查看大图</span>
+            </figcaption>
+        </figure>
+    );
+}
 
 function renderCodeAndCites(text, keyPrefix, codeMap, onOpenTask) {
     const clean = String(text || '').replace(/\*\*/g, '');
@@ -86,10 +135,62 @@ function renderInlineMarkdown(line, keyPrefix, codeMap, onOpenTask) {
     return out;
 }
 
-export function renderQaMarkdown(answer, codeMap = new Map(), onOpenTask = null) {
+function renderRichSegment(line, keyPrefix, codeMap, onOpenTask, onPreviewImage) {
+    const src = String(line || '');
+    const imgRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
+    const nodes = [];
+    let last = 0;
+    let m;
+    let idx = 0;
+    while ((m = imgRe.exec(src)) !== null) {
+        const before = src.slice(last, m.index).trim();
+        if (before) {
+            nodes.push(
+                <span key={`${keyPrefix}-seg-${idx}`}>
+                    {renderInlineMarkdown(before, `${keyPrefix}-in-${idx}`, codeMap, onOpenTask)}
+                </span>,
+            );
+        }
+        const alt = m[1] || '';
+        const url = m[2] || '';
+        if (isSafeSameOriginUrl(url)) {
+            nodes.push(
+                <HelpShotFigure
+                    key={`${keyPrefix}-img-${idx}`}
+                    keyName={`${keyPrefix}-img-${idx}`}
+                    url={url}
+                    caption={alt}
+                    onPreview={onPreviewImage}
+                />,
+            );
+        }
+        idx += 1;
+        last = m.index + m[0].length;
+    }
+    if (idx === 0) {
+        return renderInlineMarkdown(src, keyPrefix, codeMap, onOpenTask);
+    }
+    const rest = src.slice(last).trim();
+    if (rest) {
+        nodes.push(
+            <span key={`${keyPrefix}-rest`}>
+                {renderInlineMarkdown(rest, `${keyPrefix}-rest-in`, codeMap, onOpenTask)}
+            </span>,
+        );
+    }
+    return nodes;
+}
+
+export function renderQaMarkdown(
+    answer,
+    codeMap = new Map(),
+    onOpenTask = null,
+    onPreviewImage = null,
+) {
     const lines = String(answer || '').replace(/\r\n/g, '\n').split('\n');
     const blocks = [];
     let listType = null;
+    let listStart = 1;
     let listItems = [];
 
     const flushList = (keySuffix) => {
@@ -98,20 +199,24 @@ export function renderQaMarkdown(answer, codeMap = new Map(), onOpenTask = null)
         blocks.push(
             <TagName
                 key={`lst-${keySuffix}`}
+                start={listType === 'ol' && listStart > 1 ? listStart : undefined}
                 style={{
                     margin: '2px 0',
                     paddingLeft: listType === 'ol' ? 20 : 18,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 4,
+                    gap: 6,
                 }}
             >
                 {listItems.map((it, i) => (
-                    <li key={i}>{renderInlineMarkdown(it, `li-${keySuffix}-${i}`, codeMap, onOpenTask)}</li>
+                    <li key={i}>
+                        {renderRichSegment(it, `li-${keySuffix}-${i}`, codeMap, onOpenTask, onPreviewImage)}
+                    </li>
                 ))}
             </TagName>,
         );
         listType = null;
+        listStart = 1;
         listItems = [];
     };
 
@@ -121,12 +226,28 @@ export function renderQaMarkdown(answer, codeMap = new Map(), onOpenTask = null)
             flushList(idx);
             return;
         }
+        const soloImg = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)$/);
+        if (soloImg) {
+            flushList(idx);
+            if (isSafeSameOriginUrl(soloImg[2])) {
+                blocks.push(
+                    <HelpShotFigure
+                        key={`shot-${idx}`}
+                        keyName={`shot-${idx}`}
+                        url={soloImg[2]}
+                        caption={soloImg[1]}
+                        onPreview={onPreviewImage}
+                    />,
+                );
+            }
+            return;
+        }
         const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
         if (headingMatch) {
             flushList(idx);
             blocks.push(
-                <div key={`h-${idx}`} style={{ fontWeight: 600, marginTop: blocks.length ? 4 : 0 }}>
-                    {renderInlineMarkdown(headingMatch[1], `h-${idx}`, codeMap, onOpenTask)}
+                <div key={`h-${idx}`} style={{ fontWeight: 600, marginTop: blocks.length ? 6 : 0 }}>
+                    {renderRichSegment(headingMatch[1], `h-${idx}`, codeMap, onOpenTask, onPreviewImage)}
                 </div>,
             );
             return;
@@ -138,17 +259,20 @@ export function renderQaMarkdown(answer, codeMap = new Map(), onOpenTask = null)
             listItems.push(ulMatch[1]);
             return;
         }
-        const olMatch = trimmed.match(/^\d+[.)、]\s*(.+)$/);
+        const olMatch = trimmed.match(/^(\d+)[.)、]\s*(.+)$/);
         if (olMatch) {
             if (listType && listType !== 'ol') flushList(idx);
-            listType = 'ol';
-            listItems.push(olMatch[1]);
+            if (!listType) {
+                listType = 'ol';
+                listStart = Number(olMatch[1]) || 1;
+            }
+            listItems.push(olMatch[2]);
             return;
         }
         flushList(idx);
         blocks.push(
             <div key={`p-${idx}`}>
-                {renderInlineMarkdown(trimmed, `p-${idx}`, codeMap, onOpenTask)}
+                {renderRichSegment(trimmed, `p-${idx}`, codeMap, onOpenTask, onPreviewImage)}
             </div>,
         );
     });
@@ -156,12 +280,68 @@ export function renderQaMarkdown(answer, codeMap = new Map(), onOpenTask = null)
     return blocks;
 }
 
-export function QaDrawer({ open, onClose, qaCtx = null, onOpenTask }) {
+export function QaDrawer({
+    open,
+    onClose,
+    roleProfile = null,
+    effectiveView = '',
+    qaCtx = null,
+    onOpenTask,
+}) {
     const { tasks } = useSupData();
-    const [question, setQuestion] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [turns, setTurns] = useState([]);
+    const canQa = Boolean(roleProfile?.canQa);
+    const defaultRoleCard = roleProfile?.defaultHelpCard || 'executor';
+
+    const [userPickedMode, setUserPickedMode] = useState(null);
+    const [userCardId, setUserCardId] = useState(null);
+    const [faqQuery, setFaqQuery] = useState('');
+
+    const [guideInput, setGuideInput] = useState('');
+    const [guideBusy, setGuideBusy] = useState(false);
+    const [guideTurns, setGuideTurns] = useState([]);
+
+    const [ledgerInput, setLedgerInput] = useState('');
+    const [ledgerBusy, setLedgerBusy] = useState(false);
+    const [ledgerTurns, setLedgerTurns] = useState([]);
+
+    const [helpDocs, setHelpDocs] = useState(null);
+    const [docsLoading, setDocsLoading] = useState(false);
+    const [docsErr, setDocsErr] = useState(null);
+
+    const [previewShot, setPreviewShot] = useState(null);
     const endRef = useRef(null);
+
+    const isCockpitContext = effectiveView === 'cockpit' || (!effectiveView && Boolean(qaCtx));
+    const activeMode = useMemo(() => {
+        if (!canQa) {
+            return userPickedMode === 'cards' ? 'cards' : 'guide';
+        }
+        if (userPickedMode && ['guide', 'cards', 'ledger'].includes(userPickedMode)) {
+            return userPickedMode;
+        }
+        return isCockpitContext ? 'ledger' : 'guide';
+    }, [canQa, userPickedMode, isCockpitContext]);
+
+    const selectedCardId = userCardId || defaultRoleCard;
+
+    const loadHelpDocs = useCallback(async () => {
+        setDocsLoading(true);
+        setDocsErr(null);
+        try {
+            const res = await supApi('/help/docs');
+            setHelpDocs(res);
+        } catch (e) {
+            setDocsErr(e.message || '督办帮助速查卡加载失败');
+        } finally {
+            setDocsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (open && !helpDocs && !docsLoading) {
+            loadHelpDocs();
+        }
+    }, [open, helpDocs, docsLoading, loadHelpDocs]);
 
     const codeToTaskId = useMemo(() => {
         const map = new Map();
@@ -169,20 +349,20 @@ export function QaDrawer({ open, onClose, qaCtx = null, onOpenTask }) {
             if (t?.code) map.set(String(t.code).toUpperCase(), t.id);
             if (t?.display_code) map.set(String(t.display_code).toUpperCase(), t.id);
         }
-        for (const turn of turns) {
+        for (const turn of ledgerTurns) {
             for (const rt of turn.related_tasks || []) {
                 if (rt?.code) map.set(String(rt.code).toUpperCase(), rt.id);
                 if (rt?.display_code) map.set(String(rt.display_code).toUpperCase(), rt.id);
             }
         }
         return map;
-    }, [tasks, turns]);
+    }, [tasks, ledgerTurns]);
 
     useEffect(() => {
-        if (open && endRef.current) {
+        if (open && activeMode !== 'cards' && endRef.current) {
             endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
         }
-    }, [turns, open]);
+    }, [guideTurns, ledgerTurns, activeMode, open]);
 
     const handleJumpTask = (taskId) => {
         if (!taskId || !onOpenTask) return;
@@ -190,24 +370,77 @@ export function QaDrawer({ open, onClose, qaCtx = null, onOpenTask }) {
         onOpenTask(taskId);
     };
 
-    const ask = async (qText, retryTurnId = null) => {
-        const q = String(qText ?? question).trim();
-        if (!q || busy) return;
+    const handleJumpCard = (cardId) => {
+        setUserCardId(cardId);
+        setUserPickedMode('cards');
+    };
+
+    const askGuide = async (qText, retryTurnId = null) => {
+        const q = String(qText ?? guideInput).trim();
+        if (!q || guideBusy) return;
         const turnId = retryTurnId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         if (!retryTurnId) {
-            setQuestion('');
-            setTurns((prev) => [
+            setGuideInput('');
+            setGuideTurns((prev) => [
+                ...prev,
+                { id: turnId, q, answer: '', related_cards: [], err: null, pending: true },
+            ]);
+        } else {
+            setGuideTurns((prev) =>
+                prev.map((t) => (t.id === turnId ? { ...t, err: null, pending: true } : t)),
+            );
+        }
+        setGuideBusy(true);
+        try {
+            const recentHistory = guideTurns
+                .filter((t) => !t.pending && !t.err && t.answer && t.id !== retryTurnId)
+                .slice(-4)
+                .map((t) => ({ q: t.q, answer: t.answer }));
+            const res = await supApi('/help/qa', {
+                method: 'POST',
+                body: { question: q, history: recentHistory },
+            });
+            setGuideTurns((prev) =>
+                prev.map((t) =>
+                    t.id === turnId
+                        ? {
+                              ...t,
+                              answer: res.answer || '',
+                              related_cards: res.related_cards || [],
+                              err: null,
+                              pending: false,
+                          }
+                        : t,
+                ),
+            );
+        } catch (e) {
+            const msg = e.message || '功能使用指南问答服务暂时不可用，请重试';
+            setGuideTurns((prev) =>
+                prev.map((t) => (t.id === turnId ? { ...t, err: msg, pending: false } : t)),
+            );
+        } finally {
+            setGuideBusy(false);
+        }
+    };
+
+    const askLedger = async (qText, retryTurnId = null) => {
+        const q = String(qText ?? ledgerInput).trim();
+        if (!q || ledgerBusy) return;
+        const turnId = retryTurnId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        if (!retryTurnId) {
+            setLedgerInput('');
+            setLedgerTurns((prev) => [
                 ...prev,
                 { id: turnId, q, answer: '', related_tasks: [], truncated: false, err: null, pending: true },
             ]);
         } else {
-            setTurns((prev) =>
+            setLedgerTurns((prev) =>
                 prev.map((t) => (t.id === turnId ? { ...t, err: null, pending: true } : t)),
             );
         }
-        setBusy(true);
+        setLedgerBusy(true);
         try {
-            const recentHistory = turns
+            const recentHistory = ledgerTurns
                 .filter((t) => !t.pending && !t.err && t.answer && t.id !== retryTurnId)
                 .slice(-4)
                 .map((t) => ({ q: t.q, answer: t.answer }));
@@ -228,7 +461,7 @@ export function QaDrawer({ open, onClose, qaCtx = null, onOpenTask }) {
                 method: 'POST',
                 body: payload,
             });
-            setTurns((prev) =>
+            setLedgerTurns((prev) =>
                 prev.map((t) =>
                     t.id === turnId
                         ? {
@@ -244,154 +477,469 @@ export function QaDrawer({ open, onClose, qaCtx = null, onOpenTask }) {
             );
         } catch (e) {
             const msg = e.message || '督办智能问数服务暂时不可用，请重试';
-            setTurns((prev) =>
+            setLedgerTurns((prev) =>
                 prev.map((t) => (t.id === turnId ? { ...t, err: msg, pending: false } : t)),
             );
         } finally {
-            setBusy(false);
+            setLedgerBusy(false);
         }
     };
 
-    return (
-        <Drawer
-            open={open}
-            size="m"
-            title="督办智能问数"
-            eyebrow="穿透实时督办台账与权限视角 · 点击编号直达事项"
-            onClose={onClose}
-            testId="sup-ck-qa"
-            tools={
-                turns.length > 0 ? (
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => setTurns([])}
-                    >
-                        清空对话
-                    </Button>
-                ) : null
-            }
-            footer={
-                <form
-                    style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        ask(question);
-                    }}
-                >
-                    <Input
-                        value={question}
-                        onChange={(e) => setQuestion(e.target.value)}
-                        placeholder="输入问题，如：数字平台中心主办任务进展如何？"
-                        style={{ flex: 1, minWidth: 0 }}
-                        data-testid="sup-ck-qa-input"
-                    />
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        icon="send"
-                        busy={busy}
-                        disabled={!question.trim()}
-                        data-testid="sup-ck-qa-submit"
-                    >
-                        提问
-                    </Button>
-                </form>
-            }
-        >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="sup-ck-qa-ans">
-                <div className="sup-qa-win__presets">
-                    {PRESET_QUESTIONS.map((pq) => (
-                        <button
-                            key={pq}
-                            type="button"
-                            className="sup-qa-chip"
-                            disabled={busy}
-                            onClick={() => ask(pq)}
-                        >
-                            {pq}
-                        </button>
-                    ))}
-                </div>
+    const modeItems = useMemo(() => {
+        const base = [
+            { value: 'guide', label: '功能使用指南', testId: 'sup-help-mode-guide' },
+            { value: 'cards', label: '分角色速查卡', testId: 'sup-help-mode-cards' },
+        ];
+        if (canQa) {
+            base.push({ value: 'ledger', label: '台账智能问数', testId: 'sup-help-mode-ledger' });
+        }
+        return base;
+    }, [canQa]);
 
-                {turns.length === 0 ? (
-                    <div className="q-subtle" style={{ lineHeight: 1.7, paddingTop: 4 }}>
-                        点击上方预设问题或直接输入管理追问，系统将结合您当前的组织范围与驾驶舱联动口径实时统计分析，并在回答中标注可点击穿透的事项编号（如 DB-2026-001）。
+    const eyebrowText =
+        activeMode === 'ledger'
+            ? '穿透实时督办台账与权限视角 · 点击编号直达事项'
+            : activeMode === 'cards'
+              ? '四类岗位一页极速上手指南与常见排障问答 · 点击截图高清放大'
+              : '场景内置图文使用指南知识库 · 分步指引与实机截图直达';
+
+    const currentTurns = activeMode === 'ledger' ? ledgerTurns : guideTurns;
+    const currentBusy = activeMode === 'ledger' ? ledgerBusy : guideBusy;
+    const currentQuestion = activeMode === 'ledger' ? ledgerInput : guideInput;
+    const setCurrentQuestion = activeMode === 'ledger' ? setLedgerInput : setGuideInput;
+    const submitCurrent = activeMode === 'ledger' ? askLedger : askGuide;
+
+    const activeCardObj = useMemo(() => {
+        if (!helpDocs?.cards) return null;
+        return helpDocs.cards.find((c) => c.id === selectedCardId) || helpDocs.cards[0] || null;
+    }, [helpDocs, selectedCardId]);
+
+    const filteredFaq = useMemo(() => {
+        const all = helpDocs?.faq || [];
+        const q = faqQuery.trim().toLowerCase();
+        if (!q) return all;
+        return all.filter(
+            (it) =>
+                String(it.question || '').toLowerCase().includes(q) ||
+                String(it.answer || '').toLowerCase().includes(q),
+        );
+    }, [helpDocs, faqQuery]);
+
+    const guidePresets = helpDocs?.preset_questions?.length
+        ? helpDocs.preset_questions
+        : GUIDE_PRESET_QUESTIONS;
+
+    return (
+        <>
+            <Drawer
+                open={open}
+                size="l"
+                title="督办助手"
+                eyebrow={eyebrowText}
+                onClose={onClose}
+                testId="sup-ck-qa"
+                tools={
+                    activeMode !== 'cards' && currentTurns.length > 0 ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={currentBusy}
+                            onClick={() => {
+                                if (activeMode === 'ledger') setLedgerTurns([]);
+                                else setGuideTurns([]);
+                            }}
+                        >
+                            清空对话
+                        </Button>
+                    ) : null
+                }
+                footer={
+                    activeMode !== 'cards' ? (
+                        <form
+                            style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                submitCurrent(currentQuestion);
+                            }}
+                        >
+                            <Input
+                                value={currentQuestion}
+                                onChange={(e) => setCurrentQuestion(e.target.value)}
+                                placeholder={
+                                    activeMode === 'ledger'
+                                        ? '输入台账问数问题，如：数字平台架构中心主办任务进展如何？'
+                                        : '输入操作疑问，如：填报提交错了怎么撤回重填？'
+                                }
+                                style={{ flex: 1, minWidth: 0 }}
+                                data-testid="sup-ck-qa-input"
+                            />
+                            <Button
+                                type="submit"
+                                variant="primary"
+                                icon="send"
+                                busy={currentBusy}
+                                disabled={!currentQuestion.trim()}
+                                data-testid="sup-ck-qa-submit"
+                            >
+                                提问
+                            </Button>
+                        </form>
+                    ) : null
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="sup-ck-qa-ans">
+                    <div className="sup-help-mode-bar">
+                        <Segmented
+                            items={modeItems}
+                            value={activeMode}
+                            onChange={(v) => setUserPickedMode(v)}
+                            testId="sup-help-mode-switch"
+                        />
                     </div>
-                ) : (
-                    turns.map((turn) => (
-                        <div key={turn.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            <div className="sup-qa-turn__q">{turn.q}</div>
-                            <div className="sup-qa-turn">
-                                {turn.pending ? (
-                                    <div className="q-subtle">正在结合实时台账生成统计与穿透分析…</div>
-                                ) : turn.err ? (
-                                    <InlineNotice
-                                        tone="danger"
-                                        title="问数请求未能完成"
-                                        action={
+
+                    {activeMode === 'guide' ? (
+                        <>
+                            <div className="sup-qa-win__presets">
+                                {guidePresets.map((pq) => (
+                                    <button
+                                        key={pq}
+                                        type="button"
+                                        className="sup-qa-chip"
+                                        disabled={guideBusy}
+                                        onClick={() => askGuide(pq)}
+                                    >
+                                        {pq}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {guideTurns.length === 0 ? (
+                                <div className="sup-help-welcome">
+                                    <div className="sup-help-welcome__title">就地图文答疑 · 即问即会</div>
+                                    <div className="q-subtle" style={{ lineHeight: 1.7 }}>
+                                        点击上方常用操作问题或直接输入您的使用疑问，督办助手将检索本应用内置功能指南知识库，返回分步操作指引与可点击放大的高清实机截图；您也可切换至「分角色速查卡」直接查阅本岗位一页极速上手指南。
+                                    </div>
+                                    <div>
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            icon="book"
+                                            onClick={() => handleJumpCard(defaultRoleCard)}
+                                            data-testid="sup-help-open-my-card"
+                                        >
+                                            {`查看当前岗位速查卡（${ROLE_CARD_LABELS[defaultRoleCard] || '本岗位'}）`}
+                                        </Button>
+                                    </div>
+                                </div>
+                            ) : (
+                                guideTurns.map((turn) => (
+                                    <div key={turn.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                        <div className="sup-qa-turn__q">{turn.q}</div>
+                                        <div className="sup-qa-turn">
+                                            {turn.pending ? (
+                                                <div className="q-subtle">正在检索督办使用指南知识库并匹配界面配图…</div>
+                                            ) : turn.err ? (
+                                                <InlineNotice
+                                                    tone="danger"
+                                                    title="指南问答未能完成"
+                                                    action={
+                                                        <Button
+                                                            size="sm"
+                                                            variant="secondary"
+                                                            busy={guideBusy}
+                                                            onClick={() => askGuide(turn.q, turn.id)}
+                                                        >
+                                                            重试
+                                                        </Button>
+                                                    }
+                                                >
+                                                    {turn.err}
+                                                </InlineNotice>
+                                            ) : (
+                                                <>
+                                                    <div
+                                                        className="q-prose"
+                                                        style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                                                    >
+                                                        {renderQaMarkdown(turn.answer, codeToTaskId, handleJumpTask, setPreviewShot)}
+                                                    </div>
+                                                    {(turn.related_cards || []).length > 0 ? (
+                                                        <div className="sup-help-related-bar">
+                                                            <span className="q-subtle">关联岗位速查卡：</span>
+                                                            {turn.related_cards.map((cid) => (
+                                                                <Button
+                                                                    key={cid}
+                                                                    size="sm"
+                                                                    variant="secondary"
+                                                                    icon="book"
+                                                                    data-testid={`sup-help-jump-${cid}`}
+                                                                    onClick={() => handleJumpCard(cid)}
+                                                                >
+                                                                    {ROLE_CARD_LABELS[cid] || cid}
+                                                                </Button>
+                                                            ))}
+                                                        </div>
+                                                    ) : null}
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </>
+                    ) : null}
+
+                    {activeMode === 'cards' ? (
+                        <div className="sup-help-cards-wrap" data-testid="sup-help-cards-panel">
+                            <div className="sup-help-pills" role="tablist" data-testid="sup-help-role-pills">
+                                {ROLE_CARD_PILLS.map((pill) => {
+                                    const active = selectedCardId === pill.id;
+                                    const isMine = pill.id === defaultRoleCard;
+                                    return (
+                                        <button
+                                            key={pill.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active ? 'true' : 'false'}
+                                            className="sup-help-pill"
+                                            data-active={active ? 'true' : undefined}
+                                            data-testid={`sup-help-pill-${pill.id}`}
+                                            onClick={() => setUserCardId(pill.id)}
+                                        >
+                                            <span>{pill.label}</span>
+                                            {isMine ? <span className="sup-help-pill__tag">当前岗位</span> : null}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {docsLoading && !helpDocs ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <Skeleton height={86} />
+                                    <Skeleton height={160} />
+                                    <Skeleton height={180} />
+                                </div>
+                            ) : docsErr && !helpDocs ? (
+                                <InlineNotice
+                                    tone="danger"
+                                    title="帮助知识库加载失败"
+                                    action={
+                                        <Button size="sm" variant="secondary" onClick={loadHelpDocs}>
+                                            重试
+                                        </Button>
+                                    }
+                                >
+                                    {docsErr}
+                                </InlineNotice>
+                            ) : selectedCardId === 'faq' ? (
+                                <div className="sup-help-faq-list" data-testid="sup-help-faq-list">
+                                    <SearchInput
+                                        value={faqQuery}
+                                        onChange={setFaqQuery}
+                                        placeholder="检索高频问题关键字（如：撤回重填、五列附表、双轨编号、403）…"
+                                    />
+                                    {filteredFaq.map((fq, idx) => (
+                                        <article key={fq.id || idx} className="sup-help-faq-card">
+                                            <div className="sup-help-faq-card__q">
+                                                <span className="sup-help-step__num">{`Q${idx + 1}`}</span>
+                                                <span>{fq.question}</span>
+                                            </div>
+                                            <div className="sup-help-faq-card__a">{fq.answer}</div>
+                                            {(fq.images || []).length > 0 ? (
+                                                <div className="sup-help-shot-grid">
+                                                    {fq.images.map((im) => (
+                                                        <HelpShotFigure
+                                                            key={im.filename}
+                                                            keyName={im.filename}
+                                                            url={im.url}
+                                                            caption={im.caption}
+                                                            onPreview={setPreviewShot}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            ) : null}
+                                        </article>
+                                    ))}
+                                </div>
+                            ) : activeCardObj ? (
+                                <div className="sup-help-role-card" data-testid={`sup-help-card-${activeCardObj.id}`}>
+                                    <div className="sup-help-role-card__hero">
+                                        <div className="sup-help-role-card__head">
+                                            <div>
+                                                <h3 className="sup-help-role-card__title">{activeCardObj.title}</h3>
+                                                <div className="sup-help-role-card__meta">
+                                                    <span>{`适用对象：${activeCardObj.audience}`}</span>
+                                                    <span>{`默认单主场：${activeCardObj.home_view}`}</span>
+                                                </div>
+                                            </div>
                                             <Button
                                                 size="sm"
                                                 variant="secondary"
-                                                busy={busy}
-                                                onClick={() => ask(turn.q, turn.id)}
+                                                icon="message"
+                                                onClick={() => setUserPickedMode('guide')}
                                             >
-                                                重试
+                                                去指南追问
                                             </Button>
-                                        }
-                                    >
-                                        {turn.err}
-                                    </InlineNotice>
-                                ) : (
-                                    <>
-                                        <div
-                                            className="q-prose"
-                                            style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
-                                        >
-                                            {renderQaMarkdown(turn.answer, codeToTaskId, handleJumpTask)}
                                         </div>
-                                        {turn.truncated ? (
-                                            <div className="q-subtle">
-                                                提示：已按关键词优先选取前 120 项关联事项生成分析。
+                                        <div className="sup-help-role-card__summary">{activeCardObj.summary}</div>
+                                    </div>
+
+                                    <section className="sup-help-section">
+                                        <div className="sup-help-section__title">核心操作步骤</div>
+                                        <div className="sup-help-steps">
+                                            {(activeCardObj.steps || []).map((st) => (
+                                                <div key={st.step_no} className="sup-help-step">
+                                                    <span className="sup-help-step__num">{st.step_no}</span>
+                                                    <div className="sup-help-step__body">
+                                                        <div className="sup-help-step__title">{st.title}</div>
+                                                        <div className="sup-help-step__desc">{st.detail}</div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </section>
+
+                                    <section className="sup-help-section">
+                                        <div className="sup-help-section__title">关键业务规则与防呆要点</div>
+                                        <ul className="sup-help-rules">
+                                            {(activeCardObj.rules || []).map((rule, rIdx) => (
+                                                <li key={rIdx}>{rule}</li>
+                                            ))}
+                                        </ul>
+                                    </section>
+
+                                    {(activeCardObj.images || []).length > 0 ? (
+                                        <section className="sup-help-section">
+                                            <div className="sup-help-section__title">实机界面图解（点击配图放大查看）</div>
+                                            <div className="sup-help-shot-grid">
+                                                {activeCardObj.images.map((im) => (
+                                                    <HelpShotFigure
+                                                        key={im.filename}
+                                                        keyName={im.filename}
+                                                        url={im.url}
+                                                        caption={im.caption}
+                                                        onPreview={setPreviewShot}
+                                                    />
+                                                ))}
                                             </div>
-                                        ) : null}
-                                        {(turn.related_tasks || []).length > 0 ? (
-                                            <div
-                                                style={{
-                                                    display: 'flex',
-                                                    gap: 6,
-                                                    flexWrap: 'wrap',
-                                                    alignItems: 'center',
-                                                    paddingTop: 6,
-                                                    borderTop: '1px solid var(--q-line)',
-                                                }}
-                                            >
-                                                <span className="q-subtle">关联事项：</span>
-                                                {turn.related_tasks.map((t) => {
-                                                    const shown = displayCode(t);
-                                                    return (
+                                        </section>
+                                    ) : null}
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
+
+                    {activeMode === 'ledger' && canQa ? (
+                        <>
+                            <div className="sup-qa-win__presets">
+                                {LEDGER_PRESET_QUESTIONS.map((pq) => (
+                                    <button
+                                        key={pq}
+                                        type="button"
+                                        className="sup-qa-chip"
+                                        disabled={ledgerBusy}
+                                        onClick={() => askLedger(pq)}
+                                    >
+                                        {pq}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {ledgerTurns.length === 0 ? (
+                                <div className="q-subtle" style={{ lineHeight: 1.7, paddingTop: 4 }}>
+                                    点击上方预设问题或直接输入管理追问，系统将结合您当前的组织范围与驾驶舱联动口径实时统计分析，并在回答中标注可点击穿透的事项编号（如 DB-2026-001）。
+                                </div>
+                            ) : (
+                                ledgerTurns.map((turn) => (
+                                    <div key={turn.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                        <div className="sup-qa-turn__q">{turn.q}</div>
+                                        <div className="sup-qa-turn">
+                                            {turn.pending ? (
+                                                <div className="q-subtle">正在结合实时台账生成统计与穿透分析…</div>
+                                            ) : turn.err ? (
+                                                <InlineNotice
+                                                    tone="danger"
+                                                    title="问数请求未能完成"
+                                                    action={
                                                         <Button
-                                                            key={t.code || t.id}
                                                             size="sm"
                                                             variant="secondary"
-                                                            data-testid={`sup-ck-qa-cite-${t.code}`}
-                                                            onClick={() => handleJumpTask(t.id)}
+                                                            busy={ledgerBusy}
+                                                            onClick={() => askLedger(turn.q, turn.id)}
                                                         >
-                                                            {shown} · {(t.title || '').slice(0, 14)}
+                                                            重试
                                                         </Button>
-                                                    );
-                                                })}
-                                            </div>
-                                        ) : null}
-                                    </>
-                                )}
-                            </div>
-                        </div>
-                    ))
-                )}
-                <div ref={endRef} />
-            </div>
-        </Drawer>
+                                                    }
+                                                >
+                                                    {turn.err}
+                                                </InlineNotice>
+                                            ) : (
+                                                <>
+                                                    <div
+                                                        className="q-prose"
+                                                        style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                                                    >
+                                                        {renderQaMarkdown(turn.answer, codeToTaskId, handleJumpTask, setPreviewShot)}
+                                                    </div>
+                                                    {turn.truncated ? (
+                                                        <div className="q-subtle">
+                                                            提示：已按关键词优先选取前 120 项关联事项生成分析。
+                                                        </div>
+                                                    ) : null}
+                                                    {(turn.related_tasks || []).length > 0 ? (
+                                                        <div className="sup-help-related-bar">
+                                                            <span className="q-subtle">关联事项：</span>
+                                                            {turn.related_tasks.map((t) => {
+                                                                const shown = displayCode(t);
+                                                                return (
+                                                                    <Button
+                                                                        key={t.code || t.id}
+                                                                        size="sm"
+                                                                        variant="secondary"
+                                                                        data-testid={`sup-ck-qa-cite-${t.code}`}
+                                                                        onClick={() => handleJumpTask(t.id)}
+                                                                    >
+                                                                        {shown} · {(t.title || '').slice(0, 14)}
+                                                                    </Button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    ) : null}
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </>
+                    ) : null}
+
+                    <div ref={endRef} />
+                </div>
+            </Drawer>
+
+            {previewShot ? (
+                <Modal
+                    open
+                    size="l"
+                    title={previewShot.caption || '实机界面大图预览'}
+                    onClose={() => setPreviewShot(null)}
+                    footer={
+                        <Button size="sm" variant="secondary" onClick={() => setPreviewShot(null)}>
+                            关闭预览
+                        </Button>
+                    }
+                    testId="sup-help-shot-modal"
+                >
+                    <div className="sup-help-lightbox">
+                        <img
+                            src={previewShot.url}
+                            alt={previewShot.caption || '实机界面大图预览'}
+                            className="sup-help-lightbox__img"
+                        />
+                    </div>
+                </Modal>
+            ) : null}
+        </>
     );
 }

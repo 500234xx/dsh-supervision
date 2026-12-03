@@ -25,8 +25,16 @@ class LLMServiceError(Exception):
 
 
 def _gateway_candidates() -> tuple[str, str, list[str]]:
-    gw_url = os.environ.get("DSH_LLM_GATEWAY_URL", "").rstrip("/")
-    gw_key = os.environ.get("LITELLM_MASTER_KEY", "")
+    gw_url = (
+        os.environ.get("DSH_LLM_GATEWAY_URL")
+        or os.environ.get("DSH_LLM_BASE_URL")
+        or ""
+    ).rstrip("/")
+    gw_key = (
+        os.environ.get("LITELLM_MASTER_KEY")
+        or os.environ.get("DSH_LLM_API_KEY")
+        or ""
+    )
     gw_model = (
         os.environ.get("DSH_PLATFORM_MODEL")
         or os.environ.get("DSH_DEFAULT_MODEL")
@@ -34,7 +42,7 @@ def _gateway_candidates() -> tuple[str, str, list[str]]:
     ).strip()
     if not gw_url or not gw_key:
         raise LLMServiceError(
-            "平台模型网关未配置（缺少 DSH_LLM_GATEWAY_URL 或访问密钥），请联系管理员检查模型池配置。",
+            "平台模型网关未配置（缺少 DSH_LLM_GATEWAY_URL/DSH_LLM_BASE_URL 或访问密钥），请联系管理员检查模型池配置。",
             status_code=503,
         )
     models = list(dict.fromkeys([gw_model, "dsh-default"]))

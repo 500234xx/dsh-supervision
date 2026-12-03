@@ -6,7 +6,15 @@ import { displayCode } from '../../../lib/helpers.js';
 import { DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
-export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone, onDirtyChange }) {
+export function PlanForm({
+    taskId,
+    action,
+    catFields,
+    initialLinks = [],
+    onDone,
+    onSubmitted,
+    onDirtyChange,
+}) {
     const toast = useToast();
     const needStandard = catFields?.standard !== false;
     const [standard, setStandard] = useState(action.prefill_note || '');
@@ -23,10 +31,34 @@ export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone,
         return m;
     });
     const [simOpen, setSimOpen] = useState(false);
-    const [busy, setBusy] = useState(false);
+    const [saveBusy, setSaveBusy] = useState(false);
+    const [submitBusy, setSubmitBusy] = useState(false);
 
     const markDirty = () => {
         if (onDirtyChange) onDirtyChange(true);
+    };
+
+    const handleSaveDraft = async () => {
+        setSaveBusy(true);
+        try {
+            await supApi(`/tasks/${taskId}/branches/${action.dept_id}/plan`, {
+                method: 'POST',
+                body: {
+                    draft: true,
+                    standard: standard.trim(),
+                    deadline,
+                    freq,
+                    similar_codes: similarCodes,
+                },
+            });
+            if (onDirtyChange) onDirtyChange(false);
+            toast?.('已保存完成标准草稿');
+            await onDone();
+        } catch (err) {
+            toast?.(err.message || '保存草稿失败', 'danger');
+        } finally {
+            setSaveBusy(false);
+        }
     };
 
     const handleSubmit = async (e) => {
@@ -39,11 +71,12 @@ export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone,
             toast?.('请选择完成时限', 'danger');
             return;
         }
-        setBusy(true);
+        setSubmitBusy(true);
         try {
             await supApi(`/tasks/${taskId}/branches/${action.dept_id}/plan`, {
                 method: 'POST',
                 body: {
+                    draft: false,
                     standard: standard.trim(),
                     deadline,
                     freq,
@@ -51,12 +84,13 @@ export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone,
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
-            toast?.('承接方案已提交签批');
-            await onDone();
+            toast?.('完成标准已提交审核');
+            if (onSubmitted) await onSubmitted();
+            else await onDone();
         } catch (err) {
-            toast?.(err.message || '提交承接方案失败', 'danger');
+            toast?.(err.message || '提交完成标准失败', 'danger');
         } finally {
-            setBusy(false);
+            setSubmitBusy(false);
         }
     };
 
@@ -64,6 +98,8 @@ export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone,
         () => similarCodes.map((cd) => ({ code: cd, label: codeLabelMap[cd] || cd })),
         [similarCodes, codeLabelMap],
     );
+
+    const anyBusy = saveBusy || submitBusy;
 
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -125,9 +161,26 @@ export function PlanForm({ taskId, action, catFields, initialLinks = [], onDone,
                         </Tag>
                     ))}
                 </div>
-                <Button type="submit" variant="primary" busy={busy} data-testid="sup-plan-submit">
-                    提交承接方案
-                </Button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Button
+                        variant="secondary"
+                        busy={saveBusy}
+                        disabled={anyBusy && !saveBusy}
+                        onClick={handleSaveDraft}
+                        data-testid="sup-plan-save"
+                    >
+                        保存
+                    </Button>
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        busy={submitBusy}
+                        disabled={anyBusy && !submitBusy}
+                        data-testid="sup-plan-submit"
+                    >
+                        提交
+                    </Button>
+                </div>
             </div>
 
             {simOpen ? (

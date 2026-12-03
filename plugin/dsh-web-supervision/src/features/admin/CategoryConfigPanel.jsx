@@ -19,12 +19,10 @@ const FIELD_LABELS = [
     ['l1_l2_l3', '三级分类'],
     ['standard', '完成标准'],
     ['progress_pct', '形象进度%'],
-    ['supervisor_head', '任务监管主任'],
     ['dept_head', '部门负责人'],
     ['lead_leader', '牵头领导'],
     ['issue_leader', '任务下达领导'],
     ['coop_depts', '配合部门'],
-    ['remark', '备注'],
 ];
 
 const CUSTOM_FIELD_OPTIONS = [

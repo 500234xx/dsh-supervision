@@ -7,23 +7,29 @@
 # - 底座历史部署（sup_* 由旧链建好、版本表不在）：stamp 收编后 no-op
 set -e
 
-: "${DSH_PLATFORM_DB_DSN:?DSH_PLATFORM_DB_DSN 未配置}"
-: "${DSH_PLATFORM_DB_PASSWORD:?DSH_PLATFORM_DB_PASSWORD 未配置}"
-
-export DATABASE_URL="$(python3 - <<'PY'
+if [ -n "${DATABASE_URL:-}" ]; then
+    export DATABASE_URL="${DATABASE_URL}"
+elif [ -n "${DSH_APP_DB_URL:-}" ]; then
+    export DATABASE_URL="${DSH_APP_DB_URL}"
+else
+    : "${DSH_PLATFORM_DB_DSN:?DSH_PLATFORM_DB_DSN 未配置}"
+    : "${DSH_PLATFORM_DB_PASSWORD:?DSH_PLATFORM_DB_PASSWORD 未配置}"
+    export DATABASE_URL="$(python3 - <<'PY'
 import os, urllib.parse
 dsn = os.environ["DSH_PLATFORM_DB_DSN"]
 pw = urllib.parse.quote(os.environ["DSH_PLATFORM_DB_PASSWORD"], safe="")
 print(dsn.replace("platform@", f"platform:{pw}@", 1))
 PY
 )"
+fi
 
 if python3 - <<'PY'
-import os, sys, urllib.parse
+import os, sys
 from sqlalchemy import create_engine, text
-dsn = os.environ["DSH_PLATFORM_DB_DSN"]
-pw = urllib.parse.quote(os.environ["DSH_PLATFORM_DB_PASSWORD"], safe="")
-e = create_engine(dsn.replace("platform@", f"platform:{pw}@", 1))
+db_url = os.environ["DATABASE_URL"]
+if not db_url.startswith("postgresql"):
+    sys.exit(1)
+e = create_engine(db_url)
 with e.connect() as c:
     cats = c.execute(text("SELECT to_regclass('sup_categories')")).scalar()
     ver = c.execute(text("SELECT to_regclass('sup_alembic_version')")).scalar()

@@ -1,6 +1,8 @@
 """督办场景身份鉴权、底座标准名录消费（/api/idp/directory）与组织/角色管理。"""
 
 import html
+import json
+import os
 import time
 import urllib.parse
 
@@ -14,6 +16,7 @@ from app.db import (
     DEPT_ROLES,
     HUB_ADMIN_ROLE,
     HUB_API,
+    IS_MANAGED_APP,
     PLATFORM_INTERNAL_URL,
     PUBLIC_ORIGIN,
     SERVICE_PATH,
@@ -26,6 +29,7 @@ from app.db import (
 )
 
 SCOPE_DENIED_MSG = "当前账号不在督办业务接入组织范围内"
+PRODUCT_NAME = (os.environ.get("DSH_PRODUCT_NAME") or "渝电光明").strip() or "渝电光明"
 
 
 def _user_for_token(token: str) -> str | None:
@@ -53,6 +57,19 @@ def _browser_user(request: Request) -> str | None:
         return None
 
 
+def _managed_header_identity(request: Request) -> tuple[str | None, str | None]:
+    """仅在 V3 全栈一体包受管容器（IS_MANAGED_APP）内采信底座反代剥离客户端伪造头后注入的 X-DSH-* 头。"""
+    if not IS_MANAGED_APP:
+        return None, None
+    headers = getattr(request, "headers", None) or {}
+    uname = (headers.get("x-dsh-user") or "").strip()
+    if not uname:
+        return None, None
+    raw_src = (headers.get("x-dsh-source") or "instance").strip().lower()
+    src = "browser" if raw_src == "browser" else "instance"
+    return uname, src
+
+
 def whoami(request: Request):
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("token "):
@@ -62,6 +79,15 @@ def whoami(request: Request):
             return JSONResponse({"error": "invalid token"}, status_code=401)
         return {"username": name, "source": "instance", "authenticated": True}
     is_probe = request.query_params.get("probe") == "1"
+    m_name, m_src = _managed_header_identity(request)
+    if m_name:
+        try:
+            _check_enabled(m_name)
+            return {"username": m_name, "source": m_src, "authenticated": True}
+        except Exception:
+            if is_probe:
+                return {"username": None, "authenticated": False}
+            raise
     name = _browser_user(request)
     if name:
         try:
@@ -87,8 +113,9 @@ async def oauth_login(request: Request):
     next_url = request.query_params.get("next") or SERVICE_PATH + "/"
     if not next_url.startswith("/") or next_url.startswith("//"):
         next_url = SERVICE_PATH + "/"
+    origin_prefix = PUBLIC_ORIGIN if PUBLIC_ORIGIN else ""
     return RedirectResponse(
-        f"{PUBLIC_ORIGIN}/services/platform/oauth_login?next="
+        f"{origin_prefix}/services/platform/oauth_login?next="
         + urllib.parse.quote(next_url, safe="")
     )
 
@@ -110,7 +137,7 @@ def _render_root_card_html(
     return (
         "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<title>{html.escape(title)} · 信通千问</title>"
+        f"<title>{html.escape(title)} · {html.escape(PRODUCT_NAME)}</title>"
         "<style>"
         "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
         "background:#F4F7F6;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#182220;padding:20px}"
@@ -142,7 +169,7 @@ def root_page(request: Request):
                 "当前账号不在督办业务接入组织范围内",
                 f"账号「{name}」不属于当前督办业务锚定组织范围，无法访问信通公司督办数据。如需开通请联系督办管理员。",
                 f"{PUBLIC_ORIGIN}/",
-                "返回信通千问工作台",
+                f"返回{PRODUCT_NAME}工作台",
                 is_denied=True,
             ),
             status_code=403,
@@ -150,9 +177,9 @@ def root_page(request: Request):
     return HTMLResponse(
         _render_root_card_html(
             "智慧督办服务运行正常",
-            f"当前已登录账号：{name}。请前往信通千问工作台左侧栏点击「督办」进入业务面板。",
+            f"当前已登录账号：{name}。请前往{PRODUCT_NAME}工作台左侧栏点击「督办」进入业务面板。",
             f"{PUBLIC_ORIGIN}/",
-            "进入信通千问工作台",
+            f"进入{PRODUCT_NAME}工作台",
         ),
         status_code=200,
     )
@@ -183,6 +210,10 @@ def _identify(request: Request):
             _check_enabled(name)
             return (name, "instance")
         return (None, None)
+    m_name, m_src = _managed_header_identity(request)
+    if m_name:
+        _check_enabled(m_name)
+        return (m_name, m_src)
     name = _browser_user(request)
     if name:
         _check_enabled(name)
@@ -296,15 +327,16 @@ def _users_directory(force: bool = False) -> dict | None:
             un = u.get("username")
             if un:
                 native[un] = bool(u.get("enabled", True))
-    try:
-        listed = _hub_get("/users")
-        if listed.status_code == 200:
-            for user in listed.json():
-                name = user.get("name")
-                if name and name not in native:
-                    native[name] = True
-    except httpx.HTTPError:
-        pass
+    if not IS_MANAGED_APP or not native:
+        try:
+            listed = _hub_get("/users")
+            if listed.status_code == 200:
+                for user in listed.json():
+                    name = user.get("name")
+                    if name and name not in native:
+                        native[name] = True
+        except httpx.HTTPError:
+            pass
     if native:
         _USERS_DIR_CACHE["at"] = now
         _USERS_DIR_CACHE["data"] = native
@@ -530,11 +562,17 @@ def _org_map():
     principal = [r.username for r in proles if r.role == "principal"]
     inspectors = sorted(r.username for r in proles if r.role == "inspector")
     sup_admins = sorted(r.username for r in proles if r.role == "sup_admin")
+    prin_u = principal[0] if principal else None
+    leader_policy = _get_leader_policy(principal_override=prin_u, has_principal=True)
+    qc_policy = _get_qc_policy()
     return {
         "departments": list(by_dept.values()),
-        "principal": principal[0] if principal else None,
+        "principal": prin_u,
         "inspectors": inspectors,
         "sup_admins": sup_admins,
+        "leader_policy": leader_policy,
+        "qc_policy": qc_policy,
+        "default_issue_leaders": leader_policy["effective_default_issue_leaders"],
         "scope": _get_scope(),
     }
 
@@ -1328,6 +1366,320 @@ def _my_supervisor_depts(username: str) -> set[int]:
             {"u": username},
         ).all()
     return {r.dept_id for r in rows}
+
+
+def _get_leader_policy(
+    conn=None, *, principal_override: str | None = None, has_principal: bool = False
+) -> dict:
+    """读取可配置的两级领导权责与驾驶舱视野策略（缺表或未配置时自动安全回退默认值）。"""
+    kv: dict[str, str] = {}
+    prin_u = principal_override
+
+    def _load_on(c):
+        nonlocal kv, prin_u
+        rows = c.execute(
+            text(
+                "SELECT key, value FROM sup_settings"
+                " WHERE key IN ('leader_allow_company_view', 'global_view_leaders', 'default_issue_leaders')"
+            )
+        ).all()
+        kv = {r.key: (r.value or "") for r in rows}
+        if not has_principal:
+            prow = c.execute(
+                text("SELECT username FROM platform_roles WHERE role = 'principal' LIMIT 1")
+            ).first()
+            prin_u = prow.username if prow else None
+
+    try:
+        if conn is not None:
+            _load_on(conn)
+        else:
+            with engine.connect() as c_new:
+                _load_on(c_new)
+    except Exception:
+        pass
+
+    def _parse_user_list(raw_s: str) -> list[str]:
+        if not raw_s:
+            return []
+        try:
+            arr = json.loads(raw_s)
+        except Exception:
+            arr = []
+        if not isinstance(arr, list):
+            return []
+        out: list[str] = []
+        for x in arr:
+            u = str(x or "").strip()
+            if u and u not in out:
+                out.append(u)
+        return out
+
+    allow_company = str(kv.get("leader_allow_company_view") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    global_leaders = _parse_user_list(kv.get("global_view_leaders", ""))
+    default_issue = _parse_user_list(kv.get("default_issue_leaders", ""))
+    eff_default_issue = default_issue if default_issue else ([prin_u] if prin_u else [])
+    return {
+        "allow_company_view": allow_company,
+        "global_view_leaders": global_leaders,
+        "default_issue_leaders": default_issue,
+        "effective_default_issue_leaders": eff_default_issue,
+    }
+
+
+def _has_company_view(username: str) -> bool:
+    """判定是否拥有全公司全量督办视野：主要负责人(大领导)、特批全局领导、督办专责、督办/平台管理员。"""
+    if not username:
+        return False
+    try:
+        if (
+            username in _inspectors()
+            or _is_principal(username)
+            or _is_sup_admin(username)
+            or _is_admin(username)
+        ):
+            return True
+    except Exception:
+        pass
+    pol = _get_leader_policy()
+    return username in (pol.get("global_view_leaders") or [])
+
+
+def admin_set_leader_policy(request: Request, body: dict):
+    """配置两级领导默认任务下达人选与驾驶舱/台账视野策略。"""
+    actor, err = _require_admin(request)
+    if err:
+        return err
+
+    updates: dict[str, str] = {}
+    if "allow_company_view" in body:
+        updates["leader_allow_company_view"] = "true" if bool(body.get("allow_company_view")) else "false"
+
+    for field_key in ("global_view_leaders", "default_issue_leaders"):
+        if field_key not in body:
+            continue
+        raw_list = body.get(field_key)
+        if not isinstance(raw_list, list):
+            return JSONResponse({"error": f"{field_key} 必须为数组"}, status_code=400)
+        cleaned: list[str] = []
+        for item in raw_list:
+            u = str(item or "").strip()
+            if u and u not in cleaned:
+                cleaned.append(u)
+        for u in cleaned:
+            sel_err = _check_selectable(u)
+            if sel_err:
+                return sel_err
+        updates[field_key] = json.dumps(cleaned, ensure_ascii=False)
+
+    if updates:
+        now_iso = _now_iso()
+        with engine.begin() as conn:
+            for k, v in updates.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_settings (key, value, updated_by, updated_at)"
+                        " VALUES (:k, :v, :u, :now)"
+                        " ON CONFLICT (key) DO UPDATE SET"
+                        " value = EXCLUDED.value, updated_by = EXCLUDED.updated_by,"
+                        " updated_at = :now"
+                    ),
+                    {"k": k, "v": v, "u": actor, "now": now_iso},
+                )
+    return {"ok": True, "leader_policy": _get_leader_policy()}
+
+
+VALID_QC_ROLES = (
+    "inspector",
+    "sup_admin",
+    "dept_head",
+    "dept_admin",
+    "lead_leader",
+    "issue_leader",
+    "executor",
+)
+DEFAULT_QC_ROLES = ["inspector", "sup_admin", "dept_head"]
+
+
+def _get_qc_policy(*, conn=None) -> dict:
+    """读取空话套话质量检测（sup_report_checks）可见范围配置。"""
+    kv: dict[str, str] = {}
+
+    def _load_on(c) -> None:
+        rows = c.execute(
+            text(
+                "SELECT key, value FROM sup_settings"
+                " WHERE key IN ('qc_visible_roles', 'qc_visible_users')"
+            )
+        ).all()
+        kv.update({r.key: (r.value or "") for r in rows})
+
+    try:
+        if conn is not None:
+            _load_on(conn)
+        else:
+            with engine.connect() as c_new:
+                _load_on(c_new)
+    except Exception:
+        pass
+
+    roles_out: list[str]
+    if "qc_visible_roles" in kv:
+        try:
+            raw_r = json.loads(kv["qc_visible_roles"] or "[]")
+        except Exception:
+            raw_r = DEFAULT_QC_ROLES
+        roles_out = [
+            str(x).strip()
+            for x in (raw_r if isinstance(raw_r, list) else [])
+            if str(x).strip() in VALID_QC_ROLES
+        ]
+    else:
+        roles_out = list(DEFAULT_QC_ROLES)
+
+    users_out: list[str] = []
+    if kv.get("qc_visible_users"):
+        try:
+            raw_u = json.loads(kv["qc_visible_users"] or "[]")
+        except Exception:
+            raw_u = []
+        if isinstance(raw_u, list):
+            for x in raw_u:
+                u = str(x or "").strip()
+                if u and u not in users_out:
+                    users_out.append(u)
+
+    return {"roles": roles_out, "users": users_out}
+
+
+def admin_set_qc_policy(request: Request, body: dict):
+    """管理员配置空话套话质量检测模块可见角色与特定人员名单。"""
+    actor, err = _require_admin(request)
+    if err:
+        return err
+
+    updates: dict[str, str] = {}
+    if "roles" in body:
+        raw_roles = body.get("roles")
+        if not isinstance(raw_roles, list):
+            return JSONResponse({"error": "roles 必须为数组"}, status_code=400)
+        cleaned_roles: list[str] = []
+        for item in raw_roles:
+            rk = str(item or "").strip()
+            if not rk:
+                continue
+            if rk not in VALID_QC_ROLES:
+                return JSONResponse({"error": f"不支持的角色标识: {rk}"}, status_code=400)
+            if rk not in cleaned_roles:
+                cleaned_roles.append(rk)
+        updates["qc_visible_roles"] = json.dumps(cleaned_roles, ensure_ascii=False)
+
+    if "users" in body:
+        raw_users = body.get("users")
+        if not isinstance(raw_users, list):
+            return JSONResponse({"error": "users 必须为数组"}, status_code=400)
+        cleaned_users: list[str] = []
+        for item in raw_users:
+            u = str(item or "").strip()
+            if u and u not in cleaned_users:
+                cleaned_users.append(u)
+        for u in cleaned_users:
+            sel_err = _check_selectable(u)
+            if sel_err:
+                return sel_err
+        updates["qc_visible_users"] = json.dumps(cleaned_users, ensure_ascii=False)
+
+    if updates:
+        now_iso = _now_iso()
+        with engine.begin() as conn:
+            for k, v in updates.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_settings (key, value, updated_by, updated_at)"
+                        " VALUES (:k, :v, :u, :now)"
+                        " ON CONFLICT (key) DO UPDATE SET"
+                        " value = EXCLUDED.value, updated_by = EXCLUDED.updated_by,"
+                        " updated_at = :now"
+                    ),
+                    {"k": k, "v": v, "u": actor, "now": now_iso},
+                )
+    return {"ok": True, "qc_policy": _get_qc_policy()}
+
+
+def can_user_view_qc(
+    username: str,
+    *,
+    task=None,
+    lines: list | None = None,
+    qc_policy: dict | None = None,
+) -> bool:
+    """判定当前用户是否被授权查看空话套话等填报质量诊断结果。"""
+    if not username:
+        return False
+    pol = qc_policy if isinstance(qc_policy, dict) else _get_qc_policy()
+    if username in (pol.get("users") or []):
+        return True
+    roles = set(pol.get("roles") or [])
+    if not roles:
+        return False
+
+    try:
+        if "inspector" in roles and username in _inspectors():
+            return True
+        if "sup_admin" in roles and (_is_sup_admin(username) or _is_admin(username)):
+            return True
+    except Exception:
+        pass
+
+    def _parse_jlist(val) -> list[str]:
+        if isinstance(val, list):
+            return [str(x).strip() for x in val if str(x).strip()]
+        if isinstance(val, str) and val.strip():
+            try:
+                arr = json.loads(val)
+                if isinstance(arr, list):
+                    return [str(x).strip() for x in arr if str(x).strip()]
+            except Exception:
+                return [val.strip()]
+        return []
+
+    if lines is not None:
+        head_depts = _my_head_depts(username)
+        admin_depts = _my_admin_depts(username)
+        ldr_depts = _my_leader_depts(username)
+        for ln in lines:
+            did = ln.get("dept_id")
+            if "dept_head" in roles and (ln.get("dept_head") == username or did in head_depts):
+                return True
+            if "dept_admin" in roles and (ln.get("dept_admin") == username or did in admin_depts):
+                return True
+            if "executor" in roles and ln.get("executor") == username:
+                return True
+            if "lead_leader" in roles:
+                lls = _parse_jlist(ln.get("lead_leaders")) or _parse_jlist(ln.get("lead_leader"))
+                if username in lls or did in ldr_depts:
+                    return True
+        if "issue_leader" in roles and task is not None:
+            ils = _parse_jlist(task.get("issue_leaders")) or _parse_jlist(task.get("issue_leader"))
+            if username in ils or task.get("principal") == username:
+                return True
+        return False
+
+    if "dept_head" in roles and bool(_my_head_depts(username)):
+        return True
+    if "dept_admin" in roles and bool(_my_admin_depts(username)):
+        return True
+    if "lead_leader" in roles and bool(_my_leader_depts(username)):
+        return True
+    if "issue_leader" in roles and _is_principal(username):
+        return True
+    if "executor" in roles and bool(_user_member_depts(username)):
+        return True
+    return False
 
 
 def _is_principal(username: str) -> bool:

@@ -6,24 +6,24 @@
 
 ```mermaid
 flowchart TB
-    subgraph 前置治理["前置治理与词库类别配置"]
-        ORG["督办/平台管理员配置 ISC 接入根组织锚点<br/>同步部门树 + 授权主要负责人/分管领导/督办专责/部门角色"]
-        DICT["督办专责维护「一二级分类标准词库」（Excel 模板导入/CRUD）<br/>预置 5 大标准任务类别 + 支持新建类别自定义字段显隐与统计开关"]
+    subgraph 前置治理["前置治理与三级词库类别配置"]
+        ORG["督办/平台管理员配置 ISC 接入根组织锚点<br/>配置主要负责人(默认下达领导)/部门分管领导(牵头领导)/驾驶舱视野隔离策略"]
+        DICT["督办专责维护「一、二、三级分类标准词库」（预置八大类全量目录 · Excel 导入/CRUD）<br/>5 大标准类别全开两级领导 + 支持新建类别自定义字段显隐与统计开关"]
     end
 
-    subgraph 立项生效["1.1 初始化下发 → 1.2 主配同构落实审批"]
-        INIT["1.1 纪要/台账/批示件即传即析去噪全文 AI 提取（Fail-Loud 零兜底）<br/>生成固定 code + 易读 DB-YYYY-NNN · 专责核对主配部门/领导顺位/纳入督办后发布"]
-        ACCEPT["1.2 全任务统一闭环（不设跳步开关）：部门指派执行人与可选监管主任<br/>执行人填完成标准/时限/频率(按周·月·季) + 绑定相似任务<br/>按类别启用角色顺延审批（①→②串行与同人后置合并）→ 上下分区汇总终审生效"]
+    subgraph 立项生效["1.1 原文识文下发 → 1.2 部门列表 1 对 1 绑定分管领导与独立审批"]
+        INIT["1.1 纪要/台账即传即析 · 原文抽取（缩略框外置删除） · 主配部门行列表 1 对 1 绑定各自分管领导<br/>自动默认带入任务下达领导(大领导) · 发布生成 DB-YYYY-NNN（支持批量删除误导项）"]
+        ACCEPT["1.2 部门主任或部门管理员指派执行人（错派退转 · 部门管理员全流程代办补位但无审批权）<br/>执行人「确认完成标准」 → 各中心支线独立经本中心负责人→本中心分管领导审批<br/>全部支线通过后汇总呈任务下达领导终审生效（生效当刻即推本周期首次待填报）"]
     end
 
-    subgraph 过程管控["2.1 常态随时填报与周期考核 → 2.2/2.3 动态管控"]
-        CYCLE["2.1 生效即开放常态随时填报或报结（单支线在途唯一 + 支持撤回重填）<br/>按周/按月/按季作最低履约考核口径 + 异步 AI 填报质检（空话/滞后/回避新要求）"]
-        SCORE["推进中审至本线牵头领导 · 先完支线标「本部门已结项」免催<br/>全部支线完成后上下分区汇总打分（优秀/良好/合格归档，未完成单独退回整改）"]
-        CTRL["2.2 执行人变更走审批 · 督办专责全字段/节点人免审直改<br/>领导追加「最新要求」双推专责+执行人 · 2.3 专责发起「任务考核」带佐证审批"]
+    subgraph 过程管控["2.1 5%步进/线下汇报免检/本周无进展免审 → 2.2/2.3 动态管控"]
+        CYCLE["2.1 生效即推 + 周期首日推入「待我办理」（填报或点「本周无进展」免推免审即刻清零）<br/>5% 步进下拉 · 「已线下汇报领导」免空话检测 · 管理员可配质检可见角色范围"]
+        SCORE["支线卡片「完成标准 vs 最新进展」置顶紧挨对比 · 正常推进审至本中心分管领导即止<br/>全支线完成后统一呈任务下达领导四档销项评定（未完成单独退回整改）"]
+        CTRL["2.2 执行人(或部门管理员代办)变更经本线负责人+分管领导呈下达领导终审 · 专责免审直改<br/>下达领导「最新要求」直推四级角色 · 2.3 专项任务考核"]
     end
 
-    subgraph 指挥与汇编["千人千面单主场（先大后小·所见即所得）& 双周期公文周月报"]
-        CKP["五角色专属单主场（领导驾驶舱 / 部门工作台 / 经办我的督办 / 专责全景台 / 管理员）<br/>首格待我签批 + 动态重算指标 + 图表与底部满宽表原地联动 + 顶栏「智能问数」抽屉"]
+    subgraph 指挥与汇编["千人千面单主场（零列表强交互驾驶舱·个人工作台账）& 双周期公文周月报"]
+        CKP["首页去底部长表 + 高频看板置前（领导/部门负责人/部门管理员按权限享对应视野驾驶舱）<br/>点击任意指标卡/横条色段/未办部门/扇区/周柱/日历滑出「联动事项快览抽屉」"]
         MR["周报(周一)+月报(1日)自动幂等就绪（零手动发起，本部门与有事项部门置顶）<br/>1:1 公文四章正文 + 横版 A4 五列合并附表（工作任务 colspan=3 + rowspan）导出"]
     end
 
@@ -32,7 +32,7 @@ flowchart TB
     SCORE & CTRL --> CKP & MR
 ```
 
-角色单主场分工（移除横向多页签跳转，吸顶顶栏右侧内聚 `周月报 / 规则配置 / 组织与权限 / 智能问数` 抽屉）：**公司领导**直达「指挥驾驶舱」（顶部 `待我签批` + 动态指标 + 中部图表 + 底部满宽联动明细表）；**部门负责人/监管主任/部门管理员**直达「部门督办工作台」（5 格总览原地切换本部门事项与周月报）；**具体执行人**直达「我的督办」（`待我办理 / 我承办推进中 / 我已办结归档` 3 格原地切换，生效即随时可填报并支持查归档）；**督办专责**直达「全景督办台」（6 格状态总览直驱表格 + 顶栏外露 `导入纪要/台账` 与 `+ 新建任务`）；**纯督办/平台管理员**默认「组织与权限」并可一键切换全景巡检。
+角色单主场分工（移除横向多页签跳转，吸顶顶栏右侧内聚 `周月报 / 规则配置 / 组织与权限 / 督办助手（图文功能使用指南·分角色速查卡·台账智能问数三合一）` 抽屉）：**公司领导**直达「指挥驾驶舱」（首页去底部任务长表，高频看板置前，点击任意指标卡/横条色段/未办部门/扇区/周柱/日历滑出「联动事项快览抽屉」）；**部门负责人/部门管理员**直达「部门督办工作台」并可一键切换本部门「指挥驾驶舱」（6 格总览含本周期应办/未办补报，部门管理员除无审批权外拥有完整指派与代填报权）；**具体执行人**直达「我的督办」（`待我办理 / 我的工作台账` 2 格切换，立项生效与周期首日推入待办、填报或点本周无进展后清零，个人工作台账支持多维筛选与随时补报）；**督办专责**直达「全景督办台」（6 格状态总览直驱表格 + 多选批量删除 + 顶栏外露 `导入纪要/台账` 与 `+ 新建任务`）；**纯督办/平台管理员**默认「组织与权限」（支持配置两级领导视野与空话套话可见角色范围）并可一键切换全景巡检。
 
 ## 二、应用与模块化架构
 
@@ -42,36 +42,37 @@ flowchart LR
 
     subgraph Inst["个人实例容器（按 ISC 组织授权启动履约）"]
         subgraph WebApp["dsh-web-supervision 前端插件（青衡 DS + 千人千面单主场 src/）"]
-            SHELL["app/ + vendor/ui-kit (@dsh-web/ui)<br/>QinghengRoot / 吸顶 Panel 单主场路由 / 纯中文日期周月控件 / 智能问数抽屉"]
+            SHELL["app/ + vendor/ui-kit (@dsh-web/ui)<br/>QinghengRoot / 吸顶 Panel 单主场路由 / 纯中文日期周月控件 / 全角色督办助手三合一抽屉(QaDrawer)"]
             FEAT_CORE["features/{ledger,todo,dept,task,create-import}<br/>专责全景台 / 部门工作台 / 经办三态视图 / 流转进度条 + 外露动作详情抽屉"]
             CKP_UI["features/cockpit/<br/>待我签批首格 MetricStrip + 动态重算图表区 + 底部满宽原地联动任务表"]
             CFG_MR["features/{mreport,admin}<br/>960px 周报+月报双周期自动就绪工作台(五列合并公文预览) / 规则配置抽屉 / 组织与权限"]
         end
     end
 
-    subgraph Sup["supervision 服务 :8000（领域模块化 service/app/）"]
+    subgraph Sup["supervision 服务 :8000（领域模块化 service/app/ 15 模块）"]
         MAIN["main.py 路由装配与 APScheduler 周期履约/周月报自动就绪引擎"]
         AUTH_M["auth_org.py<br/>共用会话验签 + ISC 单根锚点名录同步 + 角色鉴权(含管理员全局巡检)"]
         CAT_M["categories.py<br/>一二级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵"]
-        TASK_M["tasks_flow.py + task_actions.py<br/>固定 code + DB-YYYY-NNN 展示编号 / 零损导入导出 / held_info 与 my_actions 收口"]
+        TASK_M["tasks_flow.py + task_actions.py + db.py<br/>固定 code + DB-YYYY-NNN 展示编号 / 零损导入导出 / held_info 与 my_actions 收口"]
         REP_M["reports.py<br/>active 随时推进填报或报结 / 在途 withdraw 撤回重填 / 周·月·季最低履约考核与四档打分"]
-        CKP_M["cockpit.py + xexport.py<br/>按筛选子集实时重算指标(on_time_rate) / DB-YYYY-NNN 引用问数 / 零损台账导出"]
+        CKP_M["cockpit.py + xexport.py + xlsx_norm.py<br/>按筛选子集实时重算指标(on_time_rate) / DB-YYYY-NNN 引用问数 / 零损台账导出"]
         MR_M["mreports.py<br/>weekly+monthly 自动幂等建期 / 乐观锁 / 1:1 公文四章与横版五列合并附表 Word 导出"]
         AI_M["ai_assist.py + doc_extract.py + llm.py<br/>去 base64 全文解析 + Fail-Loud 纪要抽取 / 相似推荐 / 填报质检"]
+        HELP_M["help_kb.py + help_assets/*.png<br/>场景自闭环「督办助手」：4类岗位速查卡 / 10条FAQ / 实机图同源伺服 / 图文问答"]
     end
 
-    subgraph Base["平台底座（dsh-web-intranet）"]
-        HUB["hub :8000<br/>统一反向代理 /services/supervision/*"]
-        PLAT["platform :8000<br/>ISC 组织授权 + /api/idp/directory 标准名录"]
-        GW["model-gateway :4000（唯一逻辑模型池）"]
-        DBX[("platform-db")]
+    subgraph Base["平台底座（dsh-web-intranet V3）"]
+        HUB["hub :31081<br/>统一门户与反向代理 (/services/platform/apps/supervision/* 或 /services/supervision/*)"]
+        PLAT["platform :8000<br/>全栈一体包托管反代 + /api/idp/directory 名录 + /api/open/v1/doc/extract"]
+        GW["model-gateway :4000（唯一逻辑模型池 dsh-default）"]
+        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db)")]
     end
 
     UI --> SHELL --> FEAT_CORE & CKP_UI & CFG_MR
-    FEAT_CORE & CKP_UI & CFG_MR -->|"浏览器同源 Cookie 直连"| HUB --> MAIN
-    MAIN --> AUTH_M & CAT_M & TASK_M & REP_M & CKP_M & MR_M & AI_M
-    AUTH_M -->|"100% 标准 HTTP 只读消费"| PLAT
-    AI_M & CKP_M & MR_M --> GW
+    FEAT_CORE & CKP_UI & CFG_MR -->|"同源双模自动探测直连"| HUB --> PLAT --> MAIN
+    MAIN --> AUTH_M & CAT_M & TASK_M & REP_M & CKP_M & MR_M & AI_M & HELP_M
+    AUTH_M & AI_M -->|"100% 标准 HTTP 消费"| PLAT
+    AI_M & CKP_M & MR_M & HELP_M --> GW
     AUTH_M & CAT_M & TASK_M & REP_M & CKP_M & MR_M --> DBX
 ```
 
@@ -81,15 +82,15 @@ flowchart LR
 flowchart TB
     subgraph PD[("platform-db（逻辑分域隔离，零跨仓 SQL 耦合）")]
         subgraph ORG_T["督办组织与配置域"]
-            D1[("departments / dept_roles / user_departments / sup_settings<br/>ISC 根组织锚点、分管领导映射与部门人员角色")]
-            D2[("sup_l1_l2_dict / sup_categories<br/>一二级标准分类词库 + 任务类别字段显隐与统计开关配置")]
+            D1[("departments / dept_roles / user_departments / sup_settings<br/>ISC 根组织锚点、分管领导映射、默认下达领导与驾驶舱视野隔离配置")]
+            D2[("sup_l1_l2_dict / sup_categories<br/>一二三级标准分类词库 + 任务类别字段显隐与统计开关配置")]
         end
         subgraph SUP_T["督办核心业务域（唯一固定 code 贯穿关联）"]
-            T1[("sup_tasks（唯一不可变 code + seq_no）<br/>公共属性、一二三级分类、纳入督办标记、主办合并主状态/主进度")]
-            T2[("sup_task_depts（kind='resp'|'coop' 同构支线）<br/>各主办/配合部门的执行人、监管主任、完成标准、时限、频率与本线结项态")]
+            T1[("sup_tasks（唯一不可变 code + seq_no）<br/>公共属性、一二三级分类、整单牵头领导与任务下达领导、主办合并主状态/主进度")]
+            T2[("sup_task_depts（kind='resp'|'coop' 同构支线）<br/>各主办/配合部门的执行人、部门负责人、本线领导、完成标准、时限、频率与结项态")]
             T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / completion / change / assess 串行与同人后置合并步")]
-            T4[("sup_reports / sup_report_checks / sup_attachments<br/>定时周期填报、异步三类 AI 质检诊断、完成/变更/考核佐证附件")]
-            T5[("sup_task_links / sup_changes / sup_directives / sup_directive_targets / sup_assessments<br/>相似任务双向编号绑定、执行人变更单、双推最新要求与签收、专项考核档案")]
+            T4[("sup_reports / sup_report_checks / sup_leader_reports / sup_attachments<br/>常态填报、AI 质检诊断、牵头领导向任务下达领导阶段专报、各类佐证附件")]
+            T5[("sup_task_links / sup_changes / sup_directives / sup_directive_targets / sup_assessments<br/>相似任务双向编号绑定、执行人变更单、全链路最新要求与签收、专项考核档案")]
             T6[("sup_imports / sup_mreport_templates / sup_mreport_issues / sup_mreports<br/>文档台账导入批次与 version 乐观锁部门周月报（主配分章附表）")]
             V[("sup_alembic_version<br/>独立迁移版本表")]
         end
@@ -130,16 +131,16 @@ sequenceDiagram
     participant SUP as supervision 服务
     participant GW as 底座模型网关
 
-    INSP->>UI: 维护一二级词库 Excel → 上传会议纪要/台账/批示件（即传即析）
-    UI->>SUP: 去噪提取全文 + 调 AI 按词库抽取独立任务(未明确部门/日期留空)
+    INSP->>UI: 维护一二三级词库 Excel → 上传会议纪要/台账/批示件（即传即析）
+    UI->>SUP: 去噪提取全文 + 调 AI 按词库 100% 原文一字不落抽取独立任务(重点展开·其余缩略折叠)
     SUP->>GW: Fail-Loud 结构化提取（异常直接报错不兜底）
-    INSP->>SUP: 核对补齐主配部门(多选)、串行领导顺位、三级分类、纳入督办 → 发布生成 code + DB-YYYY-NNN
-    DEPT->>SUP: 1.2a 各主办/配合支线指派具体执行人 + 可选任务监管主任
-    EXEC->>SUP: 1.2b 填完成标准/时限/频率(周·月·季) + 绑定相似任务(AI推荐+搜索更多)
+    INSP->>SUP: 核对补齐主配部门(多选)、牵头领导与下达领导顺位、三级分类 → 发布生成 code + DB-YYYY-NNN
+    DEPT->>SUP: 1.2a 各主办/配合支线指派具体执行人（若错派可一键退回专责或转发其他部门）
+    EXEC->>SUP: 1.2b 确认完成标准/时限/频率(周·月·季) + 保存草稿或提交审核 + 绑定相似任务
     LEAD->>SUP: 1.2c 按类别启用角色顺延审批(同人后置合并) → 上下分区汇总终审生效(active)
     EXEC->>SUP: 2.1 生效即随时填报进展或已完成(支持流转中撤回重填与相似同步) → 异步 AI 三类质检
     SUP-->>INSP: 质检命中问题推送至专责全景台「需要关注」栏与部门审核卡
     LEAD->>SUP: 推进中审至牵头领导；全支线完成后上下分区汇总四档打分(未完成单独退回对应支线)
-    LEAD->>UI: 驾驶舱首格待我签批集中审批 · 图表与满宽表原地联动 · 顶栏智能问数并下达最新要求
+    LEAD->>UI: 驾驶舱首格待我签批集中审批 · 图表与满宽表原地联动 · 顶栏督办助手（图文指南/速查卡/智能问数）并下达最新要求
     DEPT->>SUP: 周初/月初自动就绪周月报 · 四章公文正文 + 横版 A4 五列合并附表导出 Word
 ```

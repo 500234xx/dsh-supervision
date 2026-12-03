@@ -252,6 +252,14 @@ export function DatePickerCn({
             onChange?.('');
         } else if (parseIsoDateParts(trimmed)) {
             onChange?.(trimmed);
+        } else {
+            const flex = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(trimmed);
+            if (flex) {
+                const normalized = `${flex[1]}-${String(Number(flex[2])).padStart(2, '0')}-${String(Number(flex[3])).padStart(2, '0')}`;
+                if (parseIsoDateParts(normalized)) {
+                    onChange?.(normalized);
+                }
+            }
         }
     };
 

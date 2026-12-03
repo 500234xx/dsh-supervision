@@ -1,4 +1,4 @@
-// 常态随时推进填报表单：兼容已有待填单（/reports/{id}/submit）与无预生成单即时填报（/tasks/{id}/branches/{deptId}/report）
+// 常态随时推进填报表单：形象进度每 5% 步进点选、支持「已线下汇报领导」免空话检测与「本周/本月/本季无进展」免推免审
 import React, { useState } from 'react';
 import {
     Button,
@@ -6,7 +6,6 @@ import {
     Field,
     FileDropzone,
     InlineNotice,
-    Input,
     PolishDiffView,
     Switch,
     Tag,
@@ -16,6 +15,25 @@ import {
 import { supApi } from '../../../app/api.js';
 import { REPORT_STATUS_OPTIONS } from '../../../lib/status.js';
 import { readFilesAsAttachments } from '../../../lib/helpers.js';
+
+const PCT_STEP5_OPTIONS = Array.from({ length: 21 }, (_, idx) => {
+    const val = String(idx * 5);
+    return { value: val, label: `${val}%` };
+});
+
+function snapPctToStep5(raw) {
+    if (raw == null || raw === '') return '';
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return '';
+    const clamped = Math.max(0, Math.min(100, Math.round(num / 5) * 5));
+    return String(clamped);
+}
+
+const NO_PROGRESS_BY_FREQ = {
+    weekly: '本周无进展',
+    monthly: '本月无进展',
+    quarterly: '本季无进展',
+};
 
 export function ReportForm({
     taskId,
@@ -29,23 +47,31 @@ export function ReportForm({
     const toast = useToast();
     const showPct = catFields?.progress_pct !== false;
     const firstLinkedWithNote = linkedTasks.find((l) => l.latest?.progress_note);
+    const noProgressLabel = NO_PROGRESS_BY_FREQ[action.freq] || '本周无进展';
 
-    const [reportStatus, setReportStatus] = useState(action.prefill_status || '推进中');
-    const [progressNote, setProgressNote] = useState(action.prefill_note || '');
-    const [progressPct, setProgressPct] = useState(
-        action.prefill_pct != null ? String(Math.round(action.prefill_pct)) : '',
+    const [reportStatus, setReportStatus] = useState(
+        REPORT_STATUS_OPTIONS.includes(action.prefill_status) ? action.prefill_status : '推进中',
     );
+    const [progressNote, setProgressNote] = useState(action.prefill_note || '');
+    const [progressPct, setProgressPct] = useState(() => snapPctToStep5(action.prefill_pct));
     const [delayNote, setDelayNote] = useState(action.prefill_delay_note || '');
+    const [offlineReported, setOfflineReported] = useState(false);
     const [attachments, setAttachments] = useState([]);
     const [syncLinked, setSyncLinked] = useState(false);
 
     const [aiBusy, setAiBusy] = useState(false);
     const [aiDiff, setAiDiff] = useState(null);
     const [submitBusy, setSubmitBusy] = useState(false);
+    const [noProgBusy, setNoProgBusy] = useState(false);
 
     const markDirty = () => {
         if (onDirtyChange) onDirtyChange(true);
     };
+
+    const submitEndpoint =
+        action.report_id != null
+            ? `/reports/${action.report_id}/submit`
+            : `/tasks/${taskId}/branches/${action.dept_id}/report`;
 
     const handleAiPolish = async () => {
         setAiBusy(true);
@@ -80,7 +106,7 @@ export function ReportForm({
     const handleAdoptAi = (textVal) => {
         setProgressNote(textVal);
         if (aiDiff?.report_status) setReportStatus(aiDiff.report_status);
-        if (showPct && aiDiff?.progress_pct != null) setProgressPct(String(aiDiff.progress_pct));
+        if (showPct && aiDiff?.progress_pct != null) setProgressPct(snapPctToStep5(aiDiff.progress_pct));
         if (aiDiff?.delay_note) setDelayNote(aiDiff.delay_note);
         setAiDiff(null);
         markDirty();
@@ -96,10 +122,33 @@ export function ReportForm({
         }
     };
 
+    const handleNoProgressSubmit = async () => {
+        setNoProgBusy(true);
+        try {
+            await supApi(submitEndpoint, {
+                method: 'POST',
+                body: {
+                    no_progress: true,
+                    report_status: noProgressLabel,
+                    progress_note: progressNote.trim() || noProgressLabel,
+                    attachments,
+                    sync_linked: syncLinked,
+                },
+            });
+            if (onDirtyChange) onDirtyChange(false);
+            toast?.(`已登记「${noProgressLabel}」（免审批直接完成本期）`);
+            await onDone();
+        } catch (err) {
+            toast?.(err.message || '登记无进展失败', 'danger');
+        } finally {
+            setNoProgBusy(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!progressNote.trim()) {
-            toast?.('请填写本期完成情况', 'danger');
+            toast?.('请填写本期完成情况（如无新进展可点右下角「' + noProgressLabel + '」）', 'danger');
             return;
         }
         if (reportStatus === '延期' && !delayNote.trim()) {
@@ -110,30 +159,34 @@ export function ReportForm({
         if (showPct && progressPct !== '') {
             const pctNum = Number(progressPct);
             if (!Number.isFinite(pctNum) || pctNum < 0 || pctNum > 100) {
-                toast?.('形象进度须在 0–100% 之间', 'danger');
+                toast?.('请选择有效的形象进度（0–100%）', 'danger');
                 return;
             }
             parsedPct = Math.round(pctNum);
         }
         setSubmitBusy(true);
         try {
-            const submitUrl =
-                action.report_id != null
-                    ? `/reports/${action.report_id}/submit`
-                    : `/tasks/${taskId}/branches/${action.dept_id}/report`;
-            await supApi(submitUrl, {
+            await supApi(submitEndpoint, {
                 method: 'POST',
                 body: {
                     report_status: reportStatus,
                     progress_note: progressNote.trim(),
                     progress_pct: parsedPct,
                     delay_note: delayNote.trim(),
+                    offline_reported: offlineReported,
+                    no_progress: false,
                     attachments,
                     sync_linked: syncLinked,
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
-            toast?.(reportStatus === '已完成' ? '已提交结项申请进入签批' : '进展填报已提交审核');
+            toast?.(
+                reportStatus === '已完成'
+                    ? '已提交结项申请进入签批'
+                    : offlineReported
+                      ? '已提交进展（已标明线下汇报领导，免空话检测）'
+                      : '进展填报已提交审核',
+            );
             await onDone();
         } catch (err) {
             toast?.(err.message || '提交进展失败', 'danger');
@@ -144,7 +197,11 @@ export function ReportForm({
 
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {action.period_satisfied ? (
+            {action.is_proxy ? (
+                <InlineNotice tone="default" title={`当前为部门代办填报${action.executor_name ? `（原执行人：${action.executor_name}）` : ''}`}>
+                    代填提交后将按正常流程呈送本部门负责人与分管领导签批（点「{noProgressLabel}」免推免审）。
+                </InlineNotice>
+            ) : action.period_satisfied ? (
                 <InlineNotice tone="brand" title="本周期已履约">
                     本周期已履约，可继续补充最新进展或提报已完成。
                 </InlineNotice>
@@ -168,18 +225,16 @@ export function ReportForm({
                     />
                 </Field>
                 {showPct ? (
-                    <Field label="形象进度（0–100%）">
-                        <Input
-                            type="number"
-                            min={0}
-                            max={100}
+                    <Field label="形象进度（每 5% 递增点选）">
+                        <Combobox
                             value={progressPct}
-                            onChange={(e) => {
-                                setProgressPct(e.target.value);
+                            onChange={(val) => {
+                                setProgressPct(val || '');
                                 markDirty();
                             }}
-                            placeholder="如 75"
-                            data-testid="sup-report-pct"
+                            options={PCT_STEP5_OPTIONS}
+                            placeholder="选择形象进度（0%–100%）"
+                            testId="sup-report-pct"
                         />
                     </Field>
                 ) : null}
@@ -188,7 +243,7 @@ export function ReportForm({
             <Field
                 label="最新工作进展与完成情况"
                 required
-                hint="可先输入关键事实要点，点击右侧「智能润色」生成规范汇报并对比采纳"
+                hint="可先输入关键事实要点，点击右侧「智能润色」生成规范汇报；若本周期暂无新进展可直接点底部「本周无进展」"
             >
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                     {priorReport?.progress_note ? (
@@ -197,9 +252,11 @@ export function ReportForm({
                             variant="ghost"
                             onClick={() => {
                                 setProgressNote(priorReport.progress_note);
-                                if (priorReport.report_status) setReportStatus(priorReport.report_status);
+                                if (REPORT_STATUS_OPTIONS.includes(priorReport.report_status)) {
+                                    setReportStatus(priorReport.report_status);
+                                }
                                 if (showPct && priorReport.progress_pct != null) {
-                                    setProgressPct(String(Math.round(priorReport.progress_pct)));
+                                    setProgressPct(snapPctToStep5(priorReport.progress_pct));
                                 }
                                 markDirty();
                             }}
@@ -215,9 +272,11 @@ export function ReportForm({
                             onClick={() => {
                                 const lt = firstLinkedWithNote.latest;
                                 setProgressNote(lt.progress_note);
-                                if (lt.report_status) setReportStatus(lt.report_status);
+                                if (REPORT_STATUS_OPTIONS.includes(lt.report_status)) {
+                                    setReportStatus(lt.report_status);
+                                }
                                 if (showPct && lt.progress_pct != null) {
-                                    setProgressPct(String(Math.round(lt.progress_pct)));
+                                    setProgressPct(snapPctToStep5(lt.progress_pct));
                                 }
                                 markDirty();
                             }}
@@ -296,16 +355,51 @@ export function ReportForm({
                 </div>
             ) : null}
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-                {linkedTasks.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4, borderTop: '1px solid var(--q-line)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--q-fs-body-sm)' }}>
-                        <Switch checked={syncLinked} onChange={setSyncLinked} label="同步更新关联任务" testId="sup-report-sync" />
-                        <span>{`同步更新已关联任务（${linkedTasks.length} 项）`}</span>
+                        <Switch
+                            checked={offlineReported}
+                            onChange={(v) => {
+                                setOfflineReported(Boolean(v));
+                                markDirty();
+                            }}
+                            label="已线下向领导汇报"
+                            testId="sup-report-offline-switch"
+                        />
+                        <span>已线下汇报领导（勾选后跳过空话套话检测）</span>
                     </label>
-                ) : <span />}
-                <Button type="submit" variant="primary" busy={submitBusy} data-testid="sup-report-submit">
-                    提交进展填报
-                </Button>
+
+                    {linkedTasks.length > 0 ? (
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--q-fs-body-sm)' }}>
+                            <Switch checked={syncLinked} onChange={setSyncLinked} label="同步更新关联任务" testId="sup-report-sync" />
+                            <span>{`同步更新已关联任务（${linkedTasks.length} 项）`}</span>
+                        </label>
+                    ) : null}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        icon="clock"
+                        busy={noProgBusy}
+                        disabled={submitBusy}
+                        onClick={handleNoProgressSubmit}
+                        data-testid="sup-report-no-progress"
+                    >
+                        {`${noProgressLabel}（免推免审）`}
+                    </Button>
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        busy={submitBusy}
+                        disabled={noProgBusy}
+                        data-testid="sup-report-submit"
+                    >
+                        提交进展填报
+                    </Button>
+                </div>
             </div>
         </form>
     );

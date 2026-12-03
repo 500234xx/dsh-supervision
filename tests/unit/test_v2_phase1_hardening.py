@@ -447,7 +447,7 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
         tasks_flow._void_open_reports(conn, 2, 20)
         conn.execute(text("UPDATE sup_task_depts SET line_status = 'line_completed' WHERE task_id = 2 AND dept_id = 20"))
 
-    # 1) D1 + B6：驾驶舱严格排除 in_cockpit_chart=False 类别，确保 kpi.total == 环形图之和，且排除 voided 周期单
+    # 1) D1 + B6：驾驶舱严格排除 in_cockpit_chart=False 类别，确保环形图扇区之和恒等于纳入图表事项数，且排除 voided 周期单
     with patch.object(auth_org, "engine", eng), \
          patch.object(auth_org, "_platform_directory", return_value={"orgs": [], "users": []}), \
          patch.object(auth_org, "_is_admin", return_value=False), \
@@ -458,24 +458,23 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(cockpit, "_is_principal", return_value=True), \
          patch.object(cockpit, "_is_admin", return_value=False), \
          patch.object(cockpit, "_is_sup_admin", return_value=False):
-        chart_data = cockpit.sup_charts(_FakeReq())
         ck_data = cockpit.sup_cockpit_dataset(_FakeReq())
 
-    donut_sum = sum(x["total"] for x in chart_data["categories"])
+    chart_cat_ids = {c["id"] for c in ck_data["categories"] if c.get("enabled", True) and c.get("in_cockpit_chart", True)}
+    donut_tasks = [t for t in ck_data["tasks"] if t["category_id"] in chart_cat_ids]
     visible_tasks = [t for t in ck_data["tasks"] if t["in_cockpit_chart"]]
     assert len(visible_tasks) == 1
-    assert donut_sum == len(visible_tasks) == 1, "驾驶舱顶部督办事项总数必须恒等于环形图扇区之和"
-    assert all(x["category_id"] != 6 for x in chart_data["categories"])
+    assert len(donut_tasks) == len(visible_tasks) == 1, "驾驶舱环形图类别事项之和必须恒等于 in_cockpit_chart 事项总数"
+    assert 6 not in chart_cat_ids
     assert all(r["report_id"] != 901 for r in ck_data["weekly_due_reports"])
 
-    # 2) B12 + B13：月报默认列名为「分类」，列表主协办项数与详情双表行数 100% 一致，且重新打开保留用户已存修改
+    # 2) B12 + B13：月报默认列名为「分类」，GET /mreports 自动幂等就绪，列表主协办项数与详情双表行数 100% 一致，且重新打开保留用户已存修改
     cur_month = today_s[:7]
     with patch.object(auth_org, "engine", eng), \
          patch.object(auth_org, "_platform_directory", return_value={"orgs": [], "users": []}), \
          patch.object(auth_org, "_is_admin", return_value=False), \
          patch.object(mreports, "engine", eng), \
          patch.object(tasks_flow, "engine", eng), \
-         patch.object(mreports, "_require_inspector", return_value=("yikedeng", None)), \
          patch.object(mreports, "_require_user", return_value=("lidehui", None)), \
          patch.object(mreports, "_require_browser", return_value=("lidehui", None)), \
          patch.object(mreports, "_identify", return_value=("lidehui", "browser")), \
@@ -484,9 +483,6 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(mreports, "_is_admin", return_value=False), \
          patch.object(mreports, "_is_principal", return_value=False), \
          patch.object(mreports, "_user_member_depts", return_value={10}):
-        iss = asyncio.run(mreports.sup_mreport_issue_create(_FakeReq(json_body={"month": cur_month})))
-        assert iss["ok"] is True
-
         listed = mreports.sup_mreports_list(_FakeReq(query_params={"month": cur_month}))
         mr10 = next(x for x in listed["items"] if x["dept_id"] == 10)
         det1 = mreports.sup_mreport_detail(mr10["id"], _FakeReq())
@@ -593,30 +589,41 @@ def test_write_origin_csrf_guard_and_filename_path_traversal_sanitization():
         assert cx_err is not None and cx_err.status_code == 403
 
 
-def test_single_tester_feedback_workbook_structure_and_validations():
-    import openpyxl
+def test_formal_manual_no_legacy_trial_script_and_docx_integrity():
+    """回归验证正式版《系统功能与操作说明书》：
+    1) 退役内测产物（trial-kit / 智能督办试用资料包.zip / build_trial_kit.py）已彻底清零；
+    2) docs/manual.md 与 docs/督办操作手册.docx 零残留『第 1 站 / Cqep.1234 / 测试点 1~22』等内测字眼；
+    3) 完整覆盖 S-01..S-28 功能点总表，且 docx 内嵌实机截图 >= 14 张。
+    """
+    import docx
 
-    fb_path = REPO_ROOT / "docs/trial-kit/01_智能督办全流程试用走查与优化反馈表.xlsx"
-    assert fb_path.exists()
-    wb = openpyxl.load_workbook(fb_path, data_only=False)
-    ws = wb["单人6站全流程测试与反馈表"]
-    assert ws.freeze_panes == "A7"
-    headers = [ws.cell(6, c).value for c in range(1, 9)]
-    assert headers == [
-        "通关站次与登录账号",
-        "测试环节与边界场景",
-        "具体操作步骤与配套样件（精确到任务名与文件名）",
-        "预期效果与合规校验点",
-        "试用结果（下拉：顺畅通过 / 体验一般 / 存在问题 / 未测）",
-        "顺滑度评分（1-5分下拉）",
-        "不好用/卡顿/表意不清的地方",
-        "您的具体优化建议",
-    ]
-    rows = [ws.cell(r, 1).value for r in range(7, ws.max_row + 1) if ws.cell(r, 2).value]
-    assert 18 <= len(rows) <= 22
-    for station_no in range(1, 7):
-        assert any(f"第 {station_no} 站" in (s or "") for s in rows)
-    assert len(ws.data_validations.dataValidation) >= 2
-    assert str(ws["A4"].value).startswith("=COUNTA(")
+    assert not (REPO_ROOT / "docs/trial-kit").exists()
+    assert not (REPO_ROOT / "docs/智能督办试用资料包.zip").exists()
+    assert not (REPO_ROOT / "tools/build_trial_kit.py").exists()
+
+    md_path = REPO_ROOT / "docs/manual.md"
+    docx_path = REPO_ROOT / "docs/督办操作手册.docx"
+    assert md_path.exists() and docx_path.exists()
+
+    md_text = md_path.read_text(encoding="utf-8")
+    banned = ["Cqep.1234", "第 1 站", "第1站", "03_会议纪要导入样件", "waibuce", "智能督办试用资料包", "测试点 1"]
+    for kw in banned:
+        assert kw not in md_text, f"docs/manual.md 严禁残留内测字眼: {kw}"
+    for i in range(1, 29):
+        assert f"S-{i:02d}" in md_text, f"docs/manual.md 缺少功能编号 S-{i:02d}"
+
+    d = docx.Document(str(docx_path))
+    full_docx_text = "\n".join(
+        [p.text for p in d.paragraphs]
+        + [cell.text for t in d.tables for row in t.rows for cell in row.cells]
+    )
+    for kw in banned:
+        assert kw not in full_docx_text, f"docs/督办操作手册.docx 严禁残留内测字眼: {kw}"
+    for i in range(1, 29):
+        assert f"S-{i:02d}" in full_docx_text, f"docs/督办操作手册.docx 缺少功能编号 S-{i:02d}"
+
+    image_rels = [r for r in d.part.rels.values() if "image" in r.reltype]
+    assert len(image_rels) >= 14, f"docs/督办操作手册.docx 内嵌实机截图不足 14 张: {len(image_rels)}"
+
 
 

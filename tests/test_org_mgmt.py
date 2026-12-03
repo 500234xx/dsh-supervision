@@ -12,7 +12,6 @@
 import uuid
 
 import pytest
-import requests
 
 from test_a1_stack import ADMIN, ADMIN_PW, ORIGIN, docker, login
 from test_p1_platform import _browser_login

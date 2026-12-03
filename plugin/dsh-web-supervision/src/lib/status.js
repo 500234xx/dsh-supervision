@@ -8,9 +8,10 @@ export const STAGE_LABELS = {
 
 export const LINE_STATUS_LABELS = {
     pending_assign: '待指派执行人',
-    pending_plan: '待拟定方案',
-    pending_accept: '方案签批中',
+    pending_plan: '待确认完成标准',
+    pending_accept: '完成标准审核中',
     branch_approved: '待汇总终审',
+    returned_inspector: '已退回专责',
     rejected: '已退回修改',
     active: '推进中',
     line_completed: '本部门已结项',
@@ -143,6 +144,9 @@ export function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn
     }
     if (branch.line_status === 'line_completed' || (branch.progress_pct != null && Number(branch.progress_pct) >= 100 && branch.report_status === '已完成')) {
         return { tone: 'done', label: branch.score ? `已结项 · ${branch.score}` : '本部门已结项' };
+    }
+    if (branch.line_status === 'returned_inspector') {
+        return { tone: 'danger', label: '已退回专责' };
     }
     if (branch.score === '未完成' || branch.bounced_comment) {
         return { tone: 'danger', label: '退回整改中' };

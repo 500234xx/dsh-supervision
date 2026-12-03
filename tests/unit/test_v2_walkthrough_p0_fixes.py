@@ -1,10 +1,10 @@
-"""真机 22 点走查缺陷清零回归单测套件（SQLite 内存库严格约束 + 官方试用包样件直读验证）。
+"""真机走查缺陷清零回归单测套件（SQLite 内存库严格约束 + 异常台账工作簿内存构造验证）。
 
 覆盖验证：
 1. P0 · PATCH /api/supervision/tasks/{id}（sup_update_task）扩展字段 extra 与支线执行人 executor
    参数解耦回归：在 sup_tasks.extra NOT NULL 严格约束下，同时传 extra={"risk_level": "一级"} 且
    ① executor=None（未指派执行人）、② executor="liwenxin"（已指派执行人）均返回 200 且 extra JSON 完整无损；
-2. P1 · 直接读取 docs/trial-kit/07_专责异常容错测试_带空行大标题与外部未知处室台账.xlsx：
+2. P1 · 带合并大标题空行、基层同义表头与外部未知处室的异常汇总表 Excel 容错与拦截：
    准确识别「主办单位 / 协办单位 / 要求时限」同义词表头、映射简称（通信中心 / 技发部 / 平台中心）、
    捕获未知协办单位「市建筑设计研究院」，未消解前 POST /imports/{id}/confirm 硬拦截返回 HTTP 400（零入库），
    消解未知单位后再次确认成功入库；
@@ -413,14 +413,26 @@ def test_patch_task_preserves_extra_json_for_unassigned_and_assigned_executor():
         assert row2["executor"] == "liwenxin"
 
 
-def test_trial_kit_07_abnormal_xlsx_synonyms_and_unknown_unit_guard():
-    """回归验证 P1：直读官方试用包 07_专责异常容错测试_带空行大标题与外部未知处室台账.xlsx，
+def test_abnormal_xlsx_synonyms_and_unknown_unit_guard():
+    """回归验证 P1：构造带合并大标题空行、基层同义表头与外部未知单位的汇总表 Excel，
     断言识别『主办单位 / 协办单位 / 要求时限』、识别未知协办单位『市建筑设计研究院』并硬拦截发布，
     消解未知单位后成功入库。
     """
-    xlsx_path = REPO_ROOT / "docs/trial-kit/07_专责异常容错测试_带空行大标题与外部未知处室台账.xlsx"
-    assert xlsx_path.exists(), f"缺少官方试用包异常测试样件: {xlsx_path}"
-    xlsx_bytes = xlsx_path.read_bytes()
+    import io
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "基层原始报送汇总表"
+    ws.append(["2026年四季度重点工作基层原始汇总表（含顶部合并大标题、空行、部门简称与外部未知单位）", None, None, None, None, None, None])
+    ws.merge_cells("A1:G1")
+    ws.append([None, None, None, None, None, None, None])
+    ws.append(["工作事项名称", "主办单位", "协办单位", "一级分类", "二级分类", "要求时限", "备注说明"])
+    ws.append(["完成新办公区会议室投屏与视频会议设备调试", "通信中心", "技发部、平台中心", "企业治理", "综合行政", "2026-12-19", "简称自动映射全称"])
+    ws.append(["配合外部设计院完成新机房装修消防图纸复核", "技术发展部", "市建筑设计研究院", "安全生产", "安全管理", "2026-12-26", "含外部未知单位硬拦截"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    xlsx_bytes = buf.getvalue()
 
     eng = _make_strict_sqlite_engine()
     with patch.object(tasks_flow, "engine", eng), \
@@ -434,7 +446,7 @@ def test_trial_kit_07_abnormal_xlsx_synonyms_and_unknown_unit_guard():
                 _FakeReq(
                     form_data={
                         "category_id": "1",
-                        "file": _FakeUploadFile(xlsx_path.name, xlsx_bytes),
+                        "file": _FakeUploadFile("abnormal_ledger.xlsx", xlsx_bytes),
                     }
                 )
             )
@@ -516,18 +528,23 @@ def test_ui_escape_capture_undertaken_collapse_and_bundle_sync():
     todo_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/todo/TodoView.jsx"
     ).read_text(encoding="utf-8")
-    assert "我承办推进中" in todo_src
-    assert "我已办结归档" in todo_src
-    assert "sup-todo-undertaken-list" in todo_src
+    assert "待我办理" in todo_src
+    assert "我的工作台账" in todo_src
+    assert "sup-exec-kpi-ledger" in todo_src
+    assert "sup-exec-ledger-stage" in todo_src
 
+    helpers_src = (
+        REPO_ROOT / "plugin/dsh-web-supervision/src/lib/helpers.js"
+    ).read_text(encoding="utf-8")
     cand_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/create-import/CandidateList.jsx"
     ).read_text(encoding="utf-8")
     imp_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/create-import/ImportDrawer.jsx"
     ).read_text(encoding="utf-8")
-    assert "unresolved_coop_depts" in cand_src and "sup-unknown-tag" in cand_src
-    assert "unresolved_coop_depts" in imp_src and "unresolved_resp_depts" in imp_src
+    assert "unresolved_coop_depts" in helpers_src and "unresolved_resp_depts" in helpers_src
+    assert "extractUnresolvedDepts" in cand_src and "sup-unknown-tag" in cand_src
+    assert "extractUnresolvedDepts" in imp_src
 
     bundle_js = (
         REPO_ROOT / "plugin/dsh-web-supervision/lib/client.js"

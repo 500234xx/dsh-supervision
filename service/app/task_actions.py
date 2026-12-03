@@ -26,8 +26,8 @@ FREQ_LABELS: dict[str, str] = {
 }
 
 STEP_ACTION_LABELS: dict[tuple[str, str], str] = {
-    ("accept", "summary"): "终审承接方案",
-    ("accept", "branch"): "签批承接方案",
+    ("accept", "summary"): "终审完成标准",
+    ("accept", "branch"): "审核完成标准",
     ("report", "branch"): "审核周期填报",
     ("report", "summary"): "审核周期填报",
     ("completion", "summary"): "四档销项评定",
@@ -45,8 +45,10 @@ def compute_held_detail(
     active_steps: list,
     open_reps: list,
     *,
+    pending_leader_reports: list | None = None,
     caller: str = "",
     real_names: dict[str, str] | None = None,
+    inspectors: set[str] | None = None,
 ) -> tuple[str | None, str, dict]:
     """统一计算任务当前卡点责任串（held_by）、环节说明（held_label）及结构化责任对象（held_info）。"""
     rnames = real_names or {}
@@ -77,11 +79,14 @@ def compute_held_detail(
         sg = str(st0.get("step_group") or "branch")
         role_code = str(st0.get("role") or "")
         lbl = (
-            "待汇总终审" if stg == "accept" and sg == "summary"
+            "待牵头汇总把关" if stg == "accept" and sg == "summary" and role_code == "lead_leader"
+            else "待汇总终审" if stg == "accept" and sg == "summary"
             else "承接审批中" if stg == "accept"
+            else "待牵头完结把关" if stg == "completion" and role_code == "lead_leader" and len(active_steps) >= 1 and st0.get("score_required") is False
             else "待四档评定" if stg == "completion"
             else "变更审批中" if stg == "change"
             else "考核审批中" if stg == "assess"
+            else "风险升级呈报中" if stg == "report" and role_code == "issue_leader"
             else "填报审核中"
         )
         act_lbl = STEP_ACTION_LABELS.get((stg, sg), lbl)
@@ -100,7 +105,50 @@ def compute_held_detail(
             },
         )
 
+    if pending_leader_reports:
+        lr_holders: list[str] = []
+        for lr in pending_leader_reports:
+            for u in (lr.get("target_leaders") or []):
+                if u and u not in lr_holders:
+                    lr_holders.append(u)
+        if lr_holders:
+            primary_u = caller if caller and caller in lr_holders else lr_holders[0]
+            return (
+                "、".join(lr_holders),
+                "待审阅阶段汇报",
+                {
+                    "username": primary_u,
+                    "usernames": lr_holders,
+                    "display_name": _disp(lr_holders),
+                    "role": "issue_leader",
+                    "role_label": ROLE_LABELS["issue_leader"],
+                    "action": "审阅阶段汇报",
+                    "is_me": bool(caller and caller in lr_holders),
+                },
+            )
+
     if task["stage"] == "pending_accept":
+        returned_lines = [l for l in lines if l["line_status"] == "returned_inspector"]
+        if returned_lines:
+            insp_holders = list(dict.fromkeys(
+                ([task.get("created_by")] if task.get("created_by") else [])
+                + sorted(inspectors or set())
+            ))
+            primary_u = caller if caller and caller in insp_holders else (insp_holders[0] if insp_holders else "")
+            return (
+                ("、".join(insp_holders) if insp_holders else None),
+                "已退回专责",
+                {
+                    "username": primary_u,
+                    "usernames": insp_holders,
+                    "display_name": _disp(insp_holders),
+                    "role": "inspector",
+                    "role_label": ROLE_LABELS["inspector"],
+                    "action": "核实改派部门",
+                    "is_me": bool(caller and caller in insp_holders),
+                },
+            )
+
         assign_holders: list[str] = []
         assign_roles: list[str] = []
         plan_holders: list[str] = []
@@ -117,6 +165,20 @@ def compute_held_detail(
                 if l.get("executor") and l["executor"] not in plan_holders:
                     plan_holders.append(l["executor"])
 
+        if caller and caller in plan_holders:
+            return (
+                "、".join(plan_holders),
+                "待确认完成标准",
+                {
+                    "username": caller,
+                    "usernames": plan_holders,
+                    "display_name": _disp(plan_holders),
+                    "role": "executor",
+                    "role_label": ROLE_LABELS["executor"],
+                    "action": "确认完成标准",
+                    "is_me": True,
+                },
+            )
         if assign_holders:
             primary_u = caller if caller and caller in assign_holders else assign_holders[0]
             r_code = assign_roles[0] if assign_roles else "dept_head"
@@ -137,14 +199,14 @@ def compute_held_detail(
             primary_u = caller if caller and caller in plan_holders else plan_holders[0]
             return (
                 "、".join(plan_holders),
-                "待拟定方案",
+                "待确认完成标准",
                 {
                     "username": primary_u,
                     "usernames": plan_holders,
                     "display_name": _disp(plan_holders),
                     "role": "executor",
                     "role_label": ROLE_LABELS["executor"],
-                    "action": "拟定承接方案",
+                    "action": "确认完成标准",
                     "is_me": bool(caller and caller in plan_holders),
                 },
             )
@@ -369,10 +431,12 @@ def build_my_actions(
     assessments_out: list[dict],
     directives_out: list[dict],
     *,
+    leader_reports_out: list[dict] | None = None,
     caller: str,
     dept_roles_me: set[int],
     member_depts: set[int],
     real_names: dict[str, str] | None = None,
+    is_inspector: bool = False,
 ) -> list[dict]:
     """汇总当前登录人在本任务单上可立即执行的全部动作（前端零权限猜测直接渲染动作卡）。"""
     if not caller:
@@ -403,11 +467,23 @@ def build_my_actions(
             **extra,
         }
 
-    # 1. 承接阶段：指派执行人（assign）与拟定承接方案（plan）
+    # 1. 承接阶段：错派退回专责重派（returned_reassign）、指派执行人（assign）与确认完成标准（plan）
     if task["stage"] == "pending_accept":
         for dl in dept_lines:
             did = dl["dept_id"]
-            if dl["line_status"] == "pending_assign" and (
+            if dl["line_status"] == "returned_inspector" and is_inspector:
+                actions.append(
+                    _base_item(
+                        "returned_reassign",
+                        dept_id=did,
+                        dept_name=dl["dept_name"],
+                        branch_kind=dl["kind"],
+                        bounced_comment=dl.get("bounced_comment") or "",
+                        bounced_by=dl.get("bounced_by") or "",
+                        bounced_at=dl.get("bounced_at") or "",
+                    )
+                )
+            elif dl["line_status"] == "pending_assign" and (
                 caller in (dl.get("dept_head"), dl.get("dept_admin")) or did in dept_roles_me
             ):
                 actions.append(
@@ -417,17 +493,24 @@ def build_my_actions(
                         dept_name=dl["dept_name"],
                         branch_kind=dl["kind"],
                         prefill_executor=dl.get("executor") or "",
-                        prefill_supervisor_head=dl.get("supervisor_head") or "",
                         prefill_dept_head=dl.get("dept_head") or "",
                     )
                 )
-            elif dl["line_status"] in ("pending_plan", "rejected") and dl.get("executor") == caller:
+            elif dl["line_status"] in ("pending_plan", "rejected") and (
+                dl.get("executor") == caller
+                or caller in (dl.get("dept_head"), dl.get("dept_admin"))
+                or did in dept_roles_me
+            ):
+                ex_u = str(dl.get("executor") or "")
                 actions.append(
                     _base_item(
                         "plan",
                         dept_id=did,
                         dept_name=dl["dept_name"],
                         branch_kind=dl["kind"],
+                        is_proxy=bool(ex_u and ex_u != caller),
+                        executor=ex_u,
+                        executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
                         bounced_comment=dl.get("bounced_comment") or "",
                         bounced_by=dl.get("bounced_by") or "",
                         bounced_at=dl.get("bounced_at") or "",
@@ -437,7 +520,7 @@ def build_my_actions(
                     )
                 )
 
-    # 2. 推进阶段：常态随时填报（report）与流转中撤回重填（withdraw_report）
+    # 2. 推进阶段：常态随时填报（report）与流转中撤回重填（withdraw_report，含部门管理员/负责人代办补位）
     if task["stage"] == "active":
         today_d = today_cn()
         for dl in dept_lines:
@@ -447,21 +530,29 @@ def build_my_actions(
                 (rp for rp in (dl.get("open_reports") or []) if rp.get("status") == "flow"),
                 None,
             )
-            is_exec = dl.get("executor") == caller or (
-                not dl.get("executor") and dl["dept_id"] in member_depts
+            ex_u = str(dl.get("executor") or "")
+            is_exec = ex_u == caller or (
+                not ex_u and dl["dept_id"] in member_depts
+            )
+            is_mgr = (
+                caller in (dl.get("dept_head"), dl.get("dept_admin"))
+                or dl["dept_id"] in dept_roles_me
             )
             if flow_rep is not None:
-                if is_exec or flow_rep.get("submitted_by") == caller:
-                    active_rep_st = next(
-                        (
-                            s
-                            for s in steps_out
-                            if s.get("stage") == "report"
-                            and s.get("report_id") == flow_rep["id"]
-                            and s.get("status") == "active"
-                        ),
-                        None,
-                    )
+                active_rep_st = next(
+                    (
+                        s
+                        for s in steps_out
+                        if s.get("stage") == "report"
+                        and s.get("report_id") == flow_rep["id"]
+                        and s.get("status") == "active"
+                    ),
+                    None,
+                )
+                is_cur_approver = bool(
+                    active_rep_st and active_rep_st.get("approver") == caller
+                )
+                if (is_exec or flow_rep.get("submitted_by") == caller or is_mgr) and not is_cur_approver:
                     if active_rep_st:
                         ap_u = str(active_rep_st.get("approver") or "")
                         ap_nm = rnames.get(ap_u, ap_u)
@@ -477,6 +568,9 @@ def build_my_actions(
                             dept_id=dl["dept_id"],
                             dept_name=dl["dept_name"],
                             branch_kind=dl["kind"],
+                            is_proxy=not is_exec and flow_rep.get("submitted_by") != caller,
+                            executor=ex_u,
+                            executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
                             prefill_status=flow_rep.get("report_status") or flow_rep.get("prefill_status") or "推进中",
                             prefill_pct=(
                                 flow_rep.get("progress_pct")
@@ -492,7 +586,7 @@ def build_my_actions(
                     )
                 continue
 
-            if not is_exec:
+            if not (is_exec or is_mgr):
                 continue
 
             freq = (
@@ -567,6 +661,9 @@ def build_my_actions(
                         dept_id=dl["dept_id"],
                         dept_name=dl["dept_name"],
                         branch_kind=dl["kind"],
+                        is_proxy=not is_exec,
+                        executor=ex_u,
+                        executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
                         freq=freq,
                         freq_label=freq_label,
                         period_satisfied=period_satisfied,
@@ -608,6 +705,9 @@ def build_my_actions(
                         dept_id=dl["dept_id"],
                         dept_name=dl["dept_name"],
                         branch_kind=dl["kind"],
+                        is_proxy=not is_exec,
+                        executor=ex_u,
+                        executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
                         freq=freq,
                         freq_label=freq_label,
                         period_satisfied=period_satisfied,
@@ -647,7 +747,6 @@ def build_my_actions(
         if st.get("status") != "active" or st.get("kind") != "approve" or st.get("approver") != caller:
             continue
         stg = st.get("stage") or ""
-        act_kind = stage_action_map.get(stg, "approve_report")
         did = st.get("dept_id")
         dl = line_by_dept.get(did) if did else None
         has_later = any(
@@ -660,14 +759,59 @@ def build_my_actions(
             and s2.get("status") == "pending"
             for s2 in steps_out
         )
+        if stg == "completion" and has_later:
+            act_kind = "approve_completion"
+        else:
+            act_kind = stage_action_map.get(stg, "approve_report")
+
         rep_obj = rep_by_id.get(st.get("report_id")) if stg == "report" else None
         ch_obj = change_by_id.get(st.get("report_id")) if stg == "change" else None
         as_obj = assess_by_id.get(st.get("report_id")) if stg == "assess" else None
 
+        # 向任务下达领导透出前序牵头领导（分管领导）签署的把关汇报意见
+        leader_endorsements: list[dict] = []
+        if st.get("role") in ("issue_leader", "principal"):
+            seen_endorsers: set[tuple[str, str]] = set()
+            for s_prev in steps_out:
+                if s_prev.get("status") != "approved" or s_prev.get("role") != "lead_leader":
+                    continue
+                same_ctx = False
+                if stg in ("report", "change", "assess"):
+                    same_ctx = (
+                        s_prev.get("stage") == stg
+                        and s_prev.get("report_id") == st.get("report_id")
+                    )
+                elif stg == "accept":
+                    same_ctx = s_prev.get("stage") == "accept"
+                elif stg == "completion":
+                    same_ctx = s_prev.get("stage") in ("completion", "report")
+                if not same_ctx:
+                    continue
+                ap_u = str(s_prev.get("approver") or "")
+                cm_txt = str(s_prev.get("comment") or "").strip() or "核实同意，呈报任务下达领导审定"
+                key_pair = (ap_u, cm_txt)
+                if ap_u and key_pair not in seen_endorsers:
+                    seen_endorsers.add(key_pair)
+                    leader_endorsements.append(
+                        {
+                            "approver": ap_u,
+                            "approver_name": rnames.get(ap_u, ap_u),
+                            "dept_name": s_prev.get("dept_name") or "整单牵头",
+                            "comment": cm_txt,
+                            "acted_at": str(s_prev.get("acted_at") or ""),
+                        }
+                    )
+
+        has_task_issuer = bool(task.get("issue_leader") or task.get("issue_leaders"))
+        is_reporting_to_issuer = bool(
+            st.get("role") == "lead_leader"
+            and (has_later or (stg in ("accept", "completion") and has_task_issuer))
+        )
+
         summary_groups = None
         plan_summary = None
         change_summary = None
-        if stg == "accept":
+        if stg in ("accept", "completion"):
             if (st.get("step_group") or "branch") == "summary":
                 summary_groups = {
                     "resp": [
@@ -676,6 +820,8 @@ def build_my_actions(
                             "dept_name": l["dept_name"],
                             "standard": l.get("standard") or "",
                             "deadline": l.get("deadline") or "",
+                            "progress_note": l.get("progress_note") or "",
+                            "progress_pct": l.get("progress_pct"),
                             "freq_label": FREQ_LABELS.get(l.get("freq") or "weekly", "按周"),
                         }
                         for l in dept_lines
@@ -687,13 +833,15 @@ def build_my_actions(
                             "dept_name": l["dept_name"],
                             "standard": l.get("standard") or "",
                             "deadline": l.get("deadline") or "",
+                            "progress_note": l.get("progress_note") or "",
+                            "progress_pct": l.get("progress_pct"),
                             "freq_label": FREQ_LABELS.get(l.get("freq") or "weekly", "按周"),
                         }
                         for l in dept_lines
                         if l.get("kind") == "coop"
                     ],
                 }
-            elif dl:
+            elif dl and stg == "accept":
                 plan_summary = {
                     "dept_name": dl["dept_name"],
                     "standard": dl.get("standard") or "",
@@ -723,6 +871,9 @@ def build_my_actions(
                 role_label=ROLE_LABELS.get(st.get("role") or "", ""),
                 step_group=st.get("step_group") or "branch",
                 score_required=bool(stg == "completion" and not has_later),
+                is_reporting_to_issuer=is_reporting_to_issuer,
+                leader_endorsements=leader_endorsements,
+                delay_note=rep_obj.get("delay_note") or "" if rep_obj else "",
                 summary_groups=summary_groups,
                 plan_summary=plan_summary,
                 change_summary=change_summary,
@@ -745,6 +896,23 @@ def build_my_actions(
             )
         )
 
+    # 4. 牵头领导向任务下达领导提交的阶段汇报待本人审阅（review_leader_report）
+    for lr in leader_reports_out or []:
+        if lr.get("can_review") and lr.get("status") == "pending":
+            au = lr.get("author") or ""
+            actions.append(
+                _base_item(
+                    "review_leader_report",
+                    leader_report_id=lr["id"],
+                    prefill_note=lr.get("summary") or "",
+                    leader_report_summary=lr.get("summary") or "",
+                    leader_report_author=au,
+                    leader_report_author_name=lr.get("author_name") or rnames.get(au, au),
+                    leader_report_created_at=str(lr.get("created_at") or ""),
+                    attachments=lr.get("attachments") or [],
+                )
+            )
+
     # 4. 领导最新要求待本人知晓（ack_directive）
     for d in directives_out:
         if d.get("my_unacked"):
@@ -761,4 +929,5 @@ def build_my_actions(
                 )
             )
 
+    actions.sort(key=lambda a: 1 if a.get("is_proxy") else 0)
     return actions

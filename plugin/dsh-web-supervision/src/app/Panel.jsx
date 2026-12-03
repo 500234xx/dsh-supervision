@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton } from '@dsh-web/ui';
 import { DataProvider, useSupData } from './DataProvider.jsx';
-import { SUP_BASE } from './api.js';
 import { useRoles } from './useRoles.js';
 import { LedgerView } from '../features/ledger/LedgerView.jsx';
 import { TodoView } from '../features/todo/TodoView.jsx';
@@ -77,7 +76,7 @@ function ShellInner({ t }) {
     const effectiveView = subView || activeMainView;
 
     if (unauthorized) {
-        const loginHref = `${SUP_BASE}/oauth_login?next=${encodeURIComponent(window.location.pathname)}`;
+        const loginHref = `/services/platform/oauth_login?next=${encodeURIComponent(window.location.pathname)}`;
         return (
             <div className="sup-shell" data-testid="sup-panel">
                 <div className="sup-body">
@@ -217,15 +216,15 @@ function ShellInner({ t }) {
                         </Button>
                     ) : null}
 
-                    {roleProfile.canQa ? (
+                    {roleProfile.canHelp ? (
                         <Button
                             size="sm"
                             variant="secondary"
-                            icon="message"
+                            icon="help"
                             onClick={openQa}
                             data-testid="sup-qa-btn"
                         >
-                            智能问数
+                            督办助手
                         </Button>
                     ) : null}
 
@@ -267,6 +266,8 @@ function ShellInner({ t }) {
             <QaDrawer
                 open={qaOpen}
                 onClose={closeQa}
+                roleProfile={roleProfile}
+                effectiveView={effectiveView}
                 qaCtx={effectiveView === 'cockpit' ? cockpitQaCtx : null}
                 onOpenTask={openTask}
             />

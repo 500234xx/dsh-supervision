@@ -1,4 +1,4 @@
-// 全景台账精简工具栏（移除重复的流转阶段下拉框与计数胶囊，仅保留搜索、类别、部门筛选与导出 Excel）
+// 全景台账精简工具栏（搜索、类别、部门筛选、多选批量删除与导出 Excel）
 import React from 'react';
 import { Button, Combobox, SearchInput } from '@dsh-web/ui';
 
@@ -12,6 +12,10 @@ export function LedgerToolbar({
     onDeptChange,
     deptOptions = [],
     filteredCount = 0,
+    selectedCount = 0,
+    canBatchDelete = false,
+    onClearSelection,
+    onBatchDelete,
     onExport,
     onReset,
 }) {
@@ -53,15 +57,38 @@ export function LedgerToolbar({
                 ) : null}
             </div>
 
-            <Button
-                variant="secondary"
-                size="sm"
-                icon="download"
-                onClick={onExport}
-                data-testid="sup-ledger-export"
-            >
-                {`导出 Excel（${filteredCount}）`}
-            </Button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {canBatchDelete && selectedCount > 0 ? (
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={onClearSelection}
+                            data-testid="sup-ledger-clear-sel"
+                        >
+                            {`取消已选（${selectedCount}）`}
+                        </Button>
+                        <Button
+                            variant="danger-solid"
+                            size="sm"
+                            icon="trash"
+                            onClick={onBatchDelete}
+                            data-testid="sup-ledger-batch-delete"
+                        >
+                            {`批量删除（${selectedCount}）`}
+                        </Button>
+                    </>
+                ) : null}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    icon="download"
+                    onClick={onExport}
+                    data-testid="sup-ledger-export"
+                >
+                    {`导出 Excel（${filteredCount}）`}
+                </Button>
+            </div>
         </div>
     );
 }

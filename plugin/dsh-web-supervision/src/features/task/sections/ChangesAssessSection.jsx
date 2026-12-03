@@ -148,7 +148,7 @@ export function ChangesAssessSection({
     return (
         <>
             {changes.length > 0 ? (
-                <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <section className="sup-section-card">
                     <div className="q-section-head">
                         <span className="q-section-title">{`变更记录 · ${changes.length} 次`}</span>
                     </div>
@@ -192,7 +192,7 @@ export function ChangesAssessSection({
             ) : null}
 
             {assessments.length > 0 ? (
-                <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <section className="sup-section-card">
                     <div className="q-section-head">
                         <span className="q-section-title">{`考核记录 · ${assessments.length} 次`}</span>
                     </div>

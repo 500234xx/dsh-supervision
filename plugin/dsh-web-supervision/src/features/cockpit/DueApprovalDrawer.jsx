@@ -7,14 +7,16 @@ import { displayCode, uName } from '../../lib/helpers.js';
 import { ROLE_LABELS } from '../../lib/status.js';
 
 const TODO_KIND_LABELS = {
-    accept_approve: '立项方案审批',
+    accept_approve: '完成标准审核',
     report_approve: '进展填报审核',
     completion_approve: '销项评定审批',
     change_approve: '任务变更签批',
     assess_approve: '专项考核签批',
     branch_assign: '指派执行人',
-    branch_plan: '拟定承接方案',
+    branch_plan: '确认完成标准',
+    branch_returned: '错派退回重派',
     report_fill: '填报工作进展',
+    leader_report_review: '审阅阶段汇报',
     directive: '最新工作要求',
     mr_urge: '周月报催办',
 };
@@ -30,7 +32,7 @@ export function DueApprovalDrawer({
     onRefresh,
 }) {
     const toast = useToast();
-    const { reload, openMReportEditor } = useSupData();
+    const { reload, openMReportEditor, ackingDirectiveId, ackDirective } = useSupData();
     const [tab, setTab] = useState(initialTab);
     const [busyId, setBusyId] = useState(null);
     const [batchBusy, setBatchBusy] = useState(false);
@@ -135,21 +137,6 @@ export function DueApprovalDrawer({
         }
     };
 
-    const handleAckDirective = async (e, directiveId) => {
-        e.stopPropagation();
-        setBusyId(`dir-${directiveId}`);
-        try {
-            await supApi(`/directives/${directiveId}/ack`, { method: 'POST', body: {} });
-            toast?.('已确认知晓最新要求');
-            await reload();
-            if (onRefresh) await onRefresh();
-        } catch (err) {
-            toast?.(err.message || '操作失败', 'danger');
-        } finally {
-            setBusyId(null);
-        }
-    };
-
     const runBatchSteps = async (stepIds) => {
         if (!stepIds.length) return;
         setBatchBusy(true);
@@ -225,8 +212,8 @@ export function DueApprovalDrawer({
                         <Button
                             size="sm"
                             variant="primary"
-                            busy={busyId === `dir-${td.directive_id}`}
-                            onClick={(e) => handleAckDirective(e, td.directive_id)}
+                            busy={ackingDirectiveId === td.directive_id}
+                            onClick={() => ackDirective(td.directive_id, { onAfter: onRefresh })}
                         >
                             知晓
                         </Button>
@@ -240,7 +227,7 @@ export function DueApprovalDrawer({
                             else if (td.task_id) onOpenTask(td.task_id);
                         }}
                     >
-                        {td.score_required ? '去四档评定' : '详情 / 审批'}
+                        {td.score_required ? '去审批' : '详情 / 审批'}
                     </Button>
                 </div>
             </div>

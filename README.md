@@ -1,45 +1,46 @@
 # dsh-supervision
 
-**DSH 底座独立业务应用：智慧督办 2.0（`dsh-web-supervision@1.0.4`）。** 本仓库运行在
-[dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（DSH 内网多用户底座）之上——
-底座负责统一身份（ISC_SSO）、每用户独立容器、底座模型网关、能力目录与平台通道审计；
-本仓库专注督办全生命周期闭环管控：**分类词库与类别配置 → 立项识文与表格导入导出 → 主配同构承接与角色顺延审批 → 定时周期填报、AI 质检与四档销项锁分 → 中途调整、变更、批示与考核 → 两级高交互驾驶舱与悬浮智能问答 → 双附表周月报自动汇编**。
+**「渝电光明」底座独立业务应用：智能督察督办（`dsh-web-supervision@2.0.0` 全栈一体包双模版）。** 本仓库运行在
+[dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上——
+底座负责统一身份（ISC_SSO OAuth2.0 / CAS 3.0）、每用户独立容器、唯一逻辑模型池网关、开放公共能力网关、能力目录与平台通道审计；
+本仓库专注督办全生命周期闭环管控：**一二三级分类词库与类别配置 → 纪要原文识文（`.doc/.docx/.pdf`）与台账导入导出 → 主配同构承接、错派退转与确认完成标准各中心独立审批 → 生效即开放常态填报、5% 步进下拉、本周无进展免推免审、AI 质检与四档销项锁分 → 变更、专责直改、最新要求与专项考核 → 千人千面单主场联动指挥与顶栏全角色「督办助手」 → 双周期自动就绪公文周月报与五列合并附表导出**。
 
 ## 仓库结构
 
 - `service/` — 督办后端（FastAPI + 自有 Alembic 迁移，表 `sup_*`，独立版本表 `sup_alembic_version`）
-- `plugin/dsh-web-supervision/` — 独立业务应用包（`appKind: "business-app"`，含全屏 React 视图与实例侧只读代理；构建产物 `lib/client.js` 与 `tools/toolbox/dsh-web-supervision-1.0.4.tgz` 随仓同步）
-- `compose.yml` — 场景编排片段（叠加底座 `deploy/docker-compose.yml` 使用）
-- `tools/` — 演示环境初始化脚本与单人测试手册/资料包生成脚本（`build_manual.py`、`build_trial_kit.py`）
+- `plugin/dsh-web-supervision/` — 独立业务应用包（`appKind: "business-app"`，含全屏 React 视图与实例侧只读代理；构建产物 `lib/client.js` 与全栈一体包 `tools/toolbox/dsh-web-supervision-2.0.0.tgz` 随仓同步）
+- `compose.yml` — 开发联调编排片段（可选叠加底座 `deploy/docker-compose.yml` 使用；生产环境推荐直接通过 `/ops` 上传全栈一体包 `.tgz` 一键装载）
+- `tools/` — 全栈一体包打包器（`pack_all_in_one.py`）、统一验证门禁（`verify.py` / `repo-check.py` / `ui-lint.mjs`）、演示初始化脚本与手册构建脚本（`build_manual.py` / `build_quickstart.py`）
 - `docs/specs/supervision.md` — 权威行为契约（唯一规格主页）
 - `docs/architecture.md` — 业务/应用/数据/技术四视图与页面联动图谱
-- `docs/manual.md` — 单人 6 站全功能与边界测试手册（同源构建 `docs/督办操作手册.docx` 与 `docs/智能督办试用资料包.zip`）
+- `docs/manual.md` — 系统功能与操作说明书（同源构建 `docs/督办操作手册.docx`）
+- `docs/督办分角色快速上手指南.md` — 分角色一页纸速查卡与 FAQ（同源构建 `docs/督办分角色快速上手指南.docx`）
 - `tests/` — 单元契约测试与 S 系列全链路端到端验证套件
 
-## 部署与发布（叠加底座）
+## 部署与发布（生产全栈一体包一键上架 / 开发叠加编排双模）
 
 ```sh
-# 1. 启动底座服务（见 dsh-web-intranet/deploy）
-# 2. 启动督办场景后端（自动执行 Alembic 迁移并预置 5 大任务类别与一二级分类标准词库）：
+# 方式 A（生产推荐）：构建全栈一体包并在底座 /ops「运营管控 -> 能力目录与上架审批」通过 7 项体检后一键上传授权
+python3 tools/pack_all_in_one.py
+# 产出 tools/toolbox/dsh-web-supervision-2.0.0.tgz，底座自动分配独立库与 32200~32299 高端口拉起 dsh-app-supervision
+
+# 方式 B（本机开发叠加编排）：启动底座与督办场景服务
 SCENARIO_DIR=$(pwd) docker compose -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build
 
-# 3. 构建并打包业务应用（源码改动后执行）：
-cd plugin/dsh-web-supervision && npm run build && npm pack --pack-destination ../../tools/toolbox/
-
-# 4. 演示环境一键初始化（组织锚定 → 发布 dsh-web-supervision-1.0.4.tgz 至能力目录 → 启用声明 → 2.0 种子数据）：
-python3 tools/demo-org-setup.py https://localhost:8443
-python3 tools/demo-toolbox-publish.py https://localhost:8443 tools/toolbox/
-python3 tools/demo-declare.py https://localhost:8443
-python3 tools/demo-seed.py https://localhost:8443
+# 演示环境一键初始化（口令通过环境变量 DSH_DEMO_PASS / DSH_ADMIN_PASS 传入，零明文硬编码）：
+export DSH_DEMO_PASS='<账号口令>' DSH_ADMIN_PASS='<管理员口令>'
+python3 tools/demo-org-setup.py http://127.0.0.1:31081
+python3 tools/demo-toolbox-publish.py http://127.0.0.1:31081 tools/toolbox/
+python3 tools/demo-declare.py http://127.0.0.1:31081
+python3 tools/demo-seed.py http://127.0.0.1:31081
 ```
 
 ## 验证门禁
 
 ```sh
-# 文档门禁检查（0 Errors, 0 Warnings）
-node ~/.codex/scripts/check-agents-docs.mjs .
+# 一键快检门禁（含 ruff、ui-lint、repo-check、compose-config 与全量单元测试）
+python3 tools/verify.py fast
 
-# 前端设计规范门禁与单元测试套件
-node tools/ui-lint.mjs plugin/dsh-web-supervision/src
-pytest tests/unit -q
+# 仓内文档防漂移与 .docx 同源同步严检
+python3 tools/repo-check.py --strict
 ```

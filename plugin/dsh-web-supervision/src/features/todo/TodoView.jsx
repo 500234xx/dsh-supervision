@@ -1,41 +1,72 @@
-// 具体执行人（一线经办）专属单主场：顶部 3 格「待我办理 / 我承办推进中 / 我已办结归档」原地切换，杜绝空白死胡同
+// 具体执行人（一线经办）专属单主场：顶部 2 格「待我办理（周期推送·填后清零） | 我的工作台账（合并推进中与已办结归档+多维筛选）」
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
+    Combobox,
     EmptyState,
     greetingNow,
     MetricStrip,
     SearchInput,
+    Segmented,
     StatusDot,
     TableSkeleton,
     Tag,
-    useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
-import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
-import { resolveBranchStatusMeta, resolveTaskStatusMeta, todayIsoCn } from '../../lib/status.js';
+import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
+import {
+    daysUntil,
+    FREQ_LABELS,
+    isTaskEffectivelyDone,
+    resolveBranchStatusMeta,
+    resolveTaskStatusMeta,
+    todayIsoCn,
+} from '../../lib/status.js';
 import { TodoGroup } from './TodoGroup.jsx';
+
+function isBranchRisk(branch, task, today) {
+    if (!task || isTaskEffectivelyDone(task)) return false;
+    if (branch) {
+        if (branch.line_status === 'line_completed' || branch.line_status === 'archived') return false;
+        if (branch.progress_pct != null && Number(branch.progress_pct) >= 100) return false;
+        const dl = branch.deadline || task.deadline;
+        if (dl) {
+            const diff = daysUntil(dl, today);
+            if (diff != null && diff <= 7) return true;
+        }
+        if (branch.report_status === '延期' || branch.report_status === '滞后') return true;
+        return false;
+    }
+    if (task.deadline) {
+        const diff = daysUntil(task.deadline, today);
+        if (diff != null && diff <= 7) return true;
+    }
+    return task.status === '延期' || task.status === '滞后';
+}
 
 export function TodoView({ onNavigateMReport }) {
     const {
         me,
+        cats,
         tasks,
         todos,
         deptNames,
         loading,
         refreshTick,
+        ackingDirectiveId,
+        ackDirective,
         openTask,
-        reload,
         openMReportEditor,
         setJumpMReportId,
     } = useSupData();
-    const toast = useToast();
     const today = todayIsoCn();
 
-    const [tab, setTab] = useState(null); // 'todo' | 'active' | 'archived'
+    const [tab, setTab] = useState(null); // 'todo' | 'ledger'
     const [kw, setKw] = useState('');
-    const [ackingId, setAckingId] = useState(null);
+    const [ledgerStageFilter, setLedgerStageFilter] = useState('all'); // 'all' | 'active' | 'risk' | 'pending_accept' | 'archived'
+    const [ledgerKindFilter, setLedgerKindFilter] = useState('all'); // 'all' | 'resp' | 'coop'
+    const [ledgerCatFilter, setLedgerCatFilter] = useState('');
     const [archivedApiTasks, setArchivedApiTasks] = useState([]);
 
     const loadArchivedTasks = useCallback(async () => {
@@ -53,7 +84,8 @@ export function TodoView({ onNavigateMReport }) {
 
     const groups = useMemo(() => {
         const decide = [];
-        const fill = [];
+        const periodFill = [];
+        const planOrOther = [];
         const ack = [];
         const q = kw.trim().toLowerCase();
         for (const td of todos || []) {
@@ -65,68 +97,94 @@ export function TodoView({ onNavigateMReport }) {
                 decide.push(td);
             } else if (td.kind === 'directive') {
                 ack.push(td);
+            } else if (td.kind === 'report_fill') {
+                periodFill.push(td);
             } else {
-                fill.push(td);
+                planOrOther.push(td);
             }
         }
-        return { decide, fill, ack };
+        return { decide, periodFill, planOrOther, ack };
     }, [todos, kw]);
 
-    // 我承办推进中的全部在办事项（支持随时点开填报进展或撤回在途填报）
-    const myActiveList = useMemo(() => {
-        const uname = me?.username;
-        if (!uname) return [];
-        const out = [];
-        for (const t of tasks || []) {
-            if (!t || t.stage === 'archived') continue;
-            const myBranches = (t.branches_summary || []).filter(
-                (b) => b.executor === uname && b.line_status !== 'archived',
-            );
-            const isExec = myBranches.length > 0 || t.executor === uname || (t.line_executors || []).includes(uname);
-            if (!isExec) continue;
-            const primaryBranch = myBranches.find((b) => b.kind === 'resp') || myBranches[0] || null;
-            out.push({ task: t, branch: primaryBranch });
-        }
-        return out;
-    }, [me, tasks]);
-
-    // 我已办结归档事项（合并 /tasks?stage=archived 与全局 tasks，按 id 去重）
-    const myArchivedList = useMemo(() => {
+    // 合并「我承办推进中 + 承接审核中 + 我已办结归档」为统一的员工个人工作事项台账
+    const myLedgerList = useMemo(() => {
         const uname = me?.username;
         if (!uname) return [];
         const map = new Map();
-        for (const t of [...(archivedApiTasks || []), ...(tasks || [])]) {
-            if (!t || t.stage !== 'archived') continue;
+        for (const t of [...(tasks || []), ...(archivedApiTasks || [])]) {
+            if (!t || map.has(t.id)) continue;
             const myBranches = (t.branches_summary || []).filter((b) => b.executor === uname);
             const isExec = myBranches.length > 0 || t.executor === uname || (t.line_executors || []).includes(uname);
             if (!isExec) continue;
-            if (!map.has(t.id)) {
-                const primaryBranch = myBranches.find((b) => b.kind === 'resp') || myBranches[0] || null;
-                map.set(t.id, { task: t, branch: primaryBranch });
-            }
+            const primaryBranch = myBranches.find((b) => b.kind === 'resp') || myBranches[0] || null;
+            map.set(t.id, { task: t, branch: primaryBranch });
         }
         return [...map.values()];
-    }, [me, archivedApiTasks, tasks]);
+    }, [me, tasks, archivedApiTasks]);
+
+    const ledgerCounts = useMemo(() => {
+        let active = 0;
+        let risk = 0;
+        let pendingAccept = 0;
+        let archived = 0;
+        for (const { task: t, branch: b } of myLedgerList) {
+            if (t.stage === 'archived' || b?.line_status === 'archived') {
+                archived += 1;
+            } else if (t.stage === 'pending_accept') {
+                pendingAccept += 1;
+            } else {
+                active += 1;
+                if (isBranchRisk(b, t, today)) risk += 1;
+            }
+        }
+        return {
+            all: myLedgerList.length,
+            active,
+            risk,
+            pendingAccept,
+            archived,
+        };
+    }, [myLedgerList, today]);
 
     const totalTodos = (todos || []).length;
 
-    // 智能默认落点：若待我办理 == 0 且 我承办推进中 > 0，自动展示在办列表，杜绝空白死胡同
-    const effectiveTab =
-        tab ||
-        (totalTodos > 0 ? 'todo' : myActiveList.length > 0 ? 'active' : myArchivedList.length > 0 ? 'archived' : 'todo');
+    // 首次加载时若「待我办理」有事项优先展示「待我办理」，否则展示「我的工作台账」；清零后保持当前页签不乱跳
+    useEffect(() => {
+        if (loading || tab !== null) return;
+        const nextTab = totalTodos > 0 ? 'todo' : myLedgerList.length > 0 ? 'ledger' : 'todo';
+        setTab(nextTab);
+    }, [loading, tab, totalTodos, myLedgerList.length]);
 
-    const filterTaskEntries = (entries) => {
+    const effectiveTab = tab || (totalTodos > 0 ? 'todo' : myLedgerList.length > 0 ? 'ledger' : 'todo');
+
+    const catOptions = useMemo(
+        () =>
+            (cats || [])
+                .filter((c) => c.enabled !== false)
+                .map((c) => ({ value: String(c.id), label: c.name })),
+        [cats],
+    );
+
+    const filteredLedger = useMemo(() => {
         const q = kw.trim().toLowerCase();
-        if (!q) return entries;
-        return entries.filter(({ task: t }) =>
-            `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''}`
-                .toLowerCase()
-                .includes(q),
-        );
-    };
+        return myLedgerList.filter(({ task: t, branch: b }) => {
+            const isArch = t.stage === 'archived' || b?.line_status === 'archived';
+            if (ledgerStageFilter === 'active' && (isArch || t.stage !== 'active')) return false;
+            if (ledgerStageFilter === 'risk' && !isBranchRisk(b, t, today)) return false;
+            if (ledgerStageFilter === 'pending_accept' && t.stage !== 'pending_accept') return false;
+            if (ledgerStageFilter === 'archived' && !isArch) return false;
 
-    const filteredActive = useMemo(() => filterTaskEntries(myActiveList), [myActiveList, kw]);
-    const filteredArchived = useMemo(() => filterTaskEntries(myArchivedList), [myArchivedList, kw]);
+            if (ledgerKindFilter === 'resp' && b && b.kind !== 'resp') return false;
+            if (ledgerKindFilter === 'coop' && (!b || b.kind !== 'coop')) return false;
+            if (ledgerCatFilter && String(t.category_id) !== String(ledgerCatFilter)) return false;
+
+            if (q) {
+                const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${b?.standard || ''} ${b?.progress_note || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [myLedgerList, ledgerStageFilter, ledgerKindFilter, ledgerCatFilter, kw, today]);
 
     const handleItemClick = (item) => {
         if (item.kind === 'mr_urge' && item.mreport_id) {
@@ -143,19 +201,6 @@ export function TodoView({ onNavigateMReport }) {
         }
     };
 
-    const handleQuickAck = async (directiveId) => {
-        setAckingId(directiveId);
-        try {
-            await supApi(`/directives/${directiveId}/ack`, { method: 'POST', body: {} });
-            toast?.('已签收最新要求');
-            await reload();
-        } catch (err) {
-            toast?.(err.message || '操作失败', 'danger');
-        } finally {
-            setAckingId(null);
-        }
-    };
-
     const metricItems = useMemo(
         () => [
             {
@@ -163,42 +208,37 @@ export function TodoView({ onNavigateMReport }) {
                 label: '待我办理',
                 value: totalTodos,
                 tone: totalTodos > 0 ? 'warn' : undefined,
-                sub: '方案 · 待报提醒 · 要求',
+                sub: '本周期应报事项 · 确认标准 · 要求（填后清零，下周期再推）',
                 testId: 'sup-exec-kpi-todo',
             },
             {
-                key: 'active',
-                label: '我承办推进中',
-                value: myActiveList.length,
+                key: 'ledger',
+                label: '我的工作台账',
+                value: myLedgerList.length,
                 tone: 'brand',
-                sub: '随时填报进展或申请结项',
-                testId: 'sup-exec-kpi-active',
-            },
-            {
-                key: 'archived',
-                label: '我已办结归档',
-                value: myArchivedList.length,
-                sub: '查阅历次填报与佐证附件',
-                testId: 'sup-exec-kpi-archived',
+                sub: `推进中 ${ledgerCounts.active} · 已办结归档 ${ledgerCounts.archived}（支持多维筛选与随时补报）`,
+                testId: 'sup-exec-kpi-ledger',
             },
         ],
-        [totalTodos, myActiveList.length, myArchivedList.length],
+        [totalTodos, myLedgerList.length, ledgerCounts.active, ledgerCounts.archived],
     );
 
-    if (loading && totalTodos === 0 && myActiveList.length === 0 && myArchivedList.length === 0) {
+    if (loading && totalTodos === 0 && myLedgerList.length === 0) {
         return <TableSkeleton rows={5} />;
     }
 
-    const renderTaskEntryRow = ({ task: t, branch: b }, mode) => {
+    const renderLedgerEntryRow = ({ task: t, branch: b }) => {
         const shown = displayCode(t);
         const deptLabel = b ? deptNames?.[b.dept_id] || '' : '';
         const dl = b?.deadline || t.deadline || '';
         const stMeta = b ? resolveBranchStatusMeta(b, t.stage, today) : resolveTaskStatusMeta(t, today);
         const hold = formatHoldSummary(t);
+        const isArch = t.stage === 'archived' || b?.line_status === 'archived';
+        const canFillNow = t.stage === 'active' && (!b || b.line_status === 'active');
 
         return (
             <div
-                key={`${mode}-${t.id}`}
+                key={`ledger-${t.id}`}
                 className="sup-todo-row"
                 role="button"
                 tabIndex={0}
@@ -208,10 +248,16 @@ export function TodoView({ onNavigateMReport }) {
                     if (e.key === 'Enter') openTask(t.id);
                 }}
             >
-                <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div className="q-cell-title">{t.title}</div>
-                    <div className="q-cell-meta" style={{ marginTop: 4 }}>
+                    <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                         {shown ? <span className="q-mono">{shown}</span> : null}
+                        {t.category_name ? (
+                            <>
+                                <span>·</span>
+                                <span>{t.category_name}</span>
+                            </>
+                        ) : null}
                         {deptLabel ? (
                             <>
                                 <span>·</span>
@@ -224,46 +270,67 @@ export function TodoView({ onNavigateMReport }) {
                                 <Tag>{b.kind === 'coop' ? '配合' : '主办'}</Tag>
                             </>
                         ) : null}
+                        {b?.freq ? (
+                            <>
+                                <span>·</span>
+                                <span>{FREQ_LABELS[b.freq] || '按周'}反馈</span>
+                            </>
+                        ) : null}
                         {dl ? (
                             <>
                                 <span>·</span>
-                                <span className="q-mono">{`时限 ${dl}`}</span>
+                                <span className="q-mono">时限 {dl}</span>
                             </>
                         ) : null}
                         <span>·</span>
                         <StatusDot tone={stMeta.tone} label={stMeta.label} />
-                        {mode === 'active' && hold ? (
+                        {b?.progress_pct != null ? (
+                            <span className="q-mono" style={{ color: 'var(--q-brand-text)', fontWeight: 600 }}>
+                                {Math.round(b.progress_pct)}%
+                            </span>
+                        ) : null}
+                        {hold && !isArch ? (
                             <>
                                 <span>·</span>
                                 <span>{hold}</span>
                             </>
                         ) : null}
-                        {mode === 'archived' && t.archived_at ? (
-                            <>
-                                <span>·</span>
-                                <span>{`归档于 ${String(t.archived_at).slice(0, 10)}`}</span>
-                            </>
-                        ) : null}
                     </div>
+                    {(b?.standard || b?.progress_note) ? (
+                        <div className="sup-std-vs-prog sup-std-vs-prog--compact">
+                            {b?.standard ? (
+                                <div className="sup-std-vs-prog__col">
+                                    <span className="sup-std-vs-prog__label">完成标准：</span>
+                                    <span>{b.standard}</span>
+                                </div>
+                            ) : null}
+                            {b?.progress_note ? (
+                                <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
+                                    <span className="sup-std-vs-prog__label">最新进展：</span>
+                                    <span>{b.progress_note}</span>
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} onClick={(e) => e.stopPropagation()}>
-                    {mode === 'active' ? (
+                <div onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
+                    {canFillNow ? (
                         <Button
                             size="sm"
-                            variant={t.stage === 'active' && b?.line_status === 'active' ? 'primary' : 'secondary'}
+                            variant="primary"
                             onClick={() => openTask(t.id)}
-                            data-testid={`sup-exec-report-btn-${t.id}`}
+                            data-testid={`sup-undertaken-fill-${t.id}`}
                         >
-                            {t.stage === 'active' && b?.line_status === 'active' ? '填报进展' : '查看详情'}
+                            填报进展
                         </Button>
                     ) : (
                         <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => openTask(t.id)}
-                            data-testid={`sup-exec-archive-btn-${t.id}`}
+                            data-testid={`sup-undertaken-view-${t.id}`}
                         >
-                            查阅档案
+                            查看详情
                         </Button>
                     )}
                 </div>
@@ -271,26 +338,34 @@ export function TodoView({ onNavigateMReport }) {
         );
     };
 
+    const hasFilteredTodos =
+        groups.decide.length + groups.periodFill.length + groups.planOrOther.length + groups.ack.length > 0;
+    const hasLedgerFilters = Boolean(
+        ledgerStageFilter !== 'all' || ledgerKindFilter !== 'all' || ledgerCatFilter || kw,
+    );
+
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 1080 }} data-testid="sup-view-body-todo">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="sup-view-body-todo">
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
                 <div>
-                    <div style={{ fontSize: 'var(--q-fs-title)', fontWeight: 600 }}>
-                        {greetingNow()}，{me?.username ? uName(me.username) : ''}
+                    <div style={{ fontSize: 'var(--q-fs-headline)', fontWeight: 600 }}>
+                        {greetingNow()}
+                        {me?.real_name || me?.username ? `，${me?.real_name || me?.username}` : ''}
                     </div>
-                    <div className="q-subtle" style={{ marginTop: 2 }}>
-                        {totalTodos > 0
-                            ? `当前共有 ${totalTodos} 项待您办理的提醒，另有 ${myActiveList.length} 项承办事项常态推进中`
-                            : myActiveList.length > 0
-                              ? `待办提醒已清零，当前共有 ${myActiveList.length} 项承办事项可随时填报进展或申请结项`
-                              : '所有承接、填报与签批事项均已处理完毕'}
+                    <div className="q-subtle" style={{ marginTop: 4 }}>
+                        {totalTodos === 0
+                            ? myLedgerList.length > 0
+                                ? `本周期应报与待办已全部清零，个人工作台账共 ${myLedgerList.length} 项事项可随时查阅或主动更新`
+                                : '当前所有督办工作均已按期处理完毕'
+                            : `当前共有 ${totalTodos} 项本周期应报或待办事项需处理（提交后自动清零，未完结任务将在下一周期首日再次推送）`}
                     </div>
                 </div>
                 <SearchInput
                     value={kw}
                     onChange={setKw}
                     placeholder="搜索编号（DB-YYYY-NNN）或事项…"
-                    style={{ width: 256 }}
+                    style={{ width: 260 }}
+                    data-testid="sup-todo-search"
                 />
             </div>
 
@@ -303,54 +378,115 @@ export function TodoView({ onNavigateMReport }) {
             />
 
             {effectiveTab === 'todo' ? (
-                groups.decide.length === 0 && groups.fill.length === 0 && groups.ack.length === 0 ? (
+                !hasFilteredTodos ? (
                     <EmptyState
                         icon="checkCircle"
-                        title="当前没有待办理提醒"
-                        desc="立项方案拟定、退回重改、周期未填报提醒及领导最新要求会实时汇集在此处。"
+                        title={kw ? '未找到匹配的待办事项' : '本周期应报与待办事项已全部清零'}
+                        desc={
+                            myLedgerList.length > 0
+                                ? '本周期填报完成后已自动收起；如需主动补报进展、申请结项或查阅已归档历史，请切换至「我的工作台账」。'
+                                : '暂无需要办理的事项，新派单或下一填报周期（周一/月初/季初）将自动推送至此。'
+                        }
                         action={
-                            myActiveList.length > 0 ? (
-                                <Button size="sm" variant="primary" onClick={() => setTab('active')}>
-                                    {`去填报推进中事项（${myActiveList.length}）`}
+                            myLedgerList.length > 0 ? (
+                                <Button size="sm" variant="secondary" onClick={() => setTab('ledger')}>
+                                    {`查看我的工作台账（${myLedgerList.length}）`}
                                 </Button>
                             ) : null
                         }
                     />
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-                        <TodoGroup title="需要我决定" items={groups.decide} onItemClick={handleItemClick} />
-                        <TodoGroup title="需要我办理 / 填报" items={groups.fill} onItemClick={handleItemClick} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                         <TodoGroup
-                            title="需要我知晓"
+                            title="本周期应报事项（按周/月/季定时推送，填报或点无进展后自动清零）"
+                            items={groups.periodFill}
+                            onItemClick={handleItemClick}
+                        />
+                        <TodoGroup
+                            title="待确认完成标准与承接处理"
+                            items={groups.planOrOther}
+                            onItemClick={handleItemClick}
+                        />
+                        <TodoGroup
+                            title="待我审核与签批"
+                            items={groups.decide}
+                            onItemClick={handleItemClick}
+                        />
+                        <TodoGroup
+                            title="待签收领导要求"
                             items={groups.ack}
                             onItemClick={handleItemClick}
-                            onQuickAck={handleQuickAck}
-                            ackingId={ackingId}
+                            onQuickAck={ackDirective}
+                            ackingId={ackingDirectiveId}
                         />
                     </div>
                 )
-            ) : effectiveTab === 'active' ? (
-                filteredActive.length === 0 ? (
-                    <EmptyState
-                        icon="inbox"
-                        title="暂无在办承办事项"
-                        desc="当部门负责人将督办事项指派给您后，生效即可在此随时填报阶段进展或提报已完成。"
-                    />
-                ) : (
-                    <div className="sup-todo-list" data-testid="sup-todo-undertaken-list">
-                        {filteredActive.map((entry) => renderTaskEntryRow(entry, 'active'))}
-                    </div>
-                )
-            ) : filteredArchived.length === 0 ? (
-                <EmptyState
-                    icon="inbox"
-                    title="暂无已办结归档事项"
-                    desc="您承办并经四档销项评定归档的历史事项及佐证附件将永久留存在此处供随时回查。"
-                />
             ) : (
-                <div className="sup-todo-list" data-testid="sup-todo-archived-list">
-                    {filteredArchived.map((entry) => renderTaskEntryRow(entry, 'archived'))}
-                </div>
+                <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div className="sup-toolbar">
+                        <div className="sup-toolbar__filters">
+                            <Segmented
+                                items={[
+                                    { value: 'all', label: `全部 (${ledgerCounts.all})` },
+                                    { value: 'active', label: `推进中 (${ledgerCounts.active})` },
+                                    { value: 'risk', label: `临期 / 超期 (${ledgerCounts.risk})` },
+                                    ...(ledgerCounts.pendingAccept > 0
+                                        ? [{ value: 'pending_accept', label: `承接审核中 (${ledgerCounts.pendingAccept})` }]
+                                        : []),
+                                    { value: 'archived', label: `已办结归档 (${ledgerCounts.archived})` },
+                                ]}
+                                value={ledgerStageFilter}
+                                onChange={setLedgerStageFilter}
+                                testId="sup-exec-ledger-stage"
+                            />
+                            <Segmented
+                                items={[
+                                    { value: 'all', label: '全部角色' },
+                                    { value: 'resp', label: '我主办' },
+                                    { value: 'coop', label: '我配合' },
+                                ]}
+                                value={ledgerKindFilter}
+                                onChange={setLedgerKindFilter}
+                                testId="sup-exec-ledger-kind"
+                            />
+                            <Combobox
+                                inline
+                                allowClear
+                                value={ledgerCatFilter}
+                                onChange={(v) => setLedgerCatFilter(v || '')}
+                                options={catOptions}
+                                placeholder="全部任务类别"
+                                testId="sup-exec-ledger-cat"
+                            />
+                            {hasLedgerFilters ? (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                        setLedgerStageFilter('all');
+                                        setLedgerKindFilter('all');
+                                        setLedgerCatFilter('');
+                                        setKw('');
+                                    }}
+                                >
+                                    重置筛选
+                                </Button>
+                            ) : null}
+                        </div>
+                    </div>
+
+                    {filteredLedger.length === 0 ? (
+                        <EmptyState
+                            icon="inbox"
+                            title="当前筛选下暂无个人工作事项"
+                            desc="可切换上方状态分类、主办/配合角色或清除搜索关键词。"
+                        />
+                    ) : (
+                        <div className="sup-todo-list">
+                            {filteredLedger.map((entry) => renderLedgerEntryRow(entry))}
+                        </div>
+                    )}
+                </section>
             )}
         </div>
     );

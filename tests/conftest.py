@@ -86,11 +86,12 @@ def stack(request):
             "DSH_INSTANCE_CPU_LIMIT": "1.5",
             "DSH_INSTANCE_MEM_LIMIT": "3g",
             "DSH_SPAWN_HTTP_TIMEOUT": "600",
-            "DSH_PRODUCT_NAME": "信通千问",
+            "DSH_PRODUCT_NAME": "渝电光明",
             "DSH_LLM_GATEWAY_URL": "http://model-gateway:4000/v1",
             "DSH_PLATFORM_API_TOKEN": "e2e-platform-token",
             "DSH_PLATFORM_SECRET": "e2e-platform-secret",
             "DSH_PLATFORM_DB_PASSWORD": "e2e-platform-db",
+            "MARKET_BOT_PASSWORD": "e2e-market-bot-pw",
             "LITELLM_MASTER_KEY": "sk-e2e-master",
             "LITELLM_DB_PASSWORD": "e2e-p@ss:w/rd%",
             "LLM_UPSTREAM_BASE_URL": "http://mock-llm:8080/v1",
@@ -99,7 +100,7 @@ def stack(request):
             "LLM_MODELS": '[{"id":"intranet-chat","name":"内网对话模型",'
                           '"upstream":"fake-chat","contextWindow":200000}]',
             "DSH_MODEL_TIERS":
-                '[{"id":"dsh-default","name":"信通千问","default":"intranet-chat",'
+                '[{"id":"dsh-default","name":"渝电光明","default":"intranet-chat",'
                 '"contextWindow":200000}]',
             **SCENARIO_ENV,
         }

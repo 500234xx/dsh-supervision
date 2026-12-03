@@ -16,6 +16,7 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { rootApi } from '../../app/api.js';
 import { buildPersonOptions } from '../../lib/helpers.js';
+import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 
 export function OrgAdminView() {
     const { me, reload } = useSupData();
@@ -133,6 +134,32 @@ export function OrgAdminView() {
             await Promise.all([loadAll(), reload()]);
         } catch (err) {
             toast?.(err.message || '保存督办管理员失败', 'danger');
+        }
+    };
+
+    const handleSaveLeaderPolicy = async (patch) => {
+        try {
+            await rootApi('/admin/org/leader-policy', {
+                method: 'PUT',
+                body: patch,
+            });
+            toast?.('已更新两级领导权责与驾驶舱视野配置');
+            await Promise.all([loadAll(), reload()]);
+        } catch (err) {
+            toast?.(err.message || '保存领导视野策略失败', 'danger');
+        }
+    };
+
+    const handleSaveQcPolicy = async (patch) => {
+        try {
+            await rootApi('/admin/org/qc-policy', {
+                method: 'PUT',
+                body: patch,
+            });
+            toast?.('已更新空话套话质量检测可见范围');
+            await Promise.all([loadAll(), reload()]);
+        } catch (err) {
+            toast?.(err.message || '保存质量检测可见范围失败', 'danger');
         }
     };
 
@@ -306,15 +333,43 @@ export function OrgAdminView() {
             </section>
 
             <section className="sup-panel">
-                <div className="sup-panel__title">全局督办角色授权</div>
+                <div>
+                    <div className="sup-panel__title">全局督办角色与两级领导视野配置</div>
+                    <div className="q-subtle">
+                        配置单位主要负责人（默认任务下达领导）、特批全局视野领导及分管/牵头领导的驾驶舱数据范围
+                    </div>
+                </div>
                 <div className="sup-kv-grid">
-                    <Field label="单位主要负责人">
+                    <Field label="单位主要负责人（大领导）">
                         <PersonPicker
                             users={adminUsers}
                             value={orgData.principal || ''}
                             onChange={handleSavePrincipal}
-                            placeholder="指定单位主要负责人"
+                            placeholder="指定单位主要负责人（全局视野）"
                             testId="sup-admin-principal"
+                        />
+                    </Field>
+                    <Field label="默认任务下达领导">
+                        <SerialLeaderPicker
+                            users={adminUsers}
+                            value={orgData.leader_policy?.default_issue_leaders || []}
+                            onChange={(v) => handleSaveLeaderPolicy({ default_issue_leaders: v || [] })}
+                            placeholder={
+                                orgData.principal
+                                    ? '留空自动跟随主要负责人'
+                                    : '指定新建/导入默认下达领导'
+                            }
+                            testId="sup-admin-default-issuers"
+                        />
+                    </Field>
+                    <Field label="特批全局视野领导">
+                        <PersonPicker
+                            multiple
+                            users={adminUsers}
+                            value={orgData.leader_policy?.global_view_leaders || []}
+                            onChange={(v) => handleSaveLeaderPolicy({ global_view_leaders: v || [] })}
+                            placeholder="可选指定协管全局的公司领导"
+                            testId="sup-admin-global-leaders"
                         />
                     </Field>
                     <Field label="督办专责（可多人）">
@@ -328,18 +383,81 @@ export function OrgAdminView() {
                         />
                     </Field>
                     {me?.platform_admin ? (
-                        <Field label="督办场景管理员（仅平台管理员可授撤）">
+                        <Field label="督办场景管理员">
                             <PersonPicker
                                 multiple
                                 users={adminUsers}
                                 value={orgData.sup_admins || []}
                                 onChange={handleSaveSupAdmins}
-                                placeholder="指定督办场景管理员"
+                                placeholder="仅平台管理员可授撤"
                                 testId="sup-admin-supadmins"
                             />
                         </Field>
                     ) : null}
                 </div>
+                <div style={{ paddingTop: 10, borderTop: '1px solid var(--q-line)' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--q-fs-body-sm)' }}>
+                        <Switch
+                            checked={Boolean(orgData.leader_policy?.allow_company_view)}
+                            onChange={(checked) => handleSaveLeaderPolicy({ allow_company_view: Boolean(checked) })}
+                            label="允许分管/牵头领导切换查看全公司总览"
+                            testId="sup-admin-allow-leader-all"
+                        />
+                        <span>允许分管/牵头领导在驾驶舱切换查看「全公司总览」（默认关闭，仅展示本人所辖分管/牵头部门下的任务）</span>
+                    </label>
+                </div>
+            </section>
+
+            <section className="sup-panel" data-testid="sup-admin-qc-policy-panel">
+                <div>
+                    <div className="sup-panel__title">空话套话质量检测模块可见范围配置</div>
+                    <div className="q-subtle">
+                        勾选允许查看 AI「质量诊断 · 空话套话」提示块的角色（未勾选角色在任务详情与驾驶舱均隐藏诊断提示）
+                    </div>
+                </div>
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                    {[
+                        { key: 'inspector', label: '督办专责' },
+                        { key: 'sup_admin', label: '督办/平台管理员' },
+                        { key: 'dept_head', label: '部门负责人' },
+                        { key: 'dept_admin', label: '部门管理员' },
+                        { key: 'lead_leader', label: '任务牵头领导（分管领导）' },
+                        { key: 'issue_leader', label: '任务下达领导（大领导）' },
+                        { key: 'executor', label: '具体执行人' },
+                    ].map((rk) => {
+                        const curRoles = orgData.qc_policy?.roles || ['inspector', 'sup_admin', 'dept_head'];
+                        const checked = curRoles.includes(rk.key);
+                        return (
+                            <label
+                                key={rk.key}
+                                className="q-check"
+                                data-testid={`sup-admin-qc-role-${rk.key}`}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                        const nextRoles = e.target.checked
+                                            ? [...new Set([...curRoles, rk.key])]
+                                            : curRoles.filter((x) => x !== rk.key);
+                                        handleSaveQcPolicy({ roles: nextRoles });
+                                    }}
+                                />
+                                <span>{rk.label}</span>
+                            </label>
+                        );
+                    })}
+                </div>
+                <Field label="特批可见人员名单（可选，不受角色勾选限制）">
+                    <PersonPicker
+                        multiple
+                        users={adminUsers}
+                        value={orgData.qc_policy?.users || []}
+                        onChange={(v) => handleSaveQcPolicy({ users: v || [] })}
+                        placeholder="可选指定额外允许查看质量诊断的人员"
+                        testId="sup-admin-qc-users"
+                    />
+                </Field>
             </section>
 
             <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

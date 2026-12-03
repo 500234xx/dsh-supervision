@@ -71,7 +71,7 @@ export function AttentionPanel({
 
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div className="q-section-head">
-                        <span className="q-section-title">填报质量诊断 · {attention.length} 条</span>
+                        <span className="q-section-title">错派退转与质量诊断 · {attention.length} 条</span>
                     </div>
                     {groupedAttention.length === 0 ? (
                         <EmptyState

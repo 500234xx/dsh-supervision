@@ -331,8 +331,8 @@ def test_item7_and_8_labels_roles_single_view_and_catalog_endpoints():
     assert "canConfig" in roles_js
 
     org_setup = (REPO_ROOT / "tools/demo-org-setup.py").read_text(encoding="utf-8")
-    assert '"技术发展部": {"admin": "lidehui", "head": "lidehui", "leader": "hechuang"}' in org_setup
-    assert '"通信建设运维中心": {"admin": "liyou", "head": "liyou", "leader": "huangzhengjie"}' in org_setup
+    assert '"数字平台架构中心": {"admin": "wulinxia", "head": "wangjizhe", "leader": "xielujiang"}' in org_setup
+    assert '"数据资产运营中心": {"admin": "zhuyunyou", "head": "duanli", "leader": "xielujiang"}' in org_setup
 
     pub_py = (REPO_ROOT / "tools/demo-toolbox-publish.py").read_text(encoding="utf-8")
     dec_py = (REPO_ROOT / "tools/demo-declare.py").read_text(encoding="utf-8")

@@ -1,4 +1,5 @@
-"""智慧督办 2.0 真实 Chromium 浏览器全链路 UI 验收（侧栏业务应用挂载、词库/5类矩阵抽屉、主协办立项、详情双分区、驾驶舱大屏与跨图联动）。"""
+"""智慧督办 2.0 真实 Chromium 浏览器全链路 UI 验收（侧栏业务应用挂载、规则配置视图、主协办立项、详情双分区、驾驶舱单主场与顶栏督办助手）。"""
+import re
 import uuid
 
 from playwright.sync_api import sync_playwright
@@ -43,7 +44,7 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             dp.open_supervision_panel(u_insp)
             page = dp.page
 
-            # 1. 验证督办专责工作台打开：第 5 顶栏「配置」视图（任务类别矩阵 + 标准分类词库）
+            # 1. 验证督办专责工作台打开：顶栏右侧「规则配置」子视图（任务类别矩阵 + 标准分类词库）
             page.locator("[data-testid='sup-view-config']").click()
             page.wait_for_selector("[data-testid='sup-cat-admin']", timeout=15_000)
             page.wait_for_selector("text=领导指示批示任务", timeout=15_000)
@@ -51,8 +52,9 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             page.locator("[data-testid='sup-cfg-tab-dict']").click()
             page.wait_for_selector("[data-testid='sup-dict-admin']", timeout=15_000)
 
-            # 2. 切回台账，真实浏览器手工新建含主办+配合部门的任务（自动生成不可变任务编号）
-            page.locator("[data-testid='sup-view-ledger']").click()
+            # 2. 返回专责单主场「全景督办台」，真实浏览器手工新建含主办+配合部门的任务（自动生成不可变任务编号与 DB- 展示编号）
+            page.locator("[data-testid='sup-back-home']").click()
+            page.wait_for_selector("[data-testid='sup-view-body-ledger']", timeout=15_000)
             page.locator("[data-testid='sup-create']").click()
             page.locator("[data-testid='sup-create-l1']").fill("数智赋能")
             page.locator("[data-testid='sup-create-l2']").fill("平台底座")
@@ -61,28 +63,29 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             page.locator(f"[data-testid='sup-assist-{d_coop}']").check()
             page.locator("[data-testid='sup-create-submit']").click()
 
-            # 3. 台账出现新任务，点击进入详情校验唯一编号与上主办/下配合对称支线卡
+            # 3. 台账出现新任务，点击进入详情校验 DB-YYYY-NNN 易读展示编号与上主办/下配合对称支线卡
             row = page.locator(f"tr:has-text('浏览器验收主协办对称督办事项_{tag}')").first
             row.wait_for(timeout=20_000)
             row.click()
             code_txt = page.locator("[data-testid='sup-detail-code']").inner_text(timeout=15_000).strip()
-            assert code_txt.startswith("G") and len(code_txt) == 12
+            assert re.fullmatch(r"DB-\d{4}-\d{3,}", code_txt), f"expected DB-YYYY-NNN display code, got {code_txt!r}"
             assert page.locator(f"[data-testid='sup-branch-{d_resp}']").is_visible()
             assert page.locator(f"[data-testid='sup-branch-{d_coop}']").is_visible()
             page.locator("button[aria-label='关闭']").first.click()
 
-            # 4. 切换到两级高交互驾驶舱：校验去重 KPI、右下角督办智能问答浮窗唤醒、本周应办抽屉
+            # 4. 经顶栏单主场巡检开关切换到指挥驾驶舱：校验去重 KPI、顶栏「督办助手」抽屉唤醒、集中签批与本周期反馈抽屉
             page.locator("[data-testid='sup-view-cockpit']").click()
             ck = page.locator("[data-testid='sup-view-body-cockpit']")
             ck.wait_for(timeout=20_000)
             assert page.locator("[data-testid='sup-ck-kpis']").is_visible()
 
-            qa_fab = page.locator("[data-testid='sup-qa-fab']")
-            assert qa_fab.is_visible()
-            qa_fab.click()
+            qa_btn = page.locator("[data-testid='sup-qa-btn']")
+            assert qa_btn.is_visible()
+            qa_btn.click()
             page.wait_for_selector("[data-testid='sup-ck-qa']", timeout=10_000)
+            page.locator("[data-testid='sup-ck-qa'] button[aria-label='关闭']").click()
 
             page.locator("[data-testid='sup-ck-weekly-due']").click()
-            page.wait_for_selector("[data-testid='sup-weekly-due-drawer']", timeout=15_000)
+            page.wait_for_selector("[data-testid='sup-due-approval-drawer']", timeout=15_000)
         finally:
             dp.close()

@@ -42,7 +42,7 @@ from app.db import generate_task_code  # noqa: E402
 from app.doc_extract import clean_extracted_text, extract_text  # noqa: E402
 from app.llm import LLMServiceError, call_gateway_json  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
-from app.reports import compute_due_window  # noqa: E402
+from app.task_actions import current_natural_period  # noqa: E402
 from app.tasks_flow import _extract_structured_sheet_candidates, build_deduped_steps, resolve_dept_names  # noqa: E402
 from app.xexport import export_mreport_docx, export_tasks_xlsx  # noqa: E402
 from app.xlsx_norm import normalize_xlsx  # noqa: E402
@@ -150,20 +150,18 @@ def test_five_default_categories_field_matrix():
         "月度目标任务",
         "领导指示批示任务",
     }
-    for full_cat in ("周月会部署任务", "年度目标任务", "“1388”“235”落地举措"):
+    for full_cat in ("周月会部署任务", "年度目标任务", "“1388”“235”落地举措", "月度目标任务"):
         for k in ("standard", "progress_pct", "dept_head", "lead_leader", "issue_leader"):
             assert by_name[full_cat][k] is True
 
-    assert by_name["月度目标任务"]["standard"] is True
-    assert by_name["月度目标任务"]["lead_leader"] is True
-    assert by_name["月度目标任务"]["issue_leader"] is False
-
     ld = by_name["领导指示批示任务"]
-    assert ld["standard"] is False
+    assert ld["standard"] is True
     assert ld["progress_pct"] is False
     assert ld["dept_head"] is True
-    assert ld["lead_leader"] is False
-    assert ld["issue_leader"] is False
+    assert ld["lead_leader"] is True
+    assert ld["issue_leader"] is True
+    assert ld["supervisor_head"] is False
+    assert ld["remark"] is False
 
     norm = normalize_category_config({
         "fields": {"standard": False},
@@ -202,20 +200,21 @@ def test_deferred_same_person_merge_state_machine():
 def test_strict_scheduled_report_windows():
     mon = datetime.date(2026, 11, 23)
     tue = datetime.date(2026, 11, 24)
-    assert compute_due_window("weekly", mon, activated_date=mon) == ("2026-11-23", "2026-11-29")
+    assert current_natural_period("weekly", mon) == ("2026-11-23", "2026-11-29")
     # 2.5 常态随时填报与自然周期履约：周二激活的任务当刻即归入本周自然周期窗口，不再封锁到下周一
-    assert compute_due_window("weekly", tue, activated_date=tue) == ("2026-11-23", "2026-11-29")
+    assert current_natural_period("weekly", tue) == ("2026-11-23", "2026-11-29")
 
     d19 = datetime.date(2026, 11, 19)
     d20 = datetime.date(2026, 11, 20)
-    assert compute_due_window("monthly", d19, activated_date=d19) == ("2026-11-01", "2026-11-30")
-    assert compute_due_window("monthly", d20, activated_date=d19) == ("2026-11-01", "2026-11-30")
+    assert current_natural_period("monthly", d19) == ("2026-11-01", "2026-11-30")
+    assert current_natural_period("monthly", d20) == ("2026-11-01", "2026-11-30")
 
     q_nov20 = datetime.date(2026, 11, 20)
     q_dec20 = datetime.date(2026, 12, 20)
-    assert compute_due_window("quarterly", q_nov20, activated_date=q_nov20) == ("2026-10-01", "2026-12-31")
-    assert compute_due_window("quarterly", q_dec20, activated_date=q_nov20) == ("2026-10-01", "2026-12-31")
-    assert compute_due_window("invalid", mon) is None
+    assert current_natural_period("quarterly", q_nov20) == ("2026-10-01", "2026-12-31")
+    assert current_natural_period("quarterly", q_dec20) == ("2026-10-01", "2026-12-31")
+    # 非标准频率统一回退本周自然窗口
+    assert current_natural_period("invalid", mon) == ("2026-11-23", "2026-11-29")
 
 
 def test_excel_export_and_idempotent_code_reimport_roundtrip():
@@ -278,18 +277,28 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] in ("1.0.4", "1.0.5")
+    assert pkg["version"] == "2.0.0"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "督办"
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
+    assert tgz_files[0].name == "dsh-web-supervision-2.0.0.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
     route_paths = {getattr(r, "path", "") for r in fastapi_app.routes}
-    assert "/mcp" not in route_paths
-    assert "/services/supervision/mcp" not in route_paths
+    for retired in (
+        "/mcp",
+        "/api/supervision/charts",
+        "/api/supervision/mreport/issues",
+        "/api/supervision/mreports/{report_id}/sections",
+    ):
+        assert retired not in route_paths
+        assert f"/services/supervision{retired}" not in route_paths
     for required in (
+        "/api/users/{username}/org",
+        "/api/admin/users/{username}/department",
+        "/api/supervision/reports",
         "/api/supervision/dict",
         "/api/supervision/dict/template",
         "/api/supervision/dict/import",
@@ -303,8 +312,32 @@ def test_fastapi_v2_routes_registered_without_retired_mcp():
         "/api/supervision/tasks/{task_id}/similar-recommend",
         "/api/supervision/cockpit/dataset",
         "/api/supervision/cockpit/qa",
+        "/api/admin/org/leader-policy",
+        "/api/supervision/tasks/{task_id}/leader-reports",
+        "/api/supervision/leader-reports/{report_id}/review",
+        "/api/supervision/help/docs",
+        "/api/supervision/help/qa",
+        "/api/supervision/help/assets/{filename}",
         "/api/supervision/mreport/urge-all",
         "/api/supervision/_cycle",
     ):
         assert required in route_paths
         assert f"/services/supervision{required}" in route_paths
+
+
+def test_hygiene_qc_stderr_logging_and_shared_demo_login(capsys, monkeypatch):
+    from unittest.mock import patch
+    from app import reports as sup_reports
+
+    with patch.object(sup_reports, "llm_check_report", side_effect=LLMServiceError("模拟网关超时", 504)):
+        sup_reports._write_quality_check_safe(12, 34, "测试填报文本")
+    err_out = capsys.readouterr().err
+    assert "[sup-qc-warn]" in err_out and "模拟网关超时" in err_out
+
+    # 校验 4 个演示脚本统一复用 tools/_demo_common.py，零重复手写 isc_sso 隐藏表单解析
+    common_src = (REPO_ROOT / "tools/_demo_common.py").read_text(encoding="utf-8")
+    assert "isc_sso/oauth2.0/authorize" in common_src
+    for name in ("demo-declare.py", "demo-org-setup.py", "demo-seed.py", "demo-toolbox-publish.py"):
+        src = (REPO_ROOT / "tools" / name).read_text(encoding="utf-8")
+        assert "from _demo_common import" in src
+        assert "isc_sso/oauth2.0/authorize" not in src

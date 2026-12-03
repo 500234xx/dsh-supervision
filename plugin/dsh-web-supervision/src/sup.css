@@ -279,6 +279,21 @@
   gap: 12px;
 }
 
+.sup-section-card {
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line-strong);
+  border-radius: var(--q-r-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sup-section-card .sup-branch-card {
+  background: var(--q-bg);
+  border: 1px solid var(--q-line);
+}
+
 .sup-branch-card {
   background: var(--q-surface-1);
   border-radius: var(--q-r-md);
@@ -286,6 +301,28 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.sup-cand-compact {
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line);
+  border-radius: var(--q-r-md);
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);
+}
+
+.sup-cand-compact:hover {
+  background: var(--q-surface-2);
+  border-color: var(--q-line-strong);
+}
+
+.sup-cand-compact__text {
+  font-size: var(--q-fs-body-sm);
+  line-height: 1.55;
+  color: var(--q-text-1);
+  word-break: break-word;
+  white-space: pre-wrap;
 }
 
 /* 5. 任务详情抽屉头部防挤压与 4 阶段流转进度条 */
@@ -831,4 +868,464 @@
 .sup-official-table__center {
   text-align: center;
   font-weight: 500;
+}
+
+/* 12. 督办助手（图文功能使用指南 + 分角色速查卡 + 实机截图灯箱） */
+.sup-help-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sup-help-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--q-r-lg);
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line);
+}
+
+.sup-help-welcome__title {
+  font-size: var(--q-fs-title-sm);
+  line-height: var(--q-lh-title-sm);
+  font-weight: 600;
+  color: var(--q-text-1);
+}
+
+.sup-help-related-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--q-line);
+}
+
+.sup-help-cards-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sup-help-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sup-help-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--q-line);
+  border-radius: var(--q-r-pill);
+  background: var(--q-surface-1);
+  color: var(--q-text-2);
+  font-family: var(--q-font-sans);
+  font-size: var(--q-fs-body-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);
+}
+
+.sup-help-pill:hover {
+  background: var(--q-surface-2);
+  color: var(--q-text-1);
+}
+
+.sup-help-pill[data-active="true"] {
+  background: var(--q-brand-subtle);
+  color: var(--q-brand-text);
+  border-color: var(--q-brand);
+  font-weight: 600;
+}
+
+.sup-help-pill__tag {
+  font-size: var(--q-fs-caption);
+  padding: 0 6px;
+  border-radius: var(--q-r-pill);
+  background: var(--q-bg);
+  color: var(--q-brand-text);
+}
+
+.sup-help-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sup-help-role-card__hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--q-r-lg);
+  background: var(--q-brand-subtle);
+}
+
+.sup-help-role-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-help-role-card__title {
+  margin: 0 0 4px;
+  font-size: var(--q-fs-title);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--q-text-1);
+}
+
+.sup-help-role-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-2);
+}
+
+.sup-help-role-card__summary {
+  font-size: var(--q-fs-body);
+  line-height: 1.65;
+  color: var(--q-text-1);
+}
+
+.sup-help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sup-help-section__title {
+  font-size: var(--q-fs-title-sm);
+  line-height: var(--q-lh-title-sm);
+  font-weight: 600;
+  color: var(--q-text-1);
+}
+
+.sup-help-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sup-help-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--q-r-md);
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line);
+}
+
+.sup-help-step__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--q-r-pill);
+  background: var(--q-brand-subtle);
+  color: var(--q-brand-text);
+  font-family: var(--q-font-mono);
+  font-size: var(--q-fs-caption);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.sup-help-step__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sup-help-step__title {
+  font-size: var(--q-fs-body);
+  font-weight: 600;
+  color: var(--q-text-1);
+}
+
+.sup-help-step__desc {
+  font-size: var(--q-fs-body-sm);
+  line-height: 1.65;
+  color: var(--q-text-2);
+}
+
+.sup-help-rules {
+  margin: 0;
+  padding: 12px 16px 12px 32px;
+  border-radius: var(--q-r-md);
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--q-fs-body-sm);
+  line-height: 1.65;
+  color: var(--q-text-2);
+}
+
+.sup-help-shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.sup-help-shot {
+  margin: 4px 0;
+  border: 1px solid var(--q-line-strong);
+  border-radius: var(--q-r-md);
+  background: var(--q-bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sup-help-shot__btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: var(--q-surface-2);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.sup-help-shot__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+  background: var(--q-surface-2);
+}
+
+.sup-help-shot__cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--q-line);
+  background: var(--q-surface-1);
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-2);
+}
+
+.sup-help-shot__hint {
+  flex-shrink: 0;
+  color: var(--q-brand-text);
+  font-weight: 500;
+}
+
+.sup-help-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sup-help-faq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--q-r-md);
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line);
+}
+
+.sup-help-faq-card__q {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--q-fs-body);
+  font-weight: 600;
+  color: var(--q-text-1);
+}
+
+.sup-help-faq-card__a {
+  font-size: var(--q-fs-body-sm);
+  line-height: 1.7;
+  color: var(--q-text-2);
+}
+
+[data-testid="sup-help-shot-modal"].q-modal--l {
+  max-width: min(1160px, 94vw);
+}
+
+.sup-help-lightbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--q-surface-2);
+  border-radius: var(--q-r-md);
+  border: 1px solid var(--q-line);
+  overflow: auto;
+  max-height: 76vh;
+}
+
+.sup-help-lightbox__img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 10. 承办部门行列表 1 对 1 分管领导绑定、缩略框右外侧快捷删除、标准 vs 进展对比块与驾驶舱三列强交互面板 */
+.sup-dept-leader-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sup-dept-leader-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: var(--q-r-md);
+  background: var(--q-bg);
+  border: 1px solid var(--q-line);
+}
+
+.sup-dept-leader-row__dept {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 170px;
+}
+
+.sup-dept-leader-row__ldr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 220px;
+  font-size: var(--q-fs-body-sm);
+}
+
+.sup-cand-compact-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sup-cand-compact-wrap .sup-cand-compact {
+  flex: 1;
+  min-width: 0;
+}
+
+.sup-std-vs-prog {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--q-r-md);
+  background: var(--q-surface-2);
+  border: 1px solid var(--q-line);
+}
+
+.sup-std-vs-prog--compact {
+  padding: 8px 10px;
+  font-size: var(--q-fs-body-sm);
+}
+
+.sup-std-vs-prog__col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sup-std-vs-prog__col--prog {
+  padding-left: 10px;
+  border-left: 2px solid var(--q-brand);
+}
+
+.sup-std-vs-prog__label {
+  font-size: var(--q-fs-caption);
+  font-weight: 600;
+  color: var(--q-text-3);
+}
+
+.sup-std-vs-prog__col--prog .sup-std-vs-prog__label {
+  color: var(--q-brand-text);
+}
+
+.sup-std-vs-prog__body {
+  font-size: var(--q-fs-body);
+  line-height: 1.6;
+  color: var(--q-text-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sup-ck-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1200px) {
+  .sup-ck-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sup-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--q-r-pill);
+  border: 1px solid var(--q-line-strong);
+  background: var(--q-bg);
+  color: var(--q-text-2);
+  font: 500 var(--q-fs-caption)/18px var(--q-font);
+  cursor: pointer;
+  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);
+}
+
+.sup-pill-btn:hover {
+  background: var(--q-brand-subtle);
+  border-color: var(--q-brand);
+  color: var(--q-brand-text);
+}
+
+.sup-pill-btn--warn {
+  background: var(--q-warning-subtle);
+  border-color: var(--q-warning);
+  color: var(--q-warning);
+}
+
+.sup-pill-btn--danger {
+  background: var(--q-danger-subtle);
+  border-color: var(--q-danger);
+  color: var(--q-danger);
+}
+
+.sup-rank-seg--done,
+.sup-rank-seg--normal,
+.sup-rank-seg--overdue {
+  cursor: pointer;
+  transition: opacity var(--q-dur-fast) var(--q-ease);
+}
+
+.sup-rank-seg--done:hover,
+.sup-rank-seg--normal:hover,
+.sup-rank-seg--overdue:hover {
+  opacity: 0.8;
 }

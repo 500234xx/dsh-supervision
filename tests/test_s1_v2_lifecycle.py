@@ -29,7 +29,6 @@ def env_users(stack):
         "lead": f"lead_{tag}",
         "h_resp": f"hr_{tag}",
         "e_resp": f"er_{tag}",
-        "sup_resp": f"sr_{tag}",
         "h_coop": f"hc_{tag}",
         "e_coop": f"ec_{tag}",
     }
@@ -86,13 +85,13 @@ def test_dict_crud_template_and_five_categories_matrix(env_users):
     cat_map = {c["name"]: c for c in cats}
     for required_name in ("周月会部署任务", "年度目标任务", "“1388”“235”落地举措", "月度目标任务", "领导指示批示任务"):
         assert required_name in cat_map
-    assert cat_map["月度目标任务"]["config"]["fields"]["issue_leader"] is False
+    assert cat_map["月度目标任务"]["config"]["fields"]["issue_leader"] is True
     ld_fields = cat_map["领导指示批示任务"]["config"]["fields"]
     assert {
         k: ld_fields[k]
-        for k in ("standard", "progress_pct", "dept_head", "lead_leader", "issue_leader")
+        for k in ("standard", "progress_pct", "dept_head", "lead_leader", "issue_leader", "supervisor_head")
     } == {
-        "standard": False, "progress_pct": False, "dept_head": True, "lead_leader": False, "issue_leader": False,
+        "standard": True, "progress_pct": False, "dept_head": True, "lead_leader": True, "issue_leader": True, "supervisor_head": False,
     }
 
     rc = si.post(f"{SUP}/categories", json={
@@ -138,15 +137,15 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
     }, timeout=15)
     other_id, other_code = r_other.json()["id"], r_other.json()["code"]
 
-    # 1.2 Step 1：主办指派 e_resp + 监管主任 sup_resp；协办指派 e_coop
+    # 1.2 Step 1：主办指派 e_resp；协办指派 e_coop
     s["h_resp"].post(f"{SUP}/tasks/{tid}/branches/{d_resp}/assign", json={
-        "executor": u["e_resp"], "supervisor_head": u["sup_resp"],
+        "executor": u["e_resp"],
     }, timeout=15).raise_for_status()
     s["h_coop"].post(f"{SUP}/tasks/{tid}/branches/{d_coop}/assign", json={
         "executor": u["e_coop"],
     }, timeout=15).raise_for_status()
 
-    # 1.2 Step 2：执行人拟定标准/时限/频率 + 按 code 双向绑定相似任务
+    # 1.2 Step 2：执行人确认完成标准/时限/频率 + 按 code 双向绑定相似任务
     today = datetime.date.today()
     s["e_resp"].post(f"{SUP}/tasks/{tid}/links", json={"other_code": other_code}, timeout=15).raise_for_status()
     s["e_resp"].post(f"{SUP}/tasks/{tid}/branches/{d_resp}/plan", json={
@@ -162,8 +161,8 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
     # 协办支线 prin 与终审 issue_leader 同人 -> 支线阶段 prin 自动标记为 merged，无需审两次!
     assert any(st["approver"] == u["prin"] and st["status"] == "merged" for st in coop_steps)
 
-    # 1.2 Step 3：逐级审批（主办 sup_resp -> h_resp -> lead；协办 h_coop）-> 汇总至 prin 一次拍板生效!
-    for key in ("sup_resp", "h_resp", "lead", "h_coop", "prin"):
+    # 1.2 Step 3：逐级审批（主办 h_resp -> lead；协办 h_coop）-> 汇总至 prin 一次拍板生效!
+    for key in ("h_resp", "lead", "h_coop", "prin"):
         sess = s[key]
         uname = u[key]
         d_cur = sess.get(f"{SUP}/tasks/{tid}", timeout=15).json()
@@ -180,12 +179,15 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
     # 激活关联任务 other_id 以便测试 2.1 同步更新关联任务
     s["h_resp"].post(f"{SUP}/tasks/{other_id}/branches/{d_resp}/assign", json={"executor": u["e_resp"]}, timeout=15).raise_for_status()
     s["e_resp"].post(f"{SUP}/tasks/{other_id}/branches/{d_resp}/plan", json={
-        "deadline": (today + datetime.timedelta(days=10)).isoformat(), "freq": "weekly",
+        "standard": "完成底层算力扩容保障", "deadline": (today + datetime.timedelta(days=10)).isoformat(), "freq": "weekly",
     }, timeout=15).raise_for_status()
-    d_oth = s["h_resp"].get(f"{SUP}/tasks/{other_id}", timeout=15).json()
-    for st in d_oth["accept_steps"]:
-        if st["status"] == "active":
-            s["h_resp"].post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
+    for key in ("h_resp", "lead", "prin"):
+        sess_o = s[key]
+        uname_o = u[key]
+        d_oth = sess_o.get(f"{SUP}/tasks/{other_id}", timeout=15).json()
+        for st in d_oth["accept_steps"]:
+            if st["status"] == "active" and st["approver"] == uname_o:
+                sess_o.post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
     assert s["insp"].get(f"{SUP}/tasks/{other_id}", timeout=15).json()["stage"] == "active"
 
     # 2.1 严格定时推送：非周一（周二）触发 _cycle 不生成周报；周一触发才生成!
@@ -219,7 +221,7 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
         "progress_pct": 100,
     }, timeout=15).raise_for_status()
 
-    # 支线填报审结 -> 各自进入 line_completed (本部门已结项) -> 自动汇聚至 prin 四档打分
+    # 支线填报审结 -> 各自进入 line_completed -> 整单牵头领导 lead 把关呈报 -> 汇总至 prin 四档打分
     for key in ("sup_resp", "h_resp", "lead", "h_coop"):
         sess = s[key]
         uname = u[key]
@@ -227,6 +229,11 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
         for st in d_cur["report_steps"]:
             if st["status"] == "active" and st["approver"] == uname:
                 sess.post(f"{SUP}/steps/{st['id']}", json={"action": "approve"}, timeout=15).raise_for_status()
+
+    d_lead_comp = s["lead"].get(f"{SUP}/tasks/{tid}", timeout=15).json()
+    for st in d_lead_comp["completion_steps"]:
+        if st["status"] == "active" and st["approver"] == u["lead"]:
+            s["lead"].post(f"{SUP}/steps/{st['id']}", json={"action": "approve", "comment": "主配支线核验完毕，呈请销项评定"}, timeout=15).raise_for_status()
 
     det_comp = s["prin"].get(f"{SUP}/tasks/{tid}", timeout=15).json()
     comp_step = next(st for st in det_comp["completion_steps"] if st["status"] == "active")

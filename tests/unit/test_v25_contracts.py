@@ -12,7 +12,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import docx
-import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from docx.enum.section import WD_ORIENT
@@ -42,7 +41,6 @@ from app import (  # noqa: E402
     reports,
     task_actions,
     tasks_flow,
-    xexport,
 )
 
 
@@ -579,7 +577,7 @@ def test_contract2_create_task_branch_configs_prefill_skips_assign():
         line_20 = next(dl for dl in det["dept_lines"] if dl["dept_id"] == 20)
         assert line_10["line_status"] == "pending_plan"
         assert line_10["executor"] == "emp_zhang"
-        assert line_10["supervisor_head"] == "sup_dir"
+        assert line_10["supervisor_head"] == ""
         assert line_10["deadline"] == "2026-12-20"
         assert line_10["standard"] == "提交演练复盘报告并通过评审"
         assert line_10["lead_leaders"] == ["ldr_a", "ldr_b"]
