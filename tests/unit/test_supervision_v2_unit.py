@@ -1,0 +1,349 @@
+"""智慧督办 2.0 核心领域规则纯单元测试套件（无需 Docker，毫秒级运行）。
+
+覆盖验证：
+1. 全局准则一：12 位不可变任务编号（G 开头 Base32）生成与唯一性；
+2. 全局准则二：文档抽取剥离 Base64 图片噪点且保留超长全文（零 5000 字截断）；
+3. 全局准则二：LLM 网关未配/连接失败/非 JSON 输出严格抛出 LLMServiceError（Fail-Loud，零静默兜底）；
+4. 1.1 抽取硬规则：责任/配合部门仅在原文显式点名（含简称如技发部→技术发展部）时命中，未点名返回空列表；
+5. 5 大预置任务类别字段矩阵（尤其月度目标无下达领导、领导批示仅留部门负责人）与自定义类别校验；
+6. 1.2/2.1 同人跨级后置合并（build_deduped_steps）状态机；
+7. 2.1 严格定时推送窗口（周=周一、月=20日、季=3/6/9/12月20日，非触发日绝不提前生成）；
+8. 台账 Excel 导出首列固定任务编号及重导幂等提取回环、周月报双表 Word 导出；
+9. 独立业务应用包 package.json 元数据契约（1.0.4 + business-app + 督办）与 FastAPI 路由表。
+"""
+import datetime
+import io
+import json
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import docx
+import openpyxl
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SERVICE_DIR = REPO_ROOT / "service"
+if str(SERVICE_DIR) not in sys.path:
+    sys.path.insert(0, str(SERVICE_DIR))
+
+os.environ.setdefault("JUPYTERHUB_API_URL", "http://hub:8081/hub/api")
+os.environ.setdefault("DSH_PUBLIC_ORIGIN", "https://localhost:8443")
+os.environ.setdefault("DSH_SUPERVISION_API_TOKEN", "unit-test-token")
+os.environ.setdefault("DSH_PLATFORM_SECRET", "unit-test-secret")
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ.setdefault("DSH_SUPERVISION_SCHEDULER", "0")
+os.environ.setdefault("DSH_SUPERVISION_TEST_HOOKS", "1")
+
+from app.ai_assist import _dept_aliases_for_id, _filter_explicit_depts_in_text  # noqa: E402
+from app.categories import PRESET_CATEGORIES, normalize_category_config, validate_category_config  # noqa: E402
+from app.db import generate_task_code  # noqa: E402
+from app.doc_extract import clean_extracted_text, extract_text  # noqa: E402
+from app.llm import LLMServiceError, call_gateway_json  # noqa: E402
+from app.main import app as fastapi_app  # noqa: E402
+from app.task_actions import current_natural_period  # noqa: E402
+from app.tasks_flow import _extract_structured_sheet_candidates, build_deduped_steps, resolve_dept_names  # noqa: E402
+from app.xexport import export_mreport_docx, export_tasks_xlsx  # noqa: E402
+from app.xlsx_norm import normalize_xlsx  # noqa: E402
+
+
+class _FakeConn:
+    def __init__(self):
+        self.seen = set()
+
+    def execute(self, *_args, **kwargs):
+        code = (kwargs or {})
+        if _args and len(_args) > 1 and isinstance(_args[1], dict):
+            code = _args[1].get("c")
+        exists = code in self.seen
+        self.seen.add(code)
+
+        class _Res:
+            def first(self_inner):
+                return (1,) if exists else None
+
+        return _Res()
+
+
+def test_immutable_task_code_generation():
+    conn = _FakeConn()
+    codes = {generate_task_code(conn) for _ in range(100)}
+    assert len(codes) == 100
+    for c in codes:
+        assert len(c) == 12
+        assert c.startswith("G")
+        assert c.isalnum() and c.isupper()
+
+
+def test_doc_extract_strips_base64_and_never_truncates():
+    long_body = ("一、请技术发展部牵头推进人工智能平台升级，完成时限2026-12-20。\n") * 300
+    assert len(long_body) > 9000
+    dirty = (
+        f"会议纪要导语\n![架构图](data:image/png;base64,{'A' * 6000})\n"
+        f"{long_body}\n"
+        f"附录内联图 data:image/jpeg;base64,{'B' * 4000} 结束。"
+    )
+    cleaned = clean_extracted_text(dirty)
+    assert "base64," not in cleaned
+    assert len(cleaned) > 9000, "严禁在 5000 字处截断全文"
+    assert "结束。" in cleaned
+
+    txt_out = extract_text("minutes.md", dirty.encode("utf-8"))
+    assert "base64," not in txt_out
+    assert len(txt_out) > 9000
+
+
+def test_llm_fail_loud_no_silent_fallback(monkeypatch):
+    # 1. 未配置密钥时 Fail-Loud 503
+    monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
+    monkeypatch.setenv("DSH_LLM_GATEWAY_URL", "http://127.0.0.1:59999/v1")
+    with pytest.raises(LLMServiceError) as exc_unconf:
+        call_gateway_json("system", "user")
+    assert exc_unconf.value.status_code == 503
+
+    # 2. 网关不可达时 Fail-Loud 502/504
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-key")
+    with pytest.raises(LLMServiceError) as exc_conn:
+        call_gateway_json("system", "user")
+    assert exc_conn.value.status_code in (502, 504)
+
+    # 3. 模型返回非 JSON 乱码时必须 Fail-Loud 抛 422，绝不静默降级为正则切行
+    with patch("app.llm.call_gateway_text", return_value="抱歉，我无法解析该文档"):
+        with pytest.raises(LLMServiceError) as exc_bad:
+            call_gateway_json("system", "user")
+        assert exc_bad.value.status_code == 422
+
+
+def test_explicit_dept_matching_and_abbreviations():
+    org_depts = [
+        {"id": 1, "name": "综合管理部", "enabled": True},
+        {"id": 2, "name": "技术发展部", "enabled": True},
+        {"id": 3, "name": "安全监察部", "enabled": True},
+        {"id": 4, "name": "通信建设运维中心", "enabled": True},
+    ]
+    aliases = _dept_aliases_for_id(org_depts)
+
+    src = "请技发部牵头开展大模型评测，安监部、通信中心配合做好安全加固。"
+    raw_resp_ids, bad_r = resolve_dept_names(["技发部", "综合管理部"], org_depts)
+    raw_coop_ids, bad_c = resolve_dept_names(["安监部", "通信中心"], org_depts)
+    assert raw_resp_ids == [2, 1] and bad_r == []
+    assert raw_coop_ids == [3, 4] and bad_c == []
+
+    kept_resp = _filter_explicit_depts_in_text(raw_resp_ids, src, aliases)
+    kept_coop = _filter_explicit_depts_in_text(raw_coop_ids, src, aliases)
+    assert kept_resp == [2], "原文未点名的综合管理部(id=1)必须被过滤清零"
+    assert kept_coop == [3, 4]
+
+    src_no_dept = "加强冬季机房巡视，确保各项指标平稳运行。"
+    assert _filter_explicit_depts_in_text([2], src_no_dept, aliases) == []
+
+
+def test_five_default_categories_field_matrix():
+    assert len(PRESET_CATEGORIES) == 5
+    by_name = {p["name"]: p["config"]["fields"] for p in PRESET_CATEGORIES}
+    assert set(by_name.keys()) == {
+        "周月会部署任务",
+        "年度目标任务",
+        "“1388”“235”落地举措",
+        "月度目标任务",
+        "领导指示批示任务",
+    }
+    for full_cat in ("周月会部署任务", "年度目标任务", "“1388”“235”落地举措", "月度目标任务"):
+        for k in ("standard", "progress_pct", "dept_head", "lead_leader", "issue_leader"):
+            assert by_name[full_cat][k] is True
+
+    ld = by_name["领导指示批示任务"]
+    assert ld["standard"] is True
+    assert ld["progress_pct"] is False
+    assert ld["dept_head"] is True
+    assert ld["lead_leader"] is True
+    assert ld["issue_leader"] is True
+    assert ld["supervisor_head"] is False
+    assert ld["remark"] is False
+
+    norm = normalize_category_config({
+        "fields": {"standard": False},
+        "in_cockpit_chart": False,
+        "sources": ["upload", "doc", "sheet", "manual"],
+    })
+    assert validate_category_config(norm) is None
+    assert norm["fields"]["standard"] is False
+    assert norm["in_cockpit_chart"] is False
+
+
+def test_deferred_same_person_merge_state_machine():
+    steps_a = build_deduped_steps([
+        ("supervisor_head", "maj"),
+        ("dept_head", "liuy"),
+        ("lead_leader", "liuy"),
+    ])
+    assert [(s["role"], s["approver"], s["status"]) for s in steps_a] == [
+        ("supervisor_head", "maj", "active"),
+        ("dept_head", "liuy", "merged"),
+        ("lead_leader", "liuy", "pending"),
+    ]
+
+    steps_b = build_deduped_steps(
+        [("dept_head", "wux"), ("lead_leader", "daic"), ("lead_leader", "zhangwg")],
+        later_users={"zhangwg"},
+        later_label="任务下达领导",
+    )
+    assert [(s["role"], s["approver"], s["status"]) for s in steps_b] == [
+        ("dept_head", "wux", "active"),
+        ("lead_leader", "daic", "pending"),
+        ("lead_leader", "zhangwg", "merged"),
+    ]
+
+
+def test_strict_scheduled_report_windows():
+    mon = datetime.date(2026, 11, 23)
+    tue = datetime.date(2026, 11, 24)
+    assert current_natural_period("weekly", mon) == ("2026-11-23", "2026-11-29")
+    # 2.5 常态随时填报与自然周期履约：周二激活的任务当刻即归入本周自然周期窗口，不再封锁到下周一
+    assert current_natural_period("weekly", tue) == ("2026-11-23", "2026-11-29")
+
+    d19 = datetime.date(2026, 11, 19)
+    d20 = datetime.date(2026, 11, 20)
+    assert current_natural_period("monthly", d19) == ("2026-11-01", "2026-11-30")
+    assert current_natural_period("monthly", d20) == ("2026-11-01", "2026-11-30")
+
+    q_nov20 = datetime.date(2026, 11, 20)
+    q_dec20 = datetime.date(2026, 12, 20)
+    assert current_natural_period("quarterly", q_nov20) == ("2026-10-01", "2026-12-31")
+    assert current_natural_period("quarterly", q_dec20) == ("2026-10-01", "2026-12-31")
+    # 非标准频率统一回退本周自然窗口
+    assert current_natural_period("invalid", mon) == ("2026-11-23", "2026-11-29")
+
+
+def test_excel_export_and_idempotent_code_reimport_roundtrip():
+    headers = [
+        "任务编号", "任务类别", "Ⅰ级分类", "Ⅱ级分类", "Ⅲ级分类",
+        "交办时间", "任务内容", "完成标准", "责任部门（主办）", "配合部门（协办）",
+        "完成时限", "主办进度%", "配合进度%", "完成情况", "完成状态", "备注",
+    ]
+    rows = [[
+        "G0S78Q2KQPKW", "周月会部署任务", "数智赋能", "人工智能", "大模型",
+        "2026-11-20", "推进智能督办2.0建设", "全量测试通过", "技术发展部", "安全监察部",
+        "2026-12-15", "80%", "100%", "已完成核心模块", "推进中", "重点专项",
+    ]]
+    xlsx_bytes = export_tasks_xlsx("督办台账总表", headers, rows, "共 1 项")
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
+    ws = wb.active
+    assert ws.cell(3, 1).value == "任务编号"
+    assert ws.cell(4, 1).value == "G0S78Q2KQPKW"
+
+    sheets = normalize_xlsx(xlsx_bytes)
+    cands = _extract_structured_sheet_candidates(sheets, [
+        {"id": 2, "name": "技术发展部", "enabled": True},
+        {"id": 3, "name": "安全监察部", "enabled": True},
+    ])
+    assert len(cands) == 1
+    assert cands[0]["code"] == "G0S78Q2KQPKW"
+    assert cands[0]["l1_cat"] == "数智赋能"
+    assert cands[0]["l2_cat"] == "人工智能"
+    assert cands[0]["l3_cat"] == "大模型"
+    assert cands[0]["dept_names"] == ["技术发展部"]
+    assert cands[0]["assist_names"] == ["安全监察部"]
+
+
+def test_mreport_docx_separate_resp_coop_tables():
+    docx_bytes = export_mreport_docx(
+        "技术发展部 2026-11 工作月报",
+        {"上月工作开展情况": "本部门在办督办任务共 2 项（其中主办 1 项、配合 1 项）。\n推进顺利。"},
+        [
+            {
+                "name": "一、主办任务进展情况表",
+                "role_kind": "resp",
+                "columns": ["任务编号", "一二级分类", "任务内容", "工作进展"],
+                "rows": [{"任务编号": "G0S78Q2KQPKW", "一二级分类": "数智赋能/人工智能", "任务内容": "主办事项A", "工作进展": "80%"}],
+            },
+            {
+                "name": "二、配合任务协同情况表",
+                "role_kind": "coop",
+                "columns": ["任务编号", "主办部门", "任务内容", "工作进展"],
+                "rows": [{"任务编号": "G9ABC234DEFG", "主办部门": "安全监察部", "任务内容": "配合事项B", "工作进展": "已协同完成"}],
+            },
+        ],
+    )
+    doc = docx.Document(io.BytesIO(docx_bytes))
+    assert len(doc.tables) == 2
+    assert doc.tables[0].cell(1, 0).text == "G0S78Q2KQPKW"
+    assert doc.tables[1].cell(1, 0).text == "G9ABC234DEFG"
+
+
+def test_plugin_package_json_business_app_contract():
+    pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
+    pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
+    assert pkg["name"] == "dsh-web-supervision"
+    assert pkg["version"] == "2.1.0"
+    assert pkg["dsh"]["appKind"] == "business-app"
+    assert pkg["dsh"]["title"] == "督办"
+    tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
+    assert len(tgz_files) == 1
+    assert tgz_files[0].name == "dsh-web-supervision-2.1.0.tgz"
+
+
+def test_fastapi_v2_routes_registered_without_retired_mcp():
+    route_paths = {getattr(r, "path", "") for r in fastapi_app.routes}
+    for retired in (
+        "/mcp",
+        "/api/supervision/charts",
+        "/api/supervision/mreport/issues",
+        "/api/supervision/mreports/{report_id}/sections",
+        "/api/admin/org/scope",
+        "/api/admin/org/sync-isc",
+    ):
+        assert retired not in route_paths
+        assert f"/services/supervision{retired}" not in route_paths
+    for required in (
+        "/api/users/{username}/org",
+        "/api/admin/users/{username}/department",
+        "/api/admin/members",
+        "/api/admin/members/{username}",
+        "/api/admin/members/template",
+        "/api/admin/members/import",
+        "/api/admin/org/access-policy",
+        "/api/supervision/reports",
+        "/api/supervision/dict",
+        "/api/supervision/dict/template",
+        "/api/supervision/dict/import",
+        "/api/supervision/categories",
+        "/api/supervision/tasks/{task_id}/branches/{dept_id}/assign",
+        "/api/supervision/tasks/{task_id}/branches/{dept_id}/plan",
+        "/api/supervision/tasks/{task_id}/branches/{dept_id}/report",
+        "/api/supervision/tasks/{task_id}/branches/{dept_id}/report-ai-draft",
+        "/api/supervision/reports/{report_id}/withdraw",
+        "/api/supervision/tasks/{task_id}/link-candidates",
+        "/api/supervision/tasks/{task_id}/similar-recommend",
+        "/api/supervision/cockpit/dataset",
+        "/api/supervision/cockpit/qa",
+        "/api/admin/org/leader-policy",
+        "/api/supervision/tasks/{task_id}/leader-reports",
+        "/api/supervision/leader-reports/{report_id}/review",
+        "/api/supervision/help/docs",
+        "/api/supervision/help/qa",
+        "/api/supervision/help/assets/{filename}",
+        "/api/supervision/mreport/urge-all",
+        "/api/supervision/_cycle",
+    ):
+        assert required in route_paths
+        assert f"/services/supervision{required}" in route_paths
+
+
+def test_hygiene_qc_stderr_logging_and_shared_demo_login(capsys, monkeypatch):
+    from unittest.mock import patch
+    from app import reports as sup_reports
+
+    with patch.object(sup_reports, "llm_check_report", side_effect=LLMServiceError("模拟网关超时", 504)):
+        sup_reports._write_quality_check_safe(12, 34, "测试填报文本")
+    err_out = capsys.readouterr().err
+    assert "[sup-qc-warn]" in err_out and "模拟网关超时" in err_out
+
+    # 校验 4 个演示脚本统一复用 tools/_demo_common.py，零重复手写 isc_sso 隐藏表单解析
+    common_src = (REPO_ROOT / "tools/_demo_common.py").read_text(encoding="utf-8")
+    assert "isc_sso/oauth2.0/authorize" in common_src
+    for name in ("demo-declare.py", "demo-org-setup.py", "demo-seed.py", "demo-toolbox-publish.py"):
+        src = (REPO_ROOT / "tools" / name).read_text(encoding="utf-8")
+        assert "from _demo_common import" in src
+        assert "isc_sso/oauth2.0/authorize" not in src

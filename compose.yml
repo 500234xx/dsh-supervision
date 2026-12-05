@@ -6,9 +6,15 @@ services:
   supervision:
     # 相对路径在 compose 合并时按首个 -f 的目录解析，场景用
     # SCENARIO_DIR 插值钉住自己的构建上下文（测试夹具/部署脚本注入）
-    build: ${SCENARIO_DIR:-.}/service
+    build:
+      context: ${SCENARIO_DIR:-.}/service
+      args:
+        APP_BASE_IMAGE: ${DSH_APP_BASE_IMAGE:-dsh-web-platform:local}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
     image: dsh-web-supervision-svc:local
     environment:
+      TZ: Asia/Shanghai
       JUPYTERHUB_API_URL: http://hub:8081/hub/api
       DSH_PUBLIC_ORIGIN: ${DSH_PUBLIC_ORIGIN}
       DSH_SUPERVISION_API_TOKEN: ${DSH_SUPERVISION_API_TOKEN}
@@ -20,7 +26,7 @@ services:
       # 填报质检：直接调模型网关（不经用户实例）
       DSH_LLM_GATEWAY_URL: ${DSH_LLM_GATEWAY_URL}
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      DSH_PLATFORM_MODEL: ${DSH_PLATFORM_MODEL:-intranet-chat}
+      DSH_DEFAULT_MODEL: ${DSH_DEFAULT_MODEL:-dsh-default}
     networks:
       - internal
     depends_on:
@@ -29,17 +35,6 @@ services:
       hub:
         condition: service_started
     restart: unless-stopped
-
-  hub:
-    environment:
-      # 这里刻意不设 DSH_PLUGINS：compose 的 env 合并是整表替换、做不到
-      # 「追加」——写了必被部署 .env 覆盖、形同虚设（曾因此静默丢过
-      # 督办插件）。场景插件的分发走正路（docs/adr/0001）：镜像烘入
-      # 构建上下文（headless MCP 补位与内网源都在包里），装载靠
-      # 「管理台上架进目录 + 用户安装声明」——预装名单是系统必须件
-      # 的事，不掺业务插件。
-      # headless 会话的场景 MCP 补位（底座通用机制：JSON 插入表）
-      DSH_HEADLESS_INSERTS: '[{"id":"dsh-web-supervision-mcp","name":"/opt/dsh-plugins/dsh-web-supervision/mcp.mjs"}]'
 
   platform:
     environment:

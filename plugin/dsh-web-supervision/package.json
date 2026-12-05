@@ -1,8 +1,14 @@
 {
   "name": "dsh-web-supervision",
-  "version": "0.1.6",
+  "version": "2.1.0",
   "type": "module",
   "main": "host.js",
+  "files": [
+    "host.js",
+    "cordis.patch.yml",
+    "lib/",
+    "locale/"
+  ],
   "exports": {
     ".": "./host.js",
     "./client": "./lib/client.js",
@@ -10,16 +16,25 @@
     "./locale/*": "./locale/*"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "pack:web": "python3 ../../tools/pack_all_in_one.py"
   },
   "devDependencies": {
-    "@tanstack/react-table": "^8.21.3",
     "echarts": "^5.6.0",
     "esbuild": "^0.25.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "dsh": {
+    "kind": "plugin",
+    "appKind": "business-app",
+    "title": "督办",
+    "requiresHostBoot": true,
+    "backend": {
+      "serviceName": "supervision",
+      "port": 8000,
+      "healthz": "/healthz"
+    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -29,12 +44,9 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-workspace",
-        "@deepseek-ai/dsh-client-ui-primitives",
-        "@deepseek-ai/dsh-api-workspace-controller"
+        "@deepseek-ai/dsh-client-ui-primitives"
       ]
-    },
-    "title": "督办任务"
+    }
   },
-  "description": "督办任务的看板、起草、文档识别与技能"
+  "description": "重点工作督办 2.1：青衡 2.0 视觉体系、零组织树成员归口配置、两级驾驶舱与协同周月报"
 }

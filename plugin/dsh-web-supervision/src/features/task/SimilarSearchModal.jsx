@@ -1,0 +1,146 @@
+import React, { useEffect, useState } from 'react';
+import { Button, EmptyState, InlineNotice, Modal, SearchInput, Tag, useToast } from '@dsh-web/ui';
+import { supApi } from '../../app/api.js';
+import { displayCode } from '../../lib/helpers.js';
+
+export function SimilarSearchModal({
+    open,
+    taskId,
+    deptId,
+    selectedCodes = [],
+    onSelectCode,
+    onClose,
+}) {
+    const toast = useToast();
+    const [kw, setKw] = useState('');
+    const [items, setItems] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [aiBusy, setAiBusy] = useState(false);
+    const [aiHits, setAiHits] = useState(null);
+
+    const fetchCandidates = async (q = '') => {
+        setLoading(true);
+        try {
+            const params = new URLSearchParams();
+            if (q) params.set('q', q);
+            if (deptId) params.set('dept_id', String(deptId));
+            const res = await supApi(`/tasks/${taskId}/link-candidates?${params.toString()}`);
+            setItems(res.items || []);
+        } catch (err) {
+            toast?.(err.message || '加载候选列表失败', 'danger');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (open) {
+            fetchCandidates('');
+        }
+    }, [open, taskId, deptId]);
+
+    const handleAiRecommend = async () => {
+        setAiBusy(true);
+        try {
+            const qs = deptId ? `?dept_id=${encodeURIComponent(deptId)}` : '';
+            const res = await supApi(`/tasks/${taskId}/similar-recommend${qs}`, { method: 'POST', body: {} });
+            setAiHits(res.items || []);
+        } catch (err) {
+            toast?.(err.message || '智能相似推荐调用失败', 'danger');
+        } finally {
+            setAiBusy(false);
+        }
+    };
+
+    const selectedSet = new Set(selectedCodes);
+
+    return (
+        <Modal
+            open={open}
+            size="l"
+            title="检索并关联同源督办事项"
+            onClose={onClose}
+            testId="sup-similar-modal"
+            footer={<Button variant="secondary" onClick={onClose}>完成</Button>}
+        >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <SearchInput
+                        value={kw}
+                        onChange={(v) => {
+                            setKw(v);
+                            fetchCandidates(v);
+                        }}
+                        placeholder="按 DB-YYYY-NNN 编号、事项名称或分类检索本部门可见任务…"
+                        style={{ flex: 1 }}
+                    />
+                    <Button variant="secondary" busy={aiBusy} onClick={handleAiRecommend}>
+                        智能初选推荐
+                    </Button>
+                </div>
+
+                {aiHits != null ? (
+                    aiHits.length === 0 ? (
+                        <InlineNotice title="未发现高相似在办任务">
+                            当前可见范围内暂无语义高度重合的在办任务，您仍可从下方列表手工勾选绑定。
+                        </InlineNotice>
+                    ) : (
+                        <div className="sup-branch-card">
+                            <div className="q-section-title">智能推荐候选</div>
+                            {aiHits.map((h) => (
+                                <div key={h.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                    <div style={{ minWidth: 0 }}>
+                                        <span className="q-mono" style={{ marginRight: 8 }}>{displayCode(h)}</span>
+                                        <span>{h.title}</span>
+                                        {h.reason ? <div className="q-subtle">{h.reason}</div> : null}
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
+                                        disabled={selectedSet.has(h.code)}
+                                        onClick={() => onSelectCode(h.code, h)}
+                                    >
+                                        {selectedSet.has(h.code) ? '已关联' : '关联'}
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    )
+                ) : null}
+
+                {!loading && items.length === 0 ? (
+                    <EmptyState icon="inbox" title="暂无可关联任务" desc="仅展示您所属或所辖部门可见范围内的督办事项。" />
+                ) : (
+                    <div className="sup-flat-list" style={{ maxHeight: 320, overflowY: 'auto' }}>
+                        {items.map((it) => {
+                            const picked = selectedSet.has(it.code);
+                            return (
+                                <div key={it.code} className="sup-todo-row" style={{ cursor: 'default' }}>
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div className="q-cell-title">{it.title}</div>
+                                        <div className="q-cell-meta">
+                                            <span className="q-mono">{displayCode(it)}</span>
+                                            <span>·</span>
+                                            <Tag>{it.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
+                                            {it.category_name ? <span>· {it.category_name}</span> : null}
+                                            {it.deadline ? <span>· 时限 {it.deadline}</span> : null}
+                                        </div>
+                                        {it.latest_note ? <div className="q-subtle">{it.latest_note}</div> : null}
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant={picked ? 'ghost' : 'secondary'}
+                                        disabled={picked}
+                                        onClick={() => onSelectCode(it.code, it)}
+                                    >
+                                        {picked ? '已选' : '选择关联'}
+                                    </Button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+        </Modal>
+    );
+}

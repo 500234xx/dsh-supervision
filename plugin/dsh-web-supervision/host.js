@@ -1,85 +1,208 @@
-// 督办插件宿主侧：把督办接口代理到平台后端。职责只此一件——面板 UI 的
-// 安全代理路由；智能体的督办 MCP 工具统一归工具箱 sup-mcp 声明装载
-// （ADR 0001），本插件不自注册 MCP，web 与 headless 同口径。
-// 共享 API 通道在 handler 前要求登录会话；平台侧用实例的
-// JUPYTERHUB_API_TOKEN 回查 hub 认实例属主——可见范围和建单
-// 权限全部由平台判断，插件只搬字节。
+// 督办业务应用宿主侧（Cordis 插件）：仅保留实例侧侧栏徽标（SideBadge）只读代理。
+// 全屏业务交互经浏览器同源直连 /services/platform/apps/supervision/* 或 /services/supervision/*；实例通道写操作一律 403。
+import fs from 'node:fs';
+
 export const name = 'dsh-web-supervision';
 
-// 服务地址来自底座实例环境里的通用服务表（hub 按服务接入注册表
-// 下发 DSH_SERVICE_URLS）；底座不提供任何场景专属 env。
-function serviceUrl() {
-    try {
-        return (JSON.parse(process.env.DSH_SERVICE_URLS || '{}')
-            .supervision) || 'http://supervision:8000'
-    } catch {
-        return 'http://supervision:8000'
-    }
+const HOST_TOK_SYM = Symbol.for('dsh.hostHubToken');
+const SUPERVISION_BUSINESS_CODES = new Set([
+    'BROWSER_SESSION_REQUIRED',
+    'SUPERVISION_SCOPE_DENIED',
+    'ORIGIN_FORBIDDEN',
+    'ADMIN_FORBIDDEN',
+    'INSPECTOR_REQUIRED',
+    'forbidden_scope',
+]);
+
+let _cachedUpstream = '';
+let _cachedUpstreamAt = 0;
+
+function readPositiveIntEnv(key, fallback) {
+    const raw = String(process.env[key] || '').trim();
+    if (!raw) return fallback;
+    const val = Number.parseInt(raw, 10);
+    return Number.isFinite(val) && val > 0 ? val : fallback;
 }
+
+export function resetUpstreamCache() {
+    _cachedUpstream = '';
+    _cachedUpstreamAt = 0;
+}
+
+export function readHostHubToken() {
+    if (typeof globalThis[HOST_TOK_SYM] === 'string' && globalThis[HOST_TOK_SYM]) {
+        return globalThis[HOST_TOK_SYM];
+    }
+    let tok = '';
+    const tokFile = process.env.DSH_HOST_HUB_TOKEN_FILE || '/tmp/.dsh-host-hub.tok';
+    try {
+        if (fs.existsSync(tokFile)) {
+            tok = fs.readFileSync(tokFile, 'utf8').trim();
+            try { fs.unlinkSync(tokFile); } catch {}
+        }
+    } catch {}
+    if (!tok && process.env.JUPYTERHUB_API_TOKEN) {
+        tok = String(process.env.JUPYTERHUB_API_TOKEN).trim();
+        delete process.env.JUPYTERHUB_API_TOKEN;
+    }
+    if (tok) {
+        try {
+            Object.defineProperty(globalThis, HOST_TOK_SYM, {
+                value: tok,
+                writable: false,
+                enumerable: false,
+                configurable: false,
+            });
+        } catch {}
+    }
+    return tok;
+}
+
+export function candidateServiceUrls() {
+    const explicit = String(
+        process.env.DSH_SUPERVISION_URL || process.env.DSH_SUPERVISION_SERVICE_URL || '',
+    )
+        .trim()
+        .replace(/\/+$/, '');
+    if (explicit) {
+        return [explicit];
+    }
+    const candidates = [];
+    const pushUnique = (u) => {
+        const clean = String(u || '').trim().replace(/\/+$/, '');
+        if (clean && !candidates.includes(clean)) {
+            candidates.push(clean);
+        }
+    };
+    try {
+        const urls = JSON.parse(process.env.DSH_SERVICE_URLS || '{}');
+        if (urls && urls.supervision) {
+            pushUnique(urls.supervision);
+        }
+    } catch {}
+    const overlayDefault = String(
+        process.env.DSH_SUPERVISION_OVERLAY_URL ?? 'http://supervision:8000',
+    )
+        .trim()
+        .replace(/\/+$/, '');
+    if (overlayDefault && overlayDefault.toLowerCase() !== 'off') {
+        pushUnique(overlayDefault);
+    }
+    const platUrl = String(process.env.DSH_PLATFORM_URL || '').trim().replace(/\/+$/, '');
+    if (platUrl) {
+        pushUnique(`${platUrl}/apps/supervision`);
+    }
+    return candidates;
+}
+
+function isSupervisionBusinessResponse(status, bodyText) {
+    if (status >= 200 && status < 300) return true;
+    if ((status === 400 || status === 403 || status === 409) && typeof bodyText === 'string' && bodyText.trim()) {
+        try {
+            const parsed = JSON.parse(bodyText);
+            if (parsed && typeof parsed === 'object') {
+                const code = String(parsed.code || parsed.error_code || '');
+                if (code && SUPERVISION_BUSINESS_CODES.has(code)) {
+                    return true;
+                }
+            }
+        } catch {}
+    }
+    return false;
+}
+
+function shouldFallbackStatus(status, bodyText) {
+    if (status === 404 || status === 502 || status === 503 || status === 504) {
+        return true;
+    }
+    if (status === 403 && !isSupervisionBusinessResponse(status, bodyText)) {
+        return true;
+    }
+    return false;
+}
+
 export const inject = ['connection'];
 
-const ROUTES = [
-    // [本地路径, 方法列表, 平台路径或（以 / 结尾时）查询 id 映射]
-    // fetch 路由是精确匹配、同 path 只能注册一次，多方法并在一行
-    ['/api/dsh-web-supervision/categories', ['GET'], '/api/supervision/categories'],
-    ['/api/dsh-web-supervision/me', ['GET'], '/api/supervision/me'],
-    ['/api/dsh-web-supervision/depts', ['GET'], '/api/supervision/depts'],
-    // 部门名展示：/api/org 要平台会话才给——走实例令牌代理后
-    // 普通用户不用单独 OAuth 也能看到部门名而不是数字 ID
-    ['/api/dsh-web-supervision/org', ['GET'], '/api/org'],
-    ['/api/dsh-web-supervision/tasks', ['GET', 'POST'], '/api/supervision/tasks'],
-    // 平台侧详情是 /tasks/<id>；fetch 路由只能精确匹配，走 ?id=
-    ['/api/dsh-web-supervision/task', ['GET'], '/api/supervision/tasks/'],
+export const ROUTES = [
     ['/api/dsh-web-supervision/todos', ['GET'], '/api/supervision/todos'],
-    ['/api/dsh-web-supervision/stats', ['GET'], '/api/supervision/stats'],
-    ['/api/dsh-web-supervision/reports', ['GET'], '/api/supervision/reports'],
-    ['/api/dsh-web-supervision/report', ['GET'], '/api/supervision/reports/'],
-    // 审批动作也代理（?id=）：平台对实例身份一律 403，这条链路
-    // 专供验证"实例内发起审批被拒"——智能体通道是只读的
-    ['/api/dsh-web-supervision/step', ['POST'], '/api/supervision/steps/'],
-    // S11 台账导入：智能体读规整结果（GET ?id=）、交回候选
-    // 任务表（POST ?id= 是 candidates 端点）；上传/确认/作废
-    // 不代理——写库动作平台只认 browser 会话
-    ['/api/dsh-web-supervision/imports', ['GET'], '/api/supervision/imports'],
-    ['/api/dsh-web-supervision/import', ['GET', 'POST'], '/api/supervision/imports/'],
-    // 落实不代理：写操作平台只认 browser 会话，实例身份一律 403
 ];
 
-async function proxy(request, platformPath) {
-    const base = serviceUrl();
-    const token = process.env.JUPYTERHUB_API_TOKEN || '';
+export async function proxy(request, platformPath) {
+    const candidates = candidateServiceUrls();
+    const ttlMs = readPositiveIntEnv('DSH_SUPERVISION_CACHE_TTL_MS', 60_000);
+    const timeoutMs = readPositiveIntEnv('DSH_SUPERVISION_TIMEOUT_MS', 8_000);
+    const now = Date.now();
+    const hasFreshCache =
+        _cachedUpstream &&
+        now - _cachedUpstreamAt < ttlMs &&
+        candidates.includes(_cachedUpstream);
+    const ordered = hasFreshCache
+        ? [_cachedUpstream, ...candidates.filter((c) => c !== _cachedUpstream)]
+        : candidates;
+
+    const token = readHostHubToken();
     const url = new URL(request.url);
-    let target = base + platformPath;
-    if (platformPath.endsWith('/')) {
-        target += url.searchParams.get('id') || '';
-    } else {
-        target += url.search;
+    const suffix = platformPath + url.search;
+    const isGet = request.method === 'GET';
+    const bodyPayload = isGet ? undefined : await request.text();
+    const headers = { accept: 'application/json' };
+    if (token) {
+        headers.authorization = `token ${token}`;
     }
-    try {
-        const r = await fetch(target, {
-            method: request.method,
-            headers: {
-                authorization: `token ${token}`,
-                'content-type': 'application/json',
-            },
-            body:
-                request.method === 'GET'
-                    ? undefined
-                    : await request.text(),
-        });
-        return new Response(await r.text(), {
-            status: r.status,
+    if (!isGet) {
+        headers['content-type'] = 'application/json';
+    }
+
+    let firstFallbackResp = null;
+    let lastErr = null;
+
+    for (const base of ordered) {
+        try {
+            const r = await fetch(base + suffix, {
+                method: request.method,
+                headers,
+                body: bodyPayload,
+                signal: AbortSignal.timeout(timeoutMs),
+            });
+            const text = await r.text();
+            if (!shouldFallbackStatus(r.status, text)) {
+                if (isSupervisionBusinessResponse(r.status, text)) {
+                    _cachedUpstream = base;
+                    _cachedUpstreamAt = Date.now();
+                }
+                return new Response(text, {
+                    status: r.status,
+                    headers: { 'content-type': 'application/json' },
+                });
+            }
+            if (_cachedUpstream === base) {
+                resetUpstreamCache();
+            }
+            if (!firstFallbackResp) {
+                firstFallbackResp = { status: r.status, text };
+            }
+        } catch (e) {
+            if (_cachedUpstream === base) {
+                resetUpstreamCache();
+            }
+            lastErr = e;
+        }
+    }
+
+    if (firstFallbackResp) {
+        return new Response(firstFallbackResp.text, {
+            status: firstFallbackResp.status,
             headers: { 'content-type': 'application/json' },
         });
-    } catch (e) {
-        return new Response(JSON.stringify({ error: String(e) }), {
-            status: 502,
-            headers: { 'content-type': 'application/json' },
-        });
     }
+    return new Response(JSON.stringify({ error: String(lastErr || 'upstream unreachable') }), {
+        status: 502,
+        headers: { 'content-type': 'application/json' },
+    });
 }
 
 export function apply(ctx) {
+    readHostHubToken();
     for (const [path, methods, target] of ROUTES) {
         ctx.effect(
             () =>
