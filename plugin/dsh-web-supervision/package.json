@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-supervision",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "main": "host.js",
   "files": [
@@ -48,5 +48,5 @@
       ]
     }
   },
-  "description": "督办：青衡设计体系两级驾驶舱、全周期台账与协同周月报"
+  "description": "重点工作督办 2.1：青衡 2.0 视觉体系、零组织树成员归口配置、两级驾驶舱与协同周月报"
 }

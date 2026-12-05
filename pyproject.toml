@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsh-supervision"
-version = "2.0.0"
-description = "渝电光明底座独立业务应用：智能督察督办（2.0.0 全栈一体包双模版）"
+version = "2.1.0"
+description = "渝电小信底座独立业务应用：重点工作督办（2.1.0 全栈一体包双模版）"
 requires-python = ">=3.11"
 
 [tool.setuptools]

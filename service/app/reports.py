@@ -11,9 +11,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
+    _get_leader_policy,
     _inspectors,
+    _is_admin,
     _is_inspector,
+    _is_principal,
+    _is_sup_admin,
     _my_dept_roles,
+    _my_leader_depts,
     _org_map,
     _real_names_map,
     _require_browser,
@@ -37,6 +42,7 @@ from app.tasks_flow import (
     _attachments_by_entity,
     _branch_role_pairs,
     _finish_report_approval,
+    _has_task_leadership,
     _highest_completion_approvers,
     _linked_tasks_for_code,
     _save_attachments,
@@ -1293,7 +1299,26 @@ def sup_reports(request: Request):
     if err:
         return err
     inspectors = _inspectors()
+    is_prin = _is_principal(name)
+    is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = _my_dept_roles(name)
+    leader_policy = _get_leader_policy()
+    has_comp = bool(
+        (name in inspectors)
+        or is_prin
+        or is_adm
+        or (name in (leader_policy.get("global_view_leaders") or []))
+    )
+    my_leader_depts = set() if has_comp else _my_leader_depts(name)
+    my_member_depts = set() if has_comp else _user_member_depts(name)
+    has_tsk_ldr = (
+        False
+        if has_comp
+        else (
+            bool(my_leader_depts)
+            or (bool(leader_policy.get("allow_company_view")) and _has_task_leadership(name))
+        )
+    )
     task_id = request.query_params.get("task_id")
     late = request.query_params.get("late")
 
@@ -1346,6 +1371,13 @@ def sup_reports(request: Request):
             dept_roles_of,
             {l["dept_id"] for l in t_lines},
             _task_people(fake_task, t_lines),
+            is_principal=is_prin,
+            is_admin_view=is_adm,
+            leader_depts=my_leader_depts,
+            member_depts=my_member_depts,
+            has_company_view=has_comp,
+            has_task_leadership=has_tsk_ldr,
+            leader_policy=leader_policy,
         ):
             continue
         disp = format_display_code(

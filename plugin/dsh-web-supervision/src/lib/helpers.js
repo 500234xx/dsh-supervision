@@ -53,6 +53,7 @@ export function buildPersonOptions(users = [], depts = [], { respectScope = true
         .filter((u) => u.authorized !== false && (!respectScope || u.in_scope !== false))
         .map((u) => {
             const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
+            if (u.dept_tag) nameSet.add(String(u.dept_tag).trim());
             const paths = [u.dept_path, ...(u.dept_paths || [])].filter(Boolean);
             for (const p of paths) {
                 for (const seg of String(p).split('/')) {
@@ -60,12 +61,21 @@ export function buildPersonOptions(users = [], depts = [], { respectScope = true
                     if (s) nameSet.add(s);
                 }
             }
+            const unitTag = String(u.unit_tag || u.company_name || '').trim();
+            const deptTag = String(u.dept_tag || '').trim();
+            const deptLabel =
+                deptTag ||
+                String(u.dept_path || '').split('/').pop() ||
+                unitTag ||
+                '';
             return {
                 username: u.username,
-                display_name: u.real_name || u.username,
-                dept_name: String(u.dept_path || '').split('/').pop() || u.company_name || '',
+                display_name: u.display_name || u.real_name || u.username,
+                unit_tag: unitTag,
+                dept_tag: deptTag,
+                dept_name: deptLabel,
                 dept_names: [...nameSet],
-                title: u.position_name || u.duty || '',
+                title: u.position_name || u.duty || (Array.isArray(u.roles_zh) ? u.roles_zh.join('、') : ''),
             };
         });
 }
@@ -249,12 +259,19 @@ export function formatHoldSummary(task) {
     return task.held_label || '';
 }
 
-// 统一判定事项在指定部门下的主办/配合归属（兼容驾驶舱 resp_dept_ids/coop_dept_ids 与台账 dept_ids/coop_ids）
+// 统一判定事项在指定业务归口部门下的主办/配合归属（含 deptId=0「待分配归口」兜底）
 export function getTaskDeptRoleFlags(task, deptId) {
     const did = Number(deptId);
     if (!task || !Number.isFinite(did)) return { inResp: false, inCoop: false };
     const respIds = task.resp_dept_ids || task.dept_ids || [];
     const coopIds = task.coop_dept_ids || task.coop_ids || [];
+    if (did === 0) {
+        const hasNoBranches = respIds.length === 0 && coopIds.length === 0;
+        return {
+            inResp: hasNoBranches || respIds.some((id) => Number(id) === 0),
+            inCoop: coopIds.some((id) => Number(id) === 0),
+        };
+    }
     return {
         inResp: respIds.some((id) => Number(id) === did),
         inCoop: coopIds.some((id) => Number(id) === did),

@@ -101,8 +101,8 @@ function ShellInner({ t }) {
                 <div className="sup-body">
                     <EmptyState
                         icon="shield"
-                        title="督办仅对接入组织开放"
-                        desc="当前账号不属于督办业务锚定的组织范围，如需开通权限请联系督办管理员。"
+                        title="督办仅对已准入成员开放"
+                        desc="当前账号未在督办成员准入名单内，如需开通权限请联系督办管理员在「成员与权限」中配置或批量导入。"
                     />
                 </div>
             </div>
@@ -139,7 +139,11 @@ function ShellInner({ t }) {
         : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
 
     return (
-        <div className="sup-shell" data-testid="sup-panel">
+        <div
+            className="sup-shell"
+            data-testid="sup-panel"
+            data-drawer-open={activeTaskId ? 'true' : undefined}
+        >
             <header className="sup-head" data-testid="sup-sticky-head">
                 <div className="sup-head__left">
                     {subView ? (
@@ -303,6 +307,9 @@ function ShellInner({ t }) {
                     open={Boolean(importState)}
                     initialImportId={importState.importId}
                     initialCategoryId={importState.categoryId}
+                    initialMinutesText={importState.initialMinutesText}
+                    initialMinutesTitle={importState.initialMinutesTitle}
+                    fromScenarioIntent={Boolean(importState.fromScenarioIntent)}
                     onClose={closeImport}
                 />
             ) : null}
@@ -320,7 +327,7 @@ function ShellInner({ t }) {
 
 export function Panel({ t }) {
     return (
-        <QinghengRoot style={{ height: '100%', overflowY: 'auto' }}>
+        <QinghengRoot style={{ height: '100%', width: '100%', maxWidth: '100%', minWidth: 0, overflowY: 'auto', overflowX: 'hidden' }}>
             <DataProvider>
                 <ShellInner t={t} />
             </DataProvider>

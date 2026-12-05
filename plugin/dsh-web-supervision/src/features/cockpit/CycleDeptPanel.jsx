@@ -26,7 +26,7 @@ export function CycleDeptPanel({
             if (!map.has(did)) {
                 map.set(did, {
                     deptId: did,
-                    deptName: item.dept_name || `#${did}`,
+                    deptName: item.dept_name || (did === 0 ? '待分配归口' : `#${did}`),
                     total: 0,
                     done: 0,
                     undue: 0,

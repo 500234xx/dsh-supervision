@@ -2,7 +2,7 @@
 import React, { useMemo } from 'react';
 import { StatusDot, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
-import { isTaskEffectivelyDone } from '../../lib/status.js';
+import { isBranchEffectivelyDone, isTaskEffectivelyDone } from '../../lib/status.js';
 
 export function TrendPanel({ dynamicTrend = [], chartTheme = 'light', onSelectWeek }) {
     const tokens = getChartTokens(chartTheme);
@@ -98,7 +98,7 @@ export function CalendarPanel({
             if (roleMode === 'coop') {
                 for (const b of t.coop_branches || []) {
                     if (b.deadline) {
-                        const bDone = tDone || b.done || b.line_status === 'line_completed' || (b.progress_pct != null && Number(b.progress_pct) >= 100);
+                        const bDone = isBranchEffectivelyDone(b, t);
                         byDate[b.deadline] = byDate[b.deadline] || { total: 0, overdue: 0 };
                         byDate[b.deadline].total += 1;
                         if (!bDone && b.overdue) byDate[b.deadline].overdue += 1;

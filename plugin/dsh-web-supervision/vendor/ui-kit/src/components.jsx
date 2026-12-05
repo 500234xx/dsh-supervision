@@ -65,18 +65,44 @@ export function Button({
   disabled = false,
   type = 'button',
   className = '',
+  onClick,
   children,
   ...rest
 }) {
+  const [autoBusy, setAutoBusy] = useState(false);
+  const lockRef = useRef(false);
+  const effectiveBusy = Boolean(busy || autoBusy);
+
+  const handleClick = useCallback(
+    (e) => {
+      if (disabled || busy || lockRef.current) {
+        e.preventDefault();
+        return;
+      }
+      if (typeof onClick !== 'function') return;
+      const ret = onClick(e);
+      if (ret && typeof ret.then === 'function') {
+        lockRef.current = true;
+        setAutoBusy(true);
+        Promise.resolve(ret).finally(() => {
+          lockRef.current = false;
+          setAutoBusy(false);
+        });
+      }
+    },
+    [disabled, busy, onClick],
+  );
+
   return (
     <button
       type={type}
-      disabled={disabled || busy}
-      aria-busy={busy ? 'true' : undefined}
+      disabled={disabled || effectiveBusy}
+      aria-busy={effectiveBusy ? 'true' : undefined}
       className={`q-btn q-btn--${variant} q-btn--${size} ${className}`.trim()}
+      onClick={onClick ? handleClick : undefined}
       {...rest}
     >
-      {busy ? <span className="q-spin" aria-hidden="true" /> : icon ? <Icon name={icon} size={size === 'sm' ? 14 : 16} /> : null}
+      {effectiveBusy ? <span className="q-spin" aria-hidden="true" /> : icon ? <Icon name={icon} size={size === 'sm' ? 14 : 16} /> : null}
       {children != null && <span>{children}</span>}
     </button>
   );

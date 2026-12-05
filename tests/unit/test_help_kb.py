@@ -61,12 +61,11 @@ def _make_scope_engine():
         conn.execute(
             text(
                 "INSERT INTO sup_settings (key, value) VALUES"
-                " ('scope_org_id', 'org-ict'),"
-                " ('scope_org_name', '信息通信分公司')"
+                " ('member_only_access', 'true')"
             )
         )
         conn.execute(
-            text("INSERT INTO departments (id, name, isc_org_id, enabled) VALUES (10, '技术发展部', 'org-tech', 1)")
+            text("INSERT INTO departments (id, name, isc_org_id, enabled) VALUES (10, '技术发展部', '', 1)")
         )
         conn.execute(text("INSERT INTO user_departments (username, dept_id) VALUES ('emp_zhang', 10)"))
     return eng
@@ -83,14 +82,11 @@ def _patch_scope_env(eng, *, username: str | None, source: str = "browser"):
             auth_org,
             "_platform_directory",
             return_value={
-                "orgs": [
-                    {"bizorg_id": "org-ict", "parent_bizorg_id": ""},
-                    {"bizorg_id": "org-tech", "parent_bizorg_id": "org-ict"},
-                    {"bizorg_id": "org-outside", "parent_bizorg_id": ""},
-                ],
+                "companies": [],
+                "orgs": [],
                 "users": [
-                    {"username": "emp_zhang", "bizorg_id": "org-tech", "enabled": True},
-                    {"username": "outside_user", "bizorg_id": "org-outside", "enabled": True},
+                    {"username": "emp_zhang", "real_name": "张工", "enabled": True},
+                    {"username": "outside_user", "real_name": "外员", "enabled": True},
                 ],
             },
         )

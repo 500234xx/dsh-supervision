@@ -79,7 +79,6 @@ def build_minutes_docx_bytes() -> bytes:
 
 def make_text_attachment(filename: str, content: str) -> dict:
     return {
-        "filename": filename,
         "file_name": filename,
         "mime_type": "text/plain; charset=utf-8",
         "file_data": base64.b64encode(content.encode("utf-8")).decode("ascii"),

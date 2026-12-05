@@ -6,7 +6,12 @@ services:
   supervision:
     # 相对路径在 compose 合并时按首个 -f 的目录解析，场景用
     # SCENARIO_DIR 插值钉住自己的构建上下文（测试夹具/部署脚本注入）
-    build: ${SCENARIO_DIR:-.}/service
+    build:
+      context: ${SCENARIO_DIR:-.}/service
+      args:
+        APP_BASE_IMAGE: ${DSH_APP_BASE_IMAGE:-dsh-web-platform:local}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        PIP_TRUSTED_HOST: ${PIP_TRUSTED_HOST:-}
     image: dsh-web-supervision-svc:local
     environment:
       TZ: Asia/Shanghai

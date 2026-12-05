@@ -106,7 +106,7 @@ function computeRoleProfile(me) {
         homeView,
         homeTitle,
         patrolViews,
-        canCreateImport: isInspector,
+        canCreateImport: Boolean(isInspector || isAnyAdmin),
         canMReport: Boolean(isInspector || isLeader || isDeptManager || isAnyAdmin),
         canConfig: Boolean(isInspector || isAnyAdmin),
         canManageOrg: Boolean(isAnyAdmin && !pureAdmin),

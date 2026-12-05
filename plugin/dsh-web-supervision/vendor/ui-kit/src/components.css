@@ -206,7 +206,10 @@
 .q-combo__meta { color: var(--q-text-3); font-size: var(--q-fs-caption); }
 
 .q-pop {
-  background: var(--q-overlay);
+  background: var(--q-glass-bg);
+  backdrop-filter: var(--q-glass-blur);
+  -webkit-backdrop-filter: var(--q-glass-blur);
+  border: 1px solid var(--q-border-luminous);
   color: var(--q-text-1);
   border-radius: var(--q-radius-md);
   box-shadow: var(--q-shadow-pop);
@@ -517,11 +520,13 @@
   border-bottom-color: var(--q-brand);
 }
 
-/* 7. Drawer & Modal */
+/* 7. Drawer & Modal（青衡 2.0 毛玻璃浮层 + 1px 微光描边） */
 .q-scrim {
   position: fixed;
   inset: 0;
   background: var(--q-scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   z-index: 1000;
   animation: q-fade var(--q-dur-2) var(--q-ease);
 }
@@ -535,7 +540,10 @@
   bottom: 8px;
   width: var(--q-drawer-m);
   max-width: calc(100vw - 24px);
-  background: var(--q-overlay);
+  background: var(--q-glass-bg);
+  backdrop-filter: var(--q-glass-blur);
+  -webkit-backdrop-filter: var(--q-glass-blur);
+  border: 1px solid var(--q-border-luminous);
   color: var(--q-text-1);
   border-radius: var(--q-radius-lg);
   box-shadow: var(--q-shadow-drawer);
@@ -597,7 +605,7 @@
   gap: 8px;
   padding: 12px 24px;
   border-top: 1px solid var(--q-line);
-  background: var(--q-overlay);
+  background: transparent;
   border-bottom-left-radius: var(--q-radius-lg);
   border-bottom-right-radius: var(--q-radius-lg);
 }
@@ -616,7 +624,10 @@
   width: 400px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 48px);
-  background: var(--q-overlay);
+  background: var(--q-glass-bg);
+  backdrop-filter: var(--q-glass-blur);
+  -webkit-backdrop-filter: var(--q-glass-blur);
+  border: 1px solid var(--q-border-luminous);
   color: var(--q-text-1);
   border-radius: var(--q-radius-lg);
   box-shadow: var(--q-shadow-modal);

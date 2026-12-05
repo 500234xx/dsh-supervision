@@ -3,6 +3,7 @@
 import calendar as _cal
 import datetime
 import json
+import os
 import re
 
 import sqlalchemy as sa
@@ -34,7 +35,7 @@ from app.db import (
     format_display_code,
     today_cn,
 )
-from app.tasks_flow import shorten_dept_name
+from app.tasks_flow import get_dept_short_map, shorten_dept_name
 
 _OFFICIAL_5COL_HEADERS = [
     "Ⅰ级分类",
@@ -274,16 +275,38 @@ def _ensure_default_templates_in_tx(conn) -> None:
         _insert_tpl("标准公文周报模板", "weekly", _MR_DEFAULT_WEEKLY_TEMPLATE)
 
 
-def _classify_branch_group_kind(category_name: str, raw_l1: str) -> str:
-    cat_nm = str(category_name or "").strip()
-    l1 = str(raw_l1 or "").strip()
-    if cat_nm in ("年度目标任务", "“1388”“235”落地举措", '"1388""235"落地举措'):
+def _configured_code_set(env_key: str, default_codes: tuple[str, ...]) -> set[str]:
+    raw = (os.environ.get(env_key) or "").strip()
+    if raw:
+        parsed = {tok.strip().upper() for tok in re.split(r"[,，;\s]+", raw) if tok.strip()}
+        if parsed:
+            return parsed
+    return {c.upper() for c in default_codes}
+
+
+def _classify_branch_group_kind(
+    category_code: str,
+    category_config,
+    raw_l1: str,
+) -> str:
+    """按任务类别配置（config.mreport_group）与类别 code 动态归类为年度重点(annual)或会议部署(meeting)。"""
+    cfg = category_config if isinstance(category_config, dict) else _jload_dict(category_config)
+    explicit = str(cfg.get("mreport_group") or "").strip().lower()
+    if explicit in ("annual", "meeting"):
+        return explicit
+
+    code = str(category_code or "").strip().upper()
+    annual_codes = _configured_code_set("DSH_SUP_ANNUAL_CATEGORY_CODES", ("NDMB", "L1388_235"))
+    meeting_codes = _configured_code_set("DSH_SUP_MEETING_CATEGORY_CODES", ("ZYH", "LDZS"))
+    if code in annual_codes:
         return "annual"
-    if (
-        cat_nm not in ("周月会部署任务", "领导指示批示任务")
-        and l1
-        and l1 != "综合重点工作"
-    ):
+    if code in meeting_codes:
+        return "meeting"
+
+    l1 = str(raw_l1 or "").strip()
+    if l1 and l1 != "综合重点工作":
+        return "annual"
+    if cfg.get("cockpit_collapse") is True or cfg.get("default_freq") in ("monthly", "quarterly"):
         return "annual"
     return "meeting"
 
@@ -303,7 +326,7 @@ def get_dept_mreport_branches(
         "SELECT d.kind AS line_kind, d.line_status, d.standard AS line_standard,"
         " d.deadline AS line_deadline, d.progress_pct AS line_pct,"
         " d.progress_note AS line_note, d.report_status AS line_rep_status,"
-        " t.*, c.name AS category_name"
+        " t.*, c.name AS category_name, c.code AS category_code, c.config AS category_config"
         " FROM sup_task_depts d"
         " JOIN sup_tasks t ON t.id = d.task_id"
         " JOIN sup_categories c ON c.id = t.category_id"
@@ -348,6 +371,7 @@ def get_dept_mreport_branches(
         ).all():
             resp_dept_names.setdefault(rr.task_id, []).append(rr.name)
 
+    short_map = get_dept_short_map(conn=conn)
     out = []
     for r in rows:
         latest_rep = conn.execute(
@@ -381,9 +405,13 @@ def get_dept_mreport_branches(
         raw_l2 = str(r.get("l2_name") or "").strip()
         raw_l3 = str(r.get("l3_name") or "").strip()
         cls_label = "/".join(x for x in (raw_l1, raw_l2, raw_l3) if x) or r["category_name"]
-        group_kind = _classify_branch_group_kind(r["category_name"], raw_l1)
+        group_kind = _classify_branch_group_kind(
+            r.get("category_code") or "",
+            r.get("category_config"),
+            raw_l1,
+        )
         resp_full_list = resp_dept_names.get(r["id"]) or []
-        resp_short_list = [shorten_dept_name(nm) for nm in resp_full_list if nm]
+        resp_short_list = [shorten_dept_name(nm, short_map=short_map) for nm in resp_full_list if nm]
         out.append(
             {
                 "task_id": r["id"],
@@ -426,6 +454,7 @@ def _mr_fill_tables(
     """按唯一不可变 _code 生成官方五列合并附表（彻底去掉裸露的「任务编号」列，保留已保存行内编辑）。"""
     pt = normalize_period_type(period_type, month)
     branches = get_dept_mreport_branches(conn, dept_id, month, period_type=pt)
+    short_map = get_dept_short_map(conn=conn)
 
     prev_rows_by_code: dict[tuple[str, str], dict] = {}
     prev_rows_by_disp: dict[tuple[str, str], dict] = {}
@@ -513,7 +542,7 @@ def _mr_fill_tables(
             # 仅当用户显式改过 col3（且非旧标题滞后）时优先，默认同步最新任务内容除非 saved_row 明确有 col3
             col3 = str(saved_row.get("col3") or "").strip() or b["title"] or saved_title
 
-            default_col4 = b["resp_short_label"] or shorten_dept_name(dept_name)
+            default_col4 = b["resp_short_label"] or shorten_dept_name(dept_name, short_map=short_map)
             col4 = (
                 str(saved_row.get("col4") or saved_row.get("牵头部门（中心）") or "").strip()
                 or default_col4

@@ -6,8 +6,8 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
     const [extractedText, setExtractedText] = useState('');
     const [extracting, setExtracting] = useState(false);
 
-    const mime = String(attachment?.mime_type || attachment?.content_type || '').toLowerCase();
-    const fname = String(attachment?.file_name || attachment?.filename || '').toLowerCase();
+    const mime = String(attachment?.mime_type || '').toLowerCase();
+    const fname = String(attachment?.file_name || '').toLowerCase();
     const isImage = mime.startsWith('image/');
     const isPdfOrText = mime === 'application/pdf' || mime.startsWith('text/plain');
     const isExtractableDoc =

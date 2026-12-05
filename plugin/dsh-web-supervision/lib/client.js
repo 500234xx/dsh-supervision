@@ -128,11 +128,11 @@ function Icon({ name, size = 16, filled = false, className = "", title, style })
 var import_react2 = require("react");
 
 // vendor/ui-kit/src/generatedStyles.js
-var QINGHENG_CSS = '/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\uFF08Qingheng DS\uFF09\u8BED\u4E49\u4EE4\u724C \u2014\u2014 \u552F\u4E00\u5141\u8BB8\u5B9A\u4E49\u8272\u503C\u7684\u6587\u4EF6 */\n:root,\nbody,\n.q-root,\n[data-theme="light"] {\n  --q-gray-0: #FFFFFF;\n  --q-gray-25: #FAFBFB;\n  --q-gray-50: #F5F7F7;\n  --q-gray-100: #EEF1F1;\n  --q-gray-150: #E6EAEA;\n  --q-gray-200: #D9DFDE;\n  --q-gray-300: #C2CAC9;\n  --q-gray-400: #97A2A0;\n  --q-gray-500: #727D7B;\n  --q-gray-600: #566160;\n  --q-gray-700: #3D4746;\n  --q-gray-800: #262E2D;\n  --q-gray-900: #141A19;\n\n  --q-teal-50: #EDF6F4;\n  --q-teal-100: #D3EAE5;\n  --q-teal-300: #7FBFB2;\n  --q-teal-500: #14806E;\n  --q-teal-600: #006B5B;\n  --q-teal-700: #005A4C;\n  --q-teal-800: #00473C;\n\n  --q-red-50: #FDF3F2;\n  --q-red-600: #C8372D;\n  --q-amber-50: #FDF6EA;\n  --q-amber-600: #A8650A;\n\n  /* \u4E09\u5C42\u8868\u9762 */\n  --q-bg: var(--dsw-alias-bg-base, #FFFFFF);\n  --q-surface-1: var(--dsw-alias-bg-layer-1, #FAFBFB);\n  --q-surface-2: var(--dsw-alias-bg-layer-2, #F5F7F7);\n  --q-surface-3: var(--dsw-alias-bg-layer-3, #EEF1F1);\n  --q-overlay: #FFFFFF;\n  --q-scrim: rgba(20, 26, 25, 0.32);\n\n  /* \u6587\u5B57\u7070\u9636 */\n  --q-text-1: var(--dsw-alias-label-primary, #141A19);\n  --q-text-2: var(--dsw-alias-label-secondary, #566160);\n  --q-text-3: var(--dsw-alias-label-tertiary, #727D7B);\n  --q-text-disabled: #A9B2B0;\n  --q-text-on-brand: #FFFFFF;\n\n  /* \u7EBF\u6761 */\n  --q-line: var(--dsw-alias-border-l3, rgba(20, 26, 25, 0.08));\n  --q-line-strong: var(--dsw-alias-border-l2, rgba(20, 26, 25, 0.14));\n\n  /* \u54C1\u724C\u4E0E\u8BED\u4E49 */\n  --q-brand: #006B5B;\n  --q-brand-hover: #005A4C;\n  --q-brand-press: #00473C;\n  --q-brand-subtle: #EDF6F4;\n  --q-brand-text: #006B5B;\n  --q-focus: 0 0 0 3px rgba(0, 107, 91, 0.20);\n\n  --q-danger: #C8372D;\n  --q-danger-subtle: #FDF3F2;\n  --q-warning: #A8650A;\n  --q-warning-subtle: #FDF6EA;\n\n  /* \u72B6\u6001\u70B9 */\n  --q-dot-idle: #97A2A0;\n  --q-dot-active: #006B5B;\n  --q-dot-done: #566160;\n  --q-dot-warn: #C98A1A;\n  --q-dot-danger: #C8372D;\n\n  /* \u6D6E\u5C42\u9634\u5F71 */\n  --q-shadow-seg: 0 1px 2px rgba(20, 26, 25, 0.08);\n  --q-shadow-pop: 0 0 0 1px rgba(20, 26, 25, 0.06), 0 8px 24px rgba(20, 26, 25, 0.08);\n  --q-shadow-drawer: 0 0 0 1px rgba(20, 26, 25, 0.06), -16px 0 40px rgba(20, 26, 25, 0.10);\n  --q-shadow-modal: 0 0 0 1px rgba(20, 26, 25, 0.06), 0 24px 64px rgba(20, 26, 25, 0.16);\n\n  /* \u4F4E\u9971\u548C\u5934\u50CF 6 \u8272\u677F */\n  --q-av-bg-0: #E6F0EE; --q-av-fg-0: #0F5247;\n  --q-av-bg-1: #E8EDF2; --q-av-fg-1: #2C4863;\n  --q-av-bg-2: #F1ECE4; --q-av-fg-2: #634A26;\n  --q-av-bg-3: #EEEAF1; --q-av-fg-3: #4E3B63;\n  --q-av-bg-4: #ECEFE6; --q-av-fg-4: #3F5228;\n  --q-av-bg-5: #EEF0F0; --q-av-fg-5: #3D4746;\n\n  /* \u56FE\u8868\u8272\u677F */\n  --q-chart-1: #006B5B;\n  --q-chart-2: #4F7A8A;\n  --q-chart-3: #A88A52;\n  --q-chart-4: #7D6A8C;\n  --q-chart-5: #7F8C5A;\n  --q-chart-6: #9DB0AD;\n  --q-chart-grid: rgba(20, 26, 25, 0.06);\n\n  /* \u5B57\u4F53\u4E0E\u5B57\u9636 */\n  --q-font: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\n  --q-font-mono: "JetBrains Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;\n\n  --q-fs-caption: 12px;\n  --q-fs-body-sm: 13px;\n  --q-fs-body: 14px;\n  --q-fs-title-sm: 15px;\n  --q-fs-title: 17px;\n  --q-fs-headline: 20px;\n  --q-fs-display: 28px;\n  --q-fs-read: 15px;\n  --q-fs-read-lg: 16px;\n\n  /* \u95F4\u8DDD\u4E0E\u5C3A\u5BF8 */\n  --q-space-1: 4px;\n  --q-space-2: 8px;\n  --q-space-3: 12px;\n  --q-space-4: 16px;\n  --q-space-5: 20px;\n  --q-space-6: 24px;\n  --q-space-8: 32px;\n  --q-space-10: 40px;\n  --q-space-12: 48px;\n  --q-space-16: 64px;\n\n  --q-drawer-s: 480px;\n  --q-drawer-m: 720px;\n  --q-drawer-l: 960px;\n\n  --q-radius-xs: 4px;\n  --q-radius-sm: 6px;\n  --q-radius-md: 8px;\n  --q-radius-lg: 12px;\n\n  --q-ease: cubic-bezier(0.2, 0, 0, 1);\n  --q-dur-1: 120ms;\n  --q-dur-2: 180ms;\n  --q-dur-3: 240ms;\n\n  /* \u7EC4\u4EF6\u5C42\u5E38\u7528\u540C\u6E90\u8BED\u4E49\u6620\u5C04\uFF08\u8DDF\u968F\u5F53\u524D\u4E3B\u9898\u81EA\u52A8\u6D3E\u53D1\uFF09 */\n  --q-canvas: var(--q-bg);\n  --q-surface-0: var(--q-overlay);\n  --q-font-sans: var(--q-font);\n  --q-r-sm: var(--q-radius-sm);\n  --q-r-md: var(--q-radius-md);\n  --q-r-lg: var(--q-radius-lg);\n  --q-r-pill: 999px;\n  --q-warn: var(--q-warning);\n  --q-warn-bg: var(--q-warning-subtle);\n  --q-danger-bg: var(--q-danger-subtle);\n  --q-brand-ink: var(--q-text-on-brand);\n  --q-shadow-card: var(--q-shadow-pop);\n  --q-fs-title-lg: var(--q-fs-headline);\n  --q-lh-title-lg: 28px;\n  --q-lh-title-sm: 22px;\n  --q-dur-fast: var(--q-dur-1);\n  color-scheme: light;\n}\n\n.dark,\nhtml.dark,\nhtml.dark body,\nbody.dark,\n.q-root[data-theme="dark"],\n[data-theme="dark"],\n[data-theme="dark"] body,\n[data-color-scheme="dark"],\n[data-color-scheme="dark"] body,\n[data-color-mode="dark"],\n[data-color-mode="dark"] body,\n[data-ds-theme-source="dark"],\n[data-ds-theme-source="dark"] body,\n[data-ds-dark-theme],\n[data-ds-dark-theme] body,\n:root[data-q-theme="dark"],\n:root[data-q-theme="dark"] body {\n  --q-bg: var(--dsw-alias-bg-base, #111515);\n  --q-surface-1: var(--dsw-alias-bg-layer-1, #161B1B);\n  --q-surface-2: var(--dsw-alias-bg-layer-2, #1C2221);\n  --q-surface-3: var(--dsw-alias-bg-layer-3, #232A29);\n  --q-overlay: #1A1F1F;\n  --q-scrim: rgba(0, 0, 0, 0.56);\n\n  --q-text-1: var(--dsw-alias-label-primary, #E7EBEA);\n  --q-text-2: var(--dsw-alias-label-secondary, #A6AFAD);\n  --q-text-3: var(--dsw-alias-label-tertiary, #7D8785);\n  --q-text-disabled: #566060;\n  --q-text-on-brand: #06201B;\n\n  --q-line: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.08));\n  --q-line-strong: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.15));\n\n  --q-brand: #3FB29E;\n  --q-brand-hover: #5CC2B0;\n  --q-brand-press: #2E9886;\n  --q-brand-subtle: rgba(63, 178, 158, 0.14);\n  --q-brand-text: #6CCAB8;\n  --q-focus: 0 0 0 3px rgba(63, 178, 158, 0.32);\n\n  --q-danger: #F0796F;\n  --q-danger-subtle: rgba(240, 121, 111, 0.14);\n  --q-warning: #E2A54A;\n  --q-warning-subtle: rgba(226, 165, 74, 0.14);\n\n  --q-dot-idle: #6B7573;\n  --q-dot-active: #3FB29E;\n  --q-dot-done: #A6AFAD;\n  --q-dot-warn: #E2A54A;\n  --q-dot-danger: #F0796F;\n\n  --q-shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.36);\n  --q-shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.44);\n  --q-shadow-drawer: 0 0 0 1px rgba(255, 255, 255, 0.08), -16px 0 40px rgba(0, 0, 0, 0.48);\n  --q-shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.56);\n\n  --q-av-bg-0: rgba(63, 178, 158, 0.18); --q-av-fg-0: #7AD6C5;\n  --q-av-bg-1: rgba(111, 155, 171, 0.20); --q-av-fg-1: #B4D2DE;\n  --q-av-bg-2: rgba(201, 168, 104, 0.18); --q-av-fg-2: #E2C995;\n  --q-av-bg-3: rgba(156, 136, 174, 0.20); --q-av-fg-3: #D0C2DE;\n  --q-av-bg-4: rgba(157, 170, 116, 0.18); --q-av-fg-4: #C7D4A3;\n  --q-av-bg-5: rgba(166, 175, 173, 0.16); --q-av-fg-5: #CFD6D5;\n\n  --q-chart-1: #4CC3AE;\n  --q-chart-2: #6F9BAB;\n  --q-chart-3: #C9A868;\n  --q-chart-4: #9C88AE;\n  --q-chart-5: #9DAA74;\n  --q-chart-6: #5C7470;\n  --q-chart-grid: rgba(255, 255, 255, 0.07);\n  color-scheme: dark;\n}\n\n/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\u6392\u7248\u57FA\u7EBF\u4E0E\u53CC\u6001\u5E03\u5C40\u9AA8\u67B6 */\n.q-root,\n.q-portal-root {\n  font-family: var(--q-font);\n  font-size: var(--q-fs-body);\n  line-height: 22px;\n  color: var(--q-text-1);\n  font-feature-settings: "tnum" 1;\n  -webkit-font-smoothing: antialiased;\n  box-sizing: border-box;\n}\n\n.q-root *,\n.q-root *::before,\n.q-root *::after,\n.q-portal-root *,\n.q-portal-root *::before,\n.q-portal-root *::after {\n  box-sizing: border-box;\n}\n\n.q-root {\n  width: 100%;\n  min-height: 100%;\n  background: var(--q-bg);\n}\n\n.q-page {\n  width: 100%;\n  max-width: 1440px;\n  margin: 0 auto;\n  padding: var(--q-space-6) var(--q-space-8) var(--q-space-10);\n}\n\n@media (max-width: 1024px) {\n  .q-page {\n    padding: var(--q-space-5) var(--q-space-5) var(--q-space-8);\n  }\n}\n\n/* \u9605\u8BFB\u4E0E\u521B\u4F5C\u6001\u7248\u5FC3\uFF08\u7EA6 40 \u6C49\u5B57/\u884C\uFF09 */\n.q-canvas-read {\n  width: 100%;\n  max-width: 720px;\n  margin: 0 auto;\n}\n\n.q-canvas-read--wide {\n  width: 100%;\n  max-width: 760px;\n  margin: 0 auto;\n}\n\n.q-prose {\n  font-size: var(--q-fs-read);\n  line-height: 26px;\n  color: var(--q-text-1);\n  text-wrap: pretty;\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n.q-prose--lg {\n  font-size: var(--q-fs-read-lg);\n  line-height: 28px;\n}\n\n.q-prose p + p {\n  margin-top: var(--q-space-3);\n}\n\n.q-page-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-4);\n  margin-bottom: var(--q-space-5);\n  flex-wrap: wrap;\n}\n\n.q-page-title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 600;\n  color: var(--q-text-1);\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n}\n\n.q-page-meta {\n  margin-top: 2px;\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-text-3);\n}\n\n.q-section {\n  margin-top: var(--q-space-8);\n}\n\n.q-section:first-child {\n  margin-top: 0;\n}\n\n.q-section-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  margin-bottom: var(--q-space-3);\n  flex-wrap: wrap;\n}\n\n.q-section-title {\n  margin: 0;\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 600;\n  color: var(--q-text-1);\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n}\n\n/* \u65E0\u6846\u8868\u9762\u9762\u677F \u2014\u2014 \u4EC5\u9760\u5E95\u8272\u660E\u5EA6\u5DEE\u5206\u533A\uFF0C\u4E0D\u753B\u8FB9\u6846 */\n.q-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-radius-lg);\n  padding: var(--q-space-6);\n}\n\n.q-panel--compact {\n  padding: var(--q-space-4) var(--q-space-5);\n}\n\n.q-panel--highlight {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-radius-lg);\n  padding: var(--q-space-5);\n}\n\n.q-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  margin-bottom: var(--q-space-4);\n  flex-wrap: wrap;\n}\n\n.q-toolbar__group {\n  display: flex;\n  align-items: center;\n  gap: var(--q-space-2);\n  flex-wrap: wrap;\n}\n\n.q-code {\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-text-3);\n  font-weight: 400;\n  white-space: nowrap;\n}\n\n.q-mono {\n  font-family: var(--q-font-mono);\n  font-variant-numeric: tabular-nums;\n}\n\n.q-sep {\n  color: var(--q-text-3);\n  margin: 0 var(--q-space-1);\n  user-select: none;\n}\n\n.q-nowrap {\n  white-space: nowrap;\n}\n\n.q-muted {\n  color: var(--q-text-2);\n}\n\n.q-subtle {\n  color: var(--q-text-3);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .q-root *,\n  .q-portal-root * {\n    transition-duration: 0ms !important;\n    animation: none !important;\n  }\n}\n\n/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\u6838\u5FC3\u7EC4\u4EF6\u6837\u5F0F\uFF08q-* \u547D\u540D\u7A7A\u95F4\uFF0C100% \u4EE4\u724C\u9A71\u52A8\uFF09 */\n\n/* 1. Button & IconButton */\n.q-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  border: 0;\n  border-radius: var(--q-radius-md);\n  cursor: pointer;\n  white-space: nowrap;\n  text-decoration: none;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-btn--sm { height: 28px; padding: 0 10px; font-size: var(--q-fs-body-sm); line-height: 20px; border-radius: var(--q-radius-sm); }\n.q-btn--md { height: 32px; padding: 0 12px; }\n.q-btn--lg { height: 36px; padding: 0 16px; }\n\n.q-btn--primary { background: var(--q-brand); color: var(--q-text-on-brand); }\n.q-btn--primary:hover { background: var(--q-brand-hover); }\n.q-btn--primary:active { background: var(--q-brand-press); }\n\n.q-btn--secondary { background: var(--q-surface-2); color: var(--q-text-1); }\n.q-btn--secondary:hover { background: var(--q-surface-3); }\n\n.q-btn--ghost { background: transparent; color: var(--q-text-2); }\n.q-btn--ghost:hover { background: var(--q-surface-2); color: var(--q-text-1); }\n\n.q-btn--danger { background: transparent; color: var(--q-danger); }\n.q-btn--danger:hover { background: var(--q-danger-subtle); }\n\n.q-btn--danger-solid { background: var(--q-danger); color: var(--q-gray-0); }\n.q-btn--danger-solid:hover { opacity: 0.92; }\n\n.q-btn:focus-visible,\n.q-icon-btn:focus-visible {\n  outline: none;\n  box-shadow: var(--q-focus);\n}\n\n.q-btn[disabled],\n.q-btn[aria-busy="true"],\n.q-icon-btn[disabled] {\n  opacity: 0.48;\n  pointer-events: none;\n}\n\n.q-icon {\n  display: inline-block;\n  vertical-align: middle;\n  flex-shrink: 0;\n}\n\n.q-spin {\n  width: 14px;\n  height: 14px;\n  border: 1.75px solid currentColor;\n  border-right-color: transparent;\n  border-radius: 999px;\n  animation: q-spin 0.65s linear infinite;\n  flex-shrink: 0;\n}\n\n@keyframes q-spin {\n  to { transform: rotate(360deg); }\n}\n\n.q-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 32px;\n  height: 32px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-radius-md);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease);\n}\n.q-icon-btn--sm { width: 28px; height: 28px; border-radius: var(--q-radius-sm); }\n.q-icon-btn:hover { background: var(--q-surface-2); color: var(--q-text-1); }\n\n/* 2. Input / Search / Textarea / Field */\n.q-input {\n  height: 32px;\n  width: 100%;\n  padding: 0 12px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-radius-md);\n  transition: border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease), width var(--q-dur-2) var(--q-ease);\n}\n.q-input--sm { height: 28px; padding: 0 10px; font-size: var(--q-fs-body-sm); border-radius: var(--q-radius-sm); }\n.q-input::placeholder,\n.q-textarea::placeholder { color: var(--q-text-3); }\n.q-input:hover,\n.q-textarea:hover { border-color: color-mix(in srgb, var(--q-text-1) 24%, transparent); }\n.q-input:focus,\n.q-textarea:focus { outline: none; border-color: var(--q-brand); box-shadow: var(--q-focus); }\n.q-input[aria-invalid="true"],\n.q-textarea[aria-invalid="true"] { border-color: var(--q-danger); }\n.q-input[readonly],\n.q-input[disabled],\n.q-textarea[readonly],\n.q-textarea[disabled] {\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n}\n\n.q-search-wrap {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 240px;\n  max-width: 100%;\n  transition: width var(--q-dur-2) var(--q-ease);\n}\n.q-search-wrap:focus-within { width: 300px; }\n.q-search-wrap__icon {\n  position: absolute;\n  left: 10px;\n  color: var(--q-text-3);\n  pointer-events: none;\n}\n.q-search-wrap .q-input { padding-left: 32px; padding-right: 28px; }\n.q-search-wrap__clear {\n  position: absolute;\n  right: 4px;\n  width: 22px;\n  height: 22px;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.q-search-wrap__clear:hover { color: var(--q-text-1); background: var(--q-surface-2); }\n\n.q-textarea {\n  width: 100%;\n  min-height: 88px;\n  padding: 8px 12px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-radius-md);\n  resize: vertical;\n  transition: border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-textarea--read {\n  font-size: var(--q-fs-read);\n  line-height: 26px;\n  padding: 12px 16px;\n  min-height: 160px;\n}\n.q-textarea--doc {\n  font-size: var(--q-fs-read-lg);\n  line-height: 28px;\n  padding: 16px 20px;\n  min-height: 360px;\n}\n\n.q-field { display: grid; gap: 6px; margin-bottom: var(--q-space-5); }\n.q-field:last-child { margin-bottom: 0; }\n.q-field__label {\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n.q-field__hint { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n.q-field__error { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-danger); }\n\n/* 3. Popover / Combobox / DropdownMenu */\n.q-combo { position: relative; display: inline-block; width: 100%; min-width: 140px; }\n.q-combo--inline { width: auto; min-width: 148px; }\n.q-combo__trigger {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  text-align: left;\n  cursor: pointer;\n}\n.q-combo__value {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n}\n.q-combo__placeholder { color: var(--q-text-3); }\n.q-combo__meta { color: var(--q-text-3); font-size: var(--q-fs-caption); }\n\n.q-pop {\n  background: var(--q-overlay);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-md);\n  box-shadow: var(--q-shadow-pop);\n  padding: 4px;\n  max-height: 320px;\n  overflow-y: auto;\n  z-index: 1200;\n}\n.q-combo__search-box { padding: 4px 4px 6px; position: sticky; top: 0; background: var(--q-overlay); z-index: 1; }\n.q-combo__group {\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  padding: 8px 8px 4px;\n}\n.q-combo__option {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  min-height: 32px;\n  padding: 4px 8px;\n  border-radius: var(--q-radius-sm);\n  font-size: var(--q-fs-body);\n  line-height: 20px;\n  color: var(--q-text-1);\n  cursor: pointer;\n  border: 0;\n  width: 100%;\n  background: transparent;\n  text-align: left;\n}\n.q-combo__option:hover,\n.q-combo__option[data-active="true"] { background: var(--q-surface-2); }\n.q-combo__option[aria-selected="true"] { color: var(--q-brand-text); font-weight: 500; background: var(--q-brand-subtle); }\n.q-combo__option-sub { font-size: var(--q-fs-caption); color: var(--q-text-3); white-space: nowrap; }\n\n.q-menu-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-radius-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  text-align: left;\n  white-space: nowrap;\n}\n.q-menu-item:hover { background: var(--q-surface-2); }\n.q-menu-item[data-tone="danger"] { color: var(--q-danger); }\n.q-menu-item[data-tone="danger"]:hover { background: var(--q-danger-subtle); }\n.q-menu-sep { height: 1px; background: var(--q-line); margin: 4px 0; }\n\n/* 4. Tabs & Segmented */\n.q-tabs {\n  display: flex;\n  align-items: center;\n  gap: var(--q-space-6);\n  border-bottom: 1px solid var(--q-line);\n  margin-bottom: var(--q-space-5);\n  overflow-x: auto;\n}\n.q-tabs--sm { gap: var(--q-space-4); margin-bottom: var(--q-space-3); }\n.q-tab {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 10px 0;\n  border: 0;\n  background: transparent;\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: color var(--q-dur-1) var(--q-ease);\n}\n.q-tabs--sm .q-tab { font-size: var(--q-fs-body-sm); padding: 8px 0; }\n.q-tab:hover { color: var(--q-text-1); }\n.q-tab[aria-selected="true"] { color: var(--q-text-1); font-weight: 600; }\n.q-tab[aria-selected="true"]::after {\n  content: "";\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  background: var(--q-brand);\n  border-radius: 2px;\n}\n\n.q-seg {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  background: var(--q-surface-2);\n  border-radius: var(--q-radius-md);\n}\n.q-seg__item {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 12px;\n  border: 0;\n  border-radius: var(--q-radius-sm);\n  background: transparent;\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease);\n}\n.q-seg__item:hover { color: var(--q-text-1); }\n.q-seg__item[aria-pressed="true"],\n.q-seg__item[aria-selected="true"] {\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  box-shadow: var(--q-shadow-seg);\n}\n\n/* 5. StatusDot / Tag / CountBadge */\n.q-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  white-space: nowrap;\n}\n.q-status__dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--q-dot-idle);\n  flex-shrink: 0;\n}\n.q-status[data-tone="active"],\n.q-status[data-tone="ok"] { color: var(--q-text-1); }\n.q-status[data-tone="active"] .q-status__dot,\n.q-status[data-tone="ok"] .q-status__dot { background: var(--q-dot-active); }\n.q-status[data-tone="done"] { color: var(--q-text-2); }\n.q-status[data-tone="done"] .q-status__dot { background: var(--q-dot-done); }\n.q-status[data-tone="warn"] { color: var(--q-warning); }\n.q-status[data-tone="warn"] .q-status__dot { background: var(--q-dot-warn); }\n.q-status[data-tone="danger"] { color: var(--q-danger); font-weight: 500; }\n.q-status[data-tone="danger"] .q-status__dot { background: var(--q-dot-danger); }\n\n.q-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 22px;\n  padding: 0 8px;\n  border-radius: var(--q-radius-xs);\n  background: var(--q-surface-2);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-caption)/22px var(--q-font);\n  white-space: nowrap;\n}\n.q-tag__rm {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  padding: 0;\n  margin-right: -4px;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n.q-tag__rm:hover { color: var(--q-text-1); background: var(--q-surface-3); }\n\n.q-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--q-surface-3);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  font-variant-numeric: tabular-nums;\n}\n.q-count[data-tone="danger"] { background: var(--q-danger); color: var(--q-gray-0); }\n.q-count[data-tone="warn"] { background: var(--q-warning-subtle); color: var(--q-warning); }\n.q-count[data-tone="brand"] { background: var(--q-brand-subtle); color: var(--q-brand-text); }\n\n/* 6. DataTable\uFF08\u65E0\u5916\u6846\uFF0C\u56FA\u5B9A\u53F3\u4FA7\u64CD\u4F5C\u5217 + \u54CD\u5E94\u5F0F\u5217\u4F18\u5148\u7EA7\uFF09 */\n.q-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  scrollbar-gutter: stable;\n}\n.q-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-1);\n}\n.q-table th {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--q-bg);\n  height: 36px;\n  padding: 0 12px;\n  text-align: left;\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  border-bottom: 1px solid var(--q-line);\n  white-space: nowrap;\n}\n.q-table td {\n  padding: 12px;\n  border-bottom: 1px solid var(--q-line);\n  vertical-align: top;\n}\n.q-table--compact td { padding: 8px 12px; }\n.q-row { transition: background var(--q-dur-1) var(--q-ease); }\n.q-row--clickable { cursor: pointer; }\n.q-row:hover td { background: var(--q-surface-1); }\n.q-row[aria-selected="true"] td { background: var(--q-brand-subtle); }\n\n.q-cell-title {\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  display: -webkit-box;\n  -webkit-line-clamp: 2;\n  -webkit-box-orient: vertical;\n  overflow: hidden;\n}\n.q-cell-meta {\n  margin-top: 2px;\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n.q-col-main { min-width: 280px; }\n.q-col-person { min-width: 76px; white-space: nowrap; }\n.q-col-status { min-width: 160px; white-space: nowrap; }\n.q-col-actions {\n  position: sticky;\n  right: 0;\n  width: 1%;\n  white-space: nowrap;\n  background: var(--q-bg);\n  text-align: right;\n  vertical-align: middle !important;\n}\n.q-row:hover .q-col-actions { background: var(--q-surface-1); }\n.q-col-actions--hover .q-btn,\n.q-col-actions--hover .q-icon-btn { opacity: 0; transition: opacity var(--q-dur-1) var(--q-ease); }\n.q-row:hover .q-col-actions--hover .q-btn,\n.q-row:hover .q-col-actions--hover .q-icon-btn,\n.q-row:focus-within .q-col-actions--hover .q-btn,\n.q-row:focus-within .q-col-actions--hover .q-icon-btn,\n.q-col-actions[data-always="true"] .q-btn { opacity: 1; }\n@media (hover: none) {\n  .q-col-actions--hover .q-btn,\n  .q-col-actions--hover .q-icon-btn { opacity: 1; }\n}\n@media (max-width: 1100px) {\n  .q-table [data-pri="3"] { display: none; }\n}\n@media (max-width: 900px) {\n  .q-table [data-pri="2"] { display: none; }\n}\n\n/* \u884C\u5185\u8BA1\u6570\u7B5B\u9009\u5668\uFF08\u53F0\u8D26\u5DE5\u5177\u680F\uFF09 */\n.q-count-filters {\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-3);\n  flex-wrap: wrap;\n}\n.q-count-filter {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 4px 2px;\n  border: 0;\n  background: transparent;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n}\n.q-count-filter b { font-weight: 600; color: var(--q-text-1); font-variant-numeric: tabular-nums; }\n.q-count-filter[data-tone="danger"] b { color: var(--q-danger); }\n.q-count-filter[data-tone="warn"] b { color: var(--q-warning); }\n.q-count-filter[aria-pressed="true"] {\n  color: var(--q-brand-text);\n  border-bottom-color: var(--q-brand);\n}\n\n/* 7. Drawer & Modal */\n.q-scrim {\n  position: fixed;\n  inset: 0;\n  background: var(--q-scrim);\n  z-index: 1000;\n  animation: q-fade var(--q-dur-2) var(--q-ease);\n}\n.q-scrim--modal {\n  z-index: 1099;\n}\n.q-drawer {\n  position: fixed;\n  top: 8px;\n  right: 8px;\n  bottom: 8px;\n  width: var(--q-drawer-m);\n  max-width: calc(100vw - 24px);\n  background: var(--q-overlay);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-shadow-drawer);\n  display: flex;\n  flex-direction: column;\n  z-index: 1001;\n  animation: q-slide-in var(--q-dur-3) var(--q-ease);\n}\n.q-drawer--s { width: var(--q-drawer-s); }\n.q-drawer--m { width: var(--q-drawer-m); }\n.q-drawer--l { width: var(--q-drawer-l); }\n\n.q-drawer__head {\n  position: relative;\n  padding: 20px 24px 16px;\n  border-bottom: 1px solid var(--q-line);\n}\n.q-drawer__eyebrow {\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  margin-bottom: 4px;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n.q-drawer__title {\n  margin: 0;\n  font: 600 var(--q-fs-title)/24px var(--q-font);\n  color: var(--q-text-1);\n  padding-right: 72px;\n}\n.q-drawer__hold {\n  margin-top: 8px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.q-drawer__hold b { font-weight: 500; color: var(--q-text-1); }\n.q-drawer__tools {\n  position: absolute;\n  top: 16px;\n  right: 16px;\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n.q-drawer__body {\n  flex: 1;\n  overflow-y: auto;\n  padding: 24px;\n}\n.q-drawer__foot {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding: 12px 24px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-overlay);\n  border-bottom-left-radius: var(--q-radius-lg);\n  border-bottom-right-radius: var(--q-radius-lg);\n}\n\n.q-modal-wrap {\n  position: fixed;\n  inset: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  z-index: 1100;\n}\n.q-modal {\n  position: relative;\n  width: 400px;\n  max-width: calc(100vw - 32px);\n  max-height: calc(100vh - 48px);\n  background: var(--q-overlay);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-shadow-modal);\n  display: flex;\n  flex-direction: column;\n  z-index: 1101;\n  animation: q-zoom-in var(--q-dur-2) var(--q-ease);\n}\n.q-modal--m { width: 560px; }\n.q-modal--l { width: 720px; }\n.q-modal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 20px 24px 12px;\n}\n.q-modal__title { margin: 0; font: 600 var(--q-fs-title)/24px var(--q-font); color: var(--q-text-1); }\n.q-modal__body { padding: 4px 24px 20px; overflow-y: auto; font: 400 var(--q-fs-read)/26px var(--q-font); color: var(--q-text-2); white-space: pre-wrap; }\n.q-modal__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px 20px; }\n\n@keyframes q-fade { from { opacity: 0; } to { opacity: 1; } }\n@keyframes q-slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }\n@keyframes q-zoom-in { from { transform: scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }\n\n/* 8. AttentionStrip / InlineNotice / Toast */\n.q-strip {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  min-height: 40px;\n  padding: 8px 16px;\n  margin-bottom: var(--q-space-4);\n  border: 0;\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  text-align: left;\n  transition: background var(--q-dur-1) var(--q-ease);\n}\n.q-strip:hover { background: var(--q-surface-2); }\n.q-strip__go {\n  margin-left: auto;\n  color: var(--q-text-3);\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n.q-notice {\n  display: grid;\n  grid-template-columns: 1fr auto;\n  align-items: start;\n  gap: 12px;\n  padding: 12px 16px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  margin-bottom: var(--q-space-4);\n}\n.q-notice:has(> svg),\n.q-notice:has(> .q-notice__icon) {\n  grid-template-columns: 16px 1fr auto;\n}\n.q-notice__icon { margin-top: 3px; color: var(--q-text-2); }\n.q-notice[data-tone="danger"] { background: var(--q-danger-subtle); }\n.q-notice[data-tone="danger"] .q-notice__icon,\n.q-notice[data-tone="danger"] .q-notice__title { color: var(--q-danger); }\n.q-notice[data-tone="warn"] { background: var(--q-warning-subtle); }\n.q-notice[data-tone="warn"] .q-notice__icon,\n.q-notice[data-tone="warn"] .q-notice__title { color: var(--q-warning); }\n.q-notice[data-tone="brand"] { background: var(--q-brand-subtle); }\n.q-notice[data-tone="brand"] .q-notice__icon,\n.q-notice[data-tone="brand"] .q-notice__title { color: var(--q-brand-text); }\n.q-notice__title { font: 500 var(--q-fs-body)/22px var(--q-font); color: var(--q-text-1); }\n.q-notice__body { margin-top: 4px; font: 400 var(--q-fs-read)/26px var(--q-font); color: var(--q-text-1); white-space: pre-wrap; }\n\n.q-toast-stack {\n  position: fixed;\n  bottom: 24px;\n  left: 50%;\n  transform: translateX(-50%);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 1300;\n  pointer-events: none;\n}\n.q-toast {\n  pointer-events: auto;\n  min-width: 240px;\n  max-width: 480px;\n  padding: 10px 16px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-text-1);\n  color: var(--q-bg);\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  box-shadow: var(--q-shadow-pop);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n.q-toast[data-tone="danger"] { background: var(--q-danger); color: var(--q-gray-0); }\n\n/* 9. MetricStrip\uFF08\u53D6\u4EE3\u4E03\u5F69\u9876\u7EBF KPI \u5361\uFF09 */\n.q-metrics {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));\n  gap: 12px 0;\n  padding: 4px 0 var(--q-space-5);\n}\n.q-metric {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 4px;\n  padding: 6px 24px;\n  border: 0;\n  border-left: 1px solid var(--q-line);\n  background: transparent;\n  cursor: pointer;\n  text-align: left;\n  font: inherit;\n  border-radius: 0;\n}\n.q-metric--static { cursor: default; }\n.q-metric:first-child { border-left: 0; padding-left: 0; }\n.q-metric__label { font: 400 var(--q-fs-body-sm)/20px var(--q-font); color: var(--q-text-2); }\n.q-metric__value {\n  font: 600 var(--q-fs-display)/36px var(--q-font);\n  color: var(--q-text-1);\n  font-variant-numeric: tabular-nums;\n}\n.q-metric[data-zero="true"] .q-metric__value { color: var(--q-text-3); }\n.q-metric[data-tone="danger"]:not([data-zero="true"]) .q-metric__value { color: var(--q-danger); }\n.q-metric[data-tone="warn"]:not([data-zero="true"]) .q-metric__value { color: var(--q-warning); }\n.q-metric:not(.q-metric--static):hover .q-metric__label { color: var(--q-text-1); }\n.q-metric[aria-pressed="true"] .q-metric__label { color: var(--q-brand-text); font-weight: 500; }\n.q-metric[aria-pressed="true"] .q-metric__value {\n  text-decoration: underline 2px var(--q-brand);\n  text-underline-offset: 6px;\n}\n.q-metric__sub { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n\n/* 10. EmptyState & Skeleton */\n.q-empty {\n  display: grid;\n  justify-items: center;\n  gap: 8px;\n  padding: 56px 24px;\n  text-align: center;\n  color: var(--q-text-3);\n}\n.q-empty__title { font: 500 var(--q-fs-body)/22px var(--q-font); color: var(--q-text-1); }\n.q-empty__desc { font: 400 var(--q-fs-body-sm)/20px var(--q-font); color: var(--q-text-2); max-width: 420px; }\n.q-empty__actions { margin-top: 8px; display: flex; gap: 8px; }\n\n.q-skel {\n  background: linear-gradient(90deg, var(--q-surface-2) 0%, var(--q-surface-3) 40%, var(--q-surface-2) 80%);\n  background-size: 200% 100%;\n  animation: q-shimmer 1.4s linear infinite;\n  border-radius: var(--q-radius-xs);\n}\n@keyframes q-shimmer { to { background-position: -200% 0; } }\n\n/* 11. Timeline\uFF08\u6536\u6298\u6D41\u8F6C\u5386\u53F2\uFF0C\u5B8C\u6574\u663E\u793A\u610F\u89C1\u5168\u6587\uFF09 */\n.q-history { margin-top: var(--q-space-6); }\n.q-history__toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 0;\n  border: 0;\n  background: transparent;\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n}\n.q-history__toggle:hover { color: var(--q-text-1); }\n.q-tl { list-style: none; margin: 12px 0 0; padding: 0; }\n.q-tl__item {\n  position: relative;\n  display: grid;\n  grid-template-columns: 96px 1fr;\n  gap: 12px;\n  padding: 0 0 16px 16px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n}\n.q-tl__item::before {\n  content: "";\n  position: absolute;\n  left: 0;\n  top: 7px;\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--q-dot-done);\n}\n.q-tl__item::after {\n  content: "";\n  position: absolute;\n  left: 2.5px;\n  top: 17px;\n  bottom: 0;\n  width: 1px;\n  background: var(--q-line);\n}\n.q-tl__item:last-child::after { display: none; }\n.q-tl__item[data-tone="active"]::before { background: var(--q-dot-active); }\n.q-tl__item[data-tone="danger"]::before { background: var(--q-dot-danger); }\n.q-tl__item[data-tone="idle"]::before { background: var(--q-dot-idle); }\n.q-tl__time { color: var(--q-text-3); font-variant-numeric: tabular-nums; font-size: var(--q-fs-caption); }\n.q-tl__main b { font-weight: 500; color: var(--q-text-1); }\n.q-tl__comment {\n  grid-column: 2;\n  margin-top: 4px;\n  font: 400 var(--q-fs-read)/26px var(--q-font);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n}\n\n/* 12. Avatar / Switch / Dropzone\uFF08\u65E0\u865A\u7EBF\uFF09 / HelpTip / Diff */\n.q-avatar {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 32px;\n  height: 32px;\n  border-radius: 999px;\n  font: 600 var(--q-fs-body)/1 var(--q-font);\n  flex-shrink: 0;\n  user-select: none;\n}\n.q-avatar--employee { width: 40px; height: 40px; border-radius: 10px; font-size: var(--q-fs-title-sm); }\n.q-avatar--sm { width: 24px; height: 24px; border-radius: 6px; font-size: var(--q-fs-caption); }\n.q-avatar--employee.q-avatar--sm { width: 24px; height: 24px; border-radius: 6px; font-size: var(--q-fs-caption); }\n.q-avatar[data-slot="0"] { background: var(--q-av-bg-0); color: var(--q-av-fg-0); }\n.q-avatar[data-slot="1"] { background: var(--q-av-bg-1); color: var(--q-av-fg-1); }\n.q-avatar[data-slot="2"] { background: var(--q-av-bg-2); color: var(--q-av-fg-2); }\n.q-avatar[data-slot="3"] { background: var(--q-av-bg-3); color: var(--q-av-fg-3); }\n.q-avatar[data-slot="4"] { background: var(--q-av-bg-4); color: var(--q-av-fg-4); }\n.q-avatar[data-slot="5"] { background: var(--q-av-bg-5); color: var(--q-av-fg-5); }\n\n.q-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 28px;\n  height: 16px;\n  padding: 2px;\n  border: 0;\n  border-radius: 999px;\n  background: var(--q-gray-300);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease);\n}\n.q-switch[aria-checked="true"] { background: var(--q-brand); }\n.q-switch__thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 999px;\n  background: var(--q-gray-0);\n  transition: transform var(--q-dur-1) var(--q-ease);\n}\n.q-switch[aria-checked="true"] .q-switch__thumb { transform: translateX(12px); }\n.q-switch[disabled] { opacity: 0.45; pointer-events: none; }\n\n.q-check {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  cursor: pointer;\n}\n.q-check input[type="checkbox"],\n.q-check input[type="radio"] {\n  width: 16px;\n  height: 16px;\n  margin: 0;\n  accent-color: var(--q-brand);\n}\n\n/* \u96F6\u865A\u7EBF\u62D6\u62FD\u4E0A\u4F20\u533A */\n.q-dropzone {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  padding: var(--q-space-4) var(--q-space-5);\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  border: 1px solid transparent;\n  cursor: pointer;\n  transition: background var(--q-dur-1) var(--q-ease), border-color var(--q-dur-1) var(--q-ease);\n}\n.q-dropzone:hover,\n.q-dropzone[data-drag="true"] {\n  background: var(--q-surface-2);\n  border-color: var(--q-brand);\n}\n\n.q-helptip {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  color: var(--q-text-3);\n  cursor: help;\n}\n.q-helptip__pop {\n  position: absolute;\n  left: 50%;\n  bottom: calc(100% + 8px);\n  transform: translateX(-50%);\n  width: max-content;\n  max-width: 280px;\n  padding: 8px 12px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-overlay);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  box-shadow: var(--q-shadow-pop);\n  z-index: 1250;\n  pointer-events: none;\n  white-space: normal;\n}\n\n/* \u667A\u80FD\u6DA6\u8272 / \u667A\u80FD\u6C47\u7F16 \u524D\u540E\u5BF9\u6BD4\u9762\u677F */\n.q-diff {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: var(--q-space-4);\n  padding: var(--q-space-4);\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  margin: var(--q-space-3) 0;\n}\n@media (max-width: 760px) {\n  .q-diff { grid-template-columns: 1fr; }\n}\n.q-diff__col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }\n.q-diff__head { font: 500 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n.q-diff__box {\n  padding: 12px;\n  border-radius: var(--q-radius-sm);\n  background: var(--q-bg);\n  font: 400 var(--q-fs-read)/26px var(--q-font);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  max-height: 280px;\n  overflow-y: auto;\n}\n.q-diff__box--new { background: var(--q-brand-subtle); }\n';
+var QINGHENG_CSS = '/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\uFF08Qingheng DS\uFF09\u8BED\u4E49\u4EE4\u724C \u2014\u2014 \u552F\u4E00\u5141\u8BB8\u5B9A\u4E49\u8272\u503C\u7684\u6587\u4EF6 */\n:root,\nbody,\n.q-root,\n[data-theme="light"] {\n  --q-gray-0: #FFFFFF;\n  --q-gray-25: #FAFBFB;\n  --q-gray-50: #F5F7F7;\n  --q-gray-100: #EEF1F1;\n  --q-gray-150: #E6EAEA;\n  --q-gray-200: #D9DFDE;\n  --q-gray-300: #C2CAC9;\n  --q-gray-400: #97A2A0;\n  --q-gray-500: #727D7B;\n  --q-gray-600: #566160;\n  --q-gray-700: #3D4746;\n  --q-gray-800: #262E2D;\n  --q-gray-900: #141A19;\n\n  --q-teal-50: #EDF6F4;\n  --q-teal-100: #D3EAE5;\n  --q-teal-300: #7FBFB2;\n  --q-teal-500: #14806E;\n  --q-teal-600: #006B5B;\n  --q-teal-700: #005A4C;\n  --q-teal-800: #00473C;\n\n  --q-red-50: #FDF3F2;\n  --q-red-600: #C8372D;\n  --q-amber-50: #FDF6EA;\n  --q-amber-600: #A8650A;\n\n  /* \u4E09\u5C42\u8868\u9762 */\n  --q-bg: var(--dsw-alias-bg-base, #FFFFFF);\n  --q-surface-1: var(--dsw-alias-bg-layer-1, #FAFBFB);\n  --q-surface-2: var(--dsw-alias-bg-layer-2, #F5F7F7);\n  --q-surface-3: var(--dsw-alias-bg-layer-3, #EEF1F1);\n  --q-overlay: #FFFFFF;\n  --q-scrim: rgba(20, 26, 25, 0.32);\n\n  /* \u6587\u5B57\u7070\u9636 */\n  --q-text-1: var(--dsw-alias-label-primary, #141A19);\n  --q-text-2: var(--dsw-alias-label-secondary, #566160);\n  --q-text-3: var(--dsw-alias-label-tertiary, #727D7B);\n  --q-text-disabled: #A9B2B0;\n  --q-text-on-brand: #FFFFFF;\n\n  /* \u7EBF\u6761 */\n  --q-line: var(--dsw-alias-border-l3, rgba(20, 26, 25, 0.08));\n  --q-line-strong: var(--dsw-alias-border-l2, rgba(20, 26, 25, 0.14));\n\n  /* \u54C1\u724C\u4E0E\u8BED\u4E49 */\n  --q-brand: #006B5B;\n  --q-brand-hover: #005A4C;\n  --q-brand-press: #00473C;\n  --q-brand-subtle: #EDF6F4;\n  --q-brand-text: #006B5B;\n  --q-focus: 0 0 0 3px rgba(0, 107, 91, 0.20);\n\n  --q-danger: #C8372D;\n  --q-danger-subtle: #FDF3F2;\n  --q-warning: #A8650A;\n  --q-warning-subtle: #FDF6EA;\n\n  /* \u72B6\u6001\u70B9 */\n  --q-dot-idle: #97A2A0;\n  --q-dot-active: #006B5B;\n  --q-dot-done: #566160;\n  --q-dot-warn: #C98A1A;\n  --q-dot-danger: #C8372D;\n\n  /* \u6D6E\u5C42\u9634\u5F71\u4E0E\u9752\u8861 2.0 \u6BDB\u73BB\u7483\u666F\u6DF1\u4EE4\u724C */\n  --q-glass-bg: rgba(255, 255, 255, 0.84);\n  --q-glass-blur: blur(14px);\n  --q-border-luminous: rgba(0, 107, 91, 0.16);\n  --q-glow-ambient: radial-gradient(640px 140px at 14% 0%, rgba(0, 107, 91, 0.07), transparent 72%);\n  --q-shadow-elevated: 0 0 0 1px rgba(20, 26, 25, 0.06), 0 14px 36px -6px rgba(20, 26, 25, 0.12), 0 4px 12px -2px rgba(0, 107, 91, 0.06);\n  --q-shimmer-grad: linear-gradient(90deg, #F5F7F7 0%, #E6ECEB 45%, #F5F7F7 90%);\n  --q-luminous-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);\n  --q-shadow-seg: 0 1px 3px rgba(20, 26, 25, 0.09);\n  --q-shadow-pop: 0 0 0 1px rgba(20, 26, 25, 0.07), 0 10px 28px rgba(20, 26, 25, 0.10);\n  --q-shadow-drawer: 0 0 0 1px rgba(20, 26, 25, 0.07), -18px 0 44px rgba(20, 26, 25, 0.12);\n  --q-shadow-modal: 0 0 0 1px rgba(20, 26, 25, 0.08), 0 24px 68px rgba(20, 26, 25, 0.18);\n\n  /* \u4F4E\u9971\u548C\u5934\u50CF 6 \u8272\u677F */\n  --q-av-bg-0: #E6F0EE; --q-av-fg-0: #0F5247;\n  --q-av-bg-1: #E8EDF2; --q-av-fg-1: #2C4863;\n  --q-av-bg-2: #F1ECE4; --q-av-fg-2: #634A26;\n  --q-av-bg-3: #EEEAF1; --q-av-fg-3: #4E3B63;\n  --q-av-bg-4: #ECEFE6; --q-av-fg-4: #3F5228;\n  --q-av-bg-5: #EEF0F0; --q-av-fg-5: #3D4746;\n\n  /* \u56FE\u8868\u8272\u677F */\n  --q-chart-1: #006B5B;\n  --q-chart-2: #4F7A8A;\n  --q-chart-3: #A88A52;\n  --q-chart-4: #7D6A8C;\n  --q-chart-5: #7F8C5A;\n  --q-chart-6: #9DB0AD;\n  --q-chart-grid: rgba(20, 26, 25, 0.06);\n\n  /* \u5B57\u4F53\u4E0E\u5B57\u9636 */\n  --q-font: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\n  --q-font-mono: "JetBrains Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;\n\n  --q-fs-caption: 12px;\n  --q-fs-body-sm: 13px;\n  --q-fs-body: 14px;\n  --q-fs-title-sm: 15px;\n  --q-fs-title: 17px;\n  --q-fs-headline: 20px;\n  --q-fs-display: 28px;\n  --q-fs-read: 15px;\n  --q-fs-read-lg: 16px;\n\n  /* \u95F4\u8DDD\u4E0E\u5C3A\u5BF8 */\n  --q-space-1: 4px;\n  --q-space-2: 8px;\n  --q-space-3: 12px;\n  --q-space-4: 16px;\n  --q-space-5: 20px;\n  --q-space-6: 24px;\n  --q-space-8: 32px;\n  --q-space-10: 40px;\n  --q-space-12: 48px;\n  --q-space-16: 64px;\n\n  --q-drawer-s: 480px;\n  --q-drawer-m: 720px;\n  --q-drawer-l: 960px;\n  --q-top-banner-h: 0px;\n\n  --q-radius-xs: 4px;\n  --q-radius-sm: 6px;\n  --q-radius-md: 8px;\n  --q-radius-lg: 12px;\n\n  --q-ease: cubic-bezier(0.2, 0, 0, 1);\n  --q-dur-1: 120ms;\n  --q-dur-2: 180ms;\n  --q-dur-3: 240ms;\n\n  /* \u7EC4\u4EF6\u5C42\u5E38\u7528\u540C\u6E90\u8BED\u4E49\u6620\u5C04\uFF08\u8DDF\u968F\u5F53\u524D\u4E3B\u9898\u81EA\u52A8\u6D3E\u53D1\uFF09 */\n  --q-canvas: var(--q-bg);\n  --q-surface-0: var(--q-overlay);\n  --q-font-sans: var(--q-font);\n  --q-r-sm: var(--q-radius-sm);\n  --q-r-md: var(--q-radius-md);\n  --q-r-lg: var(--q-radius-lg);\n  --q-r-pill: 999px;\n  --q-warn: var(--q-warning);\n  --q-warn-bg: var(--q-warning-subtle);\n  --q-danger-bg: var(--q-danger-subtle);\n  --q-brand-ink: var(--q-text-on-brand);\n  --q-shadow-card: var(--q-shadow-pop);\n  --q-fs-title-lg: var(--q-fs-headline);\n  --q-lh-title-lg: 28px;\n  --q-lh-title-sm: 22px;\n  --q-dur-fast: var(--q-dur-1);\n  color-scheme: light;\n}\n\n.dark,\nhtml.dark,\nhtml.dark body,\nbody.dark,\n.q-root[data-theme="dark"],\n[data-theme="dark"],\n[data-theme="dark"] body,\n[data-color-scheme="dark"],\n[data-color-scheme="dark"] body,\n[data-color-mode="dark"],\n[data-color-mode="dark"] body,\n[data-ds-theme-source="dark"],\n[data-ds-theme-source="dark"] body,\n[data-ds-dark-theme],\n[data-ds-dark-theme] body,\n:root[data-q-theme="dark"],\n:root[data-q-theme="dark"] body {\n  --q-bg: var(--dsw-alias-bg-base, #111515);\n  --q-surface-1: var(--dsw-alias-bg-layer-1, #161B1B);\n  --q-surface-2: var(--dsw-alias-bg-layer-2, #1C2221);\n  --q-surface-3: var(--dsw-alias-bg-layer-3, #232A29);\n  --q-overlay: #1A1F1F;\n  --q-scrim: rgba(0, 0, 0, 0.56);\n\n  --q-text-1: var(--dsw-alias-label-primary, #E7EBEA);\n  --q-text-2: var(--dsw-alias-label-secondary, #A6AFAD);\n  --q-text-3: var(--dsw-alias-label-tertiary, #7D8785);\n  --q-text-disabled: #566060;\n  --q-text-on-brand: #06201B;\n\n  --q-line: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.08));\n  --q-line-strong: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.15));\n\n  --q-brand: #3FB29E;\n  --q-brand-hover: #5CC2B0;\n  --q-brand-press: #2E9886;\n  --q-brand-subtle: rgba(63, 178, 158, 0.14);\n  --q-brand-text: #6CCAB8;\n  --q-focus: 0 0 0 3px rgba(63, 178, 158, 0.32);\n\n  --q-danger: #F0796F;\n  --q-danger-subtle: rgba(240, 121, 111, 0.14);\n  --q-warning: #E2A54A;\n  --q-warning-subtle: rgba(226, 165, 74, 0.14);\n\n  --q-dot-idle: #6B7573;\n  --q-dot-active: #3FB29E;\n  --q-dot-done: #A6AFAD;\n  --q-dot-warn: #E2A54A;\n  --q-dot-danger: #F0796F;\n\n  --q-glass-bg: rgba(24, 30, 30, 0.84);\n  --q-glass-blur: blur(14px);\n  --q-border-luminous: rgba(92, 194, 176, 0.24);\n  --q-glow-ambient: radial-gradient(640px 140px at 14% 0%, rgba(63, 178, 158, 0.14), transparent 72%);\n  --q-shadow-elevated: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 16px 40px -6px rgba(0, 0, 0, 0.54), 0 4px 12px -2px rgba(0, 0, 0, 0.34);\n  --q-shimmer-grad: linear-gradient(90deg, #1C2221 0%, #283130 45%, #1C2221 90%);\n  --q-luminous-inset: inset 0 1px 0 rgba(255, 255, 255, 0.08);\n  --q-shadow-seg: 0 1px 3px rgba(0, 0, 0, 0.42);\n  --q-shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 10px 28px rgba(0, 0, 0, 0.48);\n  --q-shadow-drawer: 0 0 0 1px rgba(255, 255, 255, 0.09), -18px 0 44px rgba(0, 0, 0, 0.52);\n  --q-shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 24px 68px rgba(0, 0, 0, 0.60);\n\n  --q-av-bg-0: rgba(63, 178, 158, 0.18); --q-av-fg-0: #7AD6C5;\n  --q-av-bg-1: rgba(111, 155, 171, 0.20); --q-av-fg-1: #B4D2DE;\n  --q-av-bg-2: rgba(201, 168, 104, 0.18); --q-av-fg-2: #E2C995;\n  --q-av-bg-3: rgba(156, 136, 174, 0.20); --q-av-fg-3: #D0C2DE;\n  --q-av-bg-4: rgba(157, 170, 116, 0.18); --q-av-fg-4: #C7D4A3;\n  --q-av-bg-5: rgba(166, 175, 173, 0.16); --q-av-fg-5: #CFD6D5;\n\n  --q-chart-1: #4CC3AE;\n  --q-chart-2: #6F9BAB;\n  --q-chart-3: #C9A868;\n  --q-chart-4: #9C88AE;\n  --q-chart-5: #9DAA74;\n  --q-chart-6: #5C7470;\n  --q-chart-grid: rgba(255, 255, 255, 0.07);\n  color-scheme: dark;\n}\n\n/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\u6392\u7248\u57FA\u7EBF\u4E0E\u53CC\u6001\u5E03\u5C40\u9AA8\u67B6 */\n.q-root,\n.q-portal-root {\n  font-family: var(--q-font);\n  font-size: var(--q-fs-body);\n  line-height: 22px;\n  color: var(--q-text-1);\n  font-feature-settings: "tnum" 1;\n  -webkit-font-smoothing: antialiased;\n  box-sizing: border-box;\n}\n\n.q-root *,\n.q-root *::before,\n.q-root *::after,\n.q-portal-root *,\n.q-portal-root *::before,\n.q-portal-root *::after {\n  box-sizing: border-box;\n}\n\n.q-root {\n  width: 100%;\n  min-height: 100%;\n  background: var(--q-bg);\n}\n\n.q-page {\n  width: 100%;\n  max-width: 1440px;\n  margin: 0 auto;\n  padding: var(--q-space-6) var(--q-space-8) var(--q-space-10);\n}\n\n@media (max-width: 1024px) {\n  .q-page {\n    padding: var(--q-space-5) var(--q-space-5) var(--q-space-8);\n  }\n}\n\n/* \u9605\u8BFB\u4E0E\u521B\u4F5C\u6001\u7248\u5FC3\uFF08\u7EA6 40 \u6C49\u5B57/\u884C\uFF09 */\n.q-canvas-read {\n  width: 100%;\n  max-width: 720px;\n  margin: 0 auto;\n}\n\n.q-canvas-read--wide {\n  width: 100%;\n  max-width: 760px;\n  margin: 0 auto;\n}\n\n.q-prose {\n  font-size: var(--q-fs-read);\n  line-height: 26px;\n  color: var(--q-text-1);\n  text-wrap: pretty;\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n.q-prose--lg {\n  font-size: var(--q-fs-read-lg);\n  line-height: 28px;\n}\n\n.q-prose p + p {\n  margin-top: var(--q-space-3);\n}\n\n.q-page-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-4);\n  margin-bottom: var(--q-space-5);\n  flex-wrap: wrap;\n}\n\n.q-page-title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 600;\n  color: var(--q-text-1);\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n}\n\n.q-page-meta {\n  margin-top: 2px;\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-text-3);\n}\n\n.q-section {\n  margin-top: var(--q-space-8);\n}\n\n.q-section:first-child {\n  margin-top: 0;\n}\n\n.q-section-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  margin-bottom: var(--q-space-3);\n  flex-wrap: wrap;\n}\n\n.q-section-title {\n  margin: 0;\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 600;\n  color: var(--q-text-1);\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n}\n\n/* \u65E0\u6846\u8868\u9762\u9762\u677F \u2014\u2014 \u4EC5\u9760\u5E95\u8272\u660E\u5EA6\u5DEE\u5206\u533A\uFF0C\u4E0D\u753B\u8FB9\u6846 */\n.q-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-radius-lg);\n  padding: var(--q-space-6);\n}\n\n.q-panel--compact {\n  padding: var(--q-space-4) var(--q-space-5);\n}\n\n.q-panel--highlight {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-radius-lg);\n  padding: var(--q-space-5);\n}\n\n.q-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  margin-bottom: var(--q-space-4);\n  flex-wrap: wrap;\n}\n\n.q-toolbar__group {\n  display: flex;\n  align-items: center;\n  gap: var(--q-space-2);\n  flex-wrap: wrap;\n}\n\n.q-code {\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-text-3);\n  font-weight: 400;\n  white-space: nowrap;\n}\n\n.q-mono {\n  font-family: var(--q-font-mono);\n  font-variant-numeric: tabular-nums;\n}\n\n.q-sep {\n  color: var(--q-text-3);\n  margin: 0 var(--q-space-1);\n  user-select: none;\n}\n\n.q-nowrap {\n  white-space: nowrap;\n}\n\n.q-muted {\n  color: var(--q-text-2);\n}\n\n.q-subtle {\n  color: var(--q-text-3);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .q-root *,\n  .q-portal-root * {\n    transition-duration: 0ms !important;\n    animation: none !important;\n  }\n}\n\n/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\u6838\u5FC3\u7EC4\u4EF6\u6837\u5F0F\uFF08q-* \u547D\u540D\u7A7A\u95F4\uFF0C100% \u4EE4\u724C\u9A71\u52A8\uFF09 */\n\n/* 1. Button & IconButton */\n.q-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  border: 0;\n  border-radius: var(--q-radius-md);\n  cursor: pointer;\n  white-space: nowrap;\n  text-decoration: none;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-btn--sm { height: 28px; padding: 0 10px; font-size: var(--q-fs-body-sm); line-height: 20px; border-radius: var(--q-radius-sm); }\n.q-btn--md { height: 32px; padding: 0 12px; }\n.q-btn--lg { height: 36px; padding: 0 16px; }\n\n.q-btn--primary { background: var(--q-brand); color: var(--q-text-on-brand); }\n.q-btn--primary:hover { background: var(--q-brand-hover); }\n.q-btn--primary:active { background: var(--q-brand-press); }\n\n.q-btn--secondary { background: var(--q-surface-2); color: var(--q-text-1); }\n.q-btn--secondary:hover { background: var(--q-surface-3); }\n\n.q-btn--ghost { background: transparent; color: var(--q-text-2); }\n.q-btn--ghost:hover { background: var(--q-surface-2); color: var(--q-text-1); }\n\n.q-btn--danger { background: transparent; color: var(--q-danger); }\n.q-btn--danger:hover { background: var(--q-danger-subtle); }\n\n.q-btn--danger-solid { background: var(--q-danger); color: var(--q-gray-0); }\n.q-btn--danger-solid:hover { opacity: 0.92; }\n\n.q-btn:focus-visible,\n.q-icon-btn:focus-visible {\n  outline: none;\n  box-shadow: var(--q-focus);\n}\n\n.q-btn[disabled],\n.q-btn[aria-busy="true"],\n.q-icon-btn[disabled] {\n  opacity: 0.48;\n  pointer-events: none;\n}\n\n.q-icon {\n  display: inline-block;\n  vertical-align: middle;\n  flex-shrink: 0;\n}\n\n.q-spin {\n  width: 14px;\n  height: 14px;\n  border: 1.75px solid currentColor;\n  border-right-color: transparent;\n  border-radius: 999px;\n  animation: q-spin 0.65s linear infinite;\n  flex-shrink: 0;\n}\n\n@keyframes q-spin {\n  to { transform: rotate(360deg); }\n}\n\n.q-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 32px;\n  height: 32px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-radius-md);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease);\n}\n.q-icon-btn--sm { width: 28px; height: 28px; border-radius: var(--q-radius-sm); }\n.q-icon-btn:hover { background: var(--q-surface-2); color: var(--q-text-1); }\n\n/* 2. Input / Search / Textarea / Field */\n.q-input {\n  height: 32px;\n  width: 100%;\n  padding: 0 12px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-radius-md);\n  transition: border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease), width var(--q-dur-2) var(--q-ease);\n}\n.q-input--sm { height: 28px; padding: 0 10px; font-size: var(--q-fs-body-sm); border-radius: var(--q-radius-sm); }\n.q-input::placeholder,\n.q-textarea::placeholder { color: var(--q-text-3); }\n.q-input:hover,\n.q-textarea:hover { border-color: color-mix(in srgb, var(--q-text-1) 24%, transparent); }\n.q-input:focus,\n.q-textarea:focus { outline: none; border-color: var(--q-brand); box-shadow: var(--q-focus); }\n.q-input[aria-invalid="true"],\n.q-textarea[aria-invalid="true"] { border-color: var(--q-danger); }\n.q-input[readonly],\n.q-input[disabled],\n.q-textarea[readonly],\n.q-textarea[disabled] {\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n}\n\n.q-search-wrap {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 240px;\n  max-width: 100%;\n  transition: width var(--q-dur-2) var(--q-ease);\n}\n.q-search-wrap:focus-within { width: 300px; }\n.q-search-wrap__icon {\n  position: absolute;\n  left: 10px;\n  color: var(--q-text-3);\n  pointer-events: none;\n}\n.q-search-wrap .q-input { padding-left: 32px; padding-right: 28px; }\n.q-search-wrap__clear {\n  position: absolute;\n  right: 4px;\n  width: 22px;\n  height: 22px;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.q-search-wrap__clear:hover { color: var(--q-text-1); background: var(--q-surface-2); }\n\n.q-textarea {\n  width: 100%;\n  min-height: 88px;\n  padding: 8px 12px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-radius-md);\n  resize: vertical;\n  transition: border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-textarea--read {\n  font-size: var(--q-fs-read);\n  line-height: 26px;\n  padding: 12px 16px;\n  min-height: 160px;\n}\n.q-textarea--doc {\n  font-size: var(--q-fs-read-lg);\n  line-height: 28px;\n  padding: 16px 20px;\n  min-height: 360px;\n}\n\n.q-field { display: grid; gap: 6px; margin-bottom: var(--q-space-5); }\n.q-field:last-child { margin-bottom: 0; }\n.q-field__label {\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n.q-field__hint { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n.q-field__error { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-danger); }\n\n/* 3. Popover / Combobox / DropdownMenu */\n.q-combo { position: relative; display: inline-block; width: 100%; min-width: 140px; }\n.q-combo--inline { width: auto; min-width: 148px; }\n.q-combo__trigger {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  text-align: left;\n  cursor: pointer;\n}\n.q-combo__value {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n}\n.q-combo__placeholder { color: var(--q-text-3); }\n.q-combo__meta { color: var(--q-text-3); font-size: var(--q-fs-caption); }\n\n.q-pop {\n  background: var(--q-glass-bg);\n  backdrop-filter: var(--q-glass-blur);\n  -webkit-backdrop-filter: var(--q-glass-blur);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-md);\n  box-shadow: var(--q-shadow-pop);\n  padding: 4px;\n  max-height: 320px;\n  overflow-y: auto;\n  z-index: 1200;\n}\n.q-combo__search-box { padding: 4px 4px 6px; position: sticky; top: 0; background: var(--q-overlay); z-index: 1; }\n.q-combo__group {\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  padding: 8px 8px 4px;\n}\n.q-combo__option {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  min-height: 32px;\n  padding: 4px 8px;\n  border-radius: var(--q-radius-sm);\n  font-size: var(--q-fs-body);\n  line-height: 20px;\n  color: var(--q-text-1);\n  cursor: pointer;\n  border: 0;\n  width: 100%;\n  background: transparent;\n  text-align: left;\n}\n.q-combo__option:hover,\n.q-combo__option[data-active="true"] { background: var(--q-surface-2); }\n.q-combo__option[aria-selected="true"] { color: var(--q-brand-text); font-weight: 500; background: var(--q-brand-subtle); }\n.q-combo__option-sub { font-size: var(--q-fs-caption); color: var(--q-text-3); white-space: nowrap; }\n\n.q-menu-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-radius-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  text-align: left;\n  white-space: nowrap;\n}\n.q-menu-item:hover { background: var(--q-surface-2); }\n.q-menu-item[data-tone="danger"] { color: var(--q-danger); }\n.q-menu-item[data-tone="danger"]:hover { background: var(--q-danger-subtle); }\n.q-menu-sep { height: 1px; background: var(--q-line); margin: 4px 0; }\n\n/* 4. Tabs & Segmented */\n.q-tabs {\n  display: flex;\n  align-items: center;\n  gap: var(--q-space-6);\n  border-bottom: 1px solid var(--q-line);\n  margin-bottom: var(--q-space-5);\n  overflow-x: auto;\n}\n.q-tabs--sm { gap: var(--q-space-4); margin-bottom: var(--q-space-3); }\n.q-tab {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 10px 0;\n  border: 0;\n  background: transparent;\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: color var(--q-dur-1) var(--q-ease);\n}\n.q-tabs--sm .q-tab { font-size: var(--q-fs-body-sm); padding: 8px 0; }\n.q-tab:hover { color: var(--q-text-1); }\n.q-tab[aria-selected="true"] { color: var(--q-text-1); font-weight: 600; }\n.q-tab[aria-selected="true"]::after {\n  content: "";\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  background: var(--q-brand);\n  border-radius: 2px;\n}\n\n.q-seg {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  background: var(--q-surface-2);\n  border-radius: var(--q-radius-md);\n}\n.q-seg__item {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 12px;\n  border: 0;\n  border-radius: var(--q-radius-sm);\n  background: transparent;\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease);\n}\n.q-seg__item:hover { color: var(--q-text-1); }\n.q-seg__item[aria-pressed="true"],\n.q-seg__item[aria-selected="true"] {\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  box-shadow: var(--q-shadow-seg);\n}\n\n/* 5. StatusDot / Tag / CountBadge */\n.q-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  white-space: nowrap;\n}\n.q-status__dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--q-dot-idle);\n  flex-shrink: 0;\n}\n.q-status[data-tone="active"],\n.q-status[data-tone="ok"] { color: var(--q-text-1); }\n.q-status[data-tone="active"] .q-status__dot,\n.q-status[data-tone="ok"] .q-status__dot { background: var(--q-dot-active); }\n.q-status[data-tone="done"] { color: var(--q-text-2); }\n.q-status[data-tone="done"] .q-status__dot { background: var(--q-dot-done); }\n.q-status[data-tone="warn"] { color: var(--q-warning); }\n.q-status[data-tone="warn"] .q-status__dot { background: var(--q-dot-warn); }\n.q-status[data-tone="danger"] { color: var(--q-danger); font-weight: 500; }\n.q-status[data-tone="danger"] .q-status__dot { background: var(--q-dot-danger); }\n\n.q-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 22px;\n  padding: 0 8px;\n  border-radius: var(--q-radius-xs);\n  background: var(--q-surface-2);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-caption)/22px var(--q-font);\n  white-space: nowrap;\n}\n.q-tag__rm {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  padding: 0;\n  margin-right: -4px;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n.q-tag__rm:hover { color: var(--q-text-1); background: var(--q-surface-3); }\n\n.q-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--q-surface-3);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  font-variant-numeric: tabular-nums;\n}\n.q-count[data-tone="danger"] { background: var(--q-danger); color: var(--q-gray-0); }\n.q-count[data-tone="warn"] { background: var(--q-warning-subtle); color: var(--q-warning); }\n.q-count[data-tone="brand"] { background: var(--q-brand-subtle); color: var(--q-brand-text); }\n\n/* 6. DataTable\uFF08\u65E0\u5916\u6846\uFF0C\u56FA\u5B9A\u53F3\u4FA7\u64CD\u4F5C\u5217 + \u54CD\u5E94\u5F0F\u5217\u4F18\u5148\u7EA7\uFF09 */\n.q-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  scrollbar-gutter: stable;\n}\n.q-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-1);\n}\n.q-table th {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--q-bg);\n  height: 36px;\n  padding: 0 12px;\n  text-align: left;\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  border-bottom: 1px solid var(--q-line);\n  white-space: nowrap;\n}\n.q-table td {\n  padding: 12px;\n  border-bottom: 1px solid var(--q-line);\n  vertical-align: top;\n}\n.q-table--compact td { padding: 8px 12px; }\n.q-row { transition: background var(--q-dur-1) var(--q-ease); }\n.q-row--clickable { cursor: pointer; }\n.q-row:hover td { background: var(--q-surface-1); }\n.q-row[aria-selected="true"] td { background: var(--q-brand-subtle); }\n\n.q-cell-title {\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  display: -webkit-box;\n  -webkit-line-clamp: 2;\n  -webkit-box-orient: vertical;\n  overflow: hidden;\n}\n.q-cell-meta {\n  margin-top: 2px;\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n.q-col-main { min-width: 280px; }\n.q-col-person { min-width: 76px; white-space: nowrap; }\n.q-col-status { min-width: 160px; white-space: nowrap; }\n.q-col-actions {\n  position: sticky;\n  right: 0;\n  width: 1%;\n  white-space: nowrap;\n  background: var(--q-bg);\n  text-align: right;\n  vertical-align: middle !important;\n}\n.q-row:hover .q-col-actions { background: var(--q-surface-1); }\n.q-col-actions--hover .q-btn,\n.q-col-actions--hover .q-icon-btn { opacity: 0; transition: opacity var(--q-dur-1) var(--q-ease); }\n.q-row:hover .q-col-actions--hover .q-btn,\n.q-row:hover .q-col-actions--hover .q-icon-btn,\n.q-row:focus-within .q-col-actions--hover .q-btn,\n.q-row:focus-within .q-col-actions--hover .q-icon-btn,\n.q-col-actions[data-always="true"] .q-btn { opacity: 1; }\n@media (hover: none) {\n  .q-col-actions--hover .q-btn,\n  .q-col-actions--hover .q-icon-btn { opacity: 1; }\n}\n@media (max-width: 1100px) {\n  .q-table [data-pri="3"] { display: none; }\n}\n@media (max-width: 900px) {\n  .q-table [data-pri="2"] { display: none; }\n}\n\n/* \u884C\u5185\u8BA1\u6570\u7B5B\u9009\u5668\uFF08\u53F0\u8D26\u5DE5\u5177\u680F\uFF09 */\n.q-count-filters {\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-3);\n  flex-wrap: wrap;\n}\n.q-count-filter {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 4px 2px;\n  border: 0;\n  background: transparent;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n}\n.q-count-filter b { font-weight: 600; color: var(--q-text-1); font-variant-numeric: tabular-nums; }\n.q-count-filter[data-tone="danger"] b { color: var(--q-danger); }\n.q-count-filter[data-tone="warn"] b { color: var(--q-warning); }\n.q-count-filter[aria-pressed="true"] {\n  color: var(--q-brand-text);\n  border-bottom-color: var(--q-brand);\n}\n\n/* 7. Drawer & Modal\uFF08\u9752\u8861 2.0 \u6BDB\u73BB\u7483\u6D6E\u5C42 + 1px \u5FAE\u5149\u63CF\u8FB9\uFF09 */\n.q-scrim {\n  position: fixed;\n  inset: 0;\n  background: var(--q-scrim);\n  backdrop-filter: blur(4px);\n  -webkit-backdrop-filter: blur(4px);\n  z-index: 1000;\n  animation: q-fade var(--q-dur-2) var(--q-ease);\n}\n.q-scrim--modal {\n  z-index: 1099;\n}\n.q-drawer {\n  position: fixed;\n  top: 8px;\n  right: 8px;\n  bottom: 8px;\n  width: var(--q-drawer-m);\n  max-width: calc(100vw - 24px);\n  background: var(--q-glass-bg);\n  backdrop-filter: var(--q-glass-blur);\n  -webkit-backdrop-filter: var(--q-glass-blur);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-shadow-drawer);\n  display: flex;\n  flex-direction: column;\n  z-index: 1001;\n  animation: q-slide-in var(--q-dur-3) var(--q-ease);\n}\n.q-drawer--s { width: var(--q-drawer-s); }\n.q-drawer--m { width: var(--q-drawer-m); }\n.q-drawer--l { width: var(--q-drawer-l); }\n\n.q-drawer__head {\n  position: relative;\n  padding: 20px 24px 16px;\n  border-bottom: 1px solid var(--q-line);\n}\n.q-drawer__eyebrow {\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  margin-bottom: 4px;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n.q-drawer__title {\n  margin: 0;\n  font: 600 var(--q-fs-title)/24px var(--q-font);\n  color: var(--q-text-1);\n  padding-right: 72px;\n}\n.q-drawer__hold {\n  margin-top: 8px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.q-drawer__hold b { font-weight: 500; color: var(--q-text-1); }\n.q-drawer__tools {\n  position: absolute;\n  top: 16px;\n  right: 16px;\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n.q-drawer__body {\n  flex: 1;\n  overflow-y: auto;\n  padding: 24px;\n}\n.q-drawer__foot {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding: 12px 24px;\n  border-top: 1px solid var(--q-line);\n  background: transparent;\n  border-bottom-left-radius: var(--q-radius-lg);\n  border-bottom-right-radius: var(--q-radius-lg);\n}\n\n.q-modal-wrap {\n  position: fixed;\n  inset: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  z-index: 1100;\n}\n.q-modal {\n  position: relative;\n  width: 400px;\n  max-width: calc(100vw - 32px);\n  max-height: calc(100vh - 48px);\n  background: var(--q-glass-bg);\n  backdrop-filter: var(--q-glass-blur);\n  -webkit-backdrop-filter: var(--q-glass-blur);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-shadow-modal);\n  display: flex;\n  flex-direction: column;\n  z-index: 1101;\n  animation: q-zoom-in var(--q-dur-2) var(--q-ease);\n}\n.q-modal--m { width: 560px; }\n.q-modal--l { width: 720px; }\n.q-modal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 20px 24px 12px;\n}\n.q-modal__title { margin: 0; font: 600 var(--q-fs-title)/24px var(--q-font); color: var(--q-text-1); }\n.q-modal__body { padding: 4px 24px 20px; overflow-y: auto; font: 400 var(--q-fs-read)/26px var(--q-font); color: var(--q-text-2); white-space: pre-wrap; }\n.q-modal__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px 20px; }\n\n@keyframes q-fade { from { opacity: 0; } to { opacity: 1; } }\n@keyframes q-slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }\n@keyframes q-zoom-in { from { transform: scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }\n\n/* 8. AttentionStrip / InlineNotice / Toast */\n.q-strip {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  min-height: 40px;\n  padding: 8px 16px;\n  margin-bottom: var(--q-space-4);\n  border: 0;\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  text-align: left;\n  transition: background var(--q-dur-1) var(--q-ease);\n}\n.q-strip:hover { background: var(--q-surface-2); }\n.q-strip__go {\n  margin-left: auto;\n  color: var(--q-text-3);\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n.q-notice {\n  display: grid;\n  grid-template-columns: 1fr auto;\n  align-items: start;\n  gap: 12px;\n  padding: 12px 16px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  margin-bottom: var(--q-space-4);\n}\n.q-notice:has(> svg),\n.q-notice:has(> .q-notice__icon) {\n  grid-template-columns: 16px 1fr auto;\n}\n.q-notice__icon { margin-top: 3px; color: var(--q-text-2); }\n.q-notice[data-tone="danger"] { background: var(--q-danger-subtle); }\n.q-notice[data-tone="danger"] .q-notice__icon,\n.q-notice[data-tone="danger"] .q-notice__title { color: var(--q-danger); }\n.q-notice[data-tone="warn"] { background: var(--q-warning-subtle); }\n.q-notice[data-tone="warn"] .q-notice__icon,\n.q-notice[data-tone="warn"] .q-notice__title { color: var(--q-warning); }\n.q-notice[data-tone="brand"] { background: var(--q-brand-subtle); }\n.q-notice[data-tone="brand"] .q-notice__icon,\n.q-notice[data-tone="brand"] .q-notice__title { color: var(--q-brand-text); }\n.q-notice__title { font: 500 var(--q-fs-body)/22px var(--q-font); color: var(--q-text-1); }\n.q-notice__body { margin-top: 4px; font: 400 var(--q-fs-read)/26px var(--q-font); color: var(--q-text-1); white-space: pre-wrap; }\n\n.q-toast-stack {\n  position: fixed;\n  bottom: 24px;\n  left: 50%;\n  transform: translateX(-50%);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 1300;\n  pointer-events: none;\n}\n.q-toast {\n  pointer-events: auto;\n  min-width: 240px;\n  max-width: 480px;\n  padding: 10px 16px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-text-1);\n  color: var(--q-bg);\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  box-shadow: var(--q-shadow-pop);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n.q-toast[data-tone="danger"] { background: var(--q-danger); color: var(--q-gray-0); }\n\n/* 9. MetricStrip\uFF08\u53D6\u4EE3\u4E03\u5F69\u9876\u7EBF KPI \u5361\uFF09 */\n.q-metrics {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));\n  gap: 12px 0;\n  padding: 4px 0 var(--q-space-5);\n}\n.q-metric {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 4px;\n  padding: 6px 24px;\n  border: 0;\n  border-left: 1px solid var(--q-line);\n  background: transparent;\n  cursor: pointer;\n  text-align: left;\n  font: inherit;\n  border-radius: 0;\n}\n.q-metric--static { cursor: default; }\n.q-metric:first-child { border-left: 0; padding-left: 0; }\n.q-metric__label { font: 400 var(--q-fs-body-sm)/20px var(--q-font); color: var(--q-text-2); }\n.q-metric__value {\n  font: 600 var(--q-fs-display)/36px var(--q-font);\n  color: var(--q-text-1);\n  font-variant-numeric: tabular-nums;\n}\n.q-metric[data-zero="true"] .q-metric__value { color: var(--q-text-3); }\n.q-metric[data-tone="danger"]:not([data-zero="true"]) .q-metric__value { color: var(--q-danger); }\n.q-metric[data-tone="warn"]:not([data-zero="true"]) .q-metric__value { color: var(--q-warning); }\n.q-metric:not(.q-metric--static):hover .q-metric__label { color: var(--q-text-1); }\n.q-metric[aria-pressed="true"] .q-metric__label { color: var(--q-brand-text); font-weight: 500; }\n.q-metric[aria-pressed="true"] .q-metric__value {\n  text-decoration: underline 2px var(--q-brand);\n  text-underline-offset: 6px;\n}\n.q-metric__sub { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n\n/* 10. EmptyState & Skeleton */\n.q-empty {\n  display: grid;\n  justify-items: center;\n  gap: 8px;\n  padding: 56px 24px;\n  text-align: center;\n  color: var(--q-text-3);\n}\n.q-empty__title { font: 500 var(--q-fs-body)/22px var(--q-font); color: var(--q-text-1); }\n.q-empty__desc { font: 400 var(--q-fs-body-sm)/20px var(--q-font); color: var(--q-text-2); max-width: 420px; }\n.q-empty__actions { margin-top: 8px; display: flex; gap: 8px; }\n\n.q-skel {\n  background: linear-gradient(90deg, var(--q-surface-2) 0%, var(--q-surface-3) 40%, var(--q-surface-2) 80%);\n  background-size: 200% 100%;\n  animation: q-shimmer 1.4s linear infinite;\n  border-radius: var(--q-radius-xs);\n}\n@keyframes q-shimmer { to { background-position: -200% 0; } }\n\n/* 11. Timeline\uFF08\u6536\u6298\u6D41\u8F6C\u5386\u53F2\uFF0C\u5B8C\u6574\u663E\u793A\u610F\u89C1\u5168\u6587\uFF09 */\n.q-history { margin-top: var(--q-space-6); }\n.q-history__toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 0;\n  border: 0;\n  background: transparent;\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n}\n.q-history__toggle:hover { color: var(--q-text-1); }\n.q-tl { list-style: none; margin: 12px 0 0; padding: 0; }\n.q-tl__item {\n  position: relative;\n  display: grid;\n  grid-template-columns: 96px 1fr;\n  gap: 12px;\n  padding: 0 0 16px 16px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n}\n.q-tl__item::before {\n  content: "";\n  position: absolute;\n  left: 0;\n  top: 7px;\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--q-dot-done);\n}\n.q-tl__item::after {\n  content: "";\n  position: absolute;\n  left: 2.5px;\n  top: 17px;\n  bottom: 0;\n  width: 1px;\n  background: var(--q-line);\n}\n.q-tl__item:last-child::after { display: none; }\n.q-tl__item[data-tone="active"]::before { background: var(--q-dot-active); }\n.q-tl__item[data-tone="danger"]::before { background: var(--q-dot-danger); }\n.q-tl__item[data-tone="idle"]::before { background: var(--q-dot-idle); }\n.q-tl__time { color: var(--q-text-3); font-variant-numeric: tabular-nums; font-size: var(--q-fs-caption); }\n.q-tl__main b { font-weight: 500; color: var(--q-text-1); }\n.q-tl__comment {\n  grid-column: 2;\n  margin-top: 4px;\n  font: 400 var(--q-fs-read)/26px var(--q-font);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n}\n\n/* 12. Avatar / Switch / Dropzone\uFF08\u65E0\u865A\u7EBF\uFF09 / HelpTip / Diff */\n.q-avatar {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 32px;\n  height: 32px;\n  border-radius: 999px;\n  font: 600 var(--q-fs-body)/1 var(--q-font);\n  flex-shrink: 0;\n  user-select: none;\n}\n.q-avatar--employee { width: 40px; height: 40px; border-radius: 10px; font-size: var(--q-fs-title-sm); }\n.q-avatar--sm { width: 24px; height: 24px; border-radius: 6px; font-size: var(--q-fs-caption); }\n.q-avatar--employee.q-avatar--sm { width: 24px; height: 24px; border-radius: 6px; font-size: var(--q-fs-caption); }\n.q-avatar[data-slot="0"] { background: var(--q-av-bg-0); color: var(--q-av-fg-0); }\n.q-avatar[data-slot="1"] { background: var(--q-av-bg-1); color: var(--q-av-fg-1); }\n.q-avatar[data-slot="2"] { background: var(--q-av-bg-2); color: var(--q-av-fg-2); }\n.q-avatar[data-slot="3"] { background: var(--q-av-bg-3); color: var(--q-av-fg-3); }\n.q-avatar[data-slot="4"] { background: var(--q-av-bg-4); color: var(--q-av-fg-4); }\n.q-avatar[data-slot="5"] { background: var(--q-av-bg-5); color: var(--q-av-fg-5); }\n\n.q-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 28px;\n  height: 16px;\n  padding: 2px;\n  border: 0;\n  border-radius: 999px;\n  background: var(--q-gray-300);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease);\n}\n.q-switch[aria-checked="true"] { background: var(--q-brand); }\n.q-switch__thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 999px;\n  background: var(--q-gray-0);\n  transition: transform var(--q-dur-1) var(--q-ease);\n}\n.q-switch[aria-checked="true"] .q-switch__thumb { transform: translateX(12px); }\n.q-switch[disabled] { opacity: 0.45; pointer-events: none; }\n\n.q-check {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  cursor: pointer;\n}\n.q-check input[type="checkbox"],\n.q-check input[type="radio"] {\n  width: 16px;\n  height: 16px;\n  margin: 0;\n  accent-color: var(--q-brand);\n}\n\n/* \u96F6\u865A\u7EBF\u62D6\u62FD\u4E0A\u4F20\u533A */\n.q-dropzone {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  padding: var(--q-space-4) var(--q-space-5);\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  border: 1px solid transparent;\n  cursor: pointer;\n  transition: background var(--q-dur-1) var(--q-ease), border-color var(--q-dur-1) var(--q-ease);\n}\n.q-dropzone:hover,\n.q-dropzone[data-drag="true"] {\n  background: var(--q-surface-2);\n  border-color: var(--q-brand);\n}\n\n.q-helptip {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  color: var(--q-text-3);\n  cursor: help;\n}\n.q-helptip__pop {\n  position: absolute;\n  left: 50%;\n  bottom: calc(100% + 8px);\n  transform: translateX(-50%);\n  width: max-content;\n  max-width: 280px;\n  padding: 8px 12px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-overlay);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  box-shadow: var(--q-shadow-pop);\n  z-index: 1250;\n  pointer-events: none;\n  white-space: normal;\n}\n\n/* \u667A\u80FD\u6DA6\u8272 / \u667A\u80FD\u6C47\u7F16 \u524D\u540E\u5BF9\u6BD4\u9762\u677F */\n.q-diff {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: var(--q-space-4);\n  padding: var(--q-space-4);\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  margin: var(--q-space-3) 0;\n}\n@media (max-width: 760px) {\n  .q-diff { grid-template-columns: 1fr; }\n}\n.q-diff__col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }\n.q-diff__head { font: 500 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n.q-diff__box {\n  padding: 12px;\n  border-radius: var(--q-radius-sm);\n  background: var(--q-bg);\n  font: 400 var(--q-fs-read)/26px var(--q-font);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  max-height: 280px;\n  overflow-y: auto;\n}\n.q-diff__box--new { background: var(--q-brand-subtle); }\n';
 
 // vendor/ui-kit/src/utils.js
 var STYLE_EL_ID = "qingheng-ds-styles";
-var QINGHENG_STYLE_VERSION = "2";
+var QINGHENG_STYLE_VERSION = "3";
 var hostThemeObserverInstalled = false;
 function parseBgLuminance(rawBg) {
   const s = String(rawBg || "").trim();
@@ -520,19 +520,43 @@ function Button({
   disabled = false,
   type = "button",
   className = "",
+  onClick,
   children,
   ...rest
 }) {
+  const [autoBusy, setAutoBusy] = (0, import_react3.useState)(false);
+  const lockRef = (0, import_react3.useRef)(false);
+  const effectiveBusy = Boolean(busy || autoBusy);
+  const handleClick = (0, import_react3.useCallback)(
+    (e2) => {
+      if (disabled || busy || lockRef.current) {
+        e2.preventDefault();
+        return;
+      }
+      if (typeof onClick !== "function") return;
+      const ret = onClick(e2);
+      if (ret && typeof ret.then === "function") {
+        lockRef.current = true;
+        setAutoBusy(true);
+        Promise.resolve(ret).finally(() => {
+          lockRef.current = false;
+          setAutoBusy(false);
+        });
+      }
+    },
+    [disabled, busy, onClick]
+  );
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
     "button",
     {
       type,
-      disabled: disabled || busy,
-      "aria-busy": busy ? "true" : void 0,
+      disabled: disabled || effectiveBusy,
+      "aria-busy": effectiveBusy ? "true" : void 0,
       className: `q-btn q-btn--${variant} q-btn--${size} ${className}`.trim(),
+      onClick: onClick ? handleClick : void 0,
       ...rest,
       children: [
-        busy ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "q-spin", "aria-hidden": "true" }) : icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { name: icon, size: size === "sm" ? 14 : 16 }) : null,
+        effectiveBusy ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "q-spin", "aria-hidden": "true" }) : icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { name: icon, size: size === "sm" ? 14 : 16 }) : null,
         children != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children })
       ]
     }
@@ -1483,7 +1507,7 @@ function PolishDiffView({ originalText = "", suggestedText = "", title = "\u667A
 }
 
 // src/sup.css
-var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\u3001\u96F6\u5957\u5A03\u6846\uFF09 */\n\n.sup-shell {\n  min-height: 100%;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n/* 1. \u5438\u9876\u5355\u4E3B\u573A\u9876\u680F */\n.sup-head {\n  position: sticky;\n  top: 0;\n  z-index: 30;\n  background: var(--q-bg);\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px 16px;\n  padding: 12px 28px;\n  border-bottom: 1px solid var(--q-line);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  min-width: 0;\n  flex-wrap: wrap;\n}\n\n.sup-head__right {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-head__scope {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding: 2px 8px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 64px;\n  max-width: 1440px;\n  width: 100%;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: none;\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1;\n  min-width: 0;\n}\n\n/* 2. \u65E0\u6846\u6307\u6807\u6761\u589E\u5F3A\uFF08\u652F\u6301 6~7 \u683C\u81EA\u9002\u5E94\u3001\u4E3B\u8272\u5F3A\u8C03\u4E0E\u9009\u4E2D\u4E0B\u5212\u7EBF\uFF09 */\n.sup-metrics-compact {\n  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));\n  border-bottom: 1px solid var(--q-line);\n  padding-bottom: 14px;\n}\n\n.q-metric[data-tone="brand"]:not([data-zero="true"]) .q-metric__value {\n  color: var(--q-brand-text);\n}\n\n.q-metric[aria-pressed="true"] {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-md);\n}\n\n.q-metric[aria-pressed="true"]:first-child {\n  padding-left: 16px;\n}\n\n/* 3. \u9A7E\u9A76\u8231\u4E2D\u90E8\u53EF\u89C6\u5316\u7F51\u683C\u4E0E\u90E8\u95E8\u5C65\u7EA6\u6392\u884C\u6761 */\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-rank-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-rank-row {\n  display: grid;\n  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 8px;\n  border-radius: var(--q-r-md);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-row:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-rank-row[data-selected="true"] {\n  background: var(--q-brand-subtle);\n}\n\n.sup-rank-row[data-dimmed="true"] {\n  opacity: 0.45;\n}\n\n.sup-rank-row__name {\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  color: var(--q-text-1);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-rank-track {\n  display: flex;\n  align-items: center;\n  height: 12px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-rank-seg--done {\n  height: 100%;\n  background: var(--q-brand);\n}\n\n.sup-rank-seg--normal {\n  height: 100%;\n  background: var(--q-chart-2);\n}\n\n.sup-rank-seg--overdue {\n  height: 100%;\n  background: var(--q-danger);\n}\n\n.sup-rank-row__right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n/* 4. \u901A\u7528\u5217\u8868\u4E0E\u8BE6\u60C5\u5361\u7247 */\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 12px 20px;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card .sup-branch-card {\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cand-compact {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  padding: 10px 14px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-cand-compact:hover {\n  background: var(--q-surface-2);\n  border-color: var(--q-line-strong);\n}\n\n.sup-cand-compact__text {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.55;\n  color: var(--q-text-1);\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n/* 5. \u4EFB\u52A1\u8BE6\u60C5\u62BD\u5C49\u5934\u90E8\u9632\u6324\u538B\u4E0E 4 \u9636\u6BB5\u6D41\u8F6C\u8FDB\u5EA6\u6761 */\n[data-testid="sup-task-drawer"] .q-drawer__head {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__tools {\n  position: static;\n  align-self: flex-end;\n  order: -1;\n  margin-bottom: 2px;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__title {\n  padding-right: 0;\n}\n\n.sup-stage-bar {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 8px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n}\n\n@media (max-width: 680px) {\n  .sup-stage-bar {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}\n\n.sup-stage-step {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 8px 10px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-bg);\n  border-left: 3px solid var(--q-line-strong);\n  min-width: 0;\n}\n\n.sup-stage-step[data-state="done"] {\n  border-left-color: var(--q-brand);\n}\n\n.sup-stage-step[data-state="current"] {\n  border-left-color: var(--q-brand);\n  background: var(--q-brand-subtle);\n}\n\n.sup-stage-step__head {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  font-weight: 600;\n  color: var(--q-text-2);\n}\n\n.sup-stage-step[data-state="done"] .sup-stage-step__head {\n  color: var(--q-text-1);\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__head {\n  color: var(--q-brand-text);\n}\n\n.sup-stage-step__sub {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__sub {\n  color: var(--q-text-1);\n  font-weight: 500;\n}\n\n/* 6. \u667A\u80FD\u95EE\u6570\u62BD\u5C49\u5BF9\u8BDD\u6D41\u4E0E\u4E8B\u9879\u7A7F\u900F\u6309\u94AE */\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip {\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 4px 10px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-turn {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 14px;\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n}\n\n.sup-qa-turn__q {\n  align-self: flex-end;\n  max-width: 90%;\n  padding: 7px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  word-break: break-word;\n}\n\n.sup-qa-code-link {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 6px;\n  margin: 0 2px;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.sup-qa-code-link:hover {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  border-color: var(--q-brand);\n}\n\n/* 7. \u7EAF\u4E2D\u6587\u65E5\u671F\u3001\u6708\u4EFD\u4E0E\u5468\u6B21\u9009\u62E9\u5668 */\n.sup-date-picker {\n  position: relative;\n  width: 100%;\n}\n\n.sup-date-picker__box {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n.sup-date-picker__input {\n  padding-right: 56px;\n  font-family: var(--q-font-mono);\n}\n\n.sup-date-picker__clear,\n.sup-date-picker__btn {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n\n.sup-date-picker__clear {\n  right: 30px;\n}\n\n.sup-date-picker__btn {\n  right: 6px;\n}\n\n.sup-date-picker__clear:hover,\n.sup-date-picker__btn:hover {\n  color: var(--q-text-1);\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal-pop {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cn-cal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-cn-cal__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-cn-cal__weekdays {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  text-align: center;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding: 2px 0;\n}\n\n.sup-cn-cal__days {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 2px;\n}\n\n.sup-cn-cal__day {\n  height: 30px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  cursor: pointer;\n}\n\n.sup-cn-cal__day:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__day[data-muted="true"] {\n  color: var(--q-text-3);\n  opacity: 0.55;\n}\n\n.sup-cn-cal__day[data-today="true"] {\n  color: var(--q-brand-text);\n  font-weight: 600;\n  background: var(--q-brand-subtle);\n}\n\n.sup-cn-cal__day[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__months {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 6px;\n}\n\n.sup-cn-cal__month {\n  height: 32px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  cursor: pointer;\n}\n\n.sup-cn-cal__month:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__month[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding-top: 6px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-period-stepper {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n}\n\n.sup-period-stepper__trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n.sup-period-stepper__trigger:hover:not(:disabled) {\n  background: var(--q-surface-2);\n}\n\n/* 8. \u4E32\u884C\u9886\u5BFC\u987A\u4F4D\u80F6\u56CA\u6761 */\n.sup-serial-chain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-serial-chain__arrow {\n  color: var(--q-text-3);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n}\n\n.sup-serial-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 500;\n}\n\n.sup-serial-chip__rank {\n  font-weight: 600;\n}\n\n.sup-serial-chip__moves {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n  margin-left: 2px;\n}\n\n.sup-serial-chip__btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-brand-text);\n  cursor: pointer;\n}\n\n.sup-serial-chip__btn:hover:not(:disabled) {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-serial-chip__btn:disabled {\n  opacity: 0.32;\n  cursor: not-allowed;\n}\n\n/* 9. \u9A7E\u9A76\u8231\u672C\u6708\u5230\u671F\u65E5\u5386\u683C */\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n\n/* 10. \u5BFC\u5165\u672A\u77E5\u5355\u4F4D\u544A\u8B66\u80F6\u56CA */\n.sup-unknown-tags {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 6px;\n}\n\n.q-tag.sup-unknown-tag {\n  background: var(--q-danger-subtle);\n  color: var(--q-danger);\n  border: 1px solid var(--q-danger);\n  font-weight: 500;\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm {\n  color: var(--q-danger);\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm:hover {\n  background: var(--q-danger);\n  color: var(--q-text-on-brand);\n}\n\n/* 11. 1:1 \u56FD\u4F01\u516C\u6587\u5468\u6708\u62A5\u62AC\u5934\u4E0E\u6A2A\u7248\u4E94\u5217\u5408\u5E76\u9644\u8868\uFF08\u6DF1\u6D45\u8272\u5B8C\u5168\u81EA\u9002\u5E94\uFF09 */\n.sup-doc-header {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  padding: 18px 16px 14px;\n  border-bottom: 1px solid var(--q-line-strong);\n  text-align: center;\n}\n\n.sup-doc-header__title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  color: var(--q-text-1);\n}\n\n.sup-doc-header__sub {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  color: var(--q-text-2);\n}\n\n.sup-doc-header__dept {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 500;\n  color: var(--q-text-1);\n}\n\n.sup-official-sheet {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-official-sheet__caption {\n  text-align: center;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 700;\n  color: var(--q-text-1);\n  padding-top: 4px;\n}\n\n.sup-official-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border-radius: var(--q-r-sm);\n}\n\n.sup-official-table {\n  width: 100%;\n  border-collapse: collapse;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.6;\n}\n\n.sup-official-table th,\n.sup-official-table td {\n  border: 1px solid var(--q-line-strong);\n  padding: 8px 10px;\n  vertical-align: middle;\n  word-break: break-word;\n}\n\n.sup-official-table thead th {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n  font-weight: 600;\n  text-align: center;\n}\n\n.sup-official-table__center {\n  text-align: center;\n  font-weight: 500;\n}\n\n/* 12. \u7763\u529E\u52A9\u624B\uFF08\u56FE\u6587\u529F\u80FD\u4F7F\u7528\u6307\u5357 + \u5206\u89D2\u8272\u901F\u67E5\u5361 + \u5B9E\u673A\u622A\u56FE\u706F\u7BB1\uFF09 */\n.sup-help-mode-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n.sup-help-welcome {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-welcome__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-related-bar {\n  display: flex;\n  gap: 6px;\n  flex-wrap: wrap;\n  align-items: center;\n  padding-top: 8px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-help-cards-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n.sup-help-pills {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-help-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-help-pill:hover {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-help-pill[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: var(--q-brand);\n  font-weight: 600;\n}\n\n.sup-help-pill__tag {\n  font-size: var(--q-fs-caption);\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-bg);\n  color: var(--q-brand-text);\n}\n\n.sup-help-role-card {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-help-role-card__hero {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-brand-subtle);\n}\n\n.sup-help-role-card__head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-help-role-card__title {\n  margin: 0 0 4px;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-role-card__meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 16px;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-role-card__summary {\n  font-size: var(--q-fs-body);\n  line-height: 1.65;\n  color: var(--q-text-1);\n}\n\n.sup-help-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-section__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-steps {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-help-step {\n  display: flex;\n  align-items: flex-start;\n  gap: 12px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-step__num {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 24px;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n.sup-help-step__body {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-help-step__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-step__desc {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-rules {\n  margin: 0;\n  padding: 12px 16px 12px 32px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-shot-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));\n  gap: 12px;\n}\n\n.sup-help-shot {\n  margin: 4px 0;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.sup-help-shot__btn {\n  display: block;\n  width: 100%;\n  padding: 0;\n  margin: 0;\n  border: 0;\n  background: var(--q-surface-2);\n  cursor: zoom-in;\n  overflow: hidden;\n}\n\n.sup-help-shot__img {\n  display: block;\n  width: 100%;\n  height: auto;\n  max-height: 360px;\n  object-fit: contain;\n  background: var(--q-surface-2);\n}\n\n.sup-help-shot__cap {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-shot__hint {\n  flex-shrink: 0;\n  color: var(--q-brand-text);\n  font-weight: 500;\n}\n\n.sup-help-faq-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-faq-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 14px 16px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-faq-card__q {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-faq-card__a {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.7;\n  color: var(--q-text-2);\n}\n\n[data-testid="sup-help-shot-modal"].q-modal--l {\n  max-width: min(1160px, 94vw);\n}\n\n.sup-help-lightbox {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--q-surface-2);\n  border-radius: var(--q-r-md);\n  border: 1px solid var(--q-line);\n  overflow: auto;\n  max-height: 76vh;\n}\n\n.sup-help-lightbox__img {\n  display: block;\n  width: 100%;\n  height: auto;\n}\n\n/* 10. \u627F\u529E\u90E8\u95E8\u884C\u5217\u8868 1 \u5BF9 1 \u5206\u7BA1\u9886\u5BFC\u7ED1\u5B9A\u3001\u7F29\u7565\u6846\u53F3\u5916\u4FA7\u5FEB\u6377\u5220\u9664\u3001\u6807\u51C6 vs \u8FDB\u5C55\u5BF9\u6BD4\u5757\u4E0E\u9A7E\u9A76\u8231\u4E09\u5217\u5F3A\u4EA4\u4E92\u9762\u677F */\n.sup-dept-leader-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-dept-leader-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-dept-leader-row__dept {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 170px;\n}\n\n.sup-dept-leader-row__ldr {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 220px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-cand-compact-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-cand-compact-wrap .sup-cand-compact {\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-std-vs-prog {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 10px;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n}\n\n.sup-std-vs-prog--compact {\n  padding: 8px 10px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-std-vs-prog__col {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-std-vs-prog__col--prog {\n  padding-left: 10px;\n  border-left: 2px solid var(--q-brand);\n}\n\n.sup-std-vs-prog__label {\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  color: var(--q-text-3);\n}\n\n.sup-std-vs-prog__col--prog .sup-std-vs-prog__label {\n  color: var(--q-brand-text);\n}\n\n.sup-std-vs-prog__body {\n  font-size: var(--q-fs-body);\n  line-height: 1.6;\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n\n.sup-ck-grid-3 {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1200px) {\n  .sup-ck-grid-3 {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-pill-btn {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px 8px;\n  border-radius: var(--q-r-pill);\n  border: 1px solid var(--q-line-strong);\n  background: var(--q-bg);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-pill-btn:hover {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-brand);\n  color: var(--q-brand-text);\n}\n\n.sup-pill-btn--warn {\n  background: var(--q-warning-subtle);\n  border-color: var(--q-warning);\n  color: var(--q-warning);\n}\n\n.sup-pill-btn--danger {\n  background: var(--q-danger-subtle);\n  border-color: var(--q-danger);\n  color: var(--q-danger);\n}\n\n.sup-rank-seg--done,\n.sup-rank-seg--normal,\n.sup-rank-seg--overdue {\n  cursor: pointer;\n  transition: opacity var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-seg--done:hover,\n.sup-rank-seg--normal:hover,\n.sup-rank-seg--overdue:hover {\n  opacity: 0.8;\n}\n';
+var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\u3001\u96F6\u5957\u5A03\u6846\uFF09 */\n\n.sup-shell {\n  min-height: 100%;\n  width: 100%;\n  max-width: 100%;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n/* 1. \u5438\u9876\u5355\u4E3B\u573A\u9876\u680F\uFF08\u9752\u8861 2.0 \u5FAE\u73AF\u5883\u5149 + \u6BDB\u73BB\u7483 + 1px \u5FAE\u5149\u63CF\u8FB9\uFF09 */\n.sup-head {\n  position: sticky;\n  top: 0;\n  z-index: 30;\n  width: 100%;\n  max-width: 100%;\n  min-width: 0;\n  background: var(--q-glow-ambient), var(--q-glass-bg);\n  backdrop-filter: var(--q-glass-blur);\n  -webkit-backdrop-filter: var(--q-glass-blur);\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 12px 28px;\n  border-bottom: 1px solid var(--q-border-luminous);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: center;\n  gap: 10px 12px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-head__right {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-head__right > * {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  color: var(--q-text-1);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-head__scope {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding: 2px 8px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 64px;\n  max-width: 1440px;\n  width: 100%;\n  min-width: 0;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: 100%;\n}\n\n@media (max-width: 1360px) {\n  .sup-head {\n    padding: 10px 20px;\n  }\n  .sup-body {\n    padding: 16px 20px 56px;\n  }\n  .sup-shell[data-drawer-open="true"] .q-table th,\n  .sup-shell[data-drawer-open="true"] .q-table td {\n    padding: 8px 10px;\n  }\n  .sup-shell[data-drawer-open="true"] .q-cell-title {\n    display: -webkit-box;\n    -webkit-line-clamp: 2;\n    -webkit-box-orient: vertical;\n    overflow: hidden;\n  }\n  .sup-shell[data-drawer-open="true"] .q-cell-meta {\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    max-width: 100%;\n  }\n  .sup-shell[data-drawer-open="true"] .q-table [data-pri="3"] {\n    display: none;\n  }\n  .sup-shell[data-drawer-open="true"] .sup-todo-row {\n    padding: 9px 8px;\n    gap: 10px;\n  }\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 12px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1 1 360px;\n  min-width: 0;\n  max-width: 100%;\n}\n\n.sup-toolbar__actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex-shrink: 0;\n  max-width: 100%;\n}\n\n.sup-toolbar__actions > * {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n/* 2. \u65E0\u6846\u6307\u6807\u6761\u589E\u5F3A\uFF08\u652F\u6301 6~7 \u683C\u81EA\u9002\u5E94\u30011280x800 \u5747\u8861\u6298\u884C\u3001\u4E3B\u8272\u5F3A\u8C03\u4E0E\u9009\u4E2D\u4E0B\u5212\u7EBF\uFF09 */\n.sup-metrics-compact {\n  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));\n  border-bottom: 1px solid var(--q-line);\n  padding-bottom: 14px;\n}\n\n.sup-metrics-compact .q-metric {\n  min-width: 0;\n  padding: 6px 16px;\n}\n\n.sup-metrics-compact .q-metric:first-child {\n  padding-left: 0;\n}\n\n.sup-metrics-cockpit-wrap {\n  container-type: inline-size;\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-metrics-cockpit {\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n}\n\n@media (max-width: 1440px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(4, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(4n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n@container (max-width: 1260px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(4, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(4n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n@media (max-width: 760px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(4n + 1) {\n    border-left: 1px solid var(--q-line);\n    padding-left: 16px;\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(2n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n/* \u5168\u5C40\u64CD\u4F5C\u6309\u94AE\u4E0E\u8868\u683C\u64CD\u4F5C\u5217\u9632\u5355\u5B57\u6362\u884C\u95E8\u7981 */\n.sup-shell .q-btn,\n.sup-shell .q-btn > span,\n.q-portal-root .q-btn,\n.q-portal-root .q-btn > span {\n  white-space: nowrap;\n  flex-shrink: 0;\n  word-break: keep-all;\n}\n\n.sup-shell .q-col-actions,\n.sup-shell .q-col-actions > div,\n.sup-todo-row > div:last-child {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.q-metric[data-tone="brand"]:not([data-zero="true"]) .q-metric__value {\n  color: var(--q-brand-text);\n}\n\n.q-metric[aria-pressed="true"] {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-md);\n}\n\n.q-metric[aria-pressed="true"]:first-child {\n  padding-left: 16px;\n}\n\n/* 3. \u9A7E\u9A76\u8231\u4E2D\u90E8\u53EF\u89C6\u5316\u7F51\u683C\u4E0E\u90E8\u95E8\u5C65\u7EA6\u6392\u884C\u6761 */\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n  transition: border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-panel:hover {\n  border-color: var(--q-border-luminous);\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-rank-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-rank-row {\n  display: grid;\n  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 8px;\n  border-radius: var(--q-r-md);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-row:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-rank-row[data-selected="true"] {\n  background: var(--q-brand-subtle);\n}\n\n.sup-rank-row[data-dimmed="true"] {\n  opacity: 0.45;\n}\n\n.sup-rank-row__name {\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  color: var(--q-text-1);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-rank-track {\n  display: flex;\n  align-items: center;\n  height: 12px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-rank-seg--done {\n  height: 100%;\n  background: var(--q-brand);\n}\n\n.sup-rank-seg--normal {\n  height: 100%;\n  background: var(--q-chart-2);\n}\n\n.sup-rank-seg--overdue {\n  height: 100%;\n  background: var(--q-danger);\n}\n\n.sup-rank-row__right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n/* 4. \u901A\u7528\u5217\u8868\u4E0E\u8BE6\u60C5\u5361\u7247 */\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 12px 20px;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card .sup-branch-card {\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cand-compact {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  padding: 10px 14px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-cand-compact:hover {\n  background: var(--q-surface-2);\n  border-color: var(--q-line-strong);\n}\n\n.sup-cand-compact__text {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.55;\n  color: var(--q-text-1);\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n/* 5. \u4EFB\u52A1\u8BE6\u60C5\u62BD\u5C49\u5934\u90E8\u9632\u6324\u538B\u4E0E 4 \u9636\u6BB5\u6D41\u8F6C\u8FDB\u5EA6\u6761 */\n[data-testid="sup-task-drawer"] .q-drawer__head {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__tools {\n  position: static;\n  align-self: flex-end;\n  order: -1;\n  margin-bottom: 2px;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__title {\n  padding-right: 0;\n}\n\n.sup-stage-bar {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 8px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n}\n\n@media (max-width: 680px) {\n  .sup-stage-bar {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}\n\n.sup-stage-step {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 8px 10px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-bg);\n  border-left: 3px solid var(--q-line-strong);\n  min-width: 0;\n}\n\n.sup-stage-step[data-state="done"] {\n  border-left-color: var(--q-brand);\n}\n\n.sup-stage-step[data-state="current"] {\n  border-left-color: var(--q-brand);\n  background: var(--q-brand-subtle);\n}\n\n.sup-stage-step__head {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  font-weight: 600;\n  color: var(--q-text-2);\n}\n\n.sup-stage-step[data-state="done"] .sup-stage-step__head {\n  color: var(--q-text-1);\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__head {\n  color: var(--q-brand-text);\n}\n\n.sup-stage-step__sub {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__sub {\n  color: var(--q-text-1);\n  font-weight: 500;\n}\n\n/* 6. \u667A\u80FD\u95EE\u6570\u62BD\u5C49\u5BF9\u8BDD\u6D41\u4E0E\u4E8B\u9879\u7A7F\u900F\u6309\u94AE */\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip {\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 4px 10px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-turn {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 14px;\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n}\n\n.sup-qa-turn__q {\n  align-self: flex-end;\n  max-width: 90%;\n  padding: 7px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  word-break: break-word;\n}\n\n.sup-qa-code-link {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 6px;\n  margin: 0 2px;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.sup-qa-code-link:hover {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  border-color: var(--q-brand);\n}\n\n/* 7. \u7EAF\u4E2D\u6587\u65E5\u671F\u3001\u6708\u4EFD\u4E0E\u5468\u6B21\u9009\u62E9\u5668 */\n.sup-date-picker {\n  position: relative;\n  width: 100%;\n}\n\n.sup-date-picker__box {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n.sup-date-picker__input {\n  padding-right: 56px;\n  font-family: var(--q-font-mono);\n}\n\n.sup-date-picker__clear,\n.sup-date-picker__btn {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n\n.sup-date-picker__clear {\n  right: 30px;\n}\n\n.sup-date-picker__btn {\n  right: 6px;\n}\n\n.sup-date-picker__clear:hover,\n.sup-date-picker__btn:hover {\n  color: var(--q-text-1);\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal-pop {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cn-cal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-cn-cal__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-cn-cal__weekdays {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  text-align: center;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding: 2px 0;\n}\n\n.sup-cn-cal__days {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 2px;\n}\n\n.sup-cn-cal__day {\n  height: 30px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  cursor: pointer;\n}\n\n.sup-cn-cal__day:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__day[data-muted="true"] {\n  color: var(--q-text-3);\n  opacity: 0.55;\n}\n\n.sup-cn-cal__day[data-today="true"] {\n  color: var(--q-brand-text);\n  font-weight: 600;\n  background: var(--q-brand-subtle);\n}\n\n.sup-cn-cal__day[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__months {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 6px;\n}\n\n.sup-cn-cal__month {\n  height: 32px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  cursor: pointer;\n}\n\n.sup-cn-cal__month:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__month[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding-top: 6px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-period-stepper {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n}\n\n.sup-period-stepper__trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n.sup-period-stepper__trigger:hover:not(:disabled) {\n  background: var(--q-surface-2);\n}\n\n/* 8. \u4E32\u884C\u9886\u5BFC\u987A\u4F4D\u80F6\u56CA\u6761 */\n.sup-serial-chain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-serial-chain__arrow {\n  color: var(--q-text-3);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n}\n\n.sup-serial-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 500;\n}\n\n.sup-serial-chip__rank {\n  font-weight: 600;\n}\n\n.sup-serial-chip__moves {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n  margin-left: 2px;\n}\n\n.sup-serial-chip__btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-brand-text);\n  cursor: pointer;\n}\n\n.sup-serial-chip__btn:hover:not(:disabled) {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-serial-chip__btn:disabled {\n  opacity: 0.32;\n  cursor: not-allowed;\n}\n\n/* 9. \u9A7E\u9A76\u8231\u672C\u6708\u5230\u671F\u65E5\u5386\u683C */\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n\n/* 10. \u5BFC\u5165\u672A\u77E5\u5355\u4F4D\u544A\u8B66\u80F6\u56CA */\n.sup-unknown-tags {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 6px;\n}\n\n.q-tag.sup-unknown-tag {\n  background: var(--q-danger-subtle);\n  color: var(--q-danger);\n  border: 1px solid var(--q-danger);\n  font-weight: 500;\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm {\n  color: var(--q-danger);\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm:hover {\n  background: var(--q-danger);\n  color: var(--q-text-on-brand);\n}\n\n/* 11. 1:1 \u56FD\u4F01\u516C\u6587\u5468\u6708\u62A5\u62AC\u5934\u4E0E\u6A2A\u7248\u4E94\u5217\u5408\u5E76\u9644\u8868\uFF08\u6DF1\u6D45\u8272\u5B8C\u5168\u81EA\u9002\u5E94\uFF09 */\n.sup-doc-header {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  padding: 18px 16px 14px;\n  border-bottom: 1px solid var(--q-line-strong);\n  text-align: center;\n}\n\n.sup-doc-header__title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  color: var(--q-text-1);\n}\n\n.sup-doc-header__sub {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  color: var(--q-text-2);\n}\n\n.sup-doc-header__dept {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 500;\n  color: var(--q-text-1);\n}\n\n.sup-official-sheet {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-official-sheet__caption {\n  text-align: center;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 700;\n  color: var(--q-text-1);\n  padding-top: 4px;\n}\n\n.sup-official-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border-radius: var(--q-r-sm);\n}\n\n.sup-official-table {\n  width: 100%;\n  border-collapse: collapse;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.6;\n}\n\n.sup-official-table th,\n.sup-official-table td {\n  border: 1px solid var(--q-line-strong);\n  padding: 8px 10px;\n  vertical-align: middle;\n  word-break: break-word;\n}\n\n.sup-official-table thead th {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n  font-weight: 600;\n  text-align: center;\n}\n\n.sup-official-table__center {\n  text-align: center;\n  font-weight: 500;\n}\n\n/* 12. \u7763\u529E\u52A9\u624B\uFF08\u56FE\u6587\u529F\u80FD\u4F7F\u7528\u6307\u5357 + \u5206\u89D2\u8272\u901F\u67E5\u5361 + \u5B9E\u673A\u622A\u56FE\u706F\u7BB1\uFF09 */\n.sup-help-mode-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n.sup-help-welcome {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-welcome__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-related-bar {\n  display: flex;\n  gap: 6px;\n  flex-wrap: wrap;\n  align-items: center;\n  padding-top: 8px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-help-cards-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n.sup-help-pills {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-help-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-help-pill:hover {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-help-pill[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: var(--q-brand);\n  font-weight: 600;\n}\n\n.sup-help-pill__tag {\n  font-size: var(--q-fs-caption);\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-bg);\n  color: var(--q-brand-text);\n}\n\n.sup-help-role-card {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-help-role-card__hero {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-brand-subtle);\n}\n\n.sup-help-role-card__head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-help-role-card__title {\n  margin: 0 0 4px;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-role-card__meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 16px;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-role-card__summary {\n  font-size: var(--q-fs-body);\n  line-height: 1.65;\n  color: var(--q-text-1);\n}\n\n.sup-help-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-section__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-steps {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-help-step {\n  display: flex;\n  align-items: flex-start;\n  gap: 12px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-step__num {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 24px;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n.sup-help-step__body {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-help-step__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-step__desc {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-rules {\n  margin: 0;\n  padding: 12px 16px 12px 32px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-shot-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));\n  gap: 12px;\n}\n\n.sup-help-shot {\n  margin: 4px 0;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.sup-help-shot__btn {\n  display: block;\n  width: 100%;\n  padding: 0;\n  margin: 0;\n  border: 0;\n  background: var(--q-surface-2);\n  cursor: zoom-in;\n  overflow: hidden;\n}\n\n.sup-help-shot__img {\n  display: block;\n  width: 100%;\n  height: auto;\n  max-height: 360px;\n  object-fit: contain;\n  background: var(--q-surface-2);\n}\n\n.sup-help-shot__cap {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-shot__hint {\n  flex-shrink: 0;\n  color: var(--q-brand-text);\n  font-weight: 500;\n}\n\n.sup-help-faq-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-faq-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 14px 16px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-faq-card__q {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-faq-card__a {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.7;\n  color: var(--q-text-2);\n}\n\n[data-testid="sup-help-shot-modal"].q-modal--l {\n  max-width: min(1160px, 94vw);\n}\n\n.sup-help-lightbox {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--q-surface-2);\n  border-radius: var(--q-r-md);\n  border: 1px solid var(--q-line);\n  overflow: auto;\n  max-height: 76vh;\n}\n\n.sup-help-lightbox__img {\n  display: block;\n  width: 100%;\n  height: auto;\n}\n\n/* 10. \u627F\u529E\u90E8\u95E8\u884C\u5217\u8868 1 \u5BF9 1 \u5206\u7BA1\u9886\u5BFC\u7ED1\u5B9A\u3001\u7F29\u7565\u6846\u53F3\u5916\u4FA7\u5FEB\u6377\u5220\u9664\u3001\u6807\u51C6 vs \u8FDB\u5C55\u5BF9\u6BD4\u5757\u4E0E\u9A7E\u9A76\u8231\u4E09\u5217\u5F3A\u4EA4\u4E92\u9762\u677F */\n.sup-dept-leader-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-dept-leader-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-dept-leader-row__dept {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 170px;\n}\n\n.sup-dept-leader-row__ldr {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 220px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-cand-compact-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-cand-compact-wrap .sup-cand-compact {\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-std-vs-prog {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 10px;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n}\n\n.sup-std-vs-prog--compact {\n  padding: 8px 10px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-std-vs-prog__col {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-std-vs-prog__col--prog {\n  padding-left: 10px;\n  border-left: 2px solid var(--q-brand);\n}\n\n.sup-std-vs-prog__label {\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  color: var(--q-text-3);\n}\n\n.sup-std-vs-prog__col--prog .sup-std-vs-prog__label {\n  color: var(--q-brand-text);\n}\n\n.sup-std-vs-prog__body {\n  font-size: var(--q-fs-body);\n  line-height: 1.6;\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n\n.sup-ck-grid-3 {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1200px) {\n  .sup-ck-grid-3 {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-pill-btn {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px 8px;\n  border-radius: var(--q-r-pill);\n  border: 1px solid var(--q-line-strong);\n  background: var(--q-bg);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-pill-btn:hover {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-brand);\n  color: var(--q-brand-text);\n}\n\n.sup-pill-btn--warn {\n  background: var(--q-warning-subtle);\n  border-color: var(--q-warning);\n  color: var(--q-warning);\n}\n\n.sup-pill-btn--danger {\n  background: var(--q-danger-subtle);\n  border-color: var(--q-danger);\n  color: var(--q-danger);\n}\n\n.sup-rank-seg--done,\n.sup-rank-seg--normal,\n.sup-rank-seg--overdue {\n  cursor: pointer;\n  transition: opacity var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-seg--done:hover,\n.sup-rank-seg--normal:hover,\n.sup-rank-seg--overdue:hover {\n  opacity: 0.8;\n}\n';
 
 // src/locale/zh.js
 var NS = "dsh-web-supervision";
@@ -1572,6 +1596,10 @@ function buildSupDownloadUrl(path) {
   const fullPath = path.startsWith("/api/") ? path : `/api/supervision${path}`;
   return `${SUP_BASE}${fullPath}`;
 }
+function buildRootDownloadUrl(path) {
+  const fullPath = path.startsWith("/api/") ? path : `/api${path}`;
+  return `${SUP_BASE}${fullPath}`;
+}
 
 // src/lib/status.js
 var STAGE_LABELS = {
@@ -1634,45 +1662,40 @@ function daysUntil(deadline, refToday = todayIsoCn()) {
 }
 function isTaskEffectivelyDone(task) {
   if (!task) return false;
-  if (task.done || task.stage === "archived") return true;
-  if (task.status === "\u5DF2\u5B8C\u6210") return true;
-  if (task.progress_pct != null && Number(task.progress_pct) >= 100) return true;
-  return false;
+  if (typeof task.done === "boolean") return task.done;
+  return task.stage === "archived";
+}
+function isBranchEffectivelyDone(branch, task = null) {
+  if (task && isTaskEffectivelyDone(task)) return true;
+  if (!branch) return false;
+  if (typeof branch.done === "boolean") return branch.done;
+  return branch.line_status === "line_completed" || branch.line_status === "archived";
+}
+function isTaskCoopLag(task) {
+  if (!task || isTaskEffectivelyDone(task)) return false;
+  if (typeof task.coop_lag === "boolean") return task.coop_lag;
+  return (task.coop_lag_depts || []).length > 0;
 }
 function getActiveCoopLagDepts(task) {
-  if (!task || isTaskEffectivelyDone(task)) return [];
-  const raw = task.coop_lag_depts || [];
-  if (!raw.length) return [];
-  const coopBranches = task.coop_branches || (task.branches_summary || []).filter((b) => b.kind === "coop");
-  if (!coopBranches.length) return raw;
-  const doneDeptNames = new Set(
-    coopBranches.filter(
-      (b) => b.done || b.line_status === "line_completed" || b.line_status === "archived" || b.progress_pct != null && Number(b.progress_pct) >= 100
-    ).map((b) => b.dept_name).filter(Boolean)
-  );
-  if (!doneDeptNames.size) return raw;
-  return raw.filter((nm) => !doneDeptNames.has(nm));
+  if (!isTaskCoopLag(task)) return [];
+  return task.coop_lag_depts || [];
 }
-function isTaskRespOverdue(task, refToday = todayIsoCn()) {
+function isTaskRespOverdue(task) {
   if (!task || isTaskEffectivelyDone(task)) return false;
-  if (task.overdue === true) return true;
-  if ((task.overdue_resp_depts || []).length > 0) return true;
-  return Boolean(task.deadline && task.deadline < refToday);
+  if (typeof task.overdue === "boolean") return task.overdue;
+  return (task.overdue_resp_depts || []).length > 0;
 }
 function isTaskDueSoon(task, refToday = todayIsoCn()) {
-  if (!task || isTaskEffectivelyDone(task) || isTaskRespOverdue(task, refToday)) return false;
+  if (!task || isTaskEffectivelyDone(task) || isTaskRespOverdue(task)) return false;
   const diff = daysUntil(task.deadline, refToday);
   return diff != null && diff >= 0 && diff <= 7;
 }
 function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
   if (!task) return { tone: "idle", label: "\u2014" };
-  if (task.stage === "archived") {
+  if (isTaskEffectivelyDone(task)) {
     return { tone: "done", label: task.score ? `\u5DF2\u5F52\u6863 \xB7 ${task.score}` : "\u5DF2\u5F52\u6863" };
   }
-  if (isTaskEffectivelyDone(task)) {
-    return { tone: "done", label: task.status === "\u5DF2\u5B8C\u6210" ? "\u5DF2\u5B8C\u6210" : "\u5DF2\u529E\u7ED3\uFF08100%\uFF09" };
-  }
-  if (isTaskRespOverdue(task, refToday)) {
+  if (isTaskRespOverdue(task)) {
     const depts = (task.overdue_resp_depts || []).join("\u3001");
     return { tone: "danger", label: depts ? `\u8D85\u671F \xB7 ${depts}` : "\u4E3B\u529E\u8D85\u671F" };
   }
@@ -1690,11 +1713,11 @@ function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
   }
   return { tone: "active", label: task.status || "\u63A8\u8FDB\u4E2D" };
 }
-function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn()) {
+function resolveBranchStatusMeta(branch, taskStage) {
   if (taskStage === "archived" || branch.line_status === "archived") {
     return { tone: "done", label: branch.score ? `\u5DF2\u5F52\u6863 \xB7 ${branch.score}` : "\u5DF2\u5F52\u6863" };
   }
-  if (branch.line_status === "line_completed" || branch.progress_pct != null && Number(branch.progress_pct) >= 100 && branch.report_status === "\u5DF2\u5B8C\u6210") {
+  if (isBranchEffectivelyDone(branch)) {
     return { tone: "done", label: branch.score ? `\u5DF2\u7ED3\u9879 \xB7 ${branch.score}` : "\u672C\u90E8\u95E8\u5DF2\u7ED3\u9879" };
   }
   if (branch.line_status === "returned_inspector") {
@@ -1703,7 +1726,7 @@ function resolveBranchStatusMeta(branch, taskStage, refToday = todayIsoCn()) {
   if (branch.score === "\u672A\u5B8C\u6210" || branch.bounced_comment) {
     return { tone: "danger", label: "\u9000\u56DE\u6574\u6539\u4E2D" };
   }
-  if (branch.deadline && branch.deadline < refToday) {
+  if (branch.overdue === true) {
     return branch.kind === "coop" ? { tone: "warn", label: "\u914D\u5408\u6EDE\u540E" } : { tone: "danger", label: "\u8D85\u671F\u672A\u7ED3" };
   }
   if (branch.report_status === "\u5EF6\u671F") {
@@ -1759,6 +1782,7 @@ function buildPersonOptions(users = [], depts = [], { respectScope = true } = {}
   }
   return (users || []).filter((u) => u.authorized !== false && (!respectScope || u.in_scope !== false)).map((u) => {
     const nameSet = new Set(memberDeptsByUser.get(u.username) || []);
+    if (u.dept_tag) nameSet.add(String(u.dept_tag).trim());
     const paths = [u.dept_path, ...u.dept_paths || []].filter(Boolean);
     for (const p of paths) {
       for (const seg of String(p).split("/")) {
@@ -1766,12 +1790,17 @@ function buildPersonOptions(users = [], depts = [], { respectScope = true } = {}
         if (s) nameSet.add(s);
       }
     }
+    const unitTag = String(u.unit_tag || u.company_name || "").trim();
+    const deptTag = String(u.dept_tag || "").trim();
+    const deptLabel = deptTag || String(u.dept_path || "").split("/").pop() || unitTag || "";
     return {
       username: u.username,
-      display_name: u.real_name || u.username,
-      dept_name: String(u.dept_path || "").split("/").pop() || u.company_name || "",
+      display_name: u.display_name || u.real_name || u.username,
+      unit_tag: unitTag,
+      dept_tag: deptTag,
+      dept_name: deptLabel,
       dept_names: [...nameSet],
-      title: u.position_name || u.duty || ""
+      title: u.position_name || u.duty || (Array.isArray(u.roles_zh) ? u.roles_zh.join("\u3001") : "")
     };
   });
 }
@@ -1943,6 +1972,13 @@ function getTaskDeptRoleFlags(task, deptId) {
   if (!task || !Number.isFinite(did)) return { inResp: false, inCoop: false };
   const respIds = task.resp_dept_ids || task.dept_ids || [];
   const coopIds = task.coop_dept_ids || task.coop_ids || [];
+  if (did === 0) {
+    const hasNoBranches = respIds.length === 0 && coopIds.length === 0;
+    return {
+      inResp: hasNoBranches || respIds.some((id) => Number(id) === 0),
+      inCoop: coopIds.some((id) => Number(id) === 0)
+    };
+  }
   return {
     inResp: respIds.some((id) => Number(id) === did),
     inCoop: coopIds.some((id) => Number(id) === did)
@@ -1979,11 +2015,13 @@ function DataProvider({ children }) {
   const [attention, setAttention] = (0, import_react4.useState)([]);
   const [pendingImports, setPendingImports] = (0, import_react4.useState)([]);
   const [loading, setLoading] = (0, import_react4.useState)(true);
+  const [revalidating, setRevalidating] = (0, import_react4.useState)(false);
   const [loadError, setLoadError] = (0, import_react4.useState)(null);
   const [scopeDenied, setScopeDenied] = (0, import_react4.useState)(false);
   const [unauthorized, setUnauthorized] = (0, import_react4.useState)(false);
   const [refreshTick, setRefreshTick] = (0, import_react4.useState)(0);
   const reqSeqRef = (0, import_react4.useRef)(0);
+  const hydratedRef = (0, import_react4.useRef)(false);
   const [activeTaskId, setActiveTaskId] = (0, import_react4.useState)(null);
   const [createState, setCreateState] = (0, import_react4.useState)(null);
   const [importState, setImportState] = (0, import_react4.useState)(null);
@@ -1993,9 +2031,60 @@ function DataProvider({ children }) {
   const [qaOpen, setQaOpen] = (0, import_react4.useState)(false);
   const [cockpitQaCtx, setCockpitQaCtx] = (0, import_react4.useState)(null);
   const [leaderScopeMode, setLeaderScopeMode] = (0, import_react4.useState)(null);
+  const consumeMinutesIntent = (0, import_react4.useCallback)((rawIntent) => {
+    if (!rawIntent) return false;
+    let parsed = rawIntent;
+    if (typeof rawIntent === "string") {
+      try {
+        parsed = JSON.parse(rawIntent);
+      } catch {
+        return false;
+      }
+    }
+    const payload = parsed?.detail && typeof parsed.detail === "object" ? parsed.detail : parsed;
+    if (!payload || payload.type !== "create_from_minutes") return false;
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        window.sessionStorage.removeItem("dsh.scenario.intent");
+      }
+    } catch {
+    }
+    const minutesText = String(
+      payload.content ?? payload.text ?? payload.minutes ?? payload.markdown ?? payload.body ?? ""
+    ).trim();
+    const minutesTitle = String(
+      payload.title ?? payload.filename ?? payload.meetingTitle ?? "\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F"
+    ).trim();
+    setImportState({
+      categoryId: payload.categoryId ?? payload.category_id ?? void 0,
+      initialMinutesText: minutesText,
+      initialMinutesTitle: minutesTitle,
+      fromScenarioIntent: true
+    });
+    return true;
+  }, []);
+  (0, import_react4.useEffect)(() => {
+    if (typeof window === "undefined") return void 0;
+    try {
+      const cached = window.sessionStorage?.getItem("dsh.scenario.intent");
+      if (cached) {
+        consumeMinutesIntent(cached);
+      }
+    } catch {
+    }
+    const onIntentEvent = (ev) => {
+      consumeMinutesIntent(ev?.detail || ev);
+    };
+    window.addEventListener("dsh:scenario-intent", onIntentEvent);
+    return () => window.removeEventListener("dsh:scenario-intent", onIntentEvent);
+  }, [consumeMinutesIntent]);
   const reload = (0, import_react4.useCallback)(async () => {
     const seq = ++reqSeqRef.current;
-    setLoading(true);
+    if (!hydratedRef.current) {
+      setLoading(true);
+    } else {
+      setRevalidating(true);
+    }
     setLoadError(null);
     setScopeDenied(false);
     setUnauthorized(false);
@@ -2020,7 +2109,7 @@ function DataProvider({ children }) {
         return;
       }
       const denied = all.find(
-        (r) => r.status === "rejected" && (r.reason?.code === "forbidden_scope" || r.reason?.status === 403 && String(r.reason?.message || "").includes("\u63A5\u5165\u7EC4\u7EC7"))
+        (r) => r.status === "rejected" && (r.reason?.code === "SUPERVISION_SCOPE_DENIED" || r.reason?.code === "forbidden_scope" || r.reason?.status === 403 && (String(r.reason?.message || "").includes("\u63A5\u5165\u7EC4\u7EC7") || String(r.reason?.message || "").includes("\u6210\u5458\u51C6\u5165\u540D\u5355")))
       );
       if (denied) {
         setScopeDenied(true);
@@ -2031,6 +2120,7 @@ function DataProvider({ children }) {
         return;
       }
       const meVal = rMe.value;
+      hydratedRef.current = true;
       setMe(meVal);
       if (rCats.status === "fulfilled") setCats(rCats.value.categories || []);
       if (rDict.status === "fulfilled") setDictItems(rDict.value.items || []);
@@ -2056,13 +2146,13 @@ function DataProvider({ children }) {
         const uList = rDir.value.users || [];
         setDirectoryUsers(uList);
         setDirUsers(uList);
-        setScopeName(rDir.value.scope?.scope_org_name || "");
+        setScopeName(rDir.value.product_name || meVal?.product_name || "");
       }
       if (rCats.status === "rejected" || rTasks.status === "rejected") {
         const errReason = rCats.status === "rejected" ? rCats.reason : rTasks.reason;
         setLoadError(errReason?.message || "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
       }
-      if (meVal?.inspector) {
+      if (meVal?.inspector || meVal?.sup_admin || meVal?.platform_admin) {
         const [rAtt, rImp] = await Promise.allSettled([supApi("/attention"), supApi("/imports")]);
         if (seq !== reqSeqRef.current) return;
         if (rAtt.status === "fulfilled") setAttention(rAtt.value.items || []);
@@ -2086,6 +2176,7 @@ function DataProvider({ children }) {
     } finally {
       if (seq === reqSeqRef.current) {
         setLoading(false);
+        setRevalidating(false);
       }
     }
   }, []);
@@ -2149,6 +2240,7 @@ function DataProvider({ children }) {
       attention,
       pendingImports,
       loading,
+      revalidating,
       loadError,
       scopeDenied,
       unauthorized,
@@ -2203,6 +2295,7 @@ function DataProvider({ children }) {
       attention,
       pendingImports,
       loading,
+      revalidating,
       loadError,
       scopeDenied,
       unauthorized,
@@ -2329,7 +2422,7 @@ function computeRoleProfile(me) {
     homeView,
     homeTitle,
     patrolViews,
-    canCreateImport: isInspector,
+    canCreateImport: Boolean(isInspector || isAnyAdmin),
     canMReport: Boolean(isInspector || isLeader || isDeptManager || isAnyAdmin),
     canConfig: Boolean(isInspector || isAnyAdmin),
     canManageOrg: Boolean(isAnyAdmin && !pureAdmin),
@@ -2544,7 +2637,7 @@ function LedgerToolbar({
       ),
       hasFilter ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Button, { variant: "ghost", size: "sm", onClick: onReset, children: "\u91CD\u7F6E\u7B5B\u9009" }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "sup-toolbar__actions", children: [
       canBatchDelete && selectedCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
           Button,
@@ -2670,6 +2763,10 @@ function LedgerTable({
               cls ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
                 /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\xB7" }),
                 /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: cls })
+              ] }) : null,
+              row.included === false ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\xB7" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u672A\u8BA1\u5165\u7EDF\u8BA1" })
               ] }) : null
             ] })
           ] });
@@ -2737,7 +2834,6 @@ function LedgerTable({
       {
         key: "actions",
         title: "",
-        width: 92,
         isActions: true,
         alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
         render: (row) => {
@@ -2787,10 +2883,10 @@ function LedgerTable({
 
 // src/features/ledger/LedgerView.jsx
 var import_jsx_runtime6 = require("react/jsx-runtime");
-function isRiskTask(task, today) {
+function isRiskTask(task) {
   if (isTaskEffectivelyDone(task)) return false;
-  if (isTaskRespOverdue(task, today)) return true;
-  if (getActiveCoopLagDepts(task).length > 0) return true;
+  if (isTaskRespOverdue(task)) return true;
+  if (isTaskCoopLag(task)) return true;
   return task.status === "\u5EF6\u671F" || task.status === "\u6EDE\u540E";
 }
 function LedgerView() {
@@ -2821,7 +2917,6 @@ function LedgerView() {
   const [batchDeleting, setBatchDeleting] = (0, import_react9.useState)(false);
   const isInspector = Boolean(me?.inspector);
   const canBatchDelete = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
-  const today = todayIsoCn();
   const todoTaskIds = (0, import_react9.useMemo)(
     () => new Set((todos || []).map((td) => td.task_id).filter(Boolean)),
     [todos]
@@ -2849,25 +2944,37 @@ function LedgerView() {
     let risk = 0;
     let mine = 0;
     let archived = 0;
+    let included = 0;
+    let excluded = 0;
     for (const t of deptScopedTasks) {
-      if (t.stage === "pending_accept") pendingAccept += 1;
+      if (t.included === false) excluded += 1;
+      else included += 1;
+      if (isTaskEffectivelyDone(t)) archived += 1;
+      else if (t.stage === "pending_accept") pendingAccept += 1;
       else if (t.stage === "active") active += 1;
-      else if (t.stage === "archived") archived += 1;
-      if (isRiskTask(t, today)) risk += 1;
+      if (isRiskTask(t)) risk += 1;
       if (todoTaskIds.has(t.id) || t.held_info?.is_me) mine += 1;
     }
     return {
       all: deptScopedTasks.length,
+      included,
+      excluded,
       pendingAccept,
       active,
       risk,
       mine,
       archived
     };
-  }, [deptScopedTasks, today, todoTaskIds]);
+  }, [deptScopedTasks, todoTaskIds]);
   const metricItems = (0, import_react9.useMemo)(
     () => [
-      { key: "all", label: "\u5168\u90E8", value: statusCounts.all, testId: "sup-ledger-kpi-all" },
+      {
+        key: "all",
+        label: "\u5168\u90E8",
+        value: statusCounts.all,
+        sub: statusCounts.excluded > 0 ? `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${statusCounts.included} \xB7 \u672A\u8BA1\u5165 ${statusCounts.excluded}` : `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${statusCounts.included}`,
+        testId: "sup-ledger-kpi-all"
+      },
       { key: "pending_accept", label: "\u5F85\u627F\u63A5", value: statusCounts.pendingAccept, testId: "sup-ledger-kpi-pending" },
       { key: "active", label: "\u63A8\u8FDB\u4E2D", value: statusCounts.active, tone: "brand", testId: "sup-ledger-kpi-active" },
       { key: "risk", label: "\u8D85\u671F / \u6EDE\u540E", value: statusCounts.risk, tone: "danger", testId: "sup-ledger-kpi-risk" },
@@ -2880,12 +2987,12 @@ function LedgerView() {
     return deptScopedTasks.filter((t) => {
       if (statusTab === "pending_accept") return t.stage === "pending_accept";
       if (statusTab === "active") return t.stage === "active";
-      if (statusTab === "risk") return isRiskTask(t, today);
+      if (statusTab === "risk") return isRiskTask(t);
       if (statusTab === "mine") return todoTaskIds.has(t.id) || Boolean(t.held_info?.is_me);
-      if (statusTab === "archived") return t.stage === "archived";
+      if (statusTab === "archived") return isTaskEffectivelyDone(t);
       return true;
     });
-  }, [deptScopedTasks, statusTab, today, todoTaskIds]);
+  }, [deptScopedTasks, statusTab, todoTaskIds]);
   const existingIdSet = (0, import_react9.useMemo)(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
   const validSelectedIds = (0, import_react9.useMemo)(() => {
     const next = /* @__PURE__ */ new Set();
@@ -3180,7 +3287,7 @@ function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                 item.bounced_comment
               ] }) : null
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { onClick: (e2) => e2.stopPropagation(), children: item.kind === "directive" && onQuickAck ? /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { style: { flexShrink: 0, whiteSpace: "nowrap" }, onClick: (e2) => e2.stopPropagation(), children: item.kind === "directive" && onQuickAck ? /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
                 Button,
                 {
@@ -3223,8 +3330,8 @@ var import_jsx_runtime8 = require("react/jsx-runtime");
 function isBranchRisk(branch, task, today) {
   if (!task || isTaskEffectivelyDone(task)) return false;
   if (branch) {
-    if (branch.line_status === "line_completed" || branch.line_status === "archived") return false;
-    if (branch.progress_pct != null && Number(branch.progress_pct) >= 100) return false;
+    if (isBranchEffectivelyDone(branch, task)) return false;
+    if (branch.overdue === true) return true;
     const dl = branch.deadline || task.deadline;
     if (dl) {
       const diff = daysUntil(dl, today);
@@ -3233,6 +3340,7 @@ function isBranchRisk(branch, task, today) {
     if (branch.report_status === "\u5EF6\u671F" || branch.report_status === "\u6EDE\u540E") return true;
     return false;
   }
+  if (isTaskRespOverdue(task)) return true;
   if (task.deadline) {
     const diff = daysUntil(task.deadline, today);
     if (diff != null && diff <= 7) return true;
@@ -3748,14 +3856,13 @@ function DeptHomeView() {
       const myBrs = (t.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
       if (myBrs.length === 0) return false;
       const branchRisk = myBrs.some((b) => {
-        const bDone = b.line_status === "line_completed" || b.line_status === "archived" || b.progress_pct != null && Number(b.progress_pct) >= 100;
-        if (bDone) return false;
-        if (b.deadline && b.deadline < today) return true;
+        if (isBranchEffectivelyDone(b, t)) return false;
+        if (b.overdue === true) return true;
         if (b.report_status === "\u5EF6\u671F" || b.report_status === "\u6EDE\u540E" || b.score === "\u672A\u5B8C\u6210") return true;
         return false;
       });
       if (branchRisk) return true;
-      if (myBrs.some((b) => b.kind === "resp") && isTaskRespOverdue(t, today)) return true;
+      if (myBrs.some((b) => b.kind === "resp") && isTaskRespOverdue(t)) return true;
       const lagNames = new Set(getActiveCoopLagDepts(t));
       if (myBrs.some((b) => b.kind === "coop" && lagNames.has(deptNames[b.dept_id]))) return true;
       return false;
@@ -4003,7 +4110,6 @@ function DeptHomeView() {
       {
         key: "actions",
         title: "",
-        width: 124,
         isActions: true,
         alwaysShowActions: (row) => Boolean(row.held_info?.is_me || row.stage === "active"),
         render: (row) => {
@@ -4210,10 +4316,7 @@ var import_react20 = __toESM(require("react"), 1);
 var import_react13 = __toESM(require("react"), 1);
 var import_jsx_runtime10 = require("react/jsx-runtime");
 function isBranchDone(b, taskDone) {
-  if (taskDone || b.done) return true;
-  if (b.line_status === "line_completed" || b.line_status === "archived") return true;
-  if (b.progress_pct != null && Number(b.progress_pct) >= 100) return true;
-  return false;
+  return taskDone || isBranchEffectivelyDone(b);
 }
 function RankingPanel({
   tasks = [],
@@ -4243,7 +4346,13 @@ function RankingPanel({
   onSelectExecutor,
   onInspectRow
 }) {
-  const effectiveMode = scopeDeptId ? "exec" : canSwitchDim && rankDim === "leader" && !drillLeader ? "leader" : "dept";
+  const effectiveMode = scopeDeptId != null && Number(scopeDeptId) > 0 ? "exec" : canSwitchDim && rankDim === "leader" && !drillLeader ? "leader" : canSwitchDim && rankDim === "unit" && !drillLeader ? "unit" : "dept";
+  const hasUnitTags = (0, import_react13.useMemo)(() => {
+    if ((depts || []).some((d) => Boolean(d.unit_tag))) return true;
+    return (tasks || []).some(
+      (t) => [...t.resp_branches || [], ...t.coop_branches || []].some((b) => Boolean(b.unit_tag))
+    );
+  }, [depts, tasks]);
   const rows = (0, import_react13.useMemo)(() => {
     if (effectiveMode === "exec") {
       const byExec = /* @__PURE__ */ new Map();
@@ -4304,29 +4413,94 @@ function RankingPanel({
       }
       return [...byLdr.values()].filter((r) => r.total > 0).sort((a, b) => b.total - a.total || b.overdue - a.overdue);
     }
+    if (effectiveMode === "unit") {
+      const byUnit = /* @__PURE__ */ new Map();
+      for (const t of tasks) {
+        const tDone = isTaskEffectivelyDone(t);
+        const brs = roleMode === "coop" ? t.coop_branches || [] : t.resp_branches || [];
+        if (brs.length === 0) {
+          if (roleMode !== "resp") continue;
+          const uk = "\u5F85\u5206\u914D\u5F52\u53E3";
+          if (!byUnit.has(uk)) byUnit.set(uk, { key: uk, name: uk, done: 0, normal: 0, overdue: 0, total: 0 });
+          const rec = byUnit.get(uk);
+          rec.total += 1;
+          if (tDone) rec.done += 1;
+          else if (isTaskRespOverdue(t, today)) rec.overdue += 1;
+          else rec.normal += 1;
+          continue;
+        }
+        const seenUnits = /* @__PURE__ */ new Set();
+        let unitOver = false;
+        for (const b of brs) {
+          const uk = b.unit_tag || (b.dept_name === "\u5F85\u5206\u914D\u5F52\u53E3" || Number(b.dept_id) === 0 ? "\u5F85\u5206\u914D\u5F52\u53E3" : "\u672C\u5355\u4F4D");
+          seenUnits.add(uk);
+          if (!isBranchDone(b, tDone) && b.overdue) unitOver = true;
+        }
+        for (const uk of seenUnits) {
+          if (!byUnit.has(uk)) byUnit.set(uk, { key: uk, name: uk, done: 0, normal: 0, overdue: 0, total: 0 });
+          const rec = byUnit.get(uk);
+          rec.total += 1;
+          if (tDone) rec.done += 1;
+          else if (unitOver) rec.overdue += 1;
+          else rec.normal += 1;
+        }
+      }
+      return [...byUnit.values()].filter((r) => r.total > 0).sort((a, b) => (a.key === "\u5F85\u5206\u914D\u5F52\u53E3" ? 1 : 0) - (b.key === "\u5F85\u5206\u914D\u5F52\u53E3" ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
+    }
     const byDept = /* @__PURE__ */ new Map();
     for (const d of depts) {
-      byDept.set(d.id, { key: d.id, name: d.name, done: 0, normal: 0, overdue: 0, total: 0 });
+      byDept.set(d.id, {
+        key: d.id,
+        name: d.name,
+        unit_tag: d.unit_tag || "",
+        done: 0,
+        normal: 0,
+        overdue: 0,
+        total: 0
+      });
     }
     for (const t of tasks) {
       const tDone = isTaskEffectivelyDone(t);
-      const brs = roleMode === "coop" ? t.coop_branches || [] : t.resp_branches || [];
+      const respBrs = t.resp_branches || [];
+      const coopBrs = t.coop_branches || [];
+      if (respBrs.length === 0 && coopBrs.length === 0) {
+        if (roleMode !== "resp" || drillLeader || restrictToDepts) continue;
+        if (!byDept.has(0)) {
+          byDept.set(0, { key: 0, name: "\u5F85\u5206\u914D\u5F52\u53E3", unit_tag: "", done: 0, normal: 0, overdue: 0, total: 0 });
+        }
+        const rec0 = byDept.get(0);
+        rec0.total += 1;
+        if (tDone) rec0.done += 1;
+        else if (isTaskRespOverdue(t, today)) rec0.overdue += 1;
+        else rec0.normal += 1;
+        continue;
+      }
+      const brs = roleMode === "coop" ? coopBrs : respBrs;
       for (const b of brs) {
         if (drillLeader && !(b.lead_leaders || []).includes(drillLeader)) {
           continue;
         }
-        if (!byDept.has(b.dept_id)) {
+        const did = Number(b.dept_id || 0);
+        if (!byDept.has(did)) {
           if (restrictToDepts) continue;
-          byDept.set(b.dept_id, { key: b.dept_id, name: b.dept_name, done: 0, normal: 0, overdue: 0, total: 0 });
+          byDept.set(did, {
+            key: did,
+            name: b.dept_name || "\u5F85\u5206\u914D\u5F52\u53E3",
+            unit_tag: b.unit_tag || "",
+            done: 0,
+            normal: 0,
+            overdue: 0,
+            total: 0
+          });
         }
-        const rec = byDept.get(b.dept_id);
+        const rec = byDept.get(did);
         rec.total += 1;
         if (isBranchDone(b, tDone)) rec.done += 1;
         else if (b.overdue) rec.overdue += 1;
         else rec.normal += 1;
       }
     }
-    return [...byDept.values()].filter((r) => r.total > 0).sort((a, b) => b.total - a.total || b.overdue - a.overdue);
+    return [...byDept.values()].filter((r) => r.total > 0).sort((a, b) => (Number(a.key) === 0 ? 1 : 0) - (Number(b.key) === 0 ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
   }, [tasks, depts, leaders, today, effectiveMode, roleMode, scopeDeptId, drillLeader, restrictToDepts]);
   const maxTotal = (0, import_react13.useMemo)(
     () => rows.reduce((acc, r) => Math.max(acc, r.total), 1),
@@ -4367,13 +4541,14 @@ function RankingPanel({
         {
           items: [
             { value: "leader", label: "\u6309\u7275\u5934\u9886\u5BFC" },
-            { value: "dept", label: "\u6309\u627F\u529E\u90E8\u95E8" }
+            { value: "dept", label: "\u6309\u5F52\u53E3\u90E8\u95E8" },
+            ...hasUnitTags ? [{ value: "unit", label: "\u6309\u6240\u5C5E\u5355\u4F4D" }] : []
           ],
           value: rankDim,
           onChange: onRankDimChange,
           testId: "sup-ck-rank-dim"
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u90E8\u95E8\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : "\u90E8\u95E8\u5C65\u7EA6\u6392\u884C" }) }),
+      ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u5F52\u53E3\u90E8\u95E8\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : "\u5F52\u53E3\u90E8\u95E8\u5C65\u7EA6\u6392\u884C" }) }),
       onRoleModeChange ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
         Segmented,
         {
@@ -4429,7 +4604,14 @@ function RankingPanel({
             }
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-rank-row__name", title: r.name, children: r.name }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              "span",
+              {
+                className: "sup-rank-row__name",
+                title: r.unit_tag && r.unit_tag !== r.name ? `${r.unit_tag} \xB7 ${r.name}` : r.name,
+                children: r.name
+              }
+            ),
             /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { style: { flex: 1, minWidth: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-rank-track", style: { width: `${pctScale}%` }, children: [
                 doneW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
@@ -4499,7 +4681,7 @@ function RankingPanel({
                 "data-testid": `sup-ck-drill-leader-${r.key}`,
                 children: "\u4E0B\u94BB \u203A"
               }
-            ) : effectiveMode === "dept" && onDrillDept ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            ) : effectiveMode === "dept" && Number(r.key) > 0 && onDrillDept ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
               Button,
               {
                 size: "sm",
@@ -4544,7 +4726,7 @@ function CycleDeptPanel({
       if (!map3.has(did)) {
         map3.set(did, {
           deptId: did,
-          deptName: item.dept_name || `#${did}`,
+          deptName: item.dept_name || (did === 0 ? "\u5F85\u5206\u914D\u5F52\u53E3" : `#${did}`),
           total: 0,
           done: 0,
           undue: 0,
@@ -79785,7 +79967,7 @@ function CalendarPanel({
       if (roleMode === "coop") {
         for (const b of t.coop_branches || []) {
           if (b.deadline) {
-            const bDone = tDone || b.done || b.line_status === "line_completed" || b.progress_pct != null && Number(b.progress_pct) >= 100;
+            const bDone = isBranchEffectivelyDone(b, t);
             byDate[b.deadline] = byDate[b.deadline] || { total: 0, overdue: 0 };
             byDate[b.deadline].total += 1;
             if (!bDone && b.overdue) byDate[b.deadline].overdue += 1;
@@ -80290,8 +80472,8 @@ var import_react19 = __toESM(require("react"), 1);
 var import_jsx_runtime16 = require("react/jsx-runtime");
 function computeRiskRank(task, today) {
   if (isTaskEffectivelyDone(task)) return 5;
-  if (isTaskRespOverdue(task, today)) return 0;
-  if (getActiveCoopLagDepts(task).length > 0) return 1;
+  if (isTaskRespOverdue(task)) return 0;
+  if (isTaskCoopLag(task)) return 1;
   if (isTaskDueSoon(task, today)) return 2;
   if (task.stage === "active") return 3;
   return 4;
@@ -80338,18 +80520,18 @@ function CockpitDrillDrawer({
     let normal = 0;
     for (const t of tasks || []) {
       const isDone = isTaskEffectivelyDone(t);
-      const isOver = !isDone && (isTaskRespOverdue(t, today) || getActiveCoopLagDepts(t).length > 0);
+      const isOver = !isDone && (isTaskRespOverdue(t) || isTaskCoopLag(t));
       if (isDone) done += 1;
       else if (isOver) overdue += 1;
       else normal += 1;
     }
     return { all: (tasks || []).length, normal, overdue, done };
-  }, [tasks, today]);
+  }, [tasks]);
   const filteredRows = (0, import_react19.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     const out2 = (tasks || []).filter((t) => {
       const isDone = isTaskEffectivelyDone(t);
-      const isOver = !isDone && (isTaskRespOverdue(t, today) || getActiveCoopLagDepts(t).length > 0);
+      const isOver = !isDone && (isTaskRespOverdue(t) || isTaskCoopLag(t));
       if (statusTab === "done" && !isDone) return false;
       if (statusTab === "overdue" && !isOver) return false;
       if (statusTab === "normal" && (isDone || isOver)) return false;
@@ -80567,6 +80749,7 @@ function CockpitDrillDrawer({
 
 // src/features/cockpit/CockpitView.jsx
 var import_jsx_runtime17 = require("react/jsx-runtime");
+var _cockpitCache = /* @__PURE__ */ new Map();
 function CockpitView() {
   const {
     me,
@@ -80579,8 +80762,9 @@ function CockpitView() {
     setLeaderScopeMode
   } = useSupData();
   const hostTheme = useHostTheme();
-  const [ds, setDs] = (0, import_react20.useState)(null);
-  const [loading, setLoading] = (0, import_react20.useState)(true);
+  const cacheKey = me?.username || "__anon__";
+  const [ds, setDs] = (0, import_react20.useState)(() => _cockpitCache.get(cacheKey) || null);
+  const [loading, setLoading] = (0, import_react20.useState)(() => !_cockpitCache.has(cacheKey));
   const [err, setErr] = (0, import_react20.useState)(null);
   const [roleMode, setRoleMode] = (0, import_react20.useState)("resp");
   const [rankDim, setRankDim] = (0, import_react20.useState)("leader");
@@ -80589,11 +80773,14 @@ function CockpitView() {
   const [dueDrawerState, setDueDrawerState] = (0, import_react20.useState)(null);
   const [drillDrawer, setDrillDrawer] = (0, import_react20.useState)(null);
   const [hiddenCatIds, setHiddenCatIds] = (0, import_react20.useState)(() => /* @__PURE__ */ new Set());
-  const loadDataset = (0, import_react20.useCallback)(async () => {
-    setLoading(true);
+  const loadDataset = (0, import_react20.useCallback)(async ({ silent = false } = {}) => {
+    if (!silent && !_cockpitCache.has(cacheKey)) {
+      setLoading(true);
+    }
     setErr(null);
     try {
       const data = await supApi("/cockpit/dataset");
+      _cockpitCache.set(cacheKey, data);
       setDs(data);
       if (!leaderScopeMode && data.default_leader_filter) {
         setLeaderScopeMode(data.default_leader_filter === "mine" ? "mine" : "all");
@@ -80603,10 +80790,10 @@ function CockpitView() {
     } finally {
       setLoading(false);
     }
-  }, [leaderScopeMode, setLeaderScopeMode]);
+  }, [cacheKey, leaderScopeMode, setLeaderScopeMode]);
   (0, import_react20.useEffect)(() => {
-    loadDataset();
-  }, [loadDataset, refreshTick]);
+    loadDataset({ silent: _cockpitCache.has(cacheKey) });
+  }, [loadDataset, refreshTick, cacheKey]);
   const visibleCatIds = (0, import_react20.useMemo)(() => {
     const set3 = /* @__PURE__ */ new Set();
     for (const c of ds?.categories || []) {
@@ -80692,8 +80879,8 @@ function CockpitView() {
     const total = baseScopedTasks.length;
     const doneCnt = baseScopedTasks.filter((t) => isTaskEffectivelyDone(t)).length;
     const active = total - doneCnt;
-    const overdueTasks = baseScopedTasks.filter((t) => isTaskRespOverdue(t, today));
-    const coopLagTasks = baseScopedTasks.filter((t) => getActiveCoopLagDepts(t).length > 0);
+    const overdueTasks = baseScopedTasks.filter((t) => isTaskRespOverdue(t));
+    const coopLagTasks = baseScopedTasks.filter((t) => isTaskCoopLag(t));
     const dueMonthTasks = baseScopedTasks.filter(
       (t) => !isTaskEffectivelyDone(t) && t.deadline && today <= t.deadline && t.deadline <= monthEnd
     );
@@ -80811,11 +80998,11 @@ function CockpitView() {
         key: "total",
         label: "\u7763\u529E\u4E8B\u9879\u603B\u6570",
         value: kpi.total,
-        sub: `\u5728\u529E ${kpi.active} \xB7 \u529E\u7ED3 ${kpi.archived}\uFF08\u70B9\u51FB\u5168\u89C8\uFF09`,
+        sub: (ds?.excluded_count || 0) > 0 ? `\u5728\u529E ${kpi.active} \xB7 \u529E\u7ED3 ${kpi.archived}\uFF08\u53E6 ${ds.excluded_count} \u9879\u672A\u8BA1\u5165\u7EDF\u8BA1\uFF09` : `\u5728\u529E ${kpi.active} \xB7 \u529E\u7ED3 ${kpi.archived}\uFF08\u70B9\u51FB\u5168\u89C8\uFF09`,
         filterable: false,
         onClick: () => openDrill({
           title: "\u5F53\u524D\u89C6\u91CE\u5168\u90E8\u7763\u529E\u4E8B\u9879",
-          subtitle: `\u5728\u529E ${kpi.active} \u9879 \xB7 \u5DF2\u529E\u7ED3 ${kpi.archived} \u9879`,
+          subtitle: `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${kpi.total} \u9879\uFF08\u5728\u529E ${kpi.active} \xB7 \u5DF2\u529E\u7ED3 ${kpi.archived}\uFF09`,
           tasks: baseScopedTasks
         }),
         testId: "sup-kpi-total"
@@ -80866,13 +81053,32 @@ function CockpitView() {
       });
       return;
     }
+    if (mode === "unit") {
+      const matched2 = baseScopedTasks.filter((tk) => {
+        const brs = roleMode === "coop" ? tk.coop_branches || [] : tk.resp_branches || [];
+        if (brs.length === 0) {
+          return roleMode === "resp" && String(row.key) === "\u5F85\u5206\u914D\u5F52\u53E3";
+        }
+        return brs.some((b) => {
+          const uk = b.unit_tag || (b.dept_name === "\u5F85\u5206\u914D\u5F52\u53E3" || Number(b.dept_id) === 0 ? "\u5F85\u5206\u914D\u5F52\u53E3" : "\u672C\u5355\u4F4D");
+          return uk === String(row.key);
+        });
+      });
+      openDrill({
+        title: `${row.name} \xB7 ${roleTxt}\u4E8B\u9879${segTxt}`,
+        subtitle: `\u6240\u5C5E\u5355\u4F4D\u5173\u8054\u4E8B\u9879\u5171 ${matched2.length} \u9879`,
+        tasks: matched2,
+        initialStatusTab: segStatus
+      });
+      return;
+    }
     const matched = baseScopedTasks.filter((tk) => taskMatchesDept(tk, Number(row.key), roleMode));
     openDrill({
       title: `${row.name} \xB7 ${roleTxt}\u4E8B\u9879${segTxt}`,
-      subtitle: `\u627F\u529E\u4E8B\u9879\u5171 ${matched.length} \u9879`,
+      subtitle: `\u5F52\u53E3\u627F\u529E\u4E8B\u9879\u5171 ${matched.length} \u9879`,
       tasks: matched,
       initialStatusTab: segStatus,
-      focusDeptId: Number(row.key)
+      focusDeptId: Number(row.key) > 0 ? Number(row.key) : null
     });
   };
   const handleInspectDeptCycle = (deptRow, filterMode = "all") => {
@@ -80983,14 +81189,14 @@ function CockpitView() {
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { className: "sup-metrics-cockpit-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
       MetricStrip,
       {
         items: metricItems,
-        className: "sup-metrics-compact",
+        className: "sup-metrics-compact sup-metrics-cockpit",
         testId: "sup-ck-kpis"
       }
-    ),
+    ) }),
     /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "sup-ck-grid", children: [
       /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
         RankingPanel,
@@ -82347,7 +82553,6 @@ function MReportList({
       {
         key: "actions",
         title: "",
-        width: 220,
         isActions: true,
         alwaysShowActions: (row) => row.status !== "submitted",
         render: (row) => /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
@@ -83617,75 +83822,203 @@ function SerialLeaderPicker({
 
 // src/features/admin/OrgAdminView.jsx
 var import_jsx_runtime27 = require("react/jsx-runtime");
+var _orgAdminCache = {
+  orgData: null,
+  membersSnap: null,
+  adminUsers: []
+};
+var DEFAULT_ROLE_OPTIONS = [
+  { value: "sup_admin", label: "\u7763\u529E\u7BA1\u7406\u5458" },
+  { value: "inspector", label: "\u7763\u529E\u4E13\u8D23" },
+  { value: "principal", label: "\u4E3B\u8981\u8D1F\u8D23\u4EBA" },
+  { value: "leader", label: "\u5206\u7BA1\u9886\u5BFC" },
+  { value: "dept_head", label: "\u90E8\u95E8\u8D1F\u8D23\u4EBA" },
+  { value: "dept_admin", label: "\u90E8\u95E8\u7BA1\u7406\u5458" },
+  { value: "executor", label: "\u627F\u529E\u4EBA" }
+];
 function OrgAdminView() {
   const { me, reload } = useSupData();
   const toast = useToast();
-  const [orgData, setOrgData] = (0, import_react30.useState)(null);
-  const [scopeTree, setScopeTree] = (0, import_react30.useState)([]);
-  const [adminUsers, setAdminUsers] = (0, import_react30.useState)([]);
-  const [loading, setLoading] = (0, import_react30.useState)(true);
-  const [scopeOrgId, setScopeOrgId] = (0, import_react30.useState)("");
-  const [scopeBusy, setScopeBusy] = (0, import_react30.useState)(false);
-  const [syncBusy, setSyncBusy] = (0, import_react30.useState)(false);
+  const excelInputRef = (0, import_react30.useRef)(null);
+  const [orgData, setOrgData] = (0, import_react30.useState)(() => _orgAdminCache.orgData);
+  const [membersSnap, setMembersSnap] = (0, import_react30.useState)(() => _orgAdminCache.membersSnap);
+  const [adminUsers, setAdminUsers] = (0, import_react30.useState)(() => _orgAdminCache.adminUsers);
+  const [loading, setLoading] = (0, import_react30.useState)(() => !_orgAdminCache.orgData);
+  const [memberFilter, setMemberFilter] = (0, import_react30.useState)("all");
+  const [memberKw, setMemberKw] = (0, import_react30.useState)("");
+  const [importBusy, setImportBusy] = (0, import_react30.useState)(false);
+  const [editModal, setEditModal] = (0, import_react30.useState)(null);
+  const [saveMemberBusy, setSaveMemberBusy] = (0, import_react30.useState)(false);
   const [newDeptOpen, setNewDeptOpen] = (0, import_react30.useState)(false);
   const [newDeptName, setNewDeptName] = (0, import_react30.useState)("");
+  const [newDeptUnit, setNewDeptUnit] = (0, import_react30.useState)("");
   const [deptBusy, setDeptBusy] = (0, import_react30.useState)(false);
-  const loadAll = (0, import_react30.useCallback)(async () => {
-    setLoading(true);
+  const loadAll = (0, import_react30.useCallback)(async ({ silent = false } = {}) => {
+    if (!silent && !_orgAdminCache.orgData) {
+      setLoading(true);
+    }
     try {
-      const [oRes, sRes, dRes] = await Promise.all([
+      const [oRes, mRes, dRes] = await Promise.all([
         rootApi("/org"),
-        rootApi("/admin/org/scope"),
+        rootApi("/admin/members"),
         rootApi("/admin/directory")
       ]);
+      const nextUsers = buildPersonOptions(dRes.users || mRes.members || [], oRes.departments || [], {
+        respectScope: false
+      });
+      _orgAdminCache.orgData = oRes;
+      _orgAdminCache.membersSnap = mRes;
+      _orgAdminCache.adminUsers = nextUsers;
       setOrgData(oRes);
-      setScopeTree(sRes.orgs || []);
-      setScopeOrgId(sRes.scope?.scope_org_id || "");
-      setAdminUsers(
-        buildPersonOptions(dRes.users || [], oRes.departments || [], { respectScope: false })
-      );
+      setMembersSnap(mRes);
+      setAdminUsers(nextUsers);
     } catch (err) {
-      toast?.(err.message || "\u52A0\u8F7D\u7EC4\u7EC7\u4E0E\u6743\u9650\u6570\u636E\u5931\u8D25", "danger");
+      toast?.(err.message || "\u52A0\u8F7D\u7763\u529E\u6210\u5458\u4E0E\u5F52\u53E3\u6570\u636E\u5931\u8D25", "danger");
     } finally {
       setLoading(false);
     }
   }, [toast]);
   (0, import_react30.useEffect)(() => {
-    loadAll();
+    loadAll({ silent: Boolean(_orgAdminCache.orgData) });
   }, [loadAll]);
-  const scopeOptions = (0, import_react30.useMemo)(
-    () => (scopeTree || []).map((o) => ({
-      value: o.bizorg_id,
-      label: o.bizorg_name,
-      sub: `${o.path || ""} \xB7 \u542B ${o.subtree_user_count || 0} \u4EBA`
-    })),
-    [scopeTree]
-  );
-  const handleSaveScope = async () => {
-    setScopeBusy(true);
+  const refreshBoth = (0, import_react30.useCallback)(async () => {
+    await Promise.all([loadAll({ silent: true }), reload()]);
+  }, [loadAll, reload]);
+  const membersList = membersSnap?.members || [];
+  const roleOptions = membersSnap?.role_options || DEFAULT_ROLE_OPTIONS;
+  const unitTagSuggestions = (0, import_react30.useMemo)(() => {
+    const set3 = new Set(membersSnap?.unit_tags || []);
+    for (const d of orgData?.departments || []) {
+      if (d.unit_tag) set3.add(d.unit_tag);
+    }
+    return [...set3].sort();
+  }, [membersSnap?.unit_tags, orgData?.departments]);
+  const deptTagSuggestions = (0, import_react30.useMemo)(() => {
+    const set3 = new Set(membersSnap?.dept_tags || []);
+    for (const d of orgData?.departments || []) {
+      if (d.enabled !== false && d.name) set3.add(d.name);
+    }
+    return [...set3].sort();
+  }, [membersSnap?.dept_tags, orgData?.departments]);
+  const memberCounts = (0, import_react30.useMemo)(() => {
+    let configured = 0;
+    let unassigned = 0;
+    for (const m2 of membersList) {
+      if (m2.configured) configured += 1;
+      if (!m2.dept_tag) unassigned += 1;
+    }
+    return { all: membersList.length, configured, unassigned };
+  }, [membersList]);
+  const filteredMembers = (0, import_react30.useMemo)(() => {
+    const q = memberKw.trim().toLowerCase();
+    return membersList.filter((m2) => {
+      if (memberFilter === "configured" && !m2.configured) return false;
+      if (memberFilter === "unassigned" && Boolean(m2.dept_tag)) return false;
+      if (q) {
+        const hay = `${m2.username || ""} ${m2.display_name || ""} ${m2.unit_tag || ""} ${m2.dept_tag || ""} ${(m2.roles_zh || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [membersList, memberFilter, memberKw]);
+  const handleDownloadTemplate = async () => {
+    await resolveSupBase();
+    const url = buildRootDownloadUrl("/admin/members/template");
+    window.open(url, "_blank", "noopener");
+  };
+  const handleImportExcel = async (e2) => {
+    const file = e2.target.files?.[0];
+    e2.target.value = "";
+    if (!file) return;
+    setImportBusy(true);
     try {
-      await rootApi("/admin/org/scope", {
-        method: "PUT",
-        body: { scope_org_id: scopeOrgId, sync: true, disable_outside: true }
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await rootApi("/admin/members/import", {
+        method: "POST",
+        body: fd
       });
-      toast?.("\u5DF2\u66F4\u65B0\u7763\u529E\u63A5\u5165\u7EC4\u7EC7\u951A\u70B9\u5E76\u540C\u6B65\u90E8\u95E8");
-      await Promise.all([loadAll(), reload()]);
+      const deptHint = res.created_depts?.length ? `\uFF0C\u81EA\u52A8\u65B0\u589E\u5F52\u53E3\u90E8\u95E8\uFF1A${res.created_depts.join("\u3001")}` : "";
+      toast?.(`\u6210\u529F\u6279\u91CF\u5BFC\u5165 ${res.imported || 0} \u540D\u6210\u5458\u914D\u7F6E${deptHint}`);
+      await refreshBoth();
     } catch (err) {
-      toast?.(err.message || "\u4FDD\u5B58\u63A5\u5165\u7EC4\u7EC7\u8303\u56F4\u5931\u8D25", "danger");
+      toast?.(err.message || "\u6279\u91CF\u5BFC\u5165 Excel \u5931\u8D25", "danger");
     } finally {
-      setScopeBusy(false);
+      setImportBusy(false);
     }
   };
-  const handleSyncIsc = async () => {
-    setSyncBusy(true);
+  const handleToggleAccessPolicy = async (checked) => {
     try {
-      const res = await rootApi("/admin/org/sync-isc", { method: "POST", body: {} });
-      toast?.(`\u5DF2\u5B8C\u6210\u7EC4\u7EC7\u540C\u6B65\uFF08\u627F\u529E\u90E8\u95E8 ${res.total_isc_depts || 0} \u4E2A\uFF0C\u4EBA\u5458 ${res.synced_users || 0} \u4EBA\uFF09`);
-      await Promise.all([loadAll(), reload()]);
+      await rootApi("/admin/org/access-policy", {
+        method: "PUT",
+        body: { member_only_access: Boolean(checked) }
+      });
+      toast?.(
+        checked ? "\u5DF2\u5F00\u542F\u300C\u4EC5\u9650\u5DF2\u914D\u7F6E\u6210\u5458\u540D\u5355\u8BBF\u95EE\u7763\u529E\u300D" : "\u5DF2\u5207\u6362\u4E3A\u300C\u5E73\u53F0\u5168\u90E8\u5B9E\u540D\u542F\u7528\u8D26\u53F7\u5747\u53EF\u8BBF\u95EE\u7763\u529E\u300D"
+      );
+      await refreshBoth();
     } catch (err) {
-      toast?.(err.message || "\u540C\u6B65\u7EC4\u7EC7\u5931\u8D25", "danger");
+      toast?.(err.message || "\u66F4\u65B0\u6210\u5458\u8BBF\u95EE\u7B56\u7565\u5931\u8D25", "danger");
+    }
+  };
+  const openEditMemberModal = (row) => {
+    setEditModal({
+      isCreate: false,
+      username: row.username,
+      display_name: row.display_name || row.username,
+      unit_tag: row.unit_tag || "",
+      dept_tag: row.dept_tag || "",
+      roles: [...row.roles || []]
+    });
+  };
+  const openCreateMemberModal = () => {
+    setEditModal({
+      isCreate: true,
+      username: "",
+      display_name: "",
+      unit_tag: unitTagSuggestions[0] || "",
+      dept_tag: "",
+      roles: ["executor"]
+    });
+  };
+  const handleSaveMemberModal = async () => {
+    if (!editModal) return;
+    const un = String(editModal.username || "").trim();
+    if (!un) {
+      toast?.("\u8BF7\u9009\u62E9\u6216\u8F93\u5165\u4EBA\u5458\u8D26\u53F7", "danger");
+      return;
+    }
+    setSaveMemberBusy(true);
+    try {
+      const res = await rootApi(`/admin/members/${encodeURIComponent(un)}`, {
+        method: "PUT",
+        body: {
+          display_name: String(editModal.display_name || "").trim(),
+          unit_tag: String(editModal.unit_tag || "").trim(),
+          dept_tag: String(editModal.dept_tag || "").trim(),
+          roles: editModal.roles || []
+        }
+      });
+      toast?.(
+        res.created_dept ? `\u5DF2\u4FDD\u5B58\u300C${res.member?.display_name || un}\u300D\u5F52\u53E3\u4E0E\u89D2\u8272\uFF0C\u5E76\u81EA\u52A8\u521B\u5EFA\u5F52\u53E3\u90E8\u95E8\u300C${res.member?.dept_tag}\u300D` : `\u5DF2\u4FDD\u5B58\u300C${res.member?.display_name || un}\u300D\u5F52\u53E3\u4E0E\u89D2\u8272\u914D\u7F6E`
+      );
+      setEditModal(null);
+      await refreshBoth();
+    } catch (err) {
+      toast?.(err.message || "\u4FDD\u5B58\u6210\u5458\u5F52\u53E3\u4E0E\u89D2\u8272\u5931\u8D25", "danger");
     } finally {
-      setSyncBusy(false);
+      setSaveMemberBusy(false);
+    }
+  };
+  const handleClearMember = async (row) => {
+    try {
+      await rootApi(`/admin/members/${encodeURIComponent(row.username)}`, {
+        method: "DELETE"
+      });
+      toast?.(`\u5DF2\u6E05\u7A7A\u300C${row.display_name || row.username}\u300D\u7684\u7763\u529E\u5185\u90E8\u5F52\u53E3\u4E0E\u89D2\u8272\u914D\u7F6E`);
+      await refreshBoth();
+    } catch (err) {
+      toast?.(err.message || "\u6E05\u7A7A\u6210\u5458\u914D\u7F6E\u5931\u8D25", "danger");
     }
   };
   const handleSavePrincipal = async (username) => {
@@ -83695,7 +84028,7 @@ function OrgAdminView() {
         body: { username: username || null }
       });
       toast?.("\u5DF2\u66F4\u65B0\u5355\u4F4D\u4E3B\u8981\u8D1F\u8D23\u4EBA");
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u4FDD\u5B58\u4E3B\u8981\u8D1F\u8D23\u4EBA\u5931\u8D25", "danger");
     }
@@ -83707,7 +84040,7 @@ function OrgAdminView() {
         body: { usernames: usernames || [] }
       });
       toast?.("\u5DF2\u66F4\u65B0\u7763\u529E\u4E13\u8D23\u540D\u5355");
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u4FDD\u5B58\u7763\u529E\u4E13\u8D23\u5931\u8D25", "danger");
     }
@@ -83719,7 +84052,7 @@ function OrgAdminView() {
         body: { usernames: usernames || [] }
       });
       toast?.("\u5DF2\u66F4\u65B0\u7763\u529E\u573A\u666F\u7BA1\u7406\u5458");
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u4FDD\u5B58\u7763\u529E\u7BA1\u7406\u5458\u5931\u8D25", "danger");
     }
@@ -83731,7 +84064,7 @@ function OrgAdminView() {
         body: patch2
       });
       toast?.("\u5DF2\u66F4\u65B0\u4E24\u7EA7\u9886\u5BFC\u6743\u8D23\u4E0E\u9A7E\u9A76\u8231\u89C6\u91CE\u914D\u7F6E");
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u4FDD\u5B58\u9886\u5BFC\u89C6\u91CE\u7B56\u7565\u5931\u8D25", "danger");
     }
@@ -83743,7 +84076,7 @@ function OrgAdminView() {
         body: patch2
       });
       toast?.("\u5DF2\u66F4\u65B0\u7A7A\u8BDD\u5957\u8BDD\u8D28\u91CF\u68C0\u6D4B\u53EF\u89C1\u8303\u56F4");
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u4FDD\u5B58\u8D28\u91CF\u68C0\u6D4B\u53EF\u89C1\u8303\u56F4\u5931\u8D25", "danger");
     }
@@ -83760,7 +84093,7 @@ function OrgAdminView() {
         }
       });
       toast?.(`\u5DF2\u66F4\u65B0\u300C${dept.name}\u300D\u89D2\u8272\u7ED1\u5B9A`);
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u4FDD\u5B58\u90E8\u95E8\u89D2\u8272\u5931\u8D25", "danger");
     }
@@ -83771,37 +84104,99 @@ function OrgAdminView() {
         method: "PATCH",
         body: { enabled: !dept.enabled }
       });
-      await Promise.all([loadAll(), reload()]);
+      await refreshBoth();
     } catch (err) {
       toast?.(err.message || "\u5207\u6362\u90E8\u95E8\u542F\u7528\u72B6\u6001\u5931\u8D25", "danger");
     }
   };
   const handleCreateDept = async () => {
     if (!newDeptName.trim()) {
-      toast?.("\u8BF7\u8F93\u5165\u90E8\u95E8\u540D\u79F0", "danger");
+      toast?.("\u8BF7\u8F93\u5165\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8/\u4E13\u73ED\u540D\u79F0", "danger");
       return;
     }
     setDeptBusy(true);
     try {
       await rootApi("/admin/departments", {
         method: "POST",
-        body: { name: newDeptName.trim() }
+        body: { name: newDeptName.trim(), unit_tag: newDeptUnit.trim() }
       });
       setNewDeptName("");
+      setNewDeptUnit("");
       setNewDeptOpen(false);
-      toast?.("\u5DF2\u65B0\u5EFA\u627F\u529E\u90E8\u95E8");
-      await Promise.all([loadAll(), reload()]);
+      toast?.("\u5DF2\u65B0\u5EFA\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8");
+      await refreshBoth();
     } catch (err) {
-      toast?.(err.message || "\u65B0\u5EFA\u90E8\u95E8\u5931\u8D25", "danger");
+      toast?.(err.message || "\u65B0\u5EFA\u5F52\u53E3\u90E8\u95E8\u5931\u8D25", "danger");
     } finally {
       setDeptBusy(false);
     }
   };
+  const memberColumns = (0, import_react30.useMemo)(
+    () => [
+      {
+        key: "person",
+        title: "\u59D3\u540D / \u8D26\u53F7",
+        render: (row) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-cell-title", children: row.display_name || row.username }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "q-cell-meta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "q-mono", children: row.username }),
+            row.authorized === false ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(StatusDot, { tone: "danger", label: "\u8D26\u53F7\u5DF2\u505C\u7528" }) : null
+          ] })
+        ] })
+      },
+      {
+        key: "unit_tag",
+        title: "\u6240\u5C5E\u5355\u4F4D",
+        priority: 2,
+        render: (row) => row.unit_tag ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: row.unit_tag }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "q-subtle", children: "\u2014" })
+      },
+      {
+        key: "dept_tag",
+        title: "\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8",
+        render: (row) => row.dept_tag ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(StatusDot, { tone: "active", label: row.dept_tag }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(StatusDot, { tone: "warn", label: "\u5F85\u5206\u914D\u5F52\u53E3" })
+      },
+      {
+        key: "roles",
+        title: "\u7763\u529E\u89D2\u8272",
+        render: (row) => row.roles_zh?.length ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" }, children: row.roles_zh.map((rz) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Tag, { children: rz }, rz)) }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "q-subtle", children: "\u672A\u6307\u5B9A\u89D2\u8272" })
+      },
+      {
+        key: "actions",
+        title: "\u914D\u7F6E\u64CD\u4F5C",
+        isActions: true,
+        alwaysShowActions: true,
+        render: (row) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "secondary",
+              icon: "pencil",
+              onClick: () => openEditMemberModal(row),
+              "data-testid": `sup-admin-member-edit-${row.username}`,
+              children: "\u7F16\u8F91\u5F52\u53E3\u4E0E\u89D2\u8272"
+            }
+          ),
+          row.configured && (me?.platform_admin || !(row.roles || []).includes("sup_admin")) ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "ghost",
+              onClick: () => handleClearMember(row),
+              "data-testid": `sup-admin-member-clear-${row.username}`,
+              children: "\u6E05\u7A7A"
+            }
+          ) : null
+        ] })
+      }
+    ],
+    [me?.platform_admin]
+  );
   const deptColumns = (0, import_react30.useMemo)(
     () => [
       {
         key: "name",
-        title: "\u627F\u529E\u90E8\u95E8",
+        title: "\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8 / \u4E13\u73ED",
         render: (row) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-cell-title", children: row.name }),
           /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "q-cell-meta", children: [
@@ -83812,8 +84207,12 @@ function OrgAdminView() {
                 label: row.enabled ? "\u542F\u7528" : "\u505C\u7528"
               }
             ),
+            row.unit_tag ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { children: [
+              "\xB7 ",
+              row.unit_tag
+            ] }) : null,
             /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { children: [
-              "\xB7 \u6210\u5458 ",
+              "\xB7 \u627F\u529E\u4EBA ",
               (row.members || []).length,
               " \u4EBA"
             ] })
@@ -83888,34 +84287,128 @@ function OrgAdminView() {
       EmptyState,
       {
         icon: "alert",
-        title: "\u65E0\u6CD5\u8BFB\u53D6\u7EC4\u7EC7\u914D\u7F6E",
-        desc: "\u8BF7\u68C0\u67E5\u7F51\u7EDC\u8FDE\u63A5\u6216\u786E\u8BA4\u5F53\u524D\u8D26\u53F7\u5177\u5907\u7763\u529E\u7EC4\u7EC7\u7BA1\u7406\u6743\u9650\u540E\u91CD\u8BD5\u3002",
-        action: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", onClick: loadAll, children: "\u91CD\u8BD5" })
+        title: "\u65E0\u6CD5\u8BFB\u53D6\u7763\u529E\u6210\u5458\u4E0E\u5F52\u53E3\u914D\u7F6E",
+        desc: "\u8BF7\u68C0\u67E5\u7F51\u7EDC\u8FDE\u63A5\u6216\u786E\u8BA4\u5F53\u524D\u8D26\u53F7\u5177\u5907\u7763\u529E\u7BA1\u7406\u6743\u9650\u540E\u91CD\u8BD5\u3002",
+        action: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", onClick: () => loadAll(), children: "\u91CD\u8BD5" })
       }
     );
   }
   return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 24 }, "data-testid": "sup-view-body-manage", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("section", { className: "sup-panel", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("section", { className: "sup-panel", "data-testid": "sup-admin-members-panel", children: [
       /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "sup-panel__head", children: [
         /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "sup-panel__title", children: "\u63A5\u5165\u7EC4\u7EC7\u8303\u56F4\u951A\u70B9" }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-subtle", children: "\u9009\u5B9A\u7763\u529E\u4E1A\u52A1\u670D\u52A1\u7684\u6839\u7EC4\u7EC7\u5355\u5143\uFF0C\u5176\u76F4\u63A5\u4E0B\u7EA7\u81EA\u52A8\u6620\u5C04\u4E3A\u627F\u529E\u90E8\u95E8" })
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "sup-panel__title", children: "\u7763\u529E\u6210\u5458\u4E0E\u4E1A\u52A1\u5F52\u53E3\u914D\u7F6E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-subtle", children: "\u4EC5\u540C\u6B65\u5E73\u53F0\u5B9E\u540D\u8D26\u53F7\uFF08\u96F6\u4F9D\u8D56\u5916\u90E8\u7EC4\u7EC7\u6811\uFF09\uFF1B\u652F\u6301\u6309\u4EBA\u76F4\u63A5\u7F16\u8F91\u89D2\u8272\u4E0E\u5F52\u53E3\uFF0C\u6216\u901A\u8FC7\u6807\u51C6 Excel \u4E00\u952E\u6279\u91CF\u5BFC\u5165\u300C\u8D26\u53F7 | \u59D3\u540D | \u6240\u5C5E\u5355\u4F4D | \u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8 | \u7763\u529E\u89D2\u8272\u300D" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", variant: "secondary", icon: "refresh", busy: syncBusy, onClick: handleSyncIsc, children: "\u7ACB\u5373\u540C\u6B65\u7EC4\u7EC7\u4E0E\u4EBA\u5458" }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", variant: "primary", busy: scopeBusy, onClick: handleSaveScope, children: "\u4FDD\u5B58\u63A5\u5165\u8303\u56F4" })
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            "input",
+            {
+              ref: excelInputRef,
+              type: "file",
+              accept: ".xlsx,.xlsm",
+              style: { display: "none" },
+              onChange: handleImportExcel,
+              "data-testid": "sup-admin-members-file-input"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "secondary",
+              icon: "download",
+              onClick: handleDownloadTemplate,
+              "data-testid": "sup-admin-members-template-btn",
+              children: "\u4E0B\u8F7D Excel \u6A21\u677F"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "secondary",
+              icon: "upload",
+              busy: importBusy,
+              onClick: () => excelInputRef.current?.click(),
+              "data-testid": "sup-admin-members-import-btn",
+              children: "\u6279\u91CF\u5BFC\u5165 Excel"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "primary",
+              icon: "plus",
+              onClick: openCreateMemberModal,
+              "data-testid": "sup-admin-member-add-btn",
+              children: "\u6309\u4EBA\u65B0\u589E\u914D\u7F6E"
+            }
+          )
         ] })
       ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "sup-toolbar", style: { justifyContent: "space-between" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Segmented,
+            {
+              items: [
+                { value: "all", label: `\u5168\u90E8\u4EBA\u5458 (${memberCounts.all})` },
+                { value: "configured", label: `\u5DF2\u914D\u5F52\u53E3/\u89D2\u8272 (${memberCounts.configured})` },
+                { value: "unassigned", label: `\u5F85\u5206\u914D\u5F52\u53E3 (${memberCounts.unassigned})` }
+              ],
+              value: memberFilter,
+              onChange: setMemberFilter,
+              testId: "sup-admin-members-filter"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            SearchInput,
+            {
+              value: memberKw,
+              onChange: setMemberKw,
+              placeholder: "\u641C\u7D22\u8D26\u53F7\u3001\u59D3\u540D\u3001\u6240\u5C5E\u5355\u4F4D\u3001\u5F52\u53E3\u90E8\u95E8\u6216\u89D2\u8272\u2026",
+              style: { width: 280 },
+              "data-testid": "sup-admin-members-search"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+          "label",
+          {
+            style: {
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              cursor: "pointer",
+              fontSize: "var(--q-fs-body-sm)"
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                Switch,
+                {
+                  checked: Boolean(membersSnap?.member_only_access),
+                  onChange: handleToggleAccessPolicy,
+                  label: "\u4EC5\u5141\u8BB8\u5DF2\u914D\u7F6E\u6210\u5458\u540D\u5355\u8BBF\u95EE\u7763\u529E",
+                  testId: "sup-admin-member-only-switch"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "q-subtle", children: "\u4EC5\u5141\u8BB8\u5DF2\u914D\u7F6E\u6210\u5458\u8BBF\u95EE\u7763\u529E" })
+            ]
+          }
+        )
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
-        Combobox,
+        DataTable,
         {
-          searchable: true,
-          allowClear: true,
-          value: scopeOrgId,
-          onChange: setScopeOrgId,
-          options: scopeOptions,
-          placeholder: "\u9009\u62E9\u7763\u529E\u4E1A\u52A1\u63A5\u5165\u7684\u6839\u7EC4\u7EC7\u8282\u70B9",
-          testId: "sup-admin-scope-select"
+          columns: memberColumns,
+          rows: filteredMembers,
+          rowKey: "username",
+          emptyTitle: "\u6682\u65E0\u5339\u914D\u7684\u6210\u5458\u8BB0\u5F55",
+          emptyDesc: "\u53EF\u70B9\u51FB\u300C\u6309\u4EBA\u65B0\u589E\u914D\u7F6E\u300D\u6216\u4E0B\u8F7D\u6807\u51C6 Excel \u6A21\u677F\u586B\u5199\u540E\u6279\u91CF\u5BFC\u5165\u3002",
+          ariaLabel: "\u7763\u529E\u6210\u5458\u4E0E\u4E1A\u52A1\u5F52\u53E3\u914D\u7F6E\u8868",
+          testId: "sup-admin-members-table"
         }
       )
     ] }),
@@ -84046,10 +84539,20 @@ function OrgAdminView() {
     /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("section", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "sup-subhead", children: [
         /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-section-title", children: "\u627F\u529E\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272\u914D\u7F6E" }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-subtle", children: "\u7ACB\u9879\u9009\u4E2D\u90E8\u95E8\u65F6\u81EA\u52A8\u5E26\u51FA\u5BF9\u5E94\u7684\u90E8\u95E8\u8D1F\u8D23\u4EBA\u3001\u7BA1\u7406\u5458\u4E0E\u5206\u7BA1\u9886\u5BFC" })
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-section-title", children: "\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8\u4E0E\u4E09\u89D2\u8272\u914D\u7F6E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "q-subtle", children: "\u6210\u5458\u5F52\u53E3\u4FDD\u5B58\u6216 Excel \u5BFC\u5165\u4F1A\u81EA\u52A8\u540C\u6B65\u751F\u6210\u5F52\u53E3\u90E8\u95E8\uFF1B\u7ACB\u9879\u9009\u4E2D\u5F52\u53E3\u90E8\u95E8\u65F6\u81EA\u52A8\u5E26\u51FA\u5BF9\u5E94\u7684\u90E8\u95E8\u8D1F\u8D23\u4EBA\u3001\u7BA1\u7406\u5458\u4E0E\u5206\u7BA1\u9886\u5BFC" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", variant: "secondary", icon: "plus", onClick: () => setNewDeptOpen(true), children: "\u624B\u5DE5\u65B0\u589E\u90E8\u95E8" })
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          Button,
+          {
+            size: "sm",
+            variant: "secondary",
+            icon: "plus",
+            onClick: () => setNewDeptOpen(true),
+            "data-testid": "sup-admin-dept-add-btn",
+            children: "\u624B\u5DE5\u65B0\u589E\u5F52\u53E3\u90E8\u95E8"
+          }
+        )
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
         DataTable,
@@ -84057,9 +84560,9 @@ function OrgAdminView() {
           columns: deptColumns,
           rows: orgData.departments || [],
           rowKey: "id",
-          emptyTitle: "\u5C1A\u672A\u540C\u6B65\u627F\u529E\u90E8\u95E8",
-          emptyDesc: "\u8BF7\u5148\u5728\u4E0A\u65B9\u9009\u5B9A\u7763\u529E\u4E1A\u52A1\u63A5\u5165\u7EC4\u7EC7\u951A\u70B9\u5E76\u70B9\u51FB\u300C\u4FDD\u5B58\u63A5\u5165\u8303\u56F4\u300D\uFF0C\u6216\u624B\u5DE5\u65B0\u589E\u627F\u529E\u90E8\u95E8\u3002",
-          ariaLabel: "\u627F\u529E\u90E8\u95E8\u89D2\u8272\u77E9\u9635",
+          emptyTitle: "\u5C1A\u672A\u914D\u7F6E\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8",
+          emptyDesc: "\u5728\u4E0A\u65B9\u300C\u7763\u529E\u6210\u5458\u4E0E\u4E1A\u52A1\u5F52\u53E3\u914D\u7F6E\u300D\u4E2D\u586B\u5199\u4EBA\u5458\u5F52\u53E3\u3001\u6279\u91CF\u5BFC\u5165 Excel \u6216\u70B9\u51FB\u300C\u624B\u5DE5\u65B0\u589E\u5F52\u53E3\u90E8\u95E8\u300D\u5373\u53EF\u521B\u5EFA\u3002",
+          ariaLabel: "\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8\u89D2\u8272\u77E9\u9635",
           testId: "sup-admin-dept-table"
         }
       )
@@ -84067,15 +84570,179 @@ function OrgAdminView() {
     /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       Modal,
       {
+        open: Boolean(editModal),
+        size: "m",
+        title: editModal?.isCreate ? "\u65B0\u589E\u7763\u529E\u6210\u5458\u4E0E\u5F52\u53E3\u914D\u7F6E" : `\u7F16\u8F91\u5F52\u53E3\u4E0E\u89D2\u8272 \xB7 ${editModal?.display_name || editModal?.username || ""}`,
+        onClose: () => setEditModal(null),
+        testId: "sup-admin-member-modal",
+        footer: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { variant: "ghost", onClick: () => setEditModal(null), children: "\u53D6\u6D88" }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Button,
+            {
+              variant: "primary",
+              busy: saveMemberBusy,
+              onClick: handleSaveMemberModal,
+              "data-testid": "sup-admin-member-save-btn",
+              children: "\u4FDD\u5B58\u5F52\u53E3\u4E0E\u89D2\u8272"
+            }
+          )
+        ] }),
+        children: editModal ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
+          editModal.isCreate ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "sup-kv-grid", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u4ECE\u5E73\u53F0\u540D\u5F55\u5FEB\u9009\u4EBA\u5458\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              PersonPicker,
+              {
+                users: adminUsers,
+                value: editModal.username,
+                onChange: (u) => {
+                  const hit = membersList.find((m2) => m2.username === u);
+                  setEditModal((prev) => ({
+                    ...prev,
+                    username: u || "",
+                    display_name: hit?.display_name || prev.display_name || "",
+                    unit_tag: hit?.unit_tag || prev.unit_tag || "",
+                    dept_tag: hit?.dept_tag || prev.dept_tag || "",
+                    roles: hit?.roles?.length ? [...hit.roles] : prev.roles
+                  }));
+                },
+                placeholder: "\u4ECE\u5E73\u53F0\u542F\u7528\u8D26\u53F7\u4E2D\u9009\u62E9"
+              }
+            ) }),
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u767B\u5F55\u8D26\u53F7\uFF08username\uFF09", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              Input,
+              {
+                value: editModal.username,
+                onChange: (e2) => setEditModal((prev) => ({ ...prev, username: e2.target.value })),
+                placeholder: "\u8F93\u5165\u5E73\u53F0\u7EDF\u4E00\u8EAB\u4EFD\u767B\u5F55\u540D",
+                "data-testid": "sup-admin-member-username-input"
+              }
+            ) })
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "sup-kv-grid", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u4EBA\u5458\u5C55\u793A\u59D3\u540D", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              Input,
+              {
+                value: editModal.display_name,
+                onChange: (e2) => setEditModal((prev) => ({ ...prev, display_name: e2.target.value })),
+                placeholder: "\u7559\u7A7A\u9ED8\u8BA4\u4F7F\u7528\u5E73\u53F0\u5B9E\u540D",
+                "data-testid": "sup-admin-member-name-input"
+              }
+            ) }),
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u6240\u5C5E\u5355\u4F4D\uFF08unit_tag\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              Input,
+              {
+                value: editModal.unit_tag,
+                onChange: (e2) => setEditModal((prev) => ({ ...prev, unit_tag: e2.target.value })),
+                placeholder: "\u5982\uFF1A\u56FD\u7F51\u91CD\u5E86\u4FE1\u901A\u516C\u53F8",
+                "data-testid": "sup-admin-member-unit-input"
+              }
+            ) })
+          ] }),
+          unitTagSuggestions.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "q-subtle", children: "\u5DF2\u6709\u5355\u4F4D\u5FEB\u9009\uFF1A" }),
+            unitTagSuggestions.map((ut) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "sup-pill-btn",
+                onClick: () => setEditModal((prev) => ({ ...prev, unit_tag: ut })),
+                children: ut
+              },
+              ut
+            ))
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Field,
+            {
+              label: "\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8 / \u4E13\u73ED\uFF08dept_tag\uFF09",
+              hint: "\u76F4\u63A5\u8F93\u5165\u5F52\u53E3\u90E8\u95E8\u6216\u4E13\u73ED\u540D\u79F0\uFF1B\u82E5\u5C1A\u4E0D\u5B58\u5728\u5C06\u81EA\u52A8\u521B\u5EFA\u5E76\u542F\u7528\uFF0C\u7559\u7A7A\u5219\u5F52\u5165\u300C\u5F85\u5206\u914D\u5F52\u53E3\u300D",
+              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                Input,
+                {
+                  value: editModal.dept_tag,
+                  onChange: (e2) => setEditModal((prev) => ({ ...prev, dept_tag: e2.target.value })),
+                  placeholder: "\u5982\uFF1A\u7EFC\u5408\u7BA1\u7406\u90E8\u3001\u6280\u672F\u53D1\u5C55\u90E8\u3001\u8FCE\u5CF0\u5EA6\u590F\u4FDD\u4F9B\u4E13\u73ED",
+                  "data-testid": "sup-admin-member-dept-input"
+                }
+              )
+            }
+          ),
+          deptTagSuggestions.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "q-subtle", children: "\u5DF2\u6709\u5F52\u53E3\u5FEB\u9009\uFF1A" }),
+            deptTagSuggestions.map((dt) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "sup-pill-btn",
+                onClick: () => setEditModal((prev) => ({ ...prev, dept_tag: dt })),
+                children: dt
+              },
+              dt
+            ))
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u7763\u529E\u89D2\u8272\uFF08\u53EF\u591A\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", paddingTop: 4 }, children: roleOptions.map((ro) => {
+            const checked = (editModal.roles || []).includes(ro.value);
+            const disabled = ro.value === "sup_admin" && !me?.platform_admin;
+            return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+              "label",
+              {
+                className: "q-check",
+                "data-testid": `sup-admin-member-role-${ro.value}`,
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    "input",
+                    {
+                      type: "checkbox",
+                      checked,
+                      disabled,
+                      onChange: (e2) => {
+                        setEditModal((prev) => {
+                          const cur = prev.roles || [];
+                          const next = e2.target.checked ? [.../* @__PURE__ */ new Set([...cur, ro.value])] : cur.filter((x) => x !== ro.value);
+                          return { ...prev, roles: next };
+                        });
+                      }
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: ro.label })
+                ]
+              },
+              ro.value
+            );
+          }) }) })
+        ] }) : null
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      Modal,
+      {
         open: newDeptOpen,
         size: "s",
-        title: "\u65B0\u589E\u627F\u529E\u90E8\u95E8",
+        title: "\u65B0\u589E\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8 / \u4E13\u73ED",
         onClose: () => setNewDeptOpen(false),
         footer: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
           /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { variant: "ghost", onClick: () => setNewDeptOpen(false), children: "\u53D6\u6D88" }),
           /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { variant: "primary", busy: deptBusy, onClick: handleCreateDept, children: "\u786E\u8BA4\u65B0\u589E" })
         ] }),
-        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u90E8\u95E8\u540D\u79F0", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Input, { value: newDeptName, onChange: (e2) => setNewDeptName(e2.target.value), placeholder: "\u5982\uFF1A\u6570\u5B57\u5E73\u53F0\u67B6\u6784\u4E2D\u5FC3" }) })
+        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u5F52\u53E3\u90E8\u95E8 / \u4E13\u73ED\u540D\u79F0", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Input,
+            {
+              value: newDeptName,
+              onChange: (e2) => setNewDeptName(e2.target.value),
+              placeholder: "\u5982\uFF1A\u6570\u5B57\u5E73\u53F0\u67B6\u6784\u4E2D\u5FC3"
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Field, { label: "\u6240\u5C5E\u5355\u4F4D\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            Input,
+            {
+              value: newDeptUnit,
+              onChange: (e2) => setNewDeptUnit(e2.target.value),
+              placeholder: "\u5982\uFF1A\u56FD\u7F51\u91CD\u5E86\u4FE1\u901A\u516C\u53F8"
+            }
+          ) })
+        ] })
       }
     )
   ] });
@@ -87381,8 +88048,8 @@ var import_jsx_runtime46 = require("react/jsx-runtime");
 function AttachmentPreviewModal({ attachment, onClose }) {
   const [extractedText, setExtractedText] = (0, import_react49.useState)("");
   const [extracting, setExtracting] = (0, import_react49.useState)(false);
-  const mime = String(attachment?.mime_type || attachment?.content_type || "").toLowerCase();
-  const fname = String(attachment?.file_name || attachment?.filename || "").toLowerCase();
+  const mime = String(attachment?.mime_type || "").toLowerCase();
+  const fname = String(attachment?.file_name || "").toLowerCase();
   const isImage = mime.startsWith("image/");
   const isPdfOrText = mime === "application/pdf" || mime.startsWith("text/plain");
   const isExtractableDoc = !isImage && !isPdfOrText && /\.(docx|xlsx|csv|md|txt)$/i.test(fname);
@@ -88734,7 +89401,15 @@ function CandidateList({
 
 // src/features/create-import/ImportDrawer.jsx
 var import_jsx_runtime51 = require("react/jsx-runtime");
-function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
+function ImportDrawer({
+  open,
+  initialImportId,
+  initialCategoryId,
+  initialMinutesText = "",
+  initialMinutesTitle = "",
+  fromScenarioIntent = false,
+  onClose
+}) {
   const { cats, depts, defaultIssueLeaders, dictItems, personList, reload } = useSupData();
   const toast = useToast();
   const enabledCats = (0, import_react54.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
@@ -88746,6 +89421,21 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
   const [issueLeaders, setIssueLeaders] = (0, import_react54.useState)(() => defaultIssueLeaders || []);
   const [issueCustom, setIssueCustom] = (0, import_react54.useState)(false);
   const [forceExpandIdx, setForceExpandIdx] = (0, import_react54.useState)(null);
+  const [inputMode, setInputMode] = (0, import_react54.useState)(
+    () => initialMinutesText || fromScenarioIntent ? "text" : "file"
+  );
+  const [minutesTitle, setMinutesTitle] = (0, import_react54.useState)(initialMinutesTitle || "\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F");
+  const [minutesText, setMinutesText] = (0, import_react54.useState)(initialMinutesText || "");
+  const autoIntentSubmittedRef = (0, import_react54.useRef)(false);
+  (0, import_react54.useEffect)(() => {
+    if (initialMinutesText) {
+      setInputMode("text");
+      setMinutesText(initialMinutesText);
+      if (initialMinutesTitle) {
+        setMinutesTitle(initialMinutesTitle);
+      }
+    }
+  }, [initialMinutesText, initialMinutesTitle]);
   const deptsById = (0, import_react54.useMemo)(() => {
     const m2 = {};
     for (const d of depts || []) {
@@ -88861,7 +89551,9 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
         needAutoExtractId = res.id;
       }
     } catch (err) {
-      toast?.(err.message || "\u6587\u4EF6\u4E0A\u4F20\u5931\u8D25", "danger");
+      const msg = err.message || "\u6587\u4EF6\u4E0A\u4F20\u89E3\u6790\u5931\u8D25";
+      setExtractErr(msg);
+      toast?.(msg, "danger");
     } finally {
       setUploading(false);
     }
@@ -88869,6 +89561,50 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       await runAiExtract(needAutoExtractId);
     }
   };
+  const handleMinutesTextExtract = (0, import_react54.useCallback)(async () => {
+    const cleanBody = String(minutesText || "").trim();
+    if (!cleanBody) {
+      toast?.("\u8BF7\u5148\u7C98\u8D34\u6216\u586B\u5165\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u6B63\u6587", "danger");
+      return;
+    }
+    const effCat = categoryId || String(defaultCatId || "");
+    if (!effCat) {
+      toast?.("\u8BF7\u5148\u9009\u62E9\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", "danger");
+      return;
+    }
+    setUploading(true);
+    setExtractErr(null);
+    setConfirmErr(null);
+    let createdId = null;
+    try {
+      const res = await supApi("/imports", {
+        method: "POST",
+        body: {
+          category_id: Number(effCat),
+          text: cleanBody,
+          filename: `${String(minutesTitle || "\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F").trim()}.md`
+        }
+      });
+      createdId = res.id;
+      setImportId(res.id);
+      setImportMeta(res);
+    } catch (err) {
+      const msg = err.message || "\u63D0\u4EA4\u7EAA\u8981\u6B63\u6587\u5931\u8D25";
+      setExtractErr(msg);
+      toast?.(msg, "danger");
+    } finally {
+      setUploading(false);
+    }
+    if (createdId) {
+      await runAiExtract(createdId);
+    }
+  }, [categoryId, defaultCatId, minutesText, minutesTitle, runAiExtract, toast]);
+  (0, import_react54.useEffect)(() => {
+    if (fromScenarioIntent && !autoIntentSubmittedRef.current && !importId && String(minutesText || "").trim() && (categoryId || defaultCatId)) {
+      autoIntentSubmittedRef.current = true;
+      handleMinutesTextExtract();
+    }
+  }, [fromScenarioIntent, importId, minutesText, categoryId, defaultCatId, handleMinutesTextExtract]);
   const handleSaveDraft = async () => {
     if (!importId) return;
     setDraftBusy(true);
@@ -88921,7 +89657,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       }
       const { badAll } = extractUnresolvedDepts(c);
       if (badAll.length > 0) {
-        const msg = `\u4E8B\u9879 #${i + 1} \u4ECD\u542B\u672A\u8BC6\u522B\u7684\u672A\u77E5\u5355\u4F4D\uFF08${badAll.join("\u3001")}\uFF09\uFF0C\u8BF7\u5148\u5728\u884C\u5185\u6539\u9009\u5408\u6CD5\u90E8\u95E8\u6216\u79FB\u9664\u672A\u77E5\u5355\u4F4D\u540E\u518D\u786E\u8BA4\u53D1\u5E03`;
+        const msg = `\u4E8B\u9879 #${i + 1} \u4ECD\u542B\u672A\u8BC6\u522B\u7684\u672A\u77E5\u5355\u4F4D\uFF08${badAll.join("\u3001")}\uFF09\uFF0C\u8BF7\u5148\u5728\u884C\u5185\u6539\u9009\u5408\u6CD5\u5F52\u53E3\u90E8\u95E8\u6216\u79FB\u9664\u672A\u77E5\u5355\u4F4D\u540E\u518D\u786E\u8BA4\u53D1\u5E03`;
         setForceExpandIdx(i);
         setConfirmErr(msg);
         toast?.(msg, "danger");
@@ -88929,7 +89665,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
       }
       const hasResp = c.resp_dept_ids && c.resp_dept_ids.length > 0 || c.dept_names && c.dept_names.length > 0;
       if (!c.code && !hasResp) {
-        const msg = `\u4E8B\u9879 #${i + 1} \u5C1A\u672A\u9009\u62E9\u4E3B\u529E\u90E8\u95E8\uFF0C\u5DF2\u4E3A\u60A8\u5C55\u5F00\u8BE5\u9879\uFF0C\u8BF7\u8865\u9F50\u540E\u518D\u786E\u8BA4\u53D1\u5E03`;
+        const msg = `\u4E8B\u9879 #${i + 1} \u5C1A\u672A\u9009\u62E9\u4E3B\u529E\u5F52\u53E3\u90E8\u95E8\uFF0C\u5DF2\u4E3A\u60A8\u5C55\u5F00\u8BE5\u9879\uFF0C\u8BF7\u8865\u9F50\u540E\u518D\u786E\u8BA4\u53D1\u5E03`;
         setForceExpandIdx(i);
         setConfirmErr(msg);
         toast?.(msg, "danger");
@@ -88963,7 +89699,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
   const activeCat = enabledCats.find((c) => String(c.id) === String(categoryId)) || {};
   const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
   const showLeadLeader = activeCat.config?.fields?.lead_leader !== false;
-  const previewText = importMeta?.text || importMeta?.normalized?.text || "";
+  const previewText = importMeta?.text || importMeta?.normalized?.text || minutesText || "";
   const effectiveDictItems = importMeta?.dict_items || dictItems || [];
   const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy || uploading;
   return /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
@@ -88971,7 +89707,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
     {
       open,
       size: "l",
-      title: "\u5BFC\u5165\u4F1A\u8BAE\u7EAA\u8981\u6216\u7763\u529E\u53F0\u8D26",
+      title: fromScenarioIntent || inputMode === "text" ? "\u7EAA\u8981\u667A\u80FD\u8BC6\u6587\u7ACB\u9879" : "\u5BFC\u5165\u4F1A\u8BAE\u7EAA\u8981\u6216\u7763\u529E\u53F0\u8D26",
       dirty,
       onClose,
       testId: "sup-import-drawer",
@@ -89008,8 +89744,22 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
             children: `\u786E\u8BA4\u53D1\u5E03\uFF08${candidates.length} \u6761\uFF09`
           }
         )
+      ] }) : inputMode === "text" ? /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)(import_jsx_runtime51.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
+        /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+          Button,
+          {
+            variant: "primary",
+            busy: uploading || extractBusy,
+            disabled: !String(minutesText || "").trim(),
+            onClick: handleMinutesTextExtract,
+            "data-testid": "sup-import-minutes-submit",
+            children: "\u667A\u80FD\u63D0\u53D6\u7763\u529E\u4E8B\u9879"
+          }
+        )
       ] }) : /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
       children: /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+        fromScenarioIntent ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(InlineNotice, { tone: "brand", title: "\u5DF2\u63A5\u6536\u300C\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u300D\u63A8\u9001\u5B9A\u7A3F", testId: "sup-import-intent-banner", children: "\u5DF2\u81EA\u52A8\u586B\u5165\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u539F\u6587\u5E76\u8FDB\u5165\u7EAA\u8981\u667A\u80FD\u8BC6\u6587\u7ACB\u9879\uFF0C\u8BF7\u6838\u5BF9\u63D0\u53D6\u7ED3\u679C\u5E76\u786E\u8BA4\u4E3B\u529E\u5F52\u53E3\u90E8\u95E8\u540E\u53D1\u5E03\u3002" }) : null,
         /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { className: "sup-kv-grid", children: [
           /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
             Combobox,
@@ -89041,23 +89791,68 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
             }
           ) }) : null
         ] }),
-        !importId ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
-          FileDropzone,
-          {
-            label: uploading ? "\u6B63\u5728\u4E0A\u4F20\u5E76\u89E3\u6790\u6587\u6863\u2026" : "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08.doc / .docx / .pdf\uFF09\u6216\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF09",
-            hint: "\u7EAA\u8981\u6216\u6279\u793A\u4EF6\u4E0A\u4F20\u540E\u5C06\u81EA\u52A8\u5168\u6587\u53BB\u566A\u5E76\u539F\u539F\u672C\u672C\u63D0\u53D6\u5019\u9009\u4E8B\u9879\uFF1BExcel \u53F0\u8D26\u81EA\u52A8\u8BC6\u522B\u8868\u5934",
-            accept: ".doc,.docx,.pdf,.xlsx,.xlsm",
-            disabled: uploading || extractBusy,
-            onFiles: handleUpload,
-            testId: "sup-import-dropzone"
-          }
-        ) : null,
+        !importId ? /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)(import_jsx_runtime51.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+              Segmented,
+              {
+                items: [
+                  { value: "file", label: "\u4E0A\u4F20\u516C\u6587 / \u53F0\u8D26\u6587\u4EF6" },
+                  { value: "text", label: "\u7EAA\u8981\u539F\u6587\u8BC6\u6587\u7ACB\u9879" }
+                ],
+                value: inputMode,
+                onChange: setInputMode,
+                testId: "sup-import-mode-switch"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime51.jsx)("span", { className: "q-subtle", children: "\u652F\u6301\u7535\u5B50\u516C\u6587 .doc / .docx / .pdf / .ofd\u3001\u626B\u63CF\u4EF6 PDF \u89C6\u89C9 OCR \u515C\u5E95\u4E0E Excel \u53F0\u8D26" })
+          ] }),
+          inputMode === "file" ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+            FileDropzone,
+            {
+              label: uploading ? "\u6B63\u5728\u4E0A\u4F20\u5E76\u89E3\u6790\u6587\u6863\uFF08\u542B\u626B\u63CF\u4EF6/OFD \u8BC6\u522B\uFF09\u2026" : "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08.doc / .docx / .pdf / .ofd\uFF09\u6216\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF09",
+              hint: "\u7535\u5B50\u516C\u6587\u4E0E\u626B\u63CF\u4EF6\u81EA\u52A8\u8C03\u7528\u5E73\u53F0\u5F00\u653E\u6587\u6863/\u89C6\u89C9 OCR \u670D\u52A1\u53BB\u566A\u63D0\u53D6\u539F\u6587\uFF1BExcel \u53F0\u8D26\u81EA\u52A8\u8BC6\u522B\u8868\u5934",
+              accept: ".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm",
+              disabled: uploading || extractBusy,
+              onFiles: handleUpload,
+              testId: "sup-import-dropzone"
+            }
+          ) : /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { className: "sup-section-card", "data-testid": "sup-import-minutes-panel", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(Field, { label: "\u7EAA\u8981\u6765\u6E90\u6807\u9898", children: /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+              Input,
+              {
+                value: minutesTitle,
+                onChange: (e2) => setMinutesTitle(e2.target.value),
+                placeholder: "\u5982\uFF1A\u516C\u53F8\u7B2C 12 \u5468\u5468\u4F8B\u4F1A\u7EAA\u8981\u5B9A\u7A3F",
+                "data-testid": "sup-import-minutes-title"
+              }
+            ) }),
+            /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+              Field,
+              {
+                label: "\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u5168\u6587",
+                required: true,
+                hint: "\u652F\u6301\u4ECE\u300C\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u300D\u4E00\u952E\u63A8\u9001\u5E26\u5165\u6216\u76F4\u63A5\u7C98\u8D34\u7EAA\u8981\u5B9A\u7A3F\u5168\u6587\uFF0C\u7CFB\u7EDF\u5C06\u4E00\u5B57\u4E0D\u843D\u62C6\u5206\u5019\u9009\u7763\u529E\u4E8B\u9879",
+                children: /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+                  Textarea,
+                  {
+                    mode: "read",
+                    value: minutesText,
+                    onChange: (e2) => setMinutesText(e2.target.value),
+                    placeholder: "\u7C98\u8D34\u4F1A\u8BAE\u7EAA\u8981\u5168\u6587\uFF08\u5982\uFF1A\u4F1A\u8BAE\u5F3A\u8C03\uFF0C\u4E00\u662F\u2026\u4E8C\u662F\u2026\uFF09",
+                    "data-testid": "sup-import-minutes-text"
+                  }
+                )
+              }
+            )
+          ] })
+        ] }) : null,
         extractBusy ? /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { className: "sup-branch-card", "data-testid": "sup-import-extracting", children: [
           /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime51.jsx)("span", { className: "q-spin", "aria-hidden": "true" }),
             /* @__PURE__ */ (0, import_jsx_runtime51.jsxs)("div", { children: [
               /* @__PURE__ */ (0, import_jsx_runtime51.jsx)("div", { style: { fontWeight: 600 }, children: "\u6B63\u5728\u667A\u80FD\u8BC6\u522B\u7763\u529E\u4E8B\u9879\u2026" }),
-              /* @__PURE__ */ (0, import_jsx_runtime51.jsx)("div", { className: "q-subtle", children: "\u7CFB\u7EDF\u5DF2\u5265\u79BB\u975E\u6587\u672C\u566A\u97F3\uFF0C\u6B63\u5728\u5BF9\u7167\u4E00\u4E8C\u4E09\u7EA7\u6807\u51C6\u5206\u7C7B\u8BCD\u5E93\u4E0E\u7EC4\u7EC7\u540D\u5F55\u539F\u539F\u672C\u672C\u63D0\u53D6\u4E8B\u9879\uFF0C\u8BF7\u7A0D\u5019" })
+              /* @__PURE__ */ (0, import_jsx_runtime51.jsx)("div", { className: "q-subtle", children: "\u7CFB\u7EDF\u5DF2\u5265\u79BB\u975E\u6587\u672C\u566A\u97F3\uFF0C\u6B63\u5728\u5BF9\u7167\u4E00\u4E8C\u4E09\u7EA7\u6807\u51C6\u5206\u7C7B\u8BCD\u5E93\u4E0E\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8\u539F\u539F\u672C\u672C\u63D0\u53D6\u4E8B\u9879\uFF0C\u8BF7\u7A0D\u5019" })
             ] })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(TableSkeleton, { rows: 3 })
@@ -89066,8 +89861,8 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
           InlineNotice,
           {
             tone: "danger",
-            title: "\u667A\u80FD\u8BC6\u522B\u672A\u80FD\u5B8C\u6210",
-            action: /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
+            title: "\u667A\u80FD\u8BC6\u522B\u6216\u6587\u6863\u89E3\u6790\u672A\u80FD\u5B8C\u6210",
+            action: importId ? /* @__PURE__ */ (0, import_jsx_runtime51.jsx)(
               Button,
               {
                 size: "sm",
@@ -89077,7 +89872,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
                 "data-testid": "sup-import-ai-extract",
                 children: "\u91CD\u65B0\u8BC6\u522B"
               }
-            ),
+            ) : null,
             children: extractErr
           }
         ) : null,
@@ -89109,6 +89904,7 @@ function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
                 background: "var(--q-bg)",
                 borderRadius: "var(--q-r-md)"
               },
+              "data-testid": "sup-import-preview-text",
               children: previewText
             }
           ) : null
@@ -90080,8 +90876,8 @@ function ShellInner({ t }) {
       EmptyState,
       {
         icon: "shield",
-        title: "\u7763\u529E\u4EC5\u5BF9\u63A5\u5165\u7EC4\u7EC7\u5F00\u653E",
-        desc: "\u5F53\u524D\u8D26\u53F7\u4E0D\u5C5E\u4E8E\u7763\u529E\u4E1A\u52A1\u951A\u5B9A\u7684\u7EC4\u7EC7\u8303\u56F4\uFF0C\u5982\u9700\u5F00\u901A\u6743\u9650\u8BF7\u8054\u7CFB\u7763\u529E\u7BA1\u7406\u5458\u3002"
+        title: "\u7763\u529E\u4EC5\u5BF9\u5DF2\u51C6\u5165\u6210\u5458\u5F00\u653E",
+        desc: "\u5F53\u524D\u8D26\u53F7\u672A\u5728\u7763\u529E\u6210\u5458\u51C6\u5165\u540D\u5355\u5185\uFF0C\u5982\u9700\u5F00\u901A\u6743\u9650\u8BF7\u8054\u7CFB\u7763\u529E\u7BA1\u7406\u5458\u5728\u300C\u6210\u5458\u4E0E\u6743\u9650\u300D\u4E2D\u914D\u7F6E\u6216\u6279\u91CF\u5BFC\u5165\u3002"
       }
     ) }) });
   }
@@ -90100,179 +90896,190 @@ function ShellInner({ t }) {
     return /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(TableSkeleton, { rows: 6 }) }) });
   }
   const headTitle = subView ? SUBVIEW_TITLES[subView] || roleProfile.homeTitle : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
-  return /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("div", { className: "sup-shell", "data-testid": "sup-panel", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("header", { className: "sup-head", "data-testid": "sup-sticky-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("div", { className: "sup-head__left", children: [
-        subView ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Button,
+  return /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)(
+    "div",
+    {
+      className: "sup-shell",
+      "data-testid": "sup-panel",
+      "data-drawer-open": activeTaskId ? "true" : void 0,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("header", { className: "sup-head", "data-testid": "sup-sticky-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("div", { className: "sup-head__left", children: [
+            subView ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "secondary",
+                icon: "arrowLeft",
+                onClick: () => setSubView(null),
+                "data-testid": "sup-back-home",
+                children: `\u8FD4\u56DE${roleProfile.homeTitle}`
+              }
+            ) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("h1", { className: "sup-head__title", children: headTitle }),
+            scopeName ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("span", { className: "sup-head__scope", children: scopeName }) : null,
+            !subView && roleProfile.patrolViews.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Segmented,
+              {
+                items: roleProfile.patrolViews,
+                value: activeMainView,
+                onChange: (v) => setPatrolView(v),
+                testId: "sup-patrol-switch"
+              }
+            ) : null,
+            !subView && roleProfile.showLeaderScopeSwitch && activeMainView === "cockpit" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Segmented,
+              {
+                items: [
+                  { value: "mine", label: "\u6211\u5206\u7BA1 / \u7275\u5934" },
+                  { value: "all", label: "\u5168\u516C\u53F8\u603B\u89C8" }
+                ],
+                value: leaderScopeMode || "mine",
+                onChange: setLeaderScopeMode,
+                testId: "sup-ck-leader-scope"
+              }
+            ) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("div", { className: "sup-head__right", children: [
+            roleProfile.canMReport ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: subView === "mreport" ? "secondary" : "ghost",
+                icon: "fileText",
+                onClick: () => setSubView((v) => v === "mreport" ? null : "mreport"),
+                "data-testid": "sup-view-mreport",
+                children: "\u5468\u6708\u62A5"
+              }
+            ) : null,
+            roleProfile.canConfig ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: subView === "config" ? "secondary" : "ghost",
+                icon: "sliders",
+                onClick: () => setSubView((v) => v === "config" ? null : "config"),
+                "data-testid": "sup-view-config",
+                children: "\u89C4\u5219\u914D\u7F6E"
+              }
+            ) : null,
+            roleProfile.canManageOrg ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: subView === "manage" ? "secondary" : "ghost",
+                icon: "users",
+                onClick: () => setSubView((v) => v === "manage" ? null : "manage"),
+                "data-testid": "sup-view-manage",
+                children: "\u7EC4\u7EC7\u4E0E\u6743\u9650"
+              }
+            ) : null,
+            roleProfile.canHelp ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "secondary",
+                icon: "help",
+                onClick: openQa,
+                "data-testid": "sup-qa-btn",
+                children: "\u7763\u529E\u52A9\u624B"
+              }
+            ) : null,
+            roleProfile.canCreateImport ? /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)(import_jsx_runtime54.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "secondary",
+                  icon: "upload",
+                  onClick: () => openImport({}),
+                  "data-testid": "sup-open-import",
+                  children: "\u5BFC\u5165\u7EAA\u8981/\u53F0\u8D26"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "primary",
+                  icon: "plus",
+                  onClick: () => openCreate(null),
+                  "data-testid": "sup-create",
+                  children: "\u65B0\u5EFA\u4EFB\u52A1"
+                }
+              )
+            ] }) : null
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("main", { className: `sup-body ${effectiveView === "cockpit" ? "sup-body--full" : ""}`.trim(), children: [
+          effectiveView === "ledger" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(LedgerView, {}) : null,
+          effectiveView === "dept" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(DeptHomeView, {}) : null,
+          effectiveView === "todo" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(TodoView, { onNavigateMReport: () => setSubView("mreport") }) : null,
+          effectiveView === "cockpit" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(CockpitView, {}) : null,
+          effectiveView === "mreport" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(MReportView, {}) : null,
+          effectiveView === "config" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(ConfigView, {}) : null,
+          effectiveView === "manage" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(OrgAdminView, {}) : null
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+          QaDrawer,
           {
-            size: "sm",
-            variant: "secondary",
-            icon: "arrowLeft",
-            onClick: () => setSubView(null),
-            "data-testid": "sup-back-home",
-            children: `\u8FD4\u56DE${roleProfile.homeTitle}`
+            open: qaOpen,
+            onClose: closeQa,
+            roleProfile,
+            effectiveView,
+            qaCtx: effectiveView === "cockpit" ? cockpitQaCtx : null,
+            onOpenTask: openTask
+          }
+        ),
+        activeMReportId ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+          MReportEditor,
+          {
+            reportId: activeMReportId,
+            me,
+            onClose: closeMReportEditor,
+            onSavedList: reload,
+            onOpenTask: openTask
           }
         ) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("h1", { className: "sup-head__title", children: headTitle }),
-        scopeName ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("span", { className: "sup-head__scope", children: scopeName }) : null,
-        !subView && roleProfile.patrolViews.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Segmented,
+        activeTaskId ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(TaskDrawer, { taskId: activeTaskId, onClose: closeTask }, activeTaskId) : null,
+        createState ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+          CreateDrawer,
           {
-            items: roleProfile.patrolViews,
-            value: activeMainView,
-            onChange: (v) => setPatrolView(v),
-            testId: "sup-patrol-switch"
+            open: Boolean(createState),
+            initialCategoryId: createState.categoryId,
+            onClose: closeCreate,
+            onSwitchImport: (cid) => {
+              closeCreate();
+              openImport({ categoryId: cid });
+            }
           }
         ) : null,
-        !subView && roleProfile.showLeaderScopeSwitch && activeMainView === "cockpit" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Segmented,
+        importState ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+          ImportDrawer,
           {
-            items: [
-              { value: "mine", label: "\u6211\u5206\u7BA1 / \u7275\u5934" },
-              { value: "all", label: "\u5168\u516C\u53F8\u603B\u89C8" }
-            ],
-            value: leaderScopeMode || "mine",
-            onChange: setLeaderScopeMode,
-            testId: "sup-ck-leader-scope"
+            open: Boolean(importState),
+            initialImportId: importState.importId,
+            initialCategoryId: importState.categoryId,
+            initialMinutesText: importState.initialMinutesText,
+            initialMinutesTitle: importState.initialMinutesTitle,
+            fromScenarioIntent: Boolean(importState.fromScenarioIntent),
+            onClose: closeImport
+          }
+        ) : null,
+        taskListModal ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
+          TaskListDrawer,
+          {
+            modal: taskListModal,
+            onClose: closeTaskList,
+            onOpenTask: openTask
           }
         ) : null
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("div", { className: "sup-head__right", children: [
-        roleProfile.canMReport ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Button,
-          {
-            size: "sm",
-            variant: subView === "mreport" ? "secondary" : "ghost",
-            icon: "fileText",
-            onClick: () => setSubView((v) => v === "mreport" ? null : "mreport"),
-            "data-testid": "sup-view-mreport",
-            children: "\u5468\u6708\u62A5"
-          }
-        ) : null,
-        roleProfile.canConfig ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Button,
-          {
-            size: "sm",
-            variant: subView === "config" ? "secondary" : "ghost",
-            icon: "sliders",
-            onClick: () => setSubView((v) => v === "config" ? null : "config"),
-            "data-testid": "sup-view-config",
-            children: "\u89C4\u5219\u914D\u7F6E"
-          }
-        ) : null,
-        roleProfile.canManageOrg ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Button,
-          {
-            size: "sm",
-            variant: subView === "manage" ? "secondary" : "ghost",
-            icon: "users",
-            onClick: () => setSubView((v) => v === "manage" ? null : "manage"),
-            "data-testid": "sup-view-manage",
-            children: "\u7EC4\u7EC7\u4E0E\u6743\u9650"
-          }
-        ) : null,
-        roleProfile.canHelp ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-          Button,
-          {
-            size: "sm",
-            variant: "secondary",
-            icon: "help",
-            onClick: openQa,
-            "data-testid": "sup-qa-btn",
-            children: "\u7763\u529E\u52A9\u624B"
-          }
-        ) : null,
-        roleProfile.canCreateImport ? /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)(import_jsx_runtime54.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "secondary",
-              icon: "upload",
-              onClick: () => openImport({}),
-              "data-testid": "sup-open-import",
-              children: "\u5BFC\u5165\u7EAA\u8981/\u53F0\u8D26"
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "primary",
-              icon: "plus",
-              onClick: () => openCreate(null),
-              "data-testid": "sup-create",
-              children: "\u65B0\u5EFA\u4EFB\u52A1"
-            }
-          )
-        ] }) : null
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("main", { className: `sup-body ${effectiveView === "cockpit" ? "sup-body--full" : ""}`.trim(), children: [
-      effectiveView === "ledger" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(LedgerView, {}) : null,
-      effectiveView === "dept" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(DeptHomeView, {}) : null,
-      effectiveView === "todo" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(TodoView, { onNavigateMReport: () => setSubView("mreport") }) : null,
-      effectiveView === "cockpit" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(CockpitView, {}) : null,
-      effectiveView === "mreport" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(MReportView, {}) : null,
-      effectiveView === "config" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(ConfigView, {}) : null,
-      effectiveView === "manage" ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(OrgAdminView, {}) : null
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-      QaDrawer,
-      {
-        open: qaOpen,
-        onClose: closeQa,
-        roleProfile,
-        effectiveView,
-        qaCtx: effectiveView === "cockpit" ? cockpitQaCtx : null,
-        onOpenTask: openTask
-      }
-    ),
-    activeMReportId ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-      MReportEditor,
-      {
-        reportId: activeMReportId,
-        me,
-        onClose: closeMReportEditor,
-        onSavedList: reload,
-        onOpenTask: openTask
-      }
-    ) : null,
-    activeTaskId ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(TaskDrawer, { taskId: activeTaskId, onClose: closeTask }, activeTaskId) : null,
-    createState ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-      CreateDrawer,
-      {
-        open: Boolean(createState),
-        initialCategoryId: createState.categoryId,
-        onClose: closeCreate,
-        onSwitchImport: (cid) => {
-          closeCreate();
-          openImport({ categoryId: cid });
-        }
-      }
-    ) : null,
-    importState ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-      ImportDrawer,
-      {
-        open: Boolean(importState),
-        initialImportId: importState.importId,
-        initialCategoryId: importState.categoryId,
-        onClose: closeImport
-      }
-    ) : null,
-    taskListModal ? /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
-      TaskListDrawer,
-      {
-        modal: taskListModal,
-        onClose: closeTaskList,
-        onOpenTask: openTask
-      }
-    ) : null
-  ] });
+      ]
+    }
+  );
 }
 function Panel({ t }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(QinghengRoot, { style: { height: "100%", overflowY: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(DataProvider, { children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(ShellInner, { t }) }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(QinghengRoot, { style: { height: "100%", width: "100%", maxWidth: "100%", minWidth: 0, overflowY: "auto", overflowX: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(DataProvider, { children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(ShellInner, { t }) }) });
 }
 
 // src/client.jsx

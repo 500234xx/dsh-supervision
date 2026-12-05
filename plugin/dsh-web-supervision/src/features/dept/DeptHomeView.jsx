@@ -20,6 +20,7 @@ import {
     daysUntil,
     FREQ_LABELS,
     getActiveCoopLagDepts,
+    isBranchEffectivelyDone,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
     MREPORT_STATUS_META,
@@ -152,17 +153,13 @@ export function DeptHomeView() {
             const myBrs = (t.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
             if (myBrs.length === 0) return false;
             const branchRisk = myBrs.some((b) => {
-                const bDone =
-                    b.line_status === 'line_completed' ||
-                    b.line_status === 'archived' ||
-                    (b.progress_pct != null && Number(b.progress_pct) >= 100);
-                if (bDone) return false;
-                if (b.deadline && b.deadline < today) return true;
+                if (isBranchEffectivelyDone(b, t)) return false;
+                if (b.overdue === true) return true;
                 if (b.report_status === '延期' || b.report_status === '滞后' || b.score === '未完成') return true;
                 return false;
             });
             if (branchRisk) return true;
-            if (myBrs.some((b) => b.kind === 'resp') && isTaskRespOverdue(t, today)) return true;
+            if (myBrs.some((b) => b.kind === 'resp') && isTaskRespOverdue(t)) return true;
             const lagNames = new Set(getActiveCoopLagDepts(t));
             if (myBrs.some((b) => b.kind === 'coop' && lagNames.has(deptNames[b.dept_id]))) return true;
             return false;
@@ -432,7 +429,6 @@ export function DeptHomeView() {
             {
                 key: 'actions',
                 title: '',
-                width: 124,
                 isActions: true,
                 alwaysShowActions: (row) => Boolean(row.held_info?.is_me || row.stage === 'active'),
                 render: (row) => {

@@ -6,7 +6,100 @@ import datetime
 import sqlalchemy as sa
 from sqlalchemy import text
 
-from app.db import _now_iso, date_str_cn, today_cn
+from app.db import _jload_list, _now_iso, _safe_date, date_str_cn, today_cn
+
+
+def evaluate_branch_state(
+    branch,
+    *,
+    task_stage: str,
+    today_iso: str | None = None,
+) -> dict:
+    """单一权威支线状态判定（已办结 / 超期）：仅以状态机 stage/line_status 与时限为准。"""
+    today_s = today_iso or today_cn().isoformat()
+    raw_status = str(branch.get("line_status") or "")
+    eff_status = "archived" if task_stage == "archived" else raw_status
+    done = task_stage == "archived" or raw_status in ("line_completed", "archived")
+    dl = str(branch.get("deadline") or "").strip()
+    overdue = bool((not done) and dl and _safe_date(dl) and dl < today_s)
+    return {
+        "done": done,
+        "overdue": overdue,
+        "line_status": eff_status,
+    }
+
+
+def evaluate_task_state(
+    task,
+    lines: list | None = None,
+    *,
+    dept_names: dict[int, str] | None = None,
+    today_iso: str | None = None,
+) -> dict:
+    """单一权威任务状态判定（已办结 / 主办超期 / 协办滞后），供驾驶舱、排行榜、问数、台账、导出同源复用。"""
+    today_s = today_iso or today_cn().isoformat()
+    stage = str(task.get("stage") or "")
+    done = stage == "archived"
+    t_dl = str(task.get("deadline") or "").strip()
+    t_lines = list(lines or [])
+    dmap = dept_names or {}
+
+    if done:
+        return {
+            "done": True,
+            "overdue": False,
+            "coop_lag": False,
+            "overdue_resp_depts": [],
+            "coop_lag_depts": [],
+        }
+
+    if t_lines:
+        overdue_resp: list[str] = []
+        coop_lag_depts: list[str] = []
+        has_uncompleted_resp = False
+        for line in t_lines:
+            st = evaluate_branch_state(line, task_stage=stage, today_iso=today_s)
+            kind = str(line.get("kind") or "resp")
+            did = line.get("dept_id")
+            dnm = (
+                (dmap.get(did) if did is not None else None)
+                or line.get("dept_name")
+                or line.get("dept_tag")
+                or (f"#{did}" if did is not None else "")
+            )
+            if kind == "resp":
+                if not st["done"]:
+                    has_uncompleted_resp = True
+                    if st["overdue"] and dnm and dnm not in overdue_resp:
+                        overdue_resp.append(dnm)
+            else:
+                if not st["done"] and st["overdue"] and dnm and dnm not in coop_lag_depts:
+                    coop_lag_depts.append(dnm)
+        overdue = bool(
+            len(overdue_resp) > 0
+            or (has_uncompleted_resp and t_dl and _safe_date(t_dl) and t_dl < today_s)
+        )
+        return {
+            "done": False,
+            "overdue": overdue,
+            "coop_lag": bool(coop_lag_depts),
+            "overdue_resp_depts": overdue_resp,
+            "coop_lag_depts": coop_lag_depts,
+        }
+
+    overdue_resp = _jload_list(task.get("overdue_resp_depts"))
+    coop_lag_depts = _jload_list(task.get("coop_lag_depts"))
+    overdue = bool(
+        len(overdue_resp) > 0
+        or (t_dl and _safe_date(t_dl) and t_dl < today_s)
+    )
+    return {
+        "done": False,
+        "overdue": overdue,
+        "coop_lag": bool(coop_lag_depts),
+        "overdue_resp_depts": overdue_resp,
+        "coop_lag_depts": coop_lag_depts,
+    }
 
 ROLE_LABELS: dict[str, str] = {
     "executor": "具体执行人",

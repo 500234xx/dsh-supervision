@@ -18,7 +18,9 @@ import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
 import {
     daysUntil,
     FREQ_LABELS,
+    isBranchEffectivelyDone,
     isTaskEffectivelyDone,
+    isTaskRespOverdue,
     resolveBranchStatusMeta,
     resolveTaskStatusMeta,
     todayIsoCn,
@@ -28,8 +30,8 @@ import { TodoGroup } from './TodoGroup.jsx';
 function isBranchRisk(branch, task, today) {
     if (!task || isTaskEffectivelyDone(task)) return false;
     if (branch) {
-        if (branch.line_status === 'line_completed' || branch.line_status === 'archived') return false;
-        if (branch.progress_pct != null && Number(branch.progress_pct) >= 100) return false;
+        if (isBranchEffectivelyDone(branch, task)) return false;
+        if (branch.overdue === true) return true;
         const dl = branch.deadline || task.deadline;
         if (dl) {
             const diff = daysUntil(dl, today);
@@ -38,6 +40,7 @@ function isBranchRisk(branch, task, today) {
         if (branch.report_status === '延期' || branch.report_status === '滞后') return true;
         return false;
     }
+    if (isTaskRespOverdue(task)) return true;
     if (task.deadline) {
         const diff = daysUntil(task.deadline, today);
         if (diff != null && diff <= 7) return true;

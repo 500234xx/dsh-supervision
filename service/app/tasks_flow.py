@@ -2,18 +2,22 @@
 
 import asyncio
 import base64
+import binascii
 import datetime
 import json
 import mimetypes
+import os
 import re
 import urllib.parse
 
 import sqlalchemy as sa
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
+    PRODUCT_NAME,
+    UNASSIGNED_DEPT_LABEL,
     _get_leader_policy,
     _has_company_view,
     _inspectors,
@@ -28,7 +32,6 @@ from app.auth_org import (
     _my_leader_depts,
     _my_supervisor_depts,
     _org_map,
-    _platform_directory,
     _real_names_map,
     _require_browser,
     _require_inspector,
@@ -50,13 +53,22 @@ from app.db import (
     generate_task_code,
     today_cn,
 )
-from app.doc_extract import NoTextExtracted, extract_text, is_doc_name, sanitize_filename
+from app.doc_extract import (
+    NoTextExtracted,
+    VisionOCRUnavailableError,
+    clean_extracted_text,
+    extract_text,
+    is_doc_name,
+    sanitize_filename,
+)
 from app.llm import LLMServiceError, llm_similar_tasks
 from app.task_actions import (
     ROLE_LABELS,
     build_my_actions,
     compute_held_detail,
     ensure_rectification_report,
+    evaluate_branch_state,
+    evaluate_task_state,
     period_bounds_for_date,
 )
 from app.xlsx_norm import normalize_xlsx
@@ -65,8 +77,9 @@ VALID_FREQS = ("weekly", "monthly", "quarterly")
 VALID_STATUSES = ("推进中", "已完成", "延期", "滞后")
 SCORE_TIERS = ("优秀", "良好", "合格", "未完成")
 
-# 国网信通部门常用简称映射表
-DEPT_ABBREV_MAP = {
+# 通用缺省部门简称规则词典（支持通过环境变量 DSH_SUP_DEPT_ABBREV_MAP / DSH_SUP_DEPT_SHORT_MAP
+# 或后台 sup_settings['dept_abbrev_map' | 'dept_short_map'] 动态覆盖，禁止绑定单一组织硬编码）
+_DEFAULT_DEPT_ABBREV_MAP: dict[str, str] = {
     "综合部": "综合管理部",
     "办公室": "综合管理部",
     "技发部": "技术发展部",
@@ -94,7 +107,7 @@ DEPT_ABBREV_MAP = {
     "通信运检中心": "通信建设运维中心",
 }
 
-DEPT_SHORT_MAP = {
+_DEFAULT_DEPT_SHORT_MAP: dict[str, str] = {
     "综合管理部": "综合部",
     "技术发展部": "技发部",
     "安全监察部": "安监部",
@@ -107,10 +120,83 @@ DEPT_SHORT_MAP = {
     "通信建设运维中心": "通信中心",
 }
 
+DEPT_ABBREV_MAP = _DEFAULT_DEPT_ABBREV_MAP
+DEPT_SHORT_MAP = _DEFAULT_DEPT_SHORT_MAP
 
-def shorten_dept_name(name: str) -> str:
+
+def _load_configured_mapping(
+    defaults: dict[str, str],
+    *,
+    env_key: str,
+    setting_key: str,
+    conn=None,
+) -> dict[str, str]:
+    """合并缺省规则词典、环境变量 JSON 覆盖与后台 sup_settings 运行时覆盖。"""
+    merged = dict(defaults)
+
+    def _apply_json(raw_val: str | None) -> None:
+        if not raw_val or not str(raw_val).strip():
+            return
+        try:
+            parsed = json.loads(str(raw_val))
+        except Exception:
+            return
+        if not isinstance(parsed, dict):
+            return
+        for k, v in parsed.items():
+            ck = str(k or "").strip()
+            if not ck:
+                continue
+            cv = str(v or "").strip()
+            if cv:
+                merged[ck] = cv
+            else:
+                merged.pop(ck, None)
+
+    _apply_json(os.environ.get(env_key))
+
+    def _read_db(c) -> str | None:
+        insp = sa.inspect(c)
+        if not insp.has_table("sup_settings"):
+            return None
+        return c.execute(
+            text("SELECT value FROM sup_settings WHERE key = :k LIMIT 1"),
+            {"k": setting_key},
+        ).scalar()
+
+    try:
+        if conn is not None:
+            _apply_json(_read_db(conn))
+        else:
+            with engine.connect() as c_new:
+                _apply_json(_read_db(c_new))
+    except Exception:
+        pass
+    return merged
+
+
+def get_dept_abbrev_map(*, conn=None) -> dict[str, str]:
+    return _load_configured_mapping(
+        _DEFAULT_DEPT_ABBREV_MAP,
+        env_key="DSH_SUP_DEPT_ABBREV_MAP",
+        setting_key="dept_abbrev_map",
+        conn=conn,
+    )
+
+
+def get_dept_short_map(*, conn=None) -> dict[str, str]:
+    return _load_configured_mapping(
+        _DEFAULT_DEPT_SHORT_MAP,
+        env_key="DSH_SUP_DEPT_SHORT_MAP",
+        setting_key="dept_short_map",
+        conn=conn,
+    )
+
+
+def shorten_dept_name(name: str, *, short_map: dict[str, str] | None = None) -> str:
     nm = str(name or "").strip()
-    return DEPT_SHORT_MAP.get(nm, nm)
+    smap = short_map if short_map is not None else get_dept_short_map()
+    return smap.get(nm, nm)
 
 
 def _find_task_by_code_or_display(conn, raw_ref: str):
@@ -132,28 +218,18 @@ def _find_task_by_code_or_display(conn, raw_ref: str):
     return None
 
 
-def build_dept_alias_lookup(org_depts: list[dict]) -> dict[str, int]:
-    """构建「全称 + ISC简称 + 国网常用简称 → dept_id」精确解析字典。"""
+def build_dept_alias_lookup(org_depts: list[dict], *, abbrev_map: dict[str, str] | None = None) -> dict[str, int]:
+    """构建「全称 + 可配置简称词典 → dept_id」精确解析字典（零依赖底座 orgs 组织树）。"""
     enabled = [d for d in org_depts if d.get("enabled", True)]
     all_d = enabled + [d for d in org_depts if not d.get("enabled", True)]
     by_name: dict[str, int] = {}
-    by_isc: dict[str, int] = {}
     for d in all_d:
         nm = (d.get("name") or "").strip()
         if nm and nm not in by_name:
             by_name[nm] = d["id"]
-        io = (d.get("isc_org_id") or "").strip()
-        if io:
-            by_isc[io] = d["id"]
 
-    pdir = _platform_directory() or {}
-    for o in pdir.get("orgs") or []:
-        oid = (o.get("bizorg_id") or "").strip()
-        short = (o.get("short_name") or "").strip()
-        if oid in by_isc and short and short not in by_name:
-            by_name[short] = by_isc[oid]
-
-    for abbr, full_nm in DEPT_ABBREV_MAP.items():
+    amap = abbrev_map if abbrev_map is not None else get_dept_abbrev_map()
+    for abbr, full_nm in amap.items():
         if full_nm in by_name and abbr not in by_name:
             by_name[abbr] = by_name[full_nm]
     return by_name
@@ -301,35 +377,46 @@ def _task_visible(
     people: set[str] | None = None,
     is_principal: bool | None = None,
     is_admin_view: bool | None = None,
+    *,
+    leader_depts: set[int] | None = None,
+    member_depts: set[int] | None = None,
+    has_company_view: bool | None = None,
+    has_task_leadership: bool | None = None,
+    leader_policy: dict | None = None,
 ) -> bool:
     """可见范围：主要负责人(大领导)/特批全局领导/督办专责/管理员全见；分管/牵头领导默认仅见分管部门与本人干系任务（可配全局视野开关）。"""
     if username in inspectors:
         return True
     if is_principal if is_principal is not None else _is_principal(username):
         return True
-    if is_admin_view is not None:
-        if is_admin_view:
+    if is_admin_view is True:
+        return True
+    if has_company_view is not None:
+        if has_company_view:
+            return True
+    elif is_admin_view is None:
+        if _has_company_view(username):
             return True
     else:
-        try:
-            if _has_company_view(username):
-                return True
-        except Exception:
-            pass
-    my_ldr_depts = _my_leader_depts(username)
+        pol_check = leader_policy if leader_policy is not None else _get_leader_policy()
+        if username in (pol_check.get("global_view_leaders") or []):
+            return True
+    my_ldr_depts = leader_depts if leader_depts is not None else _my_leader_depts(username)
+    my_mem_depts = member_depts if member_depts is not None else _user_member_depts(username)
     depts = involved if involved is not None else ({task["dept_id"]} if task["dept_id"] else set())
-    if depts & (dept_roles_of | _user_member_depts(username) | my_ldr_depts):
+    if depts & (dept_roles_of | my_mem_depts | my_ldr_depts):
         return True
     if people and username in people:
         return True
     if username in _task_people(task):
         return True
-    if my_ldr_depts or _has_task_leadership(username):
-        try:
-            if _get_leader_policy().get("allow_company_view"):
-                return True
-        except Exception:
-            pass
+    pol = leader_policy if leader_policy is not None else _get_leader_policy()
+    if pol.get("allow_company_view"):
+        is_ldr = bool(my_ldr_depts) or (
+            has_task_leadership if has_task_leadership is not None else _has_task_leadership(username)
+        )
+        if is_ldr:
+            return True
     return False
 
 
@@ -411,21 +498,14 @@ def recompute_task_aggregates(
     else:
         main_deadline = max(resp_deadlines) if resp_deadlines else ""
 
-    overdue_resp: list[str] = []
-    coop_lag: list[str] = []
-    if task["stage"] != "archived":
-        for l in resp_lines:
-            dl = _safe_date(l["deadline"])
-            if dl and dl.isoformat() < today_iso and l["line_status"] not in ("line_completed", "archived"):
-                dnm = dept_names.get(l["dept_id"], f"#{l['dept_id']}")
-                if dnm not in overdue_resp:
-                    overdue_resp.append(dnm)
-        for l in coop_lines:
-            dl = _safe_date(l["deadline"])
-            if dl and dl.isoformat() < today_iso and l["line_status"] not in ("line_completed", "archived"):
-                dnm = dept_names.get(l["dept_id"], f"#{l['dept_id']}")
-                if dnm not in coop_lag:
-                    coop_lag.append(dnm)
+    task_state = evaluate_task_state(
+        {**dict(task), "deadline": main_deadline},
+        lines,
+        dept_names=dept_names,
+        today_iso=today_iso,
+    )
+    overdue_resp = task_state["overdue_resp_depts"]
+    coop_lag = task_state["coop_lag_depts"]
 
     if task["stage"] == "archived":
         main_status = "已完成"
@@ -960,6 +1040,23 @@ def trigger_completion_convergence(conn, task_id: int, report_id: int | None = N
         recompute_task_aggregates(conn, task_id)
 
 
+def _attachment_limits() -> tuple[int, int]:
+    """动态读取单次附件数量与单文件字节上限（支持环境变量配置，默认 10 个 / 10MB）。"""
+    def _pos_int(env_key: str, default: int) -> int:
+        raw = (os.environ.get(env_key) or "").strip()
+        if not raw:
+            return default
+        try:
+            val = int(raw)
+            return val if val > 0 else default
+        except ValueError:
+            return default
+
+    max_files = _pos_int("DSH_SUP_ATTACHMENT_MAX_FILES", 10)
+    max_bytes = _pos_int("DSH_SUP_ATTACHMENT_MAX_BYTES", 10 * 1024 * 1024)
+    return max_files, max_bytes
+
+
 def _save_attachments(
     conn,
     *,
@@ -970,25 +1067,45 @@ def _save_attachments(
     attachments: list | None,
     uploaded_by: str,
 ) -> list[dict]:
+    max_files, max_bytes = _attachment_limits()
+    valid_items = [
+        att
+        for att in (attachments or [])
+        if isinstance(att, dict)
+        and str(att.get("file_name") or "").strip()
+        and str(att.get("file_data") or "").strip()
+    ]
+    if len(valid_items) > max_files:
+        raise HTTPException(
+            status_code=400,
+            detail=f"单次最多上传 {max_files} 个附件（当前提交 {len(valid_items)} 个）",
+        )
+
     saved = []
-    for att in attachments or []:
-        if not isinstance(att, dict):
-            continue
-        raw_fn = str(att.get("file_name") or att.get("filename") or "").strip()
-        fdata = str(att.get("file_data") or att.get("data_base64") or "").strip()
-        if not raw_fn or not fdata:
-            continue
+    for att in valid_items:
+        raw_fn = str(att.get("file_name") or "").strip()
+        fdata = str(att.get("file_data") or "").strip()
         fname = sanitize_filename(raw_fn, "attachment")
         if "," in fdata and fdata.startswith("data:"):
-            fdata = fdata.split(",", 1)[1]
-        mime = str(att.get("mime_type") or att.get("content_type") or "").strip()
+            fdata = fdata.split(",", 1)[1].strip()
+        mime = str(att.get("mime_type") or "").strip()
         if not mime:
             mime = mimetypes.guess_type(fname)[0] or "application/octet-stream"
+        clean_b64 = re.sub(r"\s+", "", fdata)
         try:
-            raw_bytes = base64.b64decode(fdata)
-            fsize = len(raw_bytes)
-        except Exception:
-            fsize = 0
+            raw_bytes = base64.b64decode(clean_b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"附件「{fname}」内容不是合法的 Base64 编码",
+            ) from exc
+        fsize = len(raw_bytes)
+        if fsize > max_bytes:
+            limit_mb = round(max_bytes / (1024 * 1024), 2)
+            raise HTTPException(
+                status_code=413,
+                detail=f"附件「{fname}」体积超限（单文件上限 {limit_mb:g} MB）",
+            )
         aid = conn.execute(
             text(
                 "INSERT INTO sup_attachments"
@@ -1003,7 +1120,7 @@ def _save_attachments(
                 "fn": fname,
                 "mt": mime,
                 "fs": fsize,
-                "fd": fdata,
+                "fd": clean_b64,
                 "u": uploaded_by,
             },
         ).scalar()
@@ -1024,9 +1141,7 @@ def _attachments_by_entity(conn, task_id: int) -> dict[tuple[str, int], list[dic
         out.setdefault((r["entity_type"], r["entity_id"]), []).append(
             {
                 "id": r["id"],
-                "filename": r["file_name"],
                 "file_name": r["file_name"],
-                "content_type": r["mime_type"],
                 "mime_type": r["mime_type"],
                 "url": f"/api/supervision/attachments/{r['id']}",
                 "file_size": r["file_size"],
@@ -1084,13 +1199,14 @@ def _has_task_execution(username: str) -> bool:
 
 
 def sup_me(request: Request):
-    """返回当前登录人全量督办业务身份快照（含两级领导视野配置与默认任务下达领导）。"""
+    """返回当前登录人全量督办业务身份快照（含两级领导视野配置、默认任务下达领导与动态平台品牌）。"""
     name, err = _require_user(request)
     if err:
         return err
     pol = _get_leader_policy()
     return {
         "username": name,
+        "product_name": PRODUCT_NAME,
         "inspector": _is_inspector(name),
         "principal": _is_principal(name),
         "platform_admin": _is_admin(name),
@@ -1109,7 +1225,7 @@ def sup_me(request: Request):
 
 
 def sup_depts(request: Request):
-    """承办部门及三角色快照（已登录用户可读，供立项多选与人员回显）。"""
+    """业务归口部门及三角色快照（已登录用户可读，供立项多选与人员回显）。"""
     _, err = _require_user(request)
     if err:
         return err
@@ -1119,6 +1235,8 @@ def sup_depts(request: Request):
             {
                 "id": d["id"],
                 "name": d["name"],
+                "unit_tag": d.get("unit_tag") or d.get("company_name") or "",
+                "dept_tag": d.get("dept_tag") or d["name"],
                 "enabled": d["enabled"],
                 "roles": d["roles"],
                 "members": d.get("members") or [],
@@ -1129,6 +1247,8 @@ def sup_depts(request: Request):
         "inspectors": org["inspectors"],
         "default_issue_leaders": org.get("default_issue_leaders") or [],
         "leader_policy": org.get("leader_policy") or {},
+        "unassigned_dept_label": UNASSIGNED_DEPT_LABEL,
+        "product_name": PRODUCT_NAME,
     }
 
 
@@ -1139,6 +1259,9 @@ def _serialize_task_row(
     held_by: str | None = None,
     held_label: str | None = None,
     held_info: dict | None = None,
+    *,
+    dept_names: dict[int, str] | None = None,
+    today_iso: str | None = None,
 ) -> dict:
     cat = cat_map.get(r["category_id"]) or {}
     cat_cfg = cat.get("config") if isinstance(cat.get("config"), dict) else _jload_dict(cat.get("config"))
@@ -1146,6 +1269,9 @@ def _serialize_task_row(
     allow_lead = cat_fields.get("lead_leader", True) is not False
     allow_issue = cat_fields.get("issue_leader", True) is not False
     allow_pct = cat_fields.get("progress_pct", True) is not False
+    dmap = dept_names or {}
+    today_s = today_iso or today_cn().isoformat()
+    task_state = evaluate_task_state(r, lines, dept_names=dmap, today_iso=today_s)
 
     resp_lines = [l for l in lines if l["kind"] == "resp"]
     coop_lines = [l for l in lines if l["kind"] == "coop"]
@@ -1177,6 +1303,31 @@ def _serialize_task_row(
         issue_leaders = _jload_list(r.get("issue_leaders"))
         if not issue_leaders and r.get("issue_leader"):
             issue_leaders = [r["issue_leader"]]
+
+    branches_summary = []
+    for l in lines:
+        b_st = evaluate_branch_state(l, task_stage=r["stage"], today_iso=today_s)
+        branches_summary.append(
+            {
+                "dept_id": l["dept_id"],
+                "dept_name": dmap.get(l["dept_id"], f"#{l['dept_id']}"),
+                "kind": l["kind"],
+                "line_status": b_st["line_status"],
+                "done": b_st["done"],
+                "overdue": b_st["overdue"],
+                "executor": l["executor"],
+                "dept_head": l.get("dept_head") or "",
+                "dept_admin": l.get("dept_admin") or "",
+                "lead_leaders": line_leaders(l) if allow_lead else [],
+                "standard": l.get("standard") or l.get("accept_criteria") or "",
+                "progress_note": l.get("progress_note") or "",
+                "deadline": l["deadline"] or "",
+                "freq": l["freq"] or "weekly",
+                "progress_pct": l["progress_pct"] if allow_pct else None,
+                "report_status": l["report_status"] or "推进中",
+                "score": l["score"],
+            }
+        )
 
     return {
         "id": r["id"],
@@ -1217,9 +1368,12 @@ def _serialize_task_row(
         "progress_pct": r.get("progress_pct") if allow_pct else None,
         "resp_progress_pct": r.get("progress_pct") if allow_pct else None,
         "coop_progress_pct": r.get("coop_progress_pct") if allow_pct else None,
-        "overdue_resp_depts": _jload_list(r.get("overdue_resp_depts")),
-        "coop_lag_depts": _jload_list(r.get("coop_lag_depts")),
-        "lagging_coop_depts": _jload_list(r.get("coop_lag_depts")),
+        "done": task_state["done"],
+        "overdue": task_state["overdue"],
+        "coop_lag": task_state["coop_lag"],
+        "overdue_resp_depts": task_state["overdue_resp_depts"],
+        "coop_lag_depts": task_state["coop_lag_depts"],
+        "lagging_coop_depts": task_state["coop_lag_depts"],
         "status": r["status"] or "推进中",
         "stage": r["stage"],
         "score": r["score"],
@@ -1244,30 +1398,12 @@ def _serialize_task_row(
             "action": held_label or "",
             "is_me": False,
         },
-        "branches_summary": [
-            {
-                "dept_id": l["dept_id"],
-                "kind": l["kind"],
-                "line_status": l["line_status"],
-                "executor": l["executor"],
-                "dept_head": l.get("dept_head") or "",
-                "dept_admin": l.get("dept_admin") or "",
-                "lead_leaders": line_leaders(l) if allow_lead else [],
-                "standard": l.get("standard") or l.get("accept_criteria") or "",
-                "progress_note": l.get("progress_note") or "",
-                "deadline": l["deadline"] or "",
-                "freq": l["freq"] or "weekly",
-                "progress_pct": l["progress_pct"] if allow_pct else None,
-                "report_status": l["report_status"] or "推进中",
-                "score": l["score"],
-            }
-            for l in lines
-        ],
+        "branches_summary": branches_summary,
     }
 
 
 def sup_tasks(request: Request):
-    """查询当前用户可见范围内的督办任务列表。"""
+    """查询当前用户可见范围内的督办任务列表（预计算权限上下文消除 N+1，返回唯一状态口径与统计口径汇总）。"""
     name, err = _require_user(request)
     if err:
         return err
@@ -1275,7 +1411,25 @@ def sup_tasks(request: Request):
     is_prin = _is_principal(name)
     is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = _my_dept_roles(name)
+    leader_policy = _get_leader_policy()
+    has_comp_view = bool(
+        (name in inspectors)
+        or is_prin
+        or is_adm
+        or (name in (leader_policy.get("global_view_leaders") or []))
+    )
+    my_leader_depts = set() if has_comp_view else _my_leader_depts(name)
+    my_member_depts = set() if has_comp_view else _user_member_depts(name)
+    has_tsk_ldr = (
+        False
+        if has_comp_view
+        else (
+            bool(my_leader_depts)
+            or (bool(leader_policy.get("allow_company_view")) and _has_task_leadership(name))
+        )
+    )
     real_names = _real_names_map()
+    today_iso = today_cn().isoformat()
     cat_id = request.query_params.get("category_id")
     inc = request.query_params.get("included")
     stage_filter = (request.query_params.get("stage") or "").strip()
@@ -1301,6 +1455,11 @@ def sup_tasks(request: Request):
     with engine.connect() as conn:
         rows = conn.execute(text(sql), params).mappings().all()
         cats = conn.execute(text("SELECT id, name, code, config FROM sup_categories")).mappings().all()
+        dept_rows = (
+            conn.execute(text("SELECT id, name FROM departments")).all()
+            if sa.inspect(conn).has_table("departments")
+            else []
+        )
         line_rows = conn.execute(
             text(
                 "SELECT * FROM sup_task_depts"
@@ -1318,6 +1477,7 @@ def sup_tasks(request: Request):
         ).mappings().all()
 
     cat_map = {c["id"]: dict(c) for c in cats}
+    dept_names = {r.id: r.name for r in dept_rows}
     lines_by_task: dict[int, list] = {}
     for lr in line_rows:
         lines_by_task.setdefault(lr["task_id"], []).append(lr)
@@ -1334,7 +1494,19 @@ def sup_tasks(request: Request):
         involved = {l["dept_id"] for l in t_lines}
         ppl = _task_people(r, t_lines)
         if not _task_visible(
-            r, name, inspectors, dept_roles_of, involved, ppl, is_principal=is_prin, is_admin_view=is_adm
+            r,
+            name,
+            inspectors,
+            dept_roles_of,
+            involved,
+            ppl,
+            is_principal=is_prin,
+            is_admin_view=is_adm,
+            leader_depts=my_leader_depts,
+            member_depts=my_member_depts,
+            has_company_view=has_comp_view,
+            has_task_leadership=has_tsk_ldr,
+            leader_policy=leader_policy,
         ):
             continue
         held, held_lbl, held_info = compute_held_detail(
@@ -1347,7 +1519,14 @@ def sup_tasks(request: Request):
             inspectors=inspectors,
         )
         serialized = _serialize_task_row(
-            r, cat_map, t_lines, held_by=held, held_label=held_lbl, held_info=held_info
+            r,
+            cat_map,
+            t_lines,
+            held_by=held,
+            held_label=held_lbl,
+            held_info=held_info,
+            dept_names=dept_names,
+            today_iso=today_iso,
         )
         if kw_filter:
             hay = " ".join(
@@ -1366,7 +1545,15 @@ def sup_tasks(request: Request):
             if kw_filter not in hay:
                 continue
         out.append(serialized)
-    return {"tasks": out}
+    included_cnt = sum(1 for t in out if t["included"])
+    return {
+        "tasks": out,
+        "summary": {
+            "total": len(out),
+            "included": included_cnt,
+            "excluded": len(out) - included_cnt,
+        },
+    }
 
 
 def _linked_tasks_for_code(conn, code: str) -> list[dict]:
@@ -1728,8 +1915,10 @@ def sup_task_detail(task_id: int, request: Request):
         if rp["status"] in ("open", "flow") and rp["dept_id"] is not None
     }
     today_d = today_cn()
+    today_iso = today_d.isoformat()
     dept_lines = []
     for l in lines:
+        b_st = evaluate_branch_state(l, task_stage=r["stage"], today_iso=today_iso)
         l_reps = reps_by_dept.get(l["dept_id"], [])
         cur_rep = _serialize_rep(l_reps[-1], l) if l_reps else None
         flow_rp_raw = next((rp for rp in reversed(l_reps) if rp["status"] == "flow"), None)
@@ -1775,8 +1964,10 @@ def sup_task_detail(task_id: int, request: Request):
                 "dept_id": l["dept_id"],
                 "dept_name": dept_names.get(l["dept_id"], f"#{l['dept_id']}"),
                 "kind": l["kind"],
-                "line_status": l["line_status"],
-                "status": l["line_status"],
+                "line_status": b_st["line_status"],
+                "status": b_st["line_status"],
+                "done": b_st["done"],
+                "overdue": b_st["overdue"],
                 "dept_admin": l["dept_admin"] or "",
                 "supervisor_head": l.get("supervisor_head") or "",
                 "dept_head": l["dept_head"] or "",
@@ -1853,6 +2044,8 @@ def sup_task_detail(task_id: int, request: Request):
         held_by=held_by,
         held_label=held_label,
         held_info=held_info,
+        dept_names=dept_names,
+        today_iso=today_iso,
     )
 
     steps_out = [
@@ -2910,6 +3103,19 @@ def _sync_plan_similar_links(
         return
     if not similar_codes and not replace_existing:
         return
+    leader_policy = _get_leader_policy(conn=conn)
+    has_comp = bool(
+        (actor in inspectors_set)
+        or is_prin_actor
+        or (actor in (leader_policy.get("global_view_leaders") or []))
+    )
+    actor_ldr_depts = set() if has_comp else _my_leader_depts(actor)
+    actor_mem_depts = set() if has_comp else _user_member_depts(actor)
+    has_tsk_ldr = (
+        False
+        if has_comp
+        else (bool(actor_ldr_depts) or (bool(leader_policy.get("allow_company_view")) and _has_task_leadership(actor)))
+    )
     wanted_pairs: set[tuple[str, str]] = set()
     for oc in similar_codes:
         oc_str = str(oc or "").strip()
@@ -2926,6 +3132,11 @@ def _sync_plan_similar_links(
                 {ol["dept_id"] for ol in o_lines},
                 _task_people(other_t, o_lines),
                 is_principal=is_prin_actor,
+                leader_depts=actor_ldr_depts,
+                member_depts=actor_mem_depts,
+                has_company_view=has_comp,
+                has_task_leadership=has_tsk_ldr,
+                leader_policy=leader_policy,
             ):
                 ca, cb = sorted((task["code"], other_t["code"]))
                 wanted_pairs.add((ca, cb))
@@ -4568,14 +4779,13 @@ async def sup_assess_create(task_id: int, request: Request):
         body = await request.json()
         note = str(body.get("note") or "").strip()
         attachments = body.get("attachments") or []
-        file_name = str(body.get("file_name") or body.get("filename") or "").strip() or None
-        file_data = body.get("file_data") or body.get("data_base64") or None
+        file_name = str(body.get("file_name") or "").strip() or None
+        file_data = body.get("file_data") or None
+        mime_type = body.get("mime_type") or None
         if not file_data and attachments and isinstance(attachments[0], dict):
-            file_name = str(
-                attachments[0].get("file_name") or attachments[0].get("filename") or ""
-            ).strip() or None
-            file_data = attachments[0].get("file_data") or attachments[0].get("data_base64")
-            mime_type = attachments[0].get("mime_type") or attachments[0].get("content_type")
+            file_name = str(attachments[0].get("file_name") or "").strip() or None
+            file_data = attachments[0].get("file_data")
+            mime_type = attachments[0].get("mime_type")
     if not note:
         return JSONResponse({"error": "请填写任务考核说明"}, status_code=400)
     if not file_name or not file_data:
@@ -5682,16 +5892,15 @@ def sup_todos(request: Request):
 
 
 def _build_user_alias_lookup() -> dict[str, str]:
-    """构建「真实姓名 / 账号 → username」映射，支持台账 Excel 导出姓名后无损回导解析。"""
+    """构建「真实姓名 / 账号 → username」映射（融合底座实名名录与督办成员表 display_name），支持台账 Excel 回导解析。"""
     lookup: dict[str, str] = {}
-    pdir = _platform_directory() or {}
-    for u in pdir.get("users") or []:
-        un = str(u.get("username") or "").strip()
-        rn = str(u.get("real_name") or "").strip()
-        if un:
-            lookup[un] = un
-        if rn and un and rn not in lookup:
-            lookup[rn] = un
+    for un, rn in _real_names_map().items():
+        clean_u = str(un or "").strip()
+        clean_rn = str(rn or "").strip()
+        if clean_u:
+            lookup[clean_u] = clean_u
+        if clean_rn and clean_u and clean_rn not in lookup:
+            lookup[clean_rn] = clean_u
     return lookup
 
 
@@ -5861,28 +6070,62 @@ def _extract_structured_sheet_candidates(
 
 
 async def sup_import_create(request: Request):
-    """上传周月会纪要（Word/PDF）、领导批示件或重点任务台账（Excel）。"""
+    """上传周月会纪要（Word/PDF/OFD/扫描件）、领导批示件、重点任务台账（Excel），或接收跨场景智能会议纪要定稿正文。"""
     actor, err = _require_inspector(request)
     if err:
         return err
-    form = await request.form()
-    f = form.get("file")
+
+    ctype = (request.headers.get("content-type") or "").lower()
+    raw_text_override: str | None = None
+    f = None
+    fname = "import_file"
+    raw_cat_id = None
+
+    if "application/json" in ctype:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "请求体须为 JSON 对象"}, status_code=400)
+        raw_cat_id = body.get("category_id")
+        raw_text_override = str(body.get("text") or body.get("content") or body.get("minutes") or "").strip()
+        fname = sanitize_filename(body.get("filename") or body.get("title") or "智能会议纪要定稿.md", "minutes_intent.md")
+        if not fname.lower().endswith((".md", ".txt", ".docx", ".pdf", ".ofd")):
+            fname = f"{fname}.md"
+        if not raw_text_override:
+            return JSONResponse({"error": "纪要文本内容不能为空"}, status_code=400)
+    else:
+        form = await request.form()
+        raw_cat_id = form.get("category_id")
+        f = form.get("file")
+        form_text = str(form.get("text") or "").strip()
+        if f is None or not getattr(f, "filename", ""):
+            if form_text:
+                raw_text_override = form_text
+                fname = sanitize_filename(form.get("filename") or "智能会议纪要定稿.md", "minutes_intent.md")
+            else:
+                return JSONResponse({"error": "请上传文件或填入纪要正文"}, status_code=400)
+        else:
+            fname = sanitize_filename(f.filename, "import_file")
+
     try:
-        cat_id = int(form.get("category_id"))
+        cat_id = int(raw_cat_id)
     except (TypeError, ValueError):
         return JSONResponse({"error": "请选择导入目标任务类别"}, status_code=400)
-    if f is None or not getattr(f, "filename", ""):
-        return JSONResponse({"error": "请上传文件"}, status_code=400)
 
-    data = await f.read()
-    fname = sanitize_filename(f.filename, "import_file")
-    if is_doc_name(fname):
+    if raw_text_override is not None:
         kind, source = "doc", "upload"
+        data = b""
+    elif is_doc_name(fname):
+        kind, source = "doc", "upload"
+        data = await f.read()
     elif fname.lower().endswith((".xlsx", ".xlsm")):
         kind, source = "sheet", "sheet"
+        data = await f.read()
     else:
         return JSONResponse(
-            {"error": "不支持的文件格式，请上传 .docx / .pdf 纪要批示件或 .xlsx 台账"},
+            {"error": "不支持的文件格式，请上传 .doc / .docx / .pdf / .ofd 纪要批示件或 .xlsx 台账"},
             status_code=400,
         )
 
@@ -5896,22 +6139,34 @@ async def sup_import_create(request: Request):
 
     auto_cands: list[dict] = []
     if kind == "doc":
-        try:
-            text_body = extract_text(fname, data)
-        except NoTextExtracted:
-            return JSONResponse(
-                {"error": "未能从文件中提取出有效文本内容（可能为纯图片或扫描件），请上传含可提取文字的 Word/PDF 文档"},
-                status_code=422,
-            )
-        except Exception as exc:
-            return JSONResponse(
-                {"error": f"文档解析失败：{exc}"},
-                status_code=400,
-            )
+        if raw_text_override is not None:
+            text_body = clean_extracted_text(raw_text_override)
+            if not text_body:
+                return JSONResponse({"error": "纪要正文去噪后无有效文字，请补充内容后重试"}, status_code=422)
+        else:
+            try:
+                text_body = await asyncio.to_thread(extract_text, fname, data)
+            except VisionOCRUnavailableError as exc:
+                return JSONResponse({"error": str(exc)}, status_code=503)
+            except NoTextExtracted:
+                return JSONResponse(
+                    {
+                        "error": (
+                            "未能从文件中提取出有效文本内容（可能为纯图片/扫描件且平台外部视觉 OCR 未启用），"
+                            "请检查平台视觉识别服务或上传含文字层的文档"
+                        )
+                    },
+                    status_code=422,
+                )
+            except Exception as exc:
+                return JSONResponse(
+                    {"error": f"文档解析失败：{exc}"},
+                    status_code=400,
+                )
         normalized = {"kind": "doc", "text": text_body}
     else:
         try:
-            sheets = normalize_xlsx(data)
+            sheets = await asyncio.to_thread(normalize_xlsx, data)
         except Exception as exc:
             return JSONResponse({"error": f"Excel 表格读取失败：{exc}"}, status_code=400)
         if not sheets:

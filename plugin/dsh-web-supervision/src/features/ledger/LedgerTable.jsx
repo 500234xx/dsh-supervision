@@ -100,6 +100,12 @@ export function LedgerTable({
                                         <span>{cls}</span>
                                     </>
                                 ) : null}
+                                {row.included === false ? (
+                                    <>
+                                        <span>·</span>
+                                        <span>未计入统计</span>
+                                    </>
+                                ) : null}
                             </div>
                         </div>
                     );
@@ -179,7 +185,6 @@ export function LedgerTable({
             {
                 key: 'actions',
                 title: '',
-                width: 92,
                 isActions: true,
                 alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
                 render: (row) => {

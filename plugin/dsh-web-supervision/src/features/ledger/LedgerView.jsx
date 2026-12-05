@@ -5,19 +5,18 @@ import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
 import { displayCode, taskMatchesDept } from '../../lib/helpers.js';
 import {
-    getActiveCoopLagDepts,
+    isTaskCoopLag,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
-    todayIsoCn,
 } from '../../lib/status.js';
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
 
-function isRiskTask(task, today) {
+function isRiskTask(task) {
     if (isTaskEffectivelyDone(task)) return false;
-    if (isTaskRespOverdue(task, today)) return true;
-    if (getActiveCoopLagDepts(task).length > 0) return true;
+    if (isTaskRespOverdue(task)) return true;
+    if (isTaskCoopLag(task)) return true;
     return task.status === '延期' || task.status === '滞后';
 }
 
@@ -51,7 +50,6 @@ export function LedgerView() {
 
     const isInspector = Boolean(me?.inspector);
     const canBatchDelete = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
-    const today = todayIsoCn();
 
     const todoTaskIds = useMemo(
         () => new Set((todos || []).map((td) => td.task_id).filter(Boolean)),
@@ -84,26 +82,41 @@ export function LedgerView() {
         let risk = 0;
         let mine = 0;
         let archived = 0;
+        let included = 0;
+        let excluded = 0;
         for (const t of deptScopedTasks) {
-            if (t.stage === 'pending_accept') pendingAccept += 1;
+            if (t.included === false) excluded += 1;
+            else included += 1;
+            if (isTaskEffectivelyDone(t)) archived += 1;
+            else if (t.stage === 'pending_accept') pendingAccept += 1;
             else if (t.stage === 'active') active += 1;
-            else if (t.stage === 'archived') archived += 1;
-            if (isRiskTask(t, today)) risk += 1;
+            if (isRiskTask(t)) risk += 1;
             if (todoTaskIds.has(t.id) || t.held_info?.is_me) mine += 1;
         }
         return {
             all: deptScopedTasks.length,
+            included,
+            excluded,
             pendingAccept,
             active,
             risk,
             mine,
             archived,
         };
-    }, [deptScopedTasks, today, todoTaskIds]);
+    }, [deptScopedTasks, todoTaskIds]);
 
     const metricItems = useMemo(
         () => [
-            { key: 'all', label: '全部', value: statusCounts.all, testId: 'sup-ledger-kpi-all' },
+            {
+                key: 'all',
+                label: '全部',
+                value: statusCounts.all,
+                sub:
+                    statusCounts.excluded > 0
+                        ? `已计入统计 ${statusCounts.included} · 未计入 ${statusCounts.excluded}`
+                        : `已计入统计 ${statusCounts.included}`,
+                testId: 'sup-ledger-kpi-all',
+            },
             { key: 'pending_accept', label: '待承接', value: statusCounts.pendingAccept, testId: 'sup-ledger-kpi-pending' },
             { key: 'active', label: '推进中', value: statusCounts.active, tone: 'brand', testId: 'sup-ledger-kpi-active' },
             { key: 'risk', label: '超期 / 滞后', value: statusCounts.risk, tone: 'danger', testId: 'sup-ledger-kpi-risk' },
@@ -117,12 +130,12 @@ export function LedgerView() {
         return deptScopedTasks.filter((t) => {
             if (statusTab === 'pending_accept') return t.stage === 'pending_accept';
             if (statusTab === 'active') return t.stage === 'active';
-            if (statusTab === 'risk') return isRiskTask(t, today);
+            if (statusTab === 'risk') return isRiskTask(t);
             if (statusTab === 'mine') return todoTaskIds.has(t.id) || Boolean(t.held_info?.is_me);
-            if (statusTab === 'archived') return t.stage === 'archived';
+            if (statusTab === 'archived') return isTaskEffectivelyDone(t);
             return true;
         });
-    }, [deptScopedTasks, statusTab, today, todoTaskIds]);
+    }, [deptScopedTasks, statusTab, todoTaskIds]);
 
     const existingIdSet = useMemo(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
     const validSelectedIds = useMemo(() => {

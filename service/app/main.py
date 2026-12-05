@@ -1,10 +1,10 @@
-"""智慧督办 2.0 场景后端入口：路由装配与启动生命周期。
+"""重点工作督办 2.1 场景后端入口：路由装配与启动生命周期。
 
-本服务与平台底座（deploy/platform）平级独立运行：
-- 浏览器经 Hub 代理 /services/supervision/*，共享 dsh-platform-session Cookie；
+本服务与平台底座（「渝电小信」deploy/platform）平级独立运行：
+- 浏览器经 Hub/Platform 反代共享统一会话；
 - 实例内侧栏徽标（SideBadge）经只读代理持 JUPYTERHUB_API_TOKEN 自证；
 - 智能抽取、相似推荐、填报质检、驾驶舱问答与月报起草直连模型网关，严格执行 Fail-Loud；
-- 人员与组织名录 100% 消费底座标准 /api/idp/directory。
+- 仅从底座标准 /api/idp/directory 同步实名账号，由督办内部 sup_members 维护业务归口与角色（零组织树强依赖）。
 """
 
 import datetime
@@ -12,7 +12,7 @@ import os
 import sys
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.ai_assist import (
@@ -25,18 +25,21 @@ from app.auth_org import (
     _DIR_CACHE,
     _browser_user,
     admin_create_dept,
+    admin_delete_member,
     admin_directory,
-    admin_get_scope,
+    admin_list_members,
+    admin_members_import,
+    admin_members_template,
+    admin_set_access_policy,
     admin_set_dept_roles,
     admin_set_inspectors,
     admin_set_leader_policy,
     admin_set_principal,
     admin_set_qc_policy,
-    admin_set_scope,
     admin_set_sup_admins,
     admin_set_user_dept,
-    admin_sync_isc_org,
     admin_update_dept,
+    admin_upsert_member,
     healthz,
     oauth_login,
     org_overview,
@@ -138,12 +141,15 @@ def _register_routes() -> None:
         ("/api/org", org_overview, ["GET"]),
         ("/api/directory", user_directory, ["GET"]),
         ("/api/users/{username}/org", user_org, ["GET"]),
-        # 管理端点（平台管理员或督办管理员）
+        # 管理端点（平台管理员或督办管理员 · 零组织树依赖成员与归口管理）
         ("/api/admin/directory", admin_directory, ["GET"]),
-        ("/api/admin/org/scope", admin_get_scope, ["GET"]),
-        ("/api/admin/org/scope", admin_set_scope, ["PUT"]),
+        ("/api/admin/members/template", admin_members_template, ["GET"]),
+        ("/api/admin/members/import", admin_members_import, ["POST"]),
+        ("/api/admin/members", admin_list_members, ["GET"]),
+        ("/api/admin/members/{username}", admin_upsert_member, ["PUT"]),
+        ("/api/admin/members/{username}", admin_delete_member, ["DELETE"]),
+        ("/api/admin/org/access-policy", admin_set_access_policy, ["PUT"]),
         ("/api/admin/org/admins", admin_set_sup_admins, ["PUT"]),
-        ("/api/admin/org/sync-isc", admin_sync_isc_org, ["POST"]),
         ("/api/admin/departments", admin_create_dept, ["POST"]),
         ("/api/admin/departments/{dept_id}", admin_update_dept, ["PATCH"]),
         ("/api/admin/users/{username}/department", admin_set_user_dept, ["PUT"]),
@@ -326,6 +332,14 @@ async def _beijing_audit_log(request: Request, call_next):
 @app.exception_handler(_AuthDenied)
 async def _auth_denied(request: Request, exc: _AuthDenied):
     return JSONResponse({"error": exc.message}, status_code=exc.status)
+
+
+@app.exception_handler(HTTPException)
+async def _http_exc_handler(request: Request, exc: HTTPException):
+    detail = exc.detail
+    if isinstance(detail, dict):
+        return JSONResponse(detail, status_code=exc.status_code)
+    return JSONResponse({"error": str(detail)}, status_code=exc.status_code)
 
 
 _register_routes()

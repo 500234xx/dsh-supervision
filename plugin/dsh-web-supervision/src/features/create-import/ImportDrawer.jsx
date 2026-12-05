@@ -1,5 +1,5 @@
-// 纪要/批示件/台账导入抽屉：上传 .docx/.pdf 后自动立即触发全文去噪与 AI 原文抽取直出候选表（即传即析）
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+// 纪要智能识文立项与台账导入抽屉：支持 .doc/.docx/.pdf/.ofd（含扫描件 OCR 兜底）、Excel 台账及跨场景「智能会议纪要」定稿一键接收立项
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Button,
     Combobox,
@@ -7,7 +7,10 @@ import {
     Field,
     FileDropzone,
     InlineNotice,
+    Input,
+    Segmented,
     TableSkeleton,
+    Textarea,
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
@@ -16,7 +19,15 @@ import { extractUnresolvedDepts } from '../../lib/helpers.js';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CandidateList } from './CandidateList.jsx';
 
-export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose }) {
+export function ImportDrawer({
+    open,
+    initialImportId,
+    initialCategoryId,
+    initialMinutesText = '',
+    initialMinutesTitle = '',
+    fromScenarioIntent = false,
+    onClose,
+}) {
     const { cats, depts, defaultIssueLeaders, dictItems, personList, reload } = useSupData();
     const toast = useToast();
 
@@ -29,6 +40,23 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
     const [issueLeaders, setIssueLeaders] = useState(() => defaultIssueLeaders || []);
     const [issueCustom, setIssueCustom] = useState(false);
     const [forceExpandIdx, setForceExpandIdx] = useState(null);
+
+    const [inputMode, setInputMode] = useState(() =>
+        initialMinutesText || fromScenarioIntent ? 'text' : 'file',
+    );
+    const [minutesTitle, setMinutesTitle] = useState(initialMinutesTitle || '智能会议纪要定稿');
+    const [minutesText, setMinutesText] = useState(initialMinutesText || '');
+    const autoIntentSubmittedRef = useRef(false);
+
+    useEffect(() => {
+        if (initialMinutesText) {
+            setInputMode('text');
+            setMinutesText(initialMinutesText);
+            if (initialMinutesTitle) {
+                setMinutesTitle(initialMinutesTitle);
+            }
+        }
+    }, [initialMinutesText, initialMinutesTitle]);
 
     const deptsById = useMemo(() => {
         const m = {};
@@ -155,16 +183,71 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                 needAutoExtractId = res.id;
             }
         } catch (err) {
-            toast?.(err.message || '文件上传失败', 'danger');
+            const msg = err.message || '文件上传解析失败';
+            setExtractErr(msg);
+            toast?.(msg, 'danger');
         } finally {
             setUploading(false);
         }
 
-        // 即传即析：纪要或批示件上传成功后立即自动进入 AI 识别加载态并直出候选表
         if (needAutoExtractId) {
             await runAiExtract(needAutoExtractId);
         }
     };
+
+    const handleMinutesTextExtract = useCallback(async () => {
+        const cleanBody = String(minutesText || '').trim();
+        if (!cleanBody) {
+            toast?.('请先粘贴或填入会议纪要定稿正文', 'danger');
+            return;
+        }
+        const effCat = categoryId || String(defaultCatId || '');
+        if (!effCat) {
+            toast?.('请先选择目标任务类别', 'danger');
+            return;
+        }
+        setUploading(true);
+        setExtractErr(null);
+        setConfirmErr(null);
+        let createdId = null;
+        try {
+            const res = await supApi('/imports', {
+                method: 'POST',
+                body: {
+                    category_id: Number(effCat),
+                    text: cleanBody,
+                    filename: `${String(minutesTitle || '智能会议纪要定稿').trim()}.md`,
+                },
+            });
+            createdId = res.id;
+            setImportId(res.id);
+            setImportMeta(res);
+        } catch (err) {
+            const msg = err.message || '提交纪要正文失败';
+            setExtractErr(msg);
+            toast?.(msg, 'danger');
+        } finally {
+            setUploading(false);
+        }
+
+        if (createdId) {
+            await runAiExtract(createdId);
+        }
+    }, [categoryId, defaultCatId, minutesText, minutesTitle, runAiExtract, toast]);
+
+    // 跨场景 create_from_minutes 意图在带齐定稿内容与默认类别时自动发起智能识文（仅触发一次）
+    useEffect(() => {
+        if (
+            fromScenarioIntent &&
+            !autoIntentSubmittedRef.current &&
+            !importId &&
+            String(minutesText || '').trim() &&
+            (categoryId || defaultCatId)
+        ) {
+            autoIntentSubmittedRef.current = true;
+            handleMinutesTextExtract();
+        }
+    }, [fromScenarioIntent, importId, minutesText, categoryId, defaultCatId, handleMinutesTextExtract]);
 
     const handleSaveDraft = async () => {
         if (!importId) return;
@@ -220,7 +303,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
             }
             const { badAll } = extractUnresolvedDepts(c);
             if (badAll.length > 0) {
-                const msg = `事项 #${i + 1} 仍含未识别的未知单位（${badAll.join('、')}），请先在行内改选合法部门或移除未知单位后再确认发布`;
+                const msg = `事项 #${i + 1} 仍含未识别的未知单位（${badAll.join('、')}），请先在行内改选合法归口部门或移除未知单位后再确认发布`;
                 setForceExpandIdx(i);
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
@@ -230,7 +313,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                 (c.resp_dept_ids && c.resp_dept_ids.length > 0) ||
                 (c.dept_names && c.dept_names.length > 0);
             if (!c.code && !hasResp) {
-                const msg = `事项 #${i + 1} 尚未选择主办部门，已为您展开该项，请补齐后再确认发布`;
+                const msg = `事项 #${i + 1} 尚未选择主办归口部门，已为您展开该项，请补齐后再确认发布`;
                 setForceExpandIdx(i);
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
@@ -265,7 +348,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
     const activeCat = enabledCats.find((c) => String(c.id) === String(categoryId)) || {};
     const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
     const showLeadLeader = activeCat.config?.fields?.lead_leader !== false;
-    const previewText = importMeta?.text || importMeta?.normalized?.text || '';
+    const previewText = importMeta?.text || importMeta?.normalized?.text || minutesText || '';
     const effectiveDictItems = importMeta?.dict_items || dictItems || [];
 
     const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy || uploading;
@@ -274,7 +357,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
         <Drawer
             open={open}
             size="l"
-            title="导入会议纪要或督办台账"
+            title={fromScenarioIntent || inputMode === 'text' ? '纪要智能识文立项' : '导入会议纪要或督办台账'}
             dirty={dirty}
             onClose={onClose}
             testId="sup-import-drawer"
@@ -308,12 +391,31 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                             {`确认发布（${candidates.length} 条）`}
                         </Button>
                     </>
+                ) : inputMode === 'text' ? (
+                    <>
+                        <Button variant="ghost" onClick={onClose}>关闭</Button>
+                        <Button
+                            variant="primary"
+                            busy={uploading || extractBusy}
+                            disabled={!String(minutesText || '').trim()}
+                            onClick={handleMinutesTextExtract}
+                            data-testid="sup-import-minutes-submit"
+                        >
+                            智能提取督办事项
+                        </Button>
+                    </>
                 ) : (
                     <Button variant="ghost" onClick={onClose}>关闭</Button>
                 )
             }
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {fromScenarioIntent ? (
+                    <InlineNotice tone="brand" title="已接收「智能会议纪要」推送定稿" testId="sup-import-intent-banner">
+                        已自动填入会议纪要定稿原文并进入纪要智能识文立项，请核对提取结果并确认主办归口部门后发布。
+                    </InlineNotice>
+                ) : null}
+
                 <div className="sup-kv-grid">
                     <Field label="导入目标任务类别" required>
                         <Combobox
@@ -347,14 +449,61 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                 </div>
 
                 {!importId ? (
-                    <FileDropzone
-                        label={uploading ? '正在上传并解析文档…' : '上传会议纪要（.doc / .docx / .pdf）或督办台账（.xlsx）'}
-                        hint="纪要或批示件上传后将自动全文去噪并原原本本提取候选事项；Excel 台账自动识别表头"
-                        accept=".doc,.docx,.pdf,.xlsx,.xlsm"
-                        disabled={uploading || extractBusy}
-                        onFiles={handleUpload}
-                        testId="sup-import-dropzone"
-                    />
+                    <>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                            <Segmented
+                                items={[
+                                    { value: 'file', label: '上传公文 / 台账文件' },
+                                    { value: 'text', label: '纪要原文识文立项' },
+                                ]}
+                                value={inputMode}
+                                onChange={setInputMode}
+                                testId="sup-import-mode-switch"
+                            />
+                            <span className="q-subtle">
+                                支持电子公文 .doc / .docx / .pdf / .ofd、扫描件 PDF 视觉 OCR 兜底与 Excel 台账
+                            </span>
+                        </div>
+
+                        {inputMode === 'file' ? (
+                            <FileDropzone
+                                label={
+                                    uploading
+                                        ? '正在上传并解析文档（含扫描件/OFD 识别）…'
+                                        : '上传会议纪要（.doc / .docx / .pdf / .ofd）或督办台账（.xlsx）'
+                                }
+                                hint="电子公文与扫描件自动调用平台开放文档/视觉 OCR 服务去噪提取原文；Excel 台账自动识别表头"
+                                accept=".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm"
+                                disabled={uploading || extractBusy}
+                                onFiles={handleUpload}
+                                testId="sup-import-dropzone"
+                            />
+                        ) : (
+                            <div className="sup-section-card" data-testid="sup-import-minutes-panel">
+                                <Field label="纪要来源标题">
+                                    <Input
+                                        value={minutesTitle}
+                                        onChange={(e) => setMinutesTitle(e.target.value)}
+                                        placeholder="如：公司第 12 周周例会纪要定稿"
+                                        data-testid="sup-import-minutes-title"
+                                    />
+                                </Field>
+                                <Field
+                                    label="会议纪要定稿全文"
+                                    required
+                                    hint="支持从「智能会议纪要」一键推送带入或直接粘贴纪要定稿全文，系统将一字不落拆分候选督办事项"
+                                >
+                                    <Textarea
+                                        mode="read"
+                                        value={minutesText}
+                                        onChange={(e) => setMinutesText(e.target.value)}
+                                        placeholder="粘贴会议纪要全文（如：会议强调，一是…二是…）"
+                                        data-testid="sup-import-minutes-text"
+                                    />
+                                </Field>
+                            </div>
+                        )}
+                    </>
                 ) : null}
 
                 {extractBusy ? (
@@ -363,7 +512,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                             <span className="q-spin" aria-hidden="true" />
                             <div>
                                 <div style={{ fontWeight: 600 }}>正在智能识别督办事项…</div>
-                                <div className="q-subtle">系统已剥离非文本噪音，正在对照一二三级标准分类词库与组织名录原原本本提取事项，请稍候</div>
+                                <div className="q-subtle">系统已剥离非文本噪音，正在对照一二三级标准分类词库与业务归口部门原原本本提取事项，请稍候</div>
                             </div>
                         </div>
                         <TableSkeleton rows={3} />
@@ -373,17 +522,19 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                 {extractErr ? (
                     <InlineNotice
                         tone="danger"
-                        title="智能识别未能完成"
+                        title="智能识别或文档解析未能完成"
                         action={
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                busy={extractBusy}
-                                onClick={() => runAiExtract(importId)}
-                                data-testid="sup-import-ai-extract"
-                            >
-                                重新识别
-                            </Button>
+                            importId ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    busy={extractBusy}
+                                    onClick={() => runAiExtract(importId)}
+                                    data-testid="sup-import-ai-extract"
+                                >
+                                    重新识别
+                                </Button>
+                            ) : null
                         }
                     >
                         {extractErr}
@@ -416,6 +567,7 @@ export function ImportDrawer({ open, initialImportId, initialCategoryId, onClose
                                     background: 'var(--q-bg)',
                                     borderRadius: 'var(--q-r-md)',
                                 }}
+                                data-testid="sup-import-preview-text"
                             >
                                 {previewText}
                             </div>

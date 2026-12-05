@@ -19,10 +19,10 @@ from app.auth_org import (
     _is_inspector,
     _my_dept_roles,
     _org_map,
-    _platform_directory,
     _require_browser,
     _require_inspector,
     _user_member_depts,
+    get_org_name,
 )
 from app.categories import build_dict_hierarchy, get_category_row, get_l1_l2_dict_rows
 from app.db import _jload_list, _now_iso, _safe_date, engine, format_display_code, today_cn
@@ -40,16 +40,15 @@ from app.mreports import (
     normalize_period_type,
 )
 from app.tasks_flow import (
-    DEPT_ABBREV_MAP,
     _get_import,
+    get_dept_abbrev_map,
     resolve_dept_names,
 )
 
 
 def _dept_aliases_for_id(org_depts: list[dict]) -> dict[int, set[str]]:
-    """收集每个部门的全部合法名称与简称（用于校验原文是否真实点名该部门）。"""
+    """收集每个归口部门的全部合法名称与可配置简称（零依赖底座 orgs 组织树）。"""
     aliases: dict[int, set[str]] = {}
-    by_isc: dict[str, int] = {}
     by_name: dict[str, int] = {}
     for d in org_depts:
         did = d["id"]
@@ -57,18 +56,8 @@ def _dept_aliases_for_id(org_depts: list[dict]) -> dict[int, set[str]]:
         if nm:
             aliases.setdefault(did, set()).add(nm)
             by_name[nm] = did
-        io = (d.get("isc_org_id") or "").strip()
-        if io:
-            by_isc[io] = did
 
-    pdir = _platform_directory() or {}
-    for o in pdir.get("orgs") or []:
-        oid = (o.get("bizorg_id") or "").strip()
-        short = (o.get("short_name") or "").strip()
-        if oid in by_isc and short:
-            aliases.setdefault(by_isc[oid], set()).add(short)
-
-    for abbr, full_nm in DEPT_ABBREV_MAP.items():
+    for abbr, full_nm in get_dept_abbrev_map().items():
         if full_nm in by_name:
             aliases.setdefault(by_name[full_nm], set()).add(abbr)
     return aliases
@@ -243,8 +232,15 @@ async def sup_import_ai_extract(import_id: int, request: Request):
     doc_segments = _parse_verbatim_doc_segments(source_plain_text) if is_doc else []
     use_deterministic_doc_items = bool(is_doc and len(doc_segments) >= 2)
 
+    org_title = get_org_name()
+    alias_examples = "、".join(
+        f"{item['aliases'][0]}→{item['name']}"
+        for item in dept_hint_list
+        if item.get("aliases")
+    )[:180]
+    alias_clause = f"（含常用简称映射，如 {alias_examples}）" if alias_examples else "（含 department_hints 中的简称映射）"
     system_prompt = (
-        "你是国网信通公司重点工作督办立项智能抽取专家。请严格遵循以下 6 条硬规则从给定全文或表格数据中提取工作任务：\n"
+        f"你是{org_title}重点工作督办立项智能抽取专家。请严格遵循以下 6 条硬规则从给定全文或表格数据中提取工作任务：\n"
         "1. 【任务内容 100% 原文一字不落（最高铁律，严禁总结缩写）】：彻底过滤公文标题、会议时间地点、主持人、参会/请假名单及通报套话；"
         "若输入已提供 verbatim_items 列表，必须严格按 verbatim_items 的每一项逐条对应输出（保留相同 index，严禁拆分、合并、遗漏或总结改写 title）；"
         "对每一条具体工作部署事项，除剥离最开头的序号前缀（如「一是」「二是」「三是」「四是」「1.」「2.」「（1）」）外，"
@@ -252,7 +248,7 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         "2. 【重点强调项标识（is_emphasis）】：凡属纪要开篇「会议强调 / 会议要求：一是…二是…三是…四是…」核心强调部署事项，is_emphasis 设为 true；"
         "其余各专业章节（如一、安全生产方面 1. 2. …）下的分项任务，is_emphasis 设为 false；\n"
         "3. 【一、二、三级标准分类自动匹配】：优先从给定的 standard_l1_l2_l3_dict 三级标准词库中匹配最贴切的 l1_name（Ⅰ级分类）、l2_name（Ⅱ级分类）和 l3_name（Ⅲ级分类）；词库无贴切三级项时可留空或生成简练分类名；\n"
-        "4. 【责任部门与配合部门】：resp_dept_names（责任/牵头/主办部门）和 coop_dept_names（配合/协办部门）均为字符串数组。仅当该条事项原文明确点名某具体部门（含简称，如技发部→技术发展部、安监部→安全监察部、综合部→综合管理部、业务中心→数字业务服务中心、平台中心→数字平台架构中心、数运中心→数据资产运营中心、调控中心→调控中心、通信中心→通信建设运维中心、党建部→党委党建部、财务部→财务资产部）时才填入对应的标准部门全称；若原文仅写「相关部门、中心」「相关中心」而未点名具体部门，必须返回空数组 []，严禁猜测填充！\n"
+        f"4. 【责任部门与配合部门】：resp_dept_names（责任/牵头/主办部门）和 coop_dept_names（配合/协办部门）均为字符串数组。仅当该条事项原文明确点名某具体部门{alias_clause}时才填入对应的标准部门全称；若原文仅写「相关部门、中心」「相关中心」而未点名具体部门，必须返回空数组 []，严禁猜测填充！\n"
         "5. 【交办时间与完成时限】：assign_date 仅提取原文明确记载的会议召开日或文件印发日（YYYY-MM-DD），deadline 仅提取该事项原文明确写出的具体截止日（YYYY-MM-DD，若原文仅写「本月」「本月底前」可结合会议召开月份换算为当月最后一天 YYYY-MM-DD，未提及任何时间则必须返回 \"\"）；\n"
         "6. 【输出格式】：严格只返回合法 JSON 数组，格式为：\n"
         '[{"index":0,"code":"若原表自带任务编号则保留否则留空","title":"原文一字不落完整内容","is_emphasis":true,"l1_name":"Ⅰ级分类","l2_name":"Ⅱ级分类","l3_name":"Ⅲ级分类","resp_dept_names":[],"coop_dept_names":[],"assign_date":"","deadline":""}]'
@@ -541,10 +537,11 @@ async def _handle_report_ai_draft(
         "prior_reports": [dict(p) for p in prior],
         "latest_directives": [d["text"] for d in dirs],
     }
+    org_title = get_org_name()
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            "你是国网信通公司重点工作督办填报起草与润色助手。请严格依据给定任务要求、执行人草稿要点（executor_rough_note）、上期进展及领导最新要求，"
+            f"你是{org_title}重点工作督办填报起草与润色助手。请严格依据给定任务要求、执行人草稿要点（executor_rough_note）、上期进展及领导最新要求，"
             "将执行人的口语/零散要点润色提炼为务实具体、数据清晰、无空话套话的规范督办进展汇报（若 executor_rough_note 非空必须完整保留其真实数据与节点事实；若存在领导最新要求必须正面回应落实情况）。"
             '严格只返回合法 JSON 对象：{"report_status":"推进中|已完成|延期|滞后","progress_note":"具体进展正文","progress_pct":65,"delay_note":""}。',
             json.dumps(ctx, ensure_ascii=False),
@@ -711,9 +708,10 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
     }
     custom_prompt_hint = str(cfg.get("prompt") or "").strip()
 
+    org_title = get_org_name()
     if zero_tasks:
         sys_prompt = (
-            f"你是国网信通公司部门{period_word}工作情况汇报撰写专家。当前部门在本周期（{meta['period_label']}）系统台账中关联督办事项数为 0。\n"
+            f"你是{org_title}部门{period_word}工作情况汇报撰写专家。当前部门在本周期（{meta['period_label']}）系统台账中关联督办事项数为 0。\n"
             "请严格遵守以下规则生成干净实事求是的四章公文草稿提示：\n"
             "1. 第一章简要如实说明本周期暂无挂账督办重点事项，提示部门可结合日常业务补充重点工作开展情况；\n"
             "2. 第二章简要引导补充下一阶段日常重点工作计划；\n"
@@ -723,7 +721,7 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         )
     else:
         sys_prompt = (
-            f"你是国网信通公司部门{period_word}工作情况汇报撰写专家。请严格基于本部门真实任务进展生成规范公文四章正文：\n"
+            f"你是{org_title}部门{period_word}工作情况汇报撰写专家。请严格基于本部门真实任务进展生成规范公文四章正文：\n"
             "1. 第一章（工作开展情况）按实际分类分条提炼主办重点工作成效，若有配合事项单独简要说明（首段统计导语系统会自动前置拼接，请勿重复写统计总项数句）；\n"
             "2. 第二章（工作计划）按 `1.××方面` 分块、下辖 `（1）...（2）...` 列出具体推进节点与量化目标；\n"
             "3. 第三章（工作提醒）与第四章（存在问题及建议）若数据中无明确滞后风险或问题，直接填「无。」；\n"

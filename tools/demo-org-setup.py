@@ -1,8 +1,8 @@
-"""智慧督办 2.0 真实通讯录组织与角色初始化：
-- 锚定 ISC「信息通信分公司 (o1)」（自动隔离非信通人员如 waibuce / zhoumin）；
-- 授予邓钧霖（dengjunlin）与易剋燈（yikedeng）督办场景管理员（sup_admin）；
+"""重点工作督办 2.1 内部成员归口与角色初始化（零组织树强依赖）：
+- 直接通过督办内部「督办成员与归口配置表」接口（POST /api/admin/members/import）导入成员归口与角色；
+- 授予邓钧霖（dengjunlin）与易剋燈（yikedeng）督办管理员（sup_admin）；
 - 设置主要负责人张津铭（zhangjinming）、督办专责易剋燈（yikedeng），
-  并按真实通讯录配置全部 10 个部门/中心三权角色（重点覆盖数据资产运营中心与数字平台架构中心，分管领导：汤卫中 / 谢禄江 / 戴诚）。
+  并按业务归口配置全部 10 个部门/中心三权角色（分管领导：汤卫中 / 谢禄江 / 戴诚 / 郑元兵 / 郑颖 / 宋丽萍）。
 
 用法：python3 tools/demo-org-setup.py [ORIGIN]
 """
@@ -12,6 +12,7 @@ from _demo_common import login as _isc_login, require_env_pass, resolve_origin
 
 ORIGIN = resolve_origin()
 API = f"{ORIGIN}/services/supervision/api"
+UNIT_NAME = os.environ.get("DSH_DEMO_UNIT_TAG", "国网重庆信通公司")
 
 DEPT_ROLES_BY_NAME = {
     "综合管理部": {"admin": "zhangju", "head": "moting", "leader": "tangweizhong"},
@@ -20,7 +21,6 @@ DEPT_ROLES_BY_NAME = {
     "党委党建部": {"admin": "liangshichen", "head": "chenfan", "leader": "zhengying"},
     "财务资产部": {"admin": "tangyu", "head": "liangtao", "leader": "songliping"},
     "调控中心": {"admin": "xuzhongyu", "head": "tianbojin", "leader": "daicheng"},
-    "调度控制（网安）中心": {"admin": "xuzhongyu", "head": "tianbojin", "leader": "daicheng"},
     "数字业务服务中心": {"admin": "wangwenjuan", "head": "zhuoling", "leader": "xielujiang"},
     "数字平台架构中心": {"admin": "wulinxia", "head": "wangjizhe", "leader": "xielujiang"},
     "数据资产运营中心": {"admin": "zhuyunyou", "head": "duanli", "leader": "xielujiang"},
@@ -35,19 +35,19 @@ if __name__ == "__main__":
         require_env_pass("DSH_ADMIN_PASS", "DSH_DEMO_PASS"),
         service="supervision",
     )
-    tree = sa.get(f"{API}/admin/org/scope", timeout=20).json().get("orgs", [])
-    xt = next(
-        (o for o in tree if "信息通信分公司" in (o.get("bizorg_name") or "") or o.get("bizorg_id") == "o1"),
-        None,
-    )
-    target_org_id = os.environ.get("DSH_SCOPE_ORG_ID") or (xt["bizorg_id"] if xt else "o1")
-    r = sa.put(f"{API}/admin/org/scope", json={
-        "scope_org_id": target_org_id,
-        "sync": True,
-        "disable_outside": True,
-    }, timeout=30)
-    assert r.status_code == 200, f"scope sync failed: {r.status_code} {r.text}"
-    print("[scope]", r.json().get("scope"), r.json().get("sync"))
+    rows = [
+        {"username": "zhangjinming", "unit_tag": UNIT_NAME, "dept_tag": "", "roles": ["主要负责人"]},
+        {"username": "dengjunlin", "unit_tag": UNIT_NAME, "dept_tag": "数字平台架构中心", "roles": ["督办管理员", "承办人"]},
+        {"username": "yikedeng", "unit_tag": UNIT_NAME, "dept_tag": "综合管理部", "roles": ["督办管理员", "督办专责"]},
+    ]
+    for dept_name, rmap in DEPT_ROLES_BY_NAME.items():
+        rows.append({"username": rmap["head"], "unit_tag": UNIT_NAME, "dept_tag": dept_name, "roles": ["部门负责人"]})
+        rows.append({"username": rmap["admin"], "unit_tag": UNIT_NAME, "dept_tag": dept_name, "roles": ["部门管理员"]})
+        rows.append({"username": rmap["leader"], "unit_tag": UNIT_NAME, "dept_tag": dept_name, "roles": ["分管领导"]})
+
+    r = sa.post(f"{API}/admin/members/import", json={"rows": rows}, timeout=30)
+    assert r.status_code == 200, f"members import failed: {r.status_code} {r.text}"
+    print("[members/import]", r.json())
 
     org = sa.get(f"{API}/org", timeout=15).json()
     for dp in org.get("departments", []):
@@ -57,10 +57,4 @@ if __name__ == "__main__":
             assert rr.status_code == 200, f"roles {dp['name']}: {rr.text}"
             print(f"[roles] {dp['name']} -> {roles}")
 
-    r = sa.put(f"{API}/admin/org/principal", json={"username": "zhangjinming"}, timeout=15)
-    assert r.status_code == 200, r.text
-    r = sa.put(f"{API}/admin/org/inspectors", json={"usernames": ["yikedeng"]}, timeout=15)
-    assert r.status_code == 200, r.text
-    r = sa.put(f"{API}/admin/org/admins", json={"usernames": ["dengjunlin", "yikedeng"]}, timeout=15)
-    assert r.status_code == 200, r.text
-    print("[org] principal=zhangjinming, inspectors=['yikedeng'], sup_admins=['dengjunlin','yikedeng'] DONE")
+    print("[org] zero-org-tree member & role setup DONE")

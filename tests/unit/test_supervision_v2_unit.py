@@ -122,8 +122,7 @@ def test_explicit_dept_matching_and_abbreviations():
         {"id": 3, "name": "安全监察部", "enabled": True},
         {"id": 4, "name": "通信建设运维中心", "enabled": True},
     ]
-    with patch("app.ai_assist._platform_directory", return_value={"orgs": []}):
-        aliases = _dept_aliases_for_id(org_depts)
+    aliases = _dept_aliases_for_id(org_depts)
 
     src = "请技发部牵头开展大模型评测，安监部、通信中心配合做好安全加固。"
     raw_resp_ids, bad_r = resolve_dept_names(["技发部", "综合管理部"], org_depts)
@@ -277,12 +276,12 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "2.0.0"
+    assert pkg["version"] == "2.1.0"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "督办"
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
-    assert tgz_files[0].name == "dsh-web-supervision-2.0.0.tgz"
+    assert tgz_files[0].name == "dsh-web-supervision-2.1.0.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
@@ -292,12 +291,19 @@ def test_fastapi_v2_routes_registered_without_retired_mcp():
         "/api/supervision/charts",
         "/api/supervision/mreport/issues",
         "/api/supervision/mreports/{report_id}/sections",
+        "/api/admin/org/scope",
+        "/api/admin/org/sync-isc",
     ):
         assert retired not in route_paths
         assert f"/services/supervision{retired}" not in route_paths
     for required in (
         "/api/users/{username}/org",
         "/api/admin/users/{username}/department",
+        "/api/admin/members",
+        "/api/admin/members/{username}",
+        "/api/admin/members/template",
+        "/api/admin/members/import",
+        "/api/admin/org/access-policy",
         "/api/supervision/reports",
         "/api/supervision/dict",
         "/api/supervision/dict/template",

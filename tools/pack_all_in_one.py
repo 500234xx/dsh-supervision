@@ -25,6 +25,7 @@ OFFLINE_SERVICE_DOCKERFILE = """# DSH V3 Managed All-in-One Service Image (100% 
 FROM dsh-web-platform:local
 
 WORKDIR /app
+RUN rm -rf /app/*
 COPY . /app
 RUN chmod +x /app/start.sh
 

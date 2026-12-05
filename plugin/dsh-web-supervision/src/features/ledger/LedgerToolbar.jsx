@@ -57,7 +57,7 @@ export function LedgerToolbar({
                 ) : null}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div className="sup-toolbar__actions">
                 {canBatchDelete && selectedCount > 0 ? (
                     <>
                         <Button

@@ -22,16 +22,18 @@ export function DataProvider({ children }) {
     const [pendingImports, setPendingImports] = useState([]);
 
     const [loading, setLoading] = useState(true);
+    const [revalidating, setRevalidating] = useState(false);
     const [loadError, setLoadError] = useState(null);
     const [scopeDenied, setScopeDenied] = useState(false);
     const [unauthorized, setUnauthorized] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
     const reqSeqRef = useRef(0);
+    const hydratedRef = useRef(false);
 
     // 全局抽屉与跨组件联动上下文状态
     const [activeTaskId, setActiveTaskId] = useState(null);
     const [createState, setCreateState] = useState(null); // null | { categoryId?: number }
-    const [importState, setImportState] = useState(null); // null | { importId?: number, categoryId?: number }
+    const [importState, setImportState] = useState(null); // null | { importId?, categoryId?, initialMinutesText?, initialMinutesTitle?, fromScenarioIntent? }
     const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
     const [activeMReportId, setActiveMReportId] = useState(null);
     const [jumpMReportId, setJumpMReportId] = useState(null);
@@ -39,9 +41,65 @@ export function DataProvider({ children }) {
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
     const [leaderScopeMode, setLeaderScopeMode] = useState(null); // 'mine' | 'all' | null
 
+    // 监听工作台跨场景动作意图（智能会议纪要 -> 纪要智能识文立项），读取后立即清理 sessionStorage 防重复触发
+    const consumeMinutesIntent = useCallback((rawIntent) => {
+        if (!rawIntent) return false;
+        let parsed = rawIntent;
+        if (typeof rawIntent === 'string') {
+            try {
+                parsed = JSON.parse(rawIntent);
+            } catch {
+                return false;
+            }
+        }
+        const payload = parsed?.detail && typeof parsed.detail === 'object' ? parsed.detail : parsed;
+        if (!payload || payload.type !== 'create_from_minutes') return false;
+        try {
+            if (typeof window !== 'undefined' && window.sessionStorage) {
+                window.sessionStorage.removeItem('dsh.scenario.intent');
+            }
+        } catch {
+            // 忽略隐私模式 sessionStorage 异常
+        }
+        const minutesText = String(
+            payload.content ?? payload.text ?? payload.minutes ?? payload.markdown ?? payload.body ?? '',
+        ).trim();
+        const minutesTitle = String(
+            payload.title ?? payload.filename ?? payload.meetingTitle ?? '智能会议纪要定稿',
+        ).trim();
+        setImportState({
+            categoryId: payload.categoryId ?? payload.category_id ?? undefined,
+            initialMinutesText: minutesText,
+            initialMinutesTitle: minutesTitle,
+            fromScenarioIntent: true,
+        });
+        return true;
+    }, []);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        try {
+            const cached = window.sessionStorage?.getItem('dsh.scenario.intent');
+            if (cached) {
+                consumeMinutesIntent(cached);
+            }
+        } catch {
+            // ignore storage read error
+        }
+        const onIntentEvent = (ev) => {
+            consumeMinutesIntent(ev?.detail || ev);
+        };
+        window.addEventListener('dsh:scenario-intent', onIntentEvent);
+        return () => window.removeEventListener('dsh:scenario-intent', onIntentEvent);
+    }, [consumeMinutesIntent]);
+
     const reload = useCallback(async () => {
         const seq = ++reqSeqRef.current;
-        setLoading(true);
+        if (!hydratedRef.current) {
+            setLoading(true);
+        } else {
+            setRevalidating(true);
+        }
         setLoadError(null);
         setScopeDenied(false);
         setUnauthorized(false);
@@ -70,8 +128,11 @@ export function DataProvider({ children }) {
             const denied = all.find(
                 (r) =>
                     r.status === 'rejected' &&
-                    (r.reason?.code === 'forbidden_scope' ||
-                        (r.reason?.status === 403 && String(r.reason?.message || '').includes('接入组织'))),
+                    (r.reason?.code === 'SUPERVISION_SCOPE_DENIED' ||
+                        r.reason?.code === 'forbidden_scope' ||
+                        (r.reason?.status === 403 &&
+                            (String(r.reason?.message || '').includes('接入组织') ||
+                                String(r.reason?.message || '').includes('成员准入名单')))),
             );
             if (denied) {
                 setScopeDenied(true);
@@ -83,6 +144,7 @@ export function DataProvider({ children }) {
                 return;
             }
             const meVal = rMe.value;
+            hydratedRef.current = true;
             setMe(meVal);
 
             if (rCats.status === 'fulfilled') setCats(rCats.value.categories || []);
@@ -112,7 +174,7 @@ export function DataProvider({ children }) {
                 const uList = rDir.value.users || [];
                 setDirectoryUsers(uList);
                 setDirUsers(uList);
-                setScopeName(rDir.value.scope?.scope_org_name || '');
+                setScopeName(rDir.value.product_name || meVal?.product_name || '');
             }
 
             if (rCats.status === 'rejected' || rTasks.status === 'rejected') {
@@ -120,7 +182,7 @@ export function DataProvider({ children }) {
                 setLoadError(errReason?.message || '加载督办数据失败，请重试');
             }
 
-            if (meVal?.inspector) {
+            if (meVal?.inspector || meVal?.sup_admin || meVal?.platform_admin) {
                 const [rAtt, rImp] = await Promise.allSettled([supApi('/attention'), supApi('/imports')]);
                 if (seq !== reqSeqRef.current) return;
                 if (rAtt.status === 'fulfilled') setAttention(rAtt.value.items || []);
@@ -144,6 +206,7 @@ export function DataProvider({ children }) {
         } finally {
             if (seq === reqSeqRef.current) {
                 setLoading(false);
+                setRevalidating(false);
             }
         }
     }, []);
@@ -219,6 +282,7 @@ export function DataProvider({ children }) {
             attention,
             pendingImports,
             loading,
+            revalidating,
             loadError,
             scopeDenied,
             unauthorized,
@@ -273,6 +337,7 @@ export function DataProvider({ children }) {
             attention,
             pendingImports,
             loading,
+            revalidating,
             loadError,
             scopeDenied,
             unauthorized,

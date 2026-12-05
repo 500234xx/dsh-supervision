@@ -2,13 +2,10 @@
 import React, { useMemo } from 'react';
 import { Button, EmptyState, Segmented, StatusDot } from '@dsh-web/ui';
 import { uName } from '../../lib/helpers.js';
-import { isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
+import { isBranchEffectivelyDone, isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
 
 function isBranchDone(b, taskDone) {
-    if (taskDone || b.done) return true;
-    if (b.line_status === 'line_completed' || b.line_status === 'archived') return true;
-    if (b.progress_pct != null && Number(b.progress_pct) >= 100) return true;
-    return false;
+    return taskDone || isBranchEffectivelyDone(b);
 }
 
 export function RankingPanel({
@@ -38,7 +35,21 @@ export function RankingPanel({
     onSelectExecutor,
     onInspectRow,
 }) {
-    const effectiveMode = scopeDeptId ? 'exec' : (canSwitchDim && rankDim === 'leader' && !drillLeader) ? 'leader' : 'dept';
+    const effectiveMode =
+        scopeDeptId != null && Number(scopeDeptId) > 0
+            ? 'exec'
+            : canSwitchDim && rankDim === 'leader' && !drillLeader
+              ? 'leader'
+              : canSwitchDim && rankDim === 'unit' && !drillLeader
+                ? 'unit'
+                : 'dept';
+
+    const hasUnitTags = useMemo(() => {
+        if ((depts || []).some((d) => Boolean(d.unit_tag))) return true;
+        return (tasks || []).some((t) =>
+            [...(t.resp_branches || []), ...(t.coop_branches || [])].some((b) => Boolean(b.unit_tag)),
+        );
+    }, [depts, tasks]);
 
     const rows = useMemo(() => {
         if (effectiveMode === 'exec') {
@@ -108,22 +119,90 @@ export function RankingPanel({
                 .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
         }
 
+        if (effectiveMode === 'unit') {
+            const byUnit = new Map();
+            for (const t of tasks) {
+                const tDone = isTaskEffectivelyDone(t);
+                const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
+                if (brs.length === 0) {
+                    if (roleMode !== 'resp') continue;
+                    const uk = '待分配归口';
+                    if (!byUnit.has(uk)) byUnit.set(uk, { key: uk, name: uk, done: 0, normal: 0, overdue: 0, total: 0 });
+                    const rec = byUnit.get(uk);
+                    rec.total += 1;
+                    if (tDone) rec.done += 1;
+                    else if (isTaskRespOverdue(t, today)) rec.overdue += 1;
+                    else rec.normal += 1;
+                    continue;
+                }
+                const seenUnits = new Set();
+                let unitOver = false;
+                for (const b of brs) {
+                    const uk = b.unit_tag || (b.dept_name === '待分配归口' || Number(b.dept_id) === 0 ? '待分配归口' : '本单位');
+                    seenUnits.add(uk);
+                    if (!isBranchDone(b, tDone) && b.overdue) unitOver = true;
+                }
+                for (const uk of seenUnits) {
+                    if (!byUnit.has(uk)) byUnit.set(uk, { key: uk, name: uk, done: 0, normal: 0, overdue: 0, total: 0 });
+                    const rec = byUnit.get(uk);
+                    rec.total += 1;
+                    if (tDone) rec.done += 1;
+                    else if (unitOver) rec.overdue += 1;
+                    else rec.normal += 1;
+                }
+            }
+            return [...byUnit.values()]
+                .filter((r) => r.total > 0)
+                .sort((a, b) => (a.key === '待分配归口' ? 1 : 0) - (b.key === '待分配归口' ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
+        }
+
         const byDept = new Map();
         for (const d of depts) {
-            byDept.set(d.id, { key: d.id, name: d.name, done: 0, normal: 0, overdue: 0, total: 0 });
+            byDept.set(d.id, {
+                key: d.id,
+                name: d.name,
+                unit_tag: d.unit_tag || '',
+                done: 0,
+                normal: 0,
+                overdue: 0,
+                total: 0,
+            });
         }
         for (const t of tasks) {
             const tDone = isTaskEffectivelyDone(t);
-            const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
+            const respBrs = t.resp_branches || [];
+            const coopBrs = t.coop_branches || [];
+            if (respBrs.length === 0 && coopBrs.length === 0) {
+                if (roleMode !== 'resp' || drillLeader || restrictToDepts) continue;
+                if (!byDept.has(0)) {
+                    byDept.set(0, { key: 0, name: '待分配归口', unit_tag: '', done: 0, normal: 0, overdue: 0, total: 0 });
+                }
+                const rec0 = byDept.get(0);
+                rec0.total += 1;
+                if (tDone) rec0.done += 1;
+                else if (isTaskRespOverdue(t, today)) rec0.overdue += 1;
+                else rec0.normal += 1;
+                continue;
+            }
+            const brs = roleMode === 'coop' ? coopBrs : respBrs;
             for (const b of brs) {
                 if (drillLeader && !(b.lead_leaders || []).includes(drillLeader)) {
                     continue;
                 }
-                if (!byDept.has(b.dept_id)) {
+                const did = Number(b.dept_id || 0);
+                if (!byDept.has(did)) {
                     if (restrictToDepts) continue;
-                    byDept.set(b.dept_id, { key: b.dept_id, name: b.dept_name, done: 0, normal: 0, overdue: 0, total: 0 });
+                    byDept.set(did, {
+                        key: did,
+                        name: b.dept_name || '待分配归口',
+                        unit_tag: b.unit_tag || '',
+                        done: 0,
+                        normal: 0,
+                        overdue: 0,
+                        total: 0,
+                    });
                 }
-                const rec = byDept.get(b.dept_id);
+                const rec = byDept.get(did);
                 rec.total += 1;
                 if (isBranchDone(b, tDone)) rec.done += 1;
                 else if (b.overdue) rec.overdue += 1;
@@ -132,7 +211,7 @@ export function RankingPanel({
         }
         return [...byDept.values()]
             .filter((r) => r.total > 0)
-            .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
+            .sort((a, b) => (Number(a.key) === 0 ? 1 : 0) - (Number(b.key) === 0 ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
     }, [tasks, depts, leaders, today, effectiveMode, roleMode, scopeDeptId, drillLeader, restrictToDepts]);
 
     const maxTotal = useMemo(
@@ -176,7 +255,8 @@ export function RankingPanel({
                         <Segmented
                             items={[
                                 { value: 'leader', label: '按牵头领导' },
-                                { value: 'dept', label: '按承办部门' },
+                                { value: 'dept', label: '按归口部门' },
+                                ...(hasUnitTags ? [{ value: 'unit', label: '按所属单位' }] : []),
                             ]}
                             value={rankDim}
                             onChange={onRankDimChange}
@@ -184,7 +264,7 @@ export function RankingPanel({
                         />
                     ) : (
                         <span className="sup-panel__title">
-                            {scopeDeptId ? '部门执行人承接分布' : '部门履约排行'}
+                            {scopeDeptId ? '归口部门执行人承接分布' : '归口部门履约排行'}
                         </span>
                     )}
                 </div>
@@ -263,7 +343,10 @@ export function RankingPanel({
                                     }
                                 }}
                             >
-                                <span className="sup-rank-row__name" title={r.name}>
+                                <span
+                                    className="sup-rank-row__name"
+                                    title={r.unit_tag && r.unit_tag !== r.name ? `${r.unit_tag} · ${r.name}` : r.name}
+                                >
                                     {r.name}
                                 </span>
 
@@ -337,7 +420,7 @@ export function RankingPanel({
                                         >
                                             下钻 ›
                                         </Button>
-                                    ) : effectiveMode === 'dept' && onDrillDept ? (
+                                    ) : effectiveMode === 'dept' && Number(r.key) > 0 && onDrillDept ? (
                                         <Button
                                             size="sm"
                                             variant="ghost"

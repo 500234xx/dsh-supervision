@@ -71,3 +71,8 @@ export function buildSupDownloadUrl(path) {
     const fullPath = path.startsWith('/api/') ? path : `/api/supervision${path}`;
     return `${SUP_BASE}${fullPath}`;
 }
+
+export function buildRootDownloadUrl(path) {
+    const fullPath = path.startsWith('/api/') ? path : `/api${path}`;
+    return `${SUP_BASE}${fullPath}`;
+}

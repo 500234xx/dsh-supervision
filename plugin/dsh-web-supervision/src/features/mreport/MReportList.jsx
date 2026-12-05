@@ -105,7 +105,6 @@ export function MReportList({
             {
                 key: 'actions',
                 title: '',
-                width: 220,
                 isActions: true,
                 alwaysShowActions: (row) => row.status !== 'submitted',
                 render: (row) => (

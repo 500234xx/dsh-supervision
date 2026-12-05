@@ -241,24 +241,21 @@ def _make_phase1_engine():
 def test_a4_a10_cross_unit_org_isolation_blocks_chengxiao():
     eng = _make_phase1_engine()
     with eng.begin() as conn:
-        conn.execute(text("INSERT INTO sup_settings (key, value) VALUES ('scope_org_id', 'o1'), ('scope_org_name', '信息通信分公司')"))
-        conn.execute(text("INSERT INTO user_departments (username, dept_id) VALUES ('lidehui', 10)"))
-        conn.execute(text("INSERT INTO dept_roles (dept_id, role, username) VALUES (10, 'head', 'lidehui')"))
+        conn.execute(text("INSERT INTO sup_settings (key, value) VALUES ('member_only_access', 'true')"))
+        conn.execute(text("INSERT INTO user_departments (username, dept_id) VALUES ('emp_internal', 10)"))
+        conn.execute(text("INSERT INTO dept_roles (dept_id, role, username) VALUES (10, 'head', 'emp_internal')"))
 
+    # 2.1 零外部组织树契约：即使底座返回 orgs=[]、companies=[] 仍基于内部配置完成准入隔离与工号脱敏
     fake_pdir = {
-        "companies": [{"id": "c1", "name": "国网重庆市电力公司"}],
-        "orgs": [
-            {"bizorg_id": "o1", "parent_bizorg_id": "", "bizorg_name": "信息通信分公司", "path": "信息通信分公司"},
-            {"bizorg_id": "o10", "parent_bizorg_id": "o1", "bizorg_name": "技术发展部", "path": "信息通信分公司/技术发展部"},
-            {"bizorg_id": "o99", "parent_bizorg_id": "", "bizorg_name": "外部营销中心", "path": "外部营销中心"},
-        ],
+        "companies": [],
+        "orgs": [],
         "users": [
-            {"username": "lidehui", "real_name": "李德辉", "bizorg_id": "o10", "bizorg_ids": ["o10"], "employ_no": "EMP001", "enabled": True},
-            {"username": "chengxiao", "real_name": "程晓", "bizorg_id": "o99", "bizorg_ids": ["o99"], "employ_no": "EMP999", "enabled": True},
-            {"username": "dengjunlin", "real_name": "邓钧霖", "bizorg_id": "o10", "bizorg_ids": ["o10"], "employ_no": "EMP000", "enabled": True},
+            {"username": "emp_internal", "real_name": "李明", "employ_no": "EMP001", "enabled": True},
+            {"username": "chengxiao", "real_name": "程晓", "employ_no": "EMP999", "enabled": True},
+            {"username": "dengjunlin", "real_name": "邓钧霖", "employ_no": "EMP000", "enabled": True},
         ],
     }
-    fake_users_dir = {"lidehui": True, "chengxiao": True, "dengjunlin": True}
+    fake_users_dir = {"emp_internal": True, "chengxiao": True, "dengjunlin": True}
 
     with patch.object(auth_org, "engine", eng), \
          patch.object(tasks_flow, "engine", eng), \
@@ -266,7 +263,7 @@ def test_a4_a10_cross_unit_org_isolation_blocks_chengxiao():
          patch.object(auth_org, "_users_directory", return_value=fake_users_dir), \
          patch.object(auth_org, "_is_admin", side_effect=lambda u: u == "dengjunlin"):
 
-        # 1) 外部单位账号 chengxiao 访问全部接口均 403，根页返回 403 中文 HTML 卡片
+        # 1) 开启 member_only_access 时，未配置账号 chengxiao 访问全部接口均 403，根页返回 403 中文 HTML 卡片
         with patch.object(auth_org, "_identify", return_value=("chengxiao", "browser")):
             r_org = auth_org.org_overview(_FakeReq())
             r_dir = auth_org.user_directory(_FakeReq())
@@ -274,25 +271,24 @@ def test_a4_a10_cross_unit_org_isolation_blocks_chengxiao():
             r_tasks = tasks_flow.sup_tasks(_FakeReq())
             r_root = auth_org.root_page(_FakeReq())
 
-        assert r_org.status_code == 403 and "不在督办业务接入组织范围内" in json.loads(r_org.body)["error"]
+        assert r_org.status_code == 403 and "未在督办成员准入名单内" in json.loads(r_org.body)["error"]
         assert r_dir.status_code == 403
         assert r_uorg.status_code == 403
         assert r_tasks.status_code == 403
         assert r_root.status_code == 403
-        assert "当前账号不在督办业务接入组织范围内" in r_root.body.decode("utf-8")
+        assert "当前账号未在督办成员准入名单内" in r_root.body.decode("utf-8")
 
-        # 2) 范围内非管理员 lidehui 可正常访问，但 /api/directory 自动剔除外部人员/组织且脱敏 employ_no
-        with patch.object(auth_org, "_identify", return_value=("lidehui", "browser")):
+        # 2) 已配置非管理员 emp_internal 可正常访问，且 /api/directory 对非管理员脱敏 employ_no、orgs 恒为空
+        with patch.object(auth_org, "_identify", return_value=("emp_internal", "browser")):
             ok_root = auth_org.root_page(_FakeReq())
             ok_dir = auth_org.user_directory(_FakeReq())
 
         assert ok_root.status_code == 200
-        assert "智慧督办服务运行正常" in ok_root.body.decode("utf-8")
+        assert "重点工作督办服务运行正常" in ok_root.body.decode("utf-8")
         usernames = [u["username"] for u in ok_dir["users"]]
-        assert "chengxiao" not in usernames
-        assert "lidehui" in usernames
+        assert "emp_internal" in usernames
         assert all("employ_no" not in u for u in ok_dir["users"])
-        assert all(o["bizorg_id"] != "o99" for o in ok_dir["orgs"])
+        assert ok_dir["orgs"] == []
 
 
 def test_a3_attachment_and_assessment_xss_headers_force_download_on_html_svg():

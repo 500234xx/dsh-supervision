@@ -1,4 +1,4 @@
-"""V3 2.0.0 全栈一体包双模挂载、受管网关身份头防伪、虚拟密钥模型池与开放文档 .doc 提取契约测试。"""
+"""V3 2.1.0 全栈一体包双模挂载、受管网关身份头防伪、虚拟密钥模型池与开放文档 .doc 提取契约测试。"""
 
 from __future__ import annotations
 
@@ -99,6 +99,7 @@ def test_doc_extract_legacy_doc_via_open_gateway_and_fail_loud(monkeypatch):
     assert doc_extract.is_doc_name("周例会纪要.doc") is True
 
     monkeypatch.delenv("DSH_OPEN_API_URL", raising=False)
+    monkeypatch.setenv("DSH_PLATFORM_INTERNAL_URL", "http://127.0.0.1:59998")
     with pytest.raises(RuntimeError, match="DSH_OPEN_API_URL"):
         doc_extract.extract_text("周例会纪要.doc", b"\xd0\xcf\x11\xe0dummy")
 
@@ -130,15 +131,15 @@ def test_doc_extract_legacy_doc_via_open_gateway_and_fail_loud(monkeypatch):
 
 
 def test_all_in_one_tgz_layout_and_offline_dockerfile():
-    """验证 tools/toolbox/dsh-web-supervision-2.0.0.tgz 满足 V3 全栈一体包离线规范。"""
-    tgz_path = REPO_ROOT / "tools" / "toolbox" / "dsh-web-supervision-2.0.0.tgz"
+    """验证 tools/toolbox/dsh-web-supervision-2.1.0.tgz 满足 V3 全栈一体包离线规范。"""
+    tgz_path = REPO_ROOT / "tools" / "toolbox" / "dsh-web-supervision-2.1.0.tgz"
     assert tgz_path.is_file(), f"缺少一体包产物: {tgz_path}"
     with tarfile.open(tgz_path, "r:gz") as tf:
         names = set(tf.getnames())
         pkg_meta = json.loads(tf.extractfile("package/package.json").read().decode("utf-8"))
         dockerfile_txt = tf.extractfile("package/service/Dockerfile").read().decode("utf-8")
 
-    assert pkg_meta["version"] == "2.0.0"
+    assert pkg_meta["version"] == "2.1.0"
     assert pkg_meta["dsh"]["backend"] == {
         "serviceName": "supervision",
         "port": 8000,
@@ -148,3 +149,142 @@ def test_all_in_one_tgz_layout_and_offline_dockerfile():
     assert "package/lib/client.js" in names
     assert "package/service/start.sh" in names
     assert "package/service/app/main.py" in names
+
+
+def test_host_js_upstream_priority_fallback_cache_and_security_probe():
+    """验证 host.js 同时支持独立容器 (supervision:8000) 与全栈托管 (/apps/supervision) 自动回退及 60s 缓存。"""
+    import shutil
+    import subprocess
+
+    node_bin = shutil.which("node")
+    assert node_bin, "需要 node 运行时测试 host.js"
+    host_js = (REPO_ROOT / "plugin" / "dsh-web-supervision" / "host.js").as_uri()
+    script = f"""
+import assert from 'node:assert/strict';
+const mod = await import({json.dumps(host_js)});
+
+// 1. 默认候选顺序：独立容器 http://supervision:8000 优先于 DSH_PLATFORM_URL/apps/supervision
+delete process.env.DSH_SUPERVISION_URL;
+delete process.env.DSH_SUPERVISION_SERVICE_URL;
+delete process.env.DSH_SUPERVISION_OVERLAY_URL;
+delete process.env.DSH_SERVICE_URLS;
+process.env.DSH_PLATFORM_URL = 'http://platform:8000/';
+process.env.JUPYTERHUB_API_TOKEN = 'hub-tok-unit-1';
+assert.deepEqual(mod.candidateServiceUrls(), [
+  'http://supervision:8000',
+  'http://platform:8000/apps/supervision',
+]);
+// 验证仅保留只读 /todos 代理，不包含测试用 /step 探针路由
+assert.deepEqual(mod.ROUTES.map((r) => r[0]), ['/api/dsh-web-supervision/todos']);
+
+// 2. 显式 DSH_SUPERVISION_URL 优先覆盖
+process.env.DSH_SUPERVISION_URL = 'http://custom-sup:8080/';
+assert.deepEqual(mod.candidateServiceUrls(), ['http://custom-sup:8080']);
+delete process.env.DSH_SUPERVISION_URL;
+
+// 3. 模式 B：supervision:8000 存活时直接命中并缓存，不误调 platform:8000/apps/supervision
+mod.resetUpstreamCache();
+let calls = [];
+globalThis.fetch = async (url, init) => {{
+  calls.push({{ url, auth: init?.headers?.authorization }});
+  if (url.startsWith('http://supervision:8000/')) {{
+    return new Response(JSON.stringify({{ todos: [{{ id: 1 }}] }}), {{ status: 200 }});
+  }}
+  return new Response(JSON.stringify({{ detail: 'Not Found' }}), {{ status: 404 }});
+}};
+let r1 = await mod.proxy(new Request('http://instance/api/dsh-web-supervision/todos'), '/api/supervision/todos');
+assert.equal(r1.status, 200);
+assert.equal(calls.length, 1);
+assert.equal(calls[0].url, 'http://supervision:8000/api/supervision/todos');
+assert.equal(calls[0].auth, 'token hub-tok-unit-1');
+
+// 4. 模式 A：supervision:8000 域名不可达时自动回退至 platform:8000/apps/supervision 并缓存
+mod.resetUpstreamCache();
+calls = [];
+globalThis.fetch = async (url) => {{
+  calls.push(url);
+  if (url.startsWith('http://supervision:8000/')) {{
+    const err = new TypeError('fetch failed');
+    err.cause = {{ code: 'ENOTFOUND' }};
+    throw err;
+  }}
+  return new Response(JSON.stringify({{ todos: [{{ id: 2 }}] }}), {{ status: 200 }});
+}};
+let r2 = await mod.proxy(new Request('http://instance/api/dsh-web-supervision/todos'), '/api/supervision/todos');
+assert.equal(r2.status, 200);
+assert.deepEqual(calls, [
+  'http://supervision:8000/api/supervision/todos',
+  'http://platform:8000/apps/supervision/api/supervision/todos',
+]);
+// 二次请求命中 60s 缓存，直接发往 platform/apps/supervision
+calls = [];
+let r3 = await mod.proxy(new Request('http://instance/api/dsh-web-supervision/todos'), '/api/supervision/todos');
+assert.equal(r3.status, 200);
+assert.deepEqual(calls, ['http://platform:8000/apps/supervision/api/supervision/todos']);
+
+// 5. 结构化错误码识别业务 403（不再脆弱匹配中文文案）；无业务码的 403 透明回退下一候选
+mod.resetUpstreamCache();
+calls = [];
+globalThis.fetch = async (url) => {{
+  calls.push(url);
+  if (url.startsWith('http://supervision:8000/')) {{
+    return new Response(
+      JSON.stringify({{ error: 'not in scope', code: 'SUPERVISION_SCOPE_DENIED' }}),
+      {{ status: 403 }},
+    );
+  }}
+  return new Response('unexpected', {{ status: 500 }});
+}};
+let rScope = await mod.proxy(
+  new Request('http://instance/api/dsh-web-supervision/todos'),
+  '/api/supervision/todos',
+);
+assert.equal(rScope.status, 403);
+assert.equal(calls.length, 1);
+const scopeBody = await rScope.json();
+assert.equal(scopeBody.code, 'SUPERVISION_SCOPE_DENIED');
+
+// 无结构化业务码的网关 403 触发回退
+mod.resetUpstreamCache();
+calls = [];
+globalThis.fetch = async (url) => {{
+  calls.push(url);
+  if (url.startsWith('http://supervision:8000/')) {{
+    return new Response(JSON.stringify({{ error: 'proxy forbidden' }}), {{ status: 403 }});
+  }}
+  return new Response(JSON.stringify({{ todos: [{{ id: 3 }}] }}), {{ status: 200 }});
+}};
+let rFallback = await mod.proxy(
+  new Request('http://instance/api/dsh-web-supervision/todos'),
+  '/api/supervision/todos',
+);
+assert.equal(rFallback.status, 200);
+assert.equal(calls.length, 2);
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"host.js 测试失败:\n{proc.stdout}\n{proc.stderr}"
+
+
+def test_responsive_1280_layout_and_nowrap_action_guards():
+    """验证 1280x800 / 1440x900 顶栏工具按钮折行、操作列防单字断行与驾驶舱 7 卡 4+3 均衡网格。"""
+    sup_css = (REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "sup.css").read_text(encoding="utf-8")
+    ck_jsx = (
+        REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "features" / "cockpit" / "CockpitView.jsx"
+    ).read_text(encoding="utf-8")
+    toolbar_jsx = (
+        REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "features" / "ledger" / "LedgerToolbar.jsx"
+    ).read_text(encoding="utf-8")
+
+    assert ".sup-metrics-cockpit" in sup_css
+    assert "repeat(4, minmax(0, 1fr))" in sup_css
+    assert ".sup-head__right > *" in sup_css
+    assert ".sup-toolbar__actions" in sup_css
+    assert ".sup-shell .q-col-actions" in sup_css
+    assert "sup-metrics-cockpit" in ck_jsx
+    assert "sup-toolbar__actions" in toolbar_jsx
+

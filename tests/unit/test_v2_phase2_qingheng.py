@@ -421,7 +421,7 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
             cnt2 = conn.execute(text("SELECT COUNT(*) FROM sup_l1_l2_dict")).scalar()
             assert cnt2 == 0, "已记录 vocab_seeded=1 后清空词库不得在服务重启时自动复活"
 
-    # 2) 按时反馈率分母为 0 时 on_time_rate_nullable 为 None（前端渲染 —），同时保持数值字段向后兼容
+    # 2) 按时反馈率分母为 0 时 on_time_rate 与 on_time_rate_nullable 均返回 None（严禁静默填 100.0）
     m_zero = cockpit.compute_cockpit_metrics(
         [],
         [],
@@ -430,7 +430,7 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
         {"today": "2026-11-26", "week_end": "2026-11-29", "month_end": "2026-11-30"},
     )
     assert m_zero["on_time_rate_nullable"] is None
-    assert m_zero["on_time_rate"] == 100.0
+    assert m_zero["on_time_rate"] is None
 
     # 3) 台账 Excel 全字段（任务类别、下达领导、牵头领导、是否纳入督办、备注、自定义扩展字段）导出 -> 重导零损对称
     with eng.begin() as conn:
@@ -475,7 +475,7 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
 
     sheets = normalize_xlsx(xlsx_bytes)
     custom_fields = [{"key": "cf_risk", "label": "风险等级", "type": "select", "options": ["高", "中", "低"]}]
-    with patch.object(tasks_flow, "_platform_directory", return_value=fake_pdir):
+    with patch.object(auth_org, "_platform_directory", return_value=fake_pdir):
         parsed = tasks_flow._extract_structured_sheet_candidates(sheets, fake_org["departments"], custom_fields)
 
     assert len(parsed) == 1

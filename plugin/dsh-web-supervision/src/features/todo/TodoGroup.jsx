@@ -112,7 +112,7 @@ export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                                     </div>
                                 ) : null}
                             </div>
-                            <div onClick={(e) => e.stopPropagation()}>
+                            <div style={{ flexShrink: 0, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                                 {item.kind === 'directive' && onQuickAck ? (
                                     <div style={{ display: 'flex', gap: 8 }}>
                                         <Button

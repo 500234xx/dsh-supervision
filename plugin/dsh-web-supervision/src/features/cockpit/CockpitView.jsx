@@ -11,13 +11,16 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { taskMatchesDept, uName } from '../../lib/helpers.js';
-import { getActiveCoopLagDepts, isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
+import { isTaskCoopLag, isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
 import { RankingPanel } from './RankingPanel.jsx';
 import { CycleDeptPanel } from './CycleDeptPanel.jsx';
 import { CategoryDonutPanel } from './CategoryDonutPanel.jsx';
 import { CalendarPanel, TrendPanel } from './TrendCalendarPanel.jsx';
 import { DueApprovalDrawer } from './DueApprovalDrawer.jsx';
 import { CockpitDrillDrawer } from './CockpitDrillDrawer.jsx';
+
+// 督办指挥驾驶舱 SWR 内存缓存（按登录账号隔离，切页返回 0ms 秒出，后台静默刷新）
+const _cockpitCache = new Map();
 
 export function CockpitView() {
     const {
@@ -31,13 +34,14 @@ export function CockpitView() {
         setLeaderScopeMode,
     } = useSupData();
     const hostTheme = useHostTheme();
+    const cacheKey = me?.username || '__anon__';
 
-    const [ds, setDs] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [ds, setDs] = useState(() => _cockpitCache.get(cacheKey) || null);
+    const [loading, setLoading] = useState(() => !_cockpitCache.has(cacheKey));
     const [err, setErr] = useState(null);
 
     const [roleMode, setRoleMode] = useState('resp'); // 'resp' | 'coop'
-    const [rankDim, setRankDim] = useState('leader'); // 'leader' | 'dept'
+    const [rankDim, setRankDim] = useState('leader'); // 'leader' | 'dept' | 'unit'
     const [drillLeader, setDrillLeader] = useState(null);
     const [drillDeptId, setDrillDeptId] = useState(null);
     const [dueDrawerState, setDueDrawerState] = useState(null); // null | 'approvals' | 'cycle'
@@ -45,11 +49,14 @@ export function CockpitView() {
 
     const [hiddenCatIds, setHiddenCatIds] = useState(() => new Set());
 
-    const loadDataset = useCallback(async () => {
-        setLoading(true);
+    const loadDataset = useCallback(async ({ silent = false } = {}) => {
+        if (!silent && !_cockpitCache.has(cacheKey)) {
+            setLoading(true);
+        }
         setErr(null);
         try {
             const data = await supApi('/cockpit/dataset');
+            _cockpitCache.set(cacheKey, data);
             setDs(data);
             if (!leaderScopeMode && data.default_leader_filter) {
                 setLeaderScopeMode(data.default_leader_filter === 'mine' ? 'mine' : 'all');
@@ -59,11 +66,11 @@ export function CockpitView() {
         } finally {
             setLoading(false);
         }
-    }, [leaderScopeMode, setLeaderScopeMode]);
+    }, [cacheKey, leaderScopeMode, setLeaderScopeMode]);
 
     useEffect(() => {
-        loadDataset();
-    }, [loadDataset, refreshTick]);
+        loadDataset({ silent: _cockpitCache.has(cacheKey) });
+    }, [loadDataset, refreshTick, cacheKey]);
 
     const visibleCatIds = useMemo(() => {
         const set = new Set();
@@ -166,8 +173,8 @@ export function CockpitView() {
         const total = baseScopedTasks.length;
         const doneCnt = baseScopedTasks.filter((t) => isTaskEffectivelyDone(t)).length;
         const active = total - doneCnt;
-        const overdueTasks = baseScopedTasks.filter((t) => isTaskRespOverdue(t, today));
-        const coopLagTasks = baseScopedTasks.filter((t) => getActiveCoopLagDepts(t).length > 0);
+        const overdueTasks = baseScopedTasks.filter((t) => isTaskRespOverdue(t));
+        const coopLagTasks = baseScopedTasks.filter((t) => isTaskCoopLag(t));
         const dueMonthTasks = baseScopedTasks.filter(
             (t) => !isTaskEffectivelyDone(t) && t.deadline && today <= t.deadline && t.deadline <= monthEnd,
         );
@@ -292,12 +299,15 @@ export function CockpitView() {
                 key: 'total',
                 label: '督办事项总数',
                 value: kpi.total,
-                sub: `在办 ${kpi.active} · 办结 ${kpi.archived}（点击全览）`,
+                sub:
+                    (ds?.excluded_count || 0) > 0
+                        ? `在办 ${kpi.active} · 办结 ${kpi.archived}（另 ${ds.excluded_count} 项未计入统计）`
+                        : `在办 ${kpi.active} · 办结 ${kpi.archived}（点击全览）`,
                 filterable: false,
                 onClick: () =>
                     openDrill({
                         title: '当前视野全部督办事项',
-                        subtitle: `在办 ${kpi.active} 项 · 已办结 ${kpi.archived} 项`,
+                        subtitle: `已计入统计 ${kpi.total} 项（在办 ${kpi.active} · 已办结 ${kpi.archived}）`,
                         tasks: baseScopedTasks,
                     }),
                 testId: 'sup-kpi-total',
@@ -373,13 +383,33 @@ export function CockpitView() {
             return;
         }
 
+        if (mode === 'unit') {
+            const matched = baseScopedTasks.filter((tk) => {
+                const brs = roleMode === 'coop' ? tk.coop_branches || [] : tk.resp_branches || [];
+                if (brs.length === 0) {
+                    return roleMode === 'resp' && String(row.key) === '待分配归口';
+                }
+                return brs.some((b) => {
+                    const uk = b.unit_tag || (b.dept_name === '待分配归口' || Number(b.dept_id) === 0 ? '待分配归口' : '本单位');
+                    return uk === String(row.key);
+                });
+            });
+            openDrill({
+                title: `${row.name} · ${roleTxt}事项${segTxt}`,
+                subtitle: `所属单位关联事项共 ${matched.length} 项`,
+                tasks: matched,
+                initialStatusTab: segStatus,
+            });
+            return;
+        }
+
         const matched = baseScopedTasks.filter((tk) => taskMatchesDept(tk, Number(row.key), roleMode));
         openDrill({
             title: `${row.name} · ${roleTxt}事项${segTxt}`,
-            subtitle: `承办事项共 ${matched.length} 项`,
+            subtitle: `归口承办事项共 ${matched.length} 项`,
             tasks: matched,
             initialStatusTab: segStatus,
-            focusDeptId: Number(row.key),
+            focusDeptId: Number(row.key) > 0 ? Number(row.key) : null,
         });
     };
 
@@ -512,11 +542,13 @@ export function CockpitView() {
                 />
             </div>
 
-            <MetricStrip
-                items={metricItems}
-                className="sup-metrics-compact"
-                testId="sup-ck-kpis"
-            />
+            <div className="sup-metrics-cockpit-wrap">
+                <MetricStrip
+                    items={metricItems}
+                    className="sup-metrics-compact sup-metrics-cockpit"
+                    testId="sup-ck-kpis"
+                />
+            </div>
 
             {/* 第一主视觉区：最高频使用的「领导/部门履约排行」+「本周期应办/未办督导榜」 */}
             <div className="sup-ck-grid">

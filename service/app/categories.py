@@ -190,6 +190,8 @@ def _make_preset_cfg(
     issue_leader: bool,
     default_freq: str,
     cockpit_collapse: bool,
+    mreport_group: str = "",
+    keywords: list[str] | None = None,
 ) -> dict:
     return {
         "fields": {
@@ -207,6 +209,8 @@ def _make_preset_cfg(
         "in_cockpit_chart": True,
         "cockpit_collapse": cockpit_collapse,
         "default_freq": default_freq,
+        "mreport_group": mreport_group,
+        "keywords": list(keywords or []),
         "sources": ["upload", "sheet", "manual"],
         "custom_fields": [],
     }
@@ -225,6 +229,7 @@ PRESET_CATEGORIES = [
             issue_leader=True,
             default_freq="weekly",
             cockpit_collapse=False,
+            mreport_group="meeting",
         ),
     },
     {
@@ -239,6 +244,7 @@ PRESET_CATEGORIES = [
             issue_leader=True,
             default_freq="monthly",
             cockpit_collapse=True,
+            mreport_group="annual",
         ),
     },
     {
@@ -253,6 +259,8 @@ PRESET_CATEGORIES = [
             issue_leader=True,
             default_freq="quarterly",
             cockpit_collapse=True,
+            mreport_group="annual",
+            keywords=["1388", "235"],
         ),
     },
     {
@@ -281,6 +289,7 @@ PRESET_CATEGORIES = [
             issue_leader=True,
             default_freq="weekly",
             cockpit_collapse=False,
+            mreport_group="meeting",
         ),
     },
 ]
@@ -313,11 +322,17 @@ def normalize_category_config(raw_cfg: dict | None, in_chart_col: bool = True) -
     if not sources:
         sources = ["upload", "sheet", "manual"]
     custom_fields = cfg.get("custom_fields") if isinstance(cfg.get("custom_fields"), list) else []
+    raw_mgroup = str(cfg.get("mreport_group") or "").strip().lower()
+    mreport_group = raw_mgroup if raw_mgroup in ("annual", "meeting") else ""
+    raw_kws = cfg.get("keywords") if isinstance(cfg.get("keywords"), list) else []
+    keywords = [str(k).strip() for k in raw_kws if str(k or "").strip()]
     return {
         "fields": fields,
         "in_cockpit_chart": in_chart,
         "cockpit_collapse": cockpit_collapse,
         "default_freq": default_freq,
+        "mreport_group": mreport_group,
+        "keywords": keywords,
         "sources": sources,
         "custom_fields": custom_fields,
     }

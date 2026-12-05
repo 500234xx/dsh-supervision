@@ -307,7 +307,7 @@ def test_patch_task_preserves_extra_json_for_unassigned_and_assigned_executor():
     with patch.object(tasks_flow, "engine", eng), \
          patch.object(auth_org, "engine", eng), \
          patch.object(tasks_flow, "_org_map", _fake_org_map), \
-         patch.object(tasks_flow, "_platform_directory", return_value={"orgs": [], "users": []}), \
+         patch.object(auth_org, "_platform_directory", return_value={"orgs": [], "users": []}), \
          patch.object(tasks_flow, "_real_names_map", return_value={}), \
          patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)), \
          patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)), \
@@ -437,7 +437,7 @@ def test_abnormal_xlsx_synonyms_and_unknown_unit_guard():
     eng = _make_strict_sqlite_engine()
     with patch.object(tasks_flow, "engine", eng), \
          patch.object(tasks_flow, "_org_map", _fake_org_map), \
-         patch.object(tasks_flow, "_platform_directory", return_value={"orgs": [], "users": []}), \
+         patch.object(auth_org, "_platform_directory", return_value={"orgs": [], "users": []}), \
          patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
 
         # 1) 上传异常容错 Excel 样件

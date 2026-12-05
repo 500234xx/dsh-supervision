@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { QINGHENG_CSS } from './generatedStyles.js';
 
 const STYLE_EL_ID = 'qingheng-ds-styles';
-const QINGHENG_STYLE_VERSION = '2';
+const QINGHENG_STYLE_VERSION = '3';
 let hostThemeObserverInstalled = false;
 
 function parseBgLuminance(rawBg) {

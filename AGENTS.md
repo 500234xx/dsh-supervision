@@ -1,16 +1,16 @@
 # dsh-supervision
 
-平级底座仓 `../dsh-web-intranet`（「渝电光明」）之上的独立业务应用仓：**「智能督察督办」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、唯一模型池网关、个人资料库/工具箱/数字员工与静态合规审计；本仓作为独立 GUI **「业务应用」** 按 ISC 组织授权直挂侧栏，负责督办全生命周期（一二三级标准分类词库与自定义类别字段、Fail-Loud 纪要原文识文与 `DB-YYYY-NNN` 展示编号立项、1.2 主配同构落实/错派退转/确认完成标准与后置合并审批、生效即开放常态填报与周期履约考核、变更/专责直改/双推最新要求/专项考核、千人千面单主场交叉联动与顶栏全角色「督办助手」抽屉、双周期自动就绪公文周月报与五列合并附表导出）。
+平级底座仓 `../dsh-web-intranet`（「渝电小信」）之上的独立业务应用仓：**「重点工作督办（智能督察督办 2.1）」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、唯一模型池网关、开放公共能力网关、个人资料库/工具箱/数字员工与静态合规审计；本仓作为独立 GUI **「业务应用」** 经底座以用户为中心授权挂载侧栏，负责督办全生命周期（纯人员与 Excel 内部归口角色配置、一二三级标准分类词库与自定义类别字段、Fail-Loud 纪要原文识文［含 `.ofd` 与扫描件 PDF `vision/ocr` 兜底及跨场景纪要定稿一键立项］与 `DB-YYYY-NNN` 展示编号立项、1.2 主配同构落实/错派退转/确认完成标准与后置合并审批、生效即开放常态填报与周期履约考核、变更/专责直改/双推最新要求/专项考核、千人千面单主场交叉联动与顶栏全角色「督办助手」抽屉、双周期自动就绪公文周月报与五列合并附表导出）。
 
 ## 与底座的挂载契约、安全红线及跨仓规矩
 
 1. **三大标准挂载契约（零侵入底座）**：
    - **双模服务与路由**：支持 **模式 A（生产首选 · 全栈一体包 `.tgz`）** 在底座 `/ops` 经 7 项离线兼容性体检通过后一键部署 `dsh-app-supervision`（`32200~32299` 端口池 + 独立隔离库 `DSH_APP_DB_URL` + `:31081/services/platform/apps/supervision/*` 受信反代），以及 **模式 B（开发叠加 · `compose.yml`）** 经 `DSH_SEED_SERVICES` 自注册 `:31081/services/supervision/*`（配 `GET /healthz` 探针与北京时间实名业务审计日志）。
-   - **身份、禁写防伪与名录**：不自建账号体系，复用底座统一会话与宿主代理 `Symbol.for('dsh.hostHubToken')`；所有业务写接口强制校验浏览器通道（`source == "browser"`）与同源 `Origin / Referer`（实例通道调用写接口一律 `403`）；**严禁直连底座表 SQL、严禁在代码/文档留存明文口令、严禁越界调 `/hub/api-ext/*`**，100% 经底座标准只读接口 `GET /api/idp/directory` 与 `/api/idp/user_groups` 消费组织及人员。
-   - **业务应用组织级装载**：`tools/toolbox/` 内**仅保留唯一现行最新版本全栈一体包 `dsh-web-supervision-2.0.0.tgz`**，经底座 `/ops` 按 ISC 组织子树授权并在实例启动期自动履约挂载侧栏（全角色「督办助手」图文指南/分角色速查卡/台账智能问数三合一内聚于本应用顶栏右侧抽屉，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
+   - **身份、禁写防伪与名录**：不自建账号体系，复用底座统一会话与宿主代理 `Symbol.for('dsh.hostHubToken')`；所有业务写接口强制校验浏览器通道（`source == "browser"`）与同源 `Origin / Referer`（实例通道调用写接口一律 `403`）；**严禁直连底座表 SQL、严禁在代码/文档留存明文口令、严禁越界调 `/hub/api-ext/*`**，100% 经底座标准只读接口 `GET /api/idp/directory` 与 `/api/idp/user_groups` 消费实名账号（零强依赖底座 `orgs` 组织树，由督办内部维护 `sup_members` 成员归口配置表与 Excel 批量导入）。
+   - **业务应用标准装载**：`tools/toolbox/` 内**仅保留唯一现行最新版本全栈一体包 `dsh-web-supervision-2.1.0.tgz`**，经底座 `/ops` 授权并在实例启动期自动履约挂载侧栏（全角色「督办助手」图文指南/分角色速查卡/台账智能问数三合一内聚于本应用顶栏右侧抽屉，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
 2. **跨仓边界与联调**：
    - 本仓会话可**只读查阅**底座仓 `../dsh-web-intranet/GLOSSARY.md`、`../dsh-web-intranet/docs/specs/platform.md`、`../dsh-web-intranet/docs/adr/` 与 `../dsh-web-intranet/docs/scenario-onboarding.md` 对齐契约，但**严禁在本仓会话中跨仓混入业务代码**；若需底座调整通用契约，先向维护者提出契约需求由底座仓先行落地。
-   - 凡改动 `plugin/` 或 `service/`，须同步运行 `python3 tools/pack_all_in_one.py` 重新生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.0.0.tgz`（递增版本号时同步删除旧 `.tgz`），并通过底座 7 项离线兼容性预检与 `python3 tools/verify.py fast --strict`。
+   - 凡改动 `plugin/` 或 `service/`，须同步运行 `python3 tools/pack_all_in_one.py` 重新生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.1.0.tgz`（递增版本号时同步删除旧 `.tgz`），并通过底座 7 项离线兼容性预检与 `python3 tools/verify.py fast --strict`。
 
 ## Workflow & 铁律（与底座仓完全同标）
 
@@ -26,7 +26,7 @@
 
 - 日常快检门禁（必跑）：`python3 tools/verify.py fast`（CI 开启 `--strict`）
 - 仓内文档与合规防漂移巡检：`python3 tools/repo-check.py`（加 `--strict` 严检 `.docx` 同步）
-- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.0.0.tgz`）
+- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.1.0.tgz`）
 - 本机叠加底座起栈（含 `mock-isc` / `mock-llm`）：
   `SCENARIO_DIR=$(pwd) docker compose --profile dev-mock -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build`
 - 停止释放资源（保留数据卷）：同上将 `up -d --build` 换为 `stop`，并 `docker ps -q --filter name=dsh-web | xargs -r docker stop`

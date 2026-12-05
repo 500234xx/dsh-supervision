@@ -63,13 +63,29 @@ def _tail(proc: subprocess.CompletedProcess[str], n: int = 30) -> str:
     return "\n".join(lines[-n:]) if lines else ""
 
 
+def _find_python_with_mod(mod: str) -> str | None:
+    if importlib.util.find_spec(mod):
+        return sys.executable
+    candidates = [
+        REPO_ROOT / ".venv" / "bin" / "python",
+        BASE_REPO / ".venv" / "bin" / "python",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            chk = _run_cmd([str(cand), "-c", f"import {mod}"], env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+            if chk.returncode == 0:
+                return str(cand)
+    return None
+
+
 def _step_ruff(strict: bool) -> StepResult:
     t0 = time.monotonic()
     ruff_bin = shutil.which("ruff")
-    cmd = [ruff_bin] if ruff_bin else ([sys.executable, "-m", "ruff"] if importlib.util.find_spec("ruff") else None)
+    py_ruff = None if ruff_bin else _find_python_with_mod("ruff")
+    cmd = [ruff_bin] if ruff_bin else ([py_ruff, "-m", "ruff"] if py_ruff else None)
     if not cmd:
         return StepResult("ruff", "FAIL" if strict else "SKIP", time.monotonic() - t0, "ruff not installed (pip install ruff)")
-    proc = _run_cmd([*cmd, "check", "service", "tests", "tools"])
+    proc = _run_cmd([*cmd, "check", "service", "tests", "tools"], env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     elapsed = time.monotonic() - t0
     if proc.returncode == 0:
         return StepResult("ruff", "PASS", elapsed, _last_nonempty_line(proc.stdout) or "0 errors")
@@ -82,7 +98,12 @@ def _step_ui_lint(strict: bool) -> StepResult:
     node_bin = shutil.which("node")
     if not node_bin:
         return StepResult("ui-lint", "FAIL" if strict else "SKIP", time.monotonic() - t0, "node not installed")
-    proc = _run_cmd([node_bin, "tools/ui-lint.mjs", "plugin/dsh-web-supervision/src"])
+    proc = _run_cmd([
+        node_bin,
+        "tools/ui-lint.mjs",
+        "plugin/dsh-web-supervision/src",
+        "plugin/dsh-web-supervision/vendor/ui-kit/src",
+    ])
     elapsed = time.monotonic() - t0
     if proc.returncode == 0:
         return StepResult("ui-lint", "PASS", elapsed, _last_nonempty_line(proc.stdout) or "clean")
@@ -134,7 +155,12 @@ def _step_compose_config(strict: bool) -> StepResult:
 
 def _step_unit_tests(_strict: bool) -> StepResult:
     t0 = time.monotonic()
-    proc = _run_cmd([sys.executable, "-m", "pytest", "tests/unit", "-q"], timeout=180)
+    py_bin = _find_python_with_mod("pytest") or sys.executable
+    proc = _run_cmd(
+        [py_bin, "-m", "pytest", "tests/unit", "-q"],
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=180,
+    )
     elapsed = time.monotonic() - t0
     if proc.returncode == 0:
         return StepResult("unit-tests", "PASS", elapsed, _last_nonempty_line(proc.stdout))

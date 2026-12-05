@@ -17,7 +17,7 @@ import { supApi } from '../../app/api.js';
 import { displayCode } from '../../lib/helpers.js';
 import {
     daysUntil,
-    getActiveCoopLagDepts,
+    isTaskCoopLag,
     isTaskDueSoon,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
@@ -27,8 +27,8 @@ import {
 
 function computeRiskRank(task, today) {
     if (isTaskEffectivelyDone(task)) return 5;
-    if (isTaskRespOverdue(task, today)) return 0;
-    if (getActiveCoopLagDepts(task).length > 0) return 1;
+    if (isTaskRespOverdue(task)) return 0;
+    if (isTaskCoopLag(task)) return 1;
     if (isTaskDueSoon(task, today)) return 2;
     if (task.stage === 'active') return 3;
     return 4;
@@ -78,19 +78,19 @@ export function CockpitDrillDrawer({
         let normal = 0;
         for (const t of tasks || []) {
             const isDone = isTaskEffectivelyDone(t);
-            const isOver = !isDone && (isTaskRespOverdue(t, today) || getActiveCoopLagDepts(t).length > 0);
+            const isOver = !isDone && (isTaskRespOverdue(t) || isTaskCoopLag(t));
             if (isDone) done += 1;
             else if (isOver) overdue += 1;
             else normal += 1;
         }
         return { all: (tasks || []).length, normal, overdue, done };
-    }, [tasks, today]);
+    }, [tasks]);
 
     const filteredRows = useMemo(() => {
         const q = kw.trim().toLowerCase();
         const out = (tasks || []).filter((t) => {
             const isDone = isTaskEffectivelyDone(t);
-            const isOver = !isDone && (isTaskRespOverdue(t, today) || getActiveCoopLagDepts(t).length > 0);
+            const isOver = !isDone && (isTaskRespOverdue(t) || isTaskCoopLag(t));
             if (statusTab === 'done' && !isDone) return false;
             if (statusTab === 'overdue' && !isOver) return false;
             if (statusTab === 'normal' && (isDone || isOver)) return false;

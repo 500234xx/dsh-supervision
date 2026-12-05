@@ -11,12 +11,15 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
+    PRODUCT_NAME,
+    UNASSIGNED_DEPT_LABEL,
     _get_leader_policy,
     _has_company_view,
     _inspectors,
     _is_admin,
     _is_principal,
     _is_sup_admin,
+    _load_sup_members_map,
     _my_admin_depts,
     _my_head_depts,
     _my_leader_depts,
@@ -27,6 +30,7 @@ from app.auth_org import (
     _require_user,
     _user_member_depts,
     can_user_view_qc,
+    get_org_name,
 )
 from app.categories import get_l1_l2_dict_rows, normalize_category_config
 from app.db import (
@@ -39,8 +43,118 @@ from app.db import (
     today_cn,
 )
 from app.llm import LLMServiceError, call_gateway_json
-from app.task_actions import current_natural_period
-from app.tasks_flow import DEPT_ABBREV_MAP, _my_todos, line_leaders
+from app.task_actions import current_natural_period, evaluate_branch_state, evaluate_task_state
+from app.tasks_flow import _my_todos, get_dept_abbrev_map, line_leaders
+
+
+def _aggregate_by_unit_dept(tasks: list[dict], depts: list[dict]) -> tuple[list[dict], list[dict]]:
+    """按督办内部配置的 unit_tag / dept_tag 精准聚合责任部门与所属单位履约情况（未配归口自动归入「待分配归口」）。"""
+    by_tag: dict[str, dict] = {}
+    for d in depts or []:
+        dt = str(d.get("dept_tag") or d.get("name") or "").strip() or UNASSIGNED_DEPT_LABEL
+        ut = str(d.get("unit_tag") or "").strip()
+        by_tag[dt] = {
+            "dept_id": int(d["id"]) if d.get("id") is not None else 0,
+            "dept_tag": dt,
+            "dept_name": dt,
+            "unit_tag": ut,
+            "resp_total": 0,
+            "resp_done": 0,
+            "resp_overdue": 0,
+            "coop_total": 0,
+            "coop_done": 0,
+            "coop_overdue": 0,
+        }
+
+    def _bucket(dt_raw: str, ut_raw: str = "", did: int = 0) -> dict:
+        dt = str(dt_raw or "").strip() or UNASSIGNED_DEPT_LABEL
+        ut = str(ut_raw or "").strip()
+        if dt not in by_tag:
+            by_tag[dt] = {
+                "dept_id": did if dt != UNASSIGNED_DEPT_LABEL else 0,
+                "dept_tag": dt,
+                "dept_name": dt,
+                "unit_tag": ut,
+                "resp_total": 0,
+                "resp_done": 0,
+                "resp_overdue": 0,
+                "coop_total": 0,
+                "coop_done": 0,
+                "coop_overdue": 0,
+            }
+        elif ut and not by_tag[dt]["unit_tag"]:
+            by_tag[dt]["unit_tag"] = ut
+        return by_tag[dt]
+
+    for tk in tasks or []:
+        t_done = bool(tk.get("done"))
+        resp_brs = tk.get("resp_branches") or []
+        coop_brs = tk.get("coop_branches") or []
+        if not resp_brs and not coop_brs:
+            rec = _bucket(UNASSIGNED_DEPT_LABEL, "", 0)
+            rec["resp_total"] += 1
+            if t_done:
+                rec["resp_done"] += 1
+            elif tk.get("overdue"):
+                rec["resp_overdue"] += 1
+            continue
+        for b in resp_brs:
+            rec = _bucket(b.get("dept_tag") or b.get("dept_name") or "", b.get("unit_tag") or "", int(b.get("dept_id") or 0))
+            rec["resp_total"] += 1
+            if t_done or b.get("done"):
+                rec["resp_done"] += 1
+            elif b.get("overdue"):
+                rec["resp_overdue"] += 1
+        for b in coop_brs:
+            rec = _bucket(b.get("dept_tag") or b.get("dept_name") or "", b.get("unit_tag") or "", int(b.get("dept_id") or 0))
+            rec["coop_total"] += 1
+            if t_done or b.get("done"):
+                rec["coop_done"] += 1
+            elif b.get("overdue"):
+                rec["coop_overdue"] += 1
+
+    dept_summary = sorted(
+        by_tag.values(),
+        key=lambda x: (
+            1 if x["dept_tag"] == UNASSIGNED_DEPT_LABEL else 0,
+            -(x["resp_total"] + x["coop_total"]),
+            -x["resp_overdue"],
+            x["dept_tag"],
+        ),
+    )
+
+    by_unit: dict[str, dict] = {}
+    for row in dept_summary:
+        if row["resp_total"] == 0 and row["coop_total"] == 0:
+            continue
+        uk = row["unit_tag"] or ("待分配归口" if row["dept_tag"] == UNASSIGNED_DEPT_LABEL else "本单位")
+        urec = by_unit.setdefault(
+            uk,
+            {
+                "unit_tag": uk,
+                "dept_count": 0,
+                "resp_total": 0,
+                "resp_done": 0,
+                "resp_overdue": 0,
+                "coop_total": 0,
+                "coop_done": 0,
+                "coop_overdue": 0,
+            },
+        )
+        urec["dept_count"] += 1
+        urec["resp_total"] += row["resp_total"]
+        urec["resp_done"] += row["resp_done"]
+        urec["resp_overdue"] += row["resp_overdue"]
+        urec["coop_total"] += row["coop_total"]
+        urec["coop_done"] += row["coop_done"]
+        urec["coop_overdue"] += row["coop_overdue"]
+
+    unit_summary = sorted(by_unit.values(), key=lambda x: (-(x["resp_total"] + x["coop_total"]), x["unit_tag"]))
+    return dept_summary, unit_summary
+
+
+def _has_coop_lag(task: dict) -> bool:
+    return bool(task["coop_lag"]) if "coop_lag" in task else bool(task.get("coop_lag_depts"))
 
 
 def compute_cockpit_metrics(
@@ -57,7 +171,11 @@ def compute_cockpit_metrics(
     active_tasks = [t for t in tasks if not t["done"]]
     archived_tasks = [t for t in tasks if t["done"]]
     overdue_tasks = [t for t in active_tasks if t["overdue"]]
-    coop_lag_tasks = [t for t in active_tasks if len(t.get("coop_lag_depts") or []) > 0]
+    coop_lag_tasks = [
+        t
+        for t in active_tasks
+        if (bool(t["coop_lag"]) if "coop_lag" in t else len(t.get("coop_lag_depts") or []) > 0)
+    ]
     due_month_tasks = [
         t for t in active_tasks if t["deadline"] and today <= t["deadline"] <= month_end
     ]
@@ -82,7 +200,7 @@ def compute_cockpit_metrics(
         "due": due_total,
         "due_reported": due_reported,
         "todo": len(todos),
-        "on_time_rate": on_time_nullable if on_time_nullable is not None else 100.0,
+        "on_time_rate": on_time_nullable,
         "on_time_rate_nullable": on_time_nullable,
     }
 
@@ -102,11 +220,19 @@ def _collect_cockpit_slice(username: str) -> dict:
 
     org = _org_map()
     enabled_depts = [
-        {"id": d["id"], "name": d["name"], "sort_no": d.get("sort_no", 0)}
+        {
+            "id": d["id"],
+            "name": d["name"],
+            "dept_tag": d.get("dept_tag") or d["name"],
+            "unit_tag": d.get("unit_tag") or d.get("company_name") or "",
+            "sort_no": d.get("sort_no", 0),
+        }
         for d in org["departments"]
         if d.get("enabled", True)
     ]
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
+    dept_units = {d["id"]: (d.get("unit_tag") or d.get("company_name") or "") for d in org["departments"]}
+    members_map = _load_sup_members_map()
     real_names = _real_names_map()
 
     inspectors = _inspectors()
@@ -130,9 +256,11 @@ def _collect_cockpit_slice(username: str) -> dict:
                 " FROM sup_categories ORDER BY sort_no, id"
             )
         ).mappings().all()
-        task_rows = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE included = true ORDER BY id DESC")
+        all_task_rows = conn.execute(
+            text("SELECT * FROM sup_tasks ORDER BY id DESC")
         ).mappings().all()
+        task_rows = [r for r in all_task_rows if bool(r["included"])]
+        excluded_task_rows = [r for r in all_task_rows if not bool(r["included"])]
         line_rows = conn.execute(
             text(
                 "SELECT * FROM sup_task_depts"
@@ -177,6 +305,7 @@ def _collect_cockpit_slice(username: str) -> dict:
             "in_cockpit_chart": bool(cfg["in_cockpit_chart"]),
             "cockpit_collapse": bool(cfg["cockpit_collapse"]),
             "default_freq": cfg["default_freq"],
+            "keywords": cfg.get("keywords") or [],
             "fields": cfg["fields"],
         }
         categories.append(c_obj)
@@ -249,14 +378,24 @@ def _collect_cockpit_slice(username: str) -> dict:
         coop_branches = []
         for l in t_lines:
             dl = l["deadline"] or ""
-            is_line_done = tr["stage"] == "archived" or l["line_status"] in ("line_completed", "archived")
-            is_line_overdue = bool(
-                not is_line_done and dl and _safe_date(dl) and dl < today_iso
-            )
+            b_st = evaluate_branch_state(l, task_stage=tr["stage"], today_iso=today_iso)
             ex_u = l["executor"] or ""
+            m_info = members_map.get(ex_u) or {}
+            resolved_dept_tag = (
+                dept_names.get(l["dept_id"])
+                or m_info.get("dept_tag")
+                or UNASSIGNED_DEPT_LABEL
+            )
+            resolved_unit_tag = (
+                dept_units.get(l["dept_id"])
+                or m_info.get("unit_tag")
+                or ""
+            )
             b_item = {
-                "dept_id": l["dept_id"],
-                "dept_name": dept_names.get(l["dept_id"], f"#{l['dept_id']}"),
+                "dept_id": l["dept_id"] if l["dept_id"] in dept_names else 0,
+                "dept_name": resolved_dept_tag,
+                "dept_tag": resolved_dept_tag,
+                "unit_tag": resolved_unit_tag,
                 "kind": l["kind"],
                 "executor": ex_u,
                 "executor_name": real_names.get(ex_u, ex_u) if ex_u else "待指派",
@@ -264,9 +403,9 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "dept_head": l.get("dept_head") or "",
                 "dept_admin": l.get("dept_admin") or "",
                 "lead_leaders": line_leaders(l),
-                "line_status": "archived" if tr["stage"] == "archived" else l["line_status"],
-                "done": is_line_done,
-                "overdue": is_line_overdue,
+                "line_status": b_st["line_status"],
+                "done": b_st["done"],
+                "overdue": b_st["overdue"],
                 "deadline": dl,
                 "freq": l.get("freq") or "weekly",
                 "standard": l.get("standard") or l.get("accept_criteria") or "",
@@ -281,31 +420,17 @@ def _collect_cockpit_slice(username: str) -> dict:
                 coop_branches.append(b_item)
 
         t_dl = tr["deadline"] or ""
-        t_done = tr["stage"] == "archived"
-        if t_done:
-            overdue_resp = []
-            coop_lag = []
-            t_overdue = False
-        elif t_lines:
-            uncompleted_resp = [b for b in resp_branches if not b["done"]]
-            overdue_resp = [b["dept_name"] for b in uncompleted_resp if b["overdue"]]
-            coop_lag = [b["dept_name"] for b in coop_branches if not b["done"] and b["overdue"]]
-            t_overdue = bool(
-                len(overdue_resp) > 0
-                or (
-                    len(uncompleted_resp) > 0
-                    and t_dl
-                    and _safe_date(t_dl)
-                    and t_dl < today_iso
-                )
-            )
-        else:
-            overdue_resp = _jload_list(tr.get("overdue_resp_depts"))
-            coop_lag = _jload_list(tr.get("coop_lag_depts"))
-            t_overdue = bool(
-                len(overdue_resp) > 0
-                or (t_dl and _safe_date(t_dl) and t_dl < today_iso)
-            )
+        t_state = evaluate_task_state(
+            tr,
+            resp_branches + coop_branches,
+            dept_names=dept_names,
+            today_iso=today_iso,
+        )
+        t_done = t_state["done"]
+        t_overdue = t_state["overdue"]
+        t_coop_lag = t_state["coop_lag"]
+        overdue_resp = t_state["overdue_resp_depts"]
+        coop_lag = t_state["coop_lag_depts"]
         cat_info = cat_by_id.get(tr["category_id"]) or {}
 
         task_lead_leaders: list[str] = []
@@ -343,6 +468,7 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "status": tr["status"] or "推进中",
                 "done": t_done,
                 "overdue": t_overdue,
+                "coop_lag": t_coop_lag,
                 "overdue_resp_depts": overdue_resp,
                 "coop_lag_depts": coop_lag,
                 "lagging_coop_depts": coop_lag,
@@ -374,6 +500,28 @@ def _collect_cockpit_slice(username: str) -> dict:
             }
         )
 
+    excluded_count = 0
+    seen_excluded_codes: set[str] = set()
+    for er in excluded_task_rows:
+        ecode = er["code"]
+        if ecode in seen_codes or ecode in seen_excluded_codes:
+            continue
+        e_lines = lines_by_task.get(er["id"], [])
+        e_depts = {l["dept_id"] for l in e_lines}
+        if scope_type == "dept" and not (e_depts & lock_depts):
+            continue
+        if scope_type == "leader" and not allow_leader_all:
+            e_issue = _jload_list(er.get("issue_leaders")) or ([er["issue_leader"]] if er.get("issue_leader") else [])
+            e_my = bool(
+                username in e_issue
+                or (e_depts & my_leader_depts)
+                or any(username in line_leaders(l) for l in e_lines)
+            )
+            if not e_my:
+                continue
+        seen_excluded_codes.add(ecode)
+        excluded_count += 1
+
     month_end_iso = month_end.isoformat()
 
     def _risk_sort_key(t: dict) -> tuple:
@@ -381,7 +529,7 @@ def _collect_cockpit_slice(username: str) -> dict:
             rank = 5
         elif t["overdue"]:
             rank = 0
-        elif len(t.get("coop_lag_depts") or []) > 0:
+        elif t.get("coop_lag"):
             rank = 1
         elif t["stage"] == "active" and t["deadline"] and today_iso <= t["deadline"] <= month_end_iso:
             rank = 2
@@ -446,8 +594,8 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "display_code": tk["display_code"],
                 "category_id": tk["category_id"],
                 "is_my_lead": tk["is_my_lead"],
-                "dept_id": rp["dept_id"],
-                "dept_name": dept_names.get(rp["dept_id"], f"#{rp['dept_id']}"),
+                "dept_id": rp["dept_id"] if rp["dept_id"] in dept_names else 0,
+                "dept_name": dept_names.get(rp["dept_id"], UNASSIGNED_DEPT_LABEL),
                 "kind": b_kind,
                 "branch_kind": b_kind,
                 "executor": ex_u,
@@ -488,8 +636,8 @@ def _collect_cockpit_slice(username: str) -> dict:
                     "category_name": tk["category_name"],
                     "cockpit_collapse": tk["cockpit_collapse"],
                     "is_my_lead": tk["is_my_lead"],
-                    "dept_id": rp["dept_id"],
-                    "dept_name": dept_names.get(rp["dept_id"], f"#{rp['dept_id']}"),
+                    "dept_id": rp["dept_id"] if rp["dept_id"] in dept_names else 0,
+                    "dept_name": dept_names.get(rp["dept_id"], UNASSIGNED_DEPT_LABEL),
                     "kind": b_kind,
                     "branch_kind": b_kind,
                     "executor": ex_u,
@@ -542,8 +690,8 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "category_name": tk["category_name"],
                 "cockpit_collapse": tk["cockpit_collapse"],
                 "is_my_lead": tk["is_my_lead"],
-                "dept_id": did,
-                "dept_name": dept_names.get(did, f"#{did}"),
+                    "dept_id": did if did in dept_names else 0,
+                    "dept_name": dept_names.get(did, UNASSIGNED_DEPT_LABEL),
                 "kind": b_kind,
                 "branch_kind": b_kind,
                 "executor": ex_u,
@@ -587,12 +735,21 @@ def _collect_cockpit_slice(username: str) -> dict:
         if total_sched_reps > 0
         else None
     )
-    on_time_rate = on_time_rate_nullable if on_time_rate_nullable is not None else 100.0
+    on_time_rate = on_time_rate_nullable
+
+    dept_summary, unit_summary = _aggregate_by_unit_dept(tasks_out, enabled_depts)
+    unit_names = sorted({d["unit_tag"] for d in enabled_depts if d.get("unit_tag")})
+    scope_label = unit_names[0] if len(unit_names) == 1 else PRODUCT_NAME
 
     return {
         "scope_type": scope_type,
         "default_leader_filter": default_leader_filter,
-        "scope_org_name": org.get("scope", {}).get("scope_org_name") or "全公司",
+        "scope_org_name": scope_label,
+        "product_name": PRODUCT_NAME,
+        "unassigned_dept_label": UNASSIGNED_DEPT_LABEL,
+        "excluded_count": excluded_count,
+        "dept_summary": dept_summary,
+        "unit_summary": unit_summary,
         "my_dept_ids": sorted(lock_depts) if scope_type == "dept" else sorted(my_mgmt_depts),
         "my_dept_names": [
             dept_names[d]
@@ -742,7 +899,7 @@ def sup_cockpit_dataset(request: Request):
             "total_reports": tot_r,
             "on_time_reports": ot_r,
             "late_reports": lt_r,
-            "on_time_rate": otr_null if otr_null is not None else 100.0,
+            "on_time_rate": otr_null,
             "on_time_rate_nullable": otr_null,
         }
     else:
@@ -756,12 +913,15 @@ def sup_cockpit_dataset(request: Request):
     ]
     scoped_steps = [td for td in scoped_todos if td.get("step_id")]
     metrics = compute_cockpit_metrics(tasks, scoped_weekly, scoped_todos, eff_health, ds["bounds"])
+    scoped_dept_summary, scoped_unit_summary = _aggregate_by_unit_dept(tasks, ds.get("departments") or [])
 
     return {
         **ds,
         "scope": "dept" if req_scope == "dept" or ds["scope_type"] == "dept" else ds["scope_type"],
         "tasks": tasks,
         "branches": flat_branches,
+        "dept_summary": scoped_dept_summary,
+        "unit_summary": scoped_unit_summary,
         "trend": trend,
         "due_reps": scoped_weekly,
         "weekly_due_reports": scoped_weekly,
@@ -923,7 +1083,7 @@ async def sup_cockpit_qa(request: Request):
     if kpi_mode == "overdue":
         tasks = [t for t in tasks if not t["done"] and t["overdue"]]
     elif kpi_mode == "coop_lag":
-        tasks = [t for t in tasks if not t["done"] and len(t["coop_lag_depts"]) > 0]
+        tasks = [t for t in tasks if not t["done"] and _has_coop_lag(t)]
     elif kpi_mode == "due_month":
         tasks = [
             t
@@ -933,7 +1093,7 @@ async def sup_cockpit_qa(request: Request):
             and ds["bounds"]["today"] <= t["deadline"] <= ds["bounds"]["month_end"]
         ]
 
-    # S13：按问题中的部门/简称、任务类别、状态关键字预筛选候选任务，并暴露 truncated 截断标识
+    # S13：按问题中的部门/可配置简称、任务类别(code/keywords)、状态关键字预筛选候选任务，并暴露 truncated 与零命中标识
     q_low = question.lower()
     matched_dept_ids: set[int] = set()
     ds_depts = ds.get("departments") or []
@@ -942,16 +1102,29 @@ async def sup_cockpit_qa(request: Request):
     for d in ds_depts:
         if d.get("name") and d["name"] in question:
             matched_dept_ids.add(d["id"])
-    for abbr, full_nm in DEPT_ABBREV_MAP.items():
+    for abbr, full_nm in get_dept_abbrev_map().items():
         if abbr in question and full_nm in name_to_did:
             matched_dept_ids.add(name_to_did[full_nm])
 
     matched_cat_ids: set[int] = set()
     for c in ds_cats:
-        cname = c.get("name") or ""
+        cname = str(c.get("name") or "")
+        ccode = str(c.get("code") or "").strip()
+        ckws = [str(k).strip().lower() for k in (c.get("keywords") or []) if str(k or "").strip()]
+        code_tokens = [
+            tok.lower()
+            for tok in re.findall(r"[A-Za-z0-9]{3,}", ccode)
+            if tok
+        ] + [
+            num
+            for num in re.findall(r"\d{3,}", ccode)
+            if num
+        ]
         if cname and (cname in question or (len(cname) >= 4 and cname[:4] in question)):
             matched_cat_ids.add(c["id"])
-        elif "1388" in cname and ("1388" in q_low or "235" in q_low):
+        elif ccode and len(ccode) >= 2 and ccode.lower() in q_low:
+            matched_cat_ids.add(c["id"])
+        elif any(kw in q_low for kw in ckws) or any(tok in q_low for tok in code_tokens):
             matched_cat_ids.add(c["id"])
 
     want_overdue = any(k in question for k in ("超期", "逾期", "红灯"))
@@ -962,6 +1135,24 @@ async def sup_cockpit_qa(request: Request):
     has_kw_filter = bool(
         matched_dept_ids or matched_cat_ids or want_overdue or want_coop_lag or want_pending_accept or want_archived
     )
+    filter_conditions: list[str] = []
+    if matched_dept_ids:
+        filter_conditions.append(
+            "部门=" + "、".join(d["name"] for d in ds_depts if d["id"] in matched_dept_ids)
+        )
+    if matched_cat_ids:
+        filter_conditions.append(
+            "类别=" + "、".join(c["name"] for c in ds_cats if c["id"] in matched_cat_ids)
+        )
+    if want_overdue:
+        filter_conditions.append("状态=主办超期")
+    if want_coop_lag:
+        filter_conditions.append("状态=配合滞后")
+    if want_pending_accept:
+        filter_conditions.append("阶段=待承接")
+    if want_archived:
+        filter_conditions.append("阶段=已归档")
+
     candidate_tasks = tasks
     if has_kw_filter:
         kw_subset = []
@@ -974,15 +1165,15 @@ async def sup_cockpit_qa(request: Request):
                 continue
             if want_overdue and not t["overdue"]:
                 continue
-            if want_coop_lag and not (t.get("coop_lag_depts") or []):
+            if want_coop_lag and not _has_coop_lag(t):
                 continue
             if want_pending_accept and t["stage"] != "pending_accept":
                 continue
             if want_archived and not t["done"]:
                 continue
             kw_subset.append(t)
-        if kw_subset:
-            candidate_tasks = kw_subset
+        # 严守 Fail-Loud：条件/关键词筛选结果为 0 时绝不静默回退全量台账
+        candidate_tasks = kw_subset
 
     prompt_limit = 120
     truncated = len(candidate_tasks) > prompt_limit
@@ -1004,6 +1195,7 @@ async def sup_cockpit_qa(request: Request):
             "status": "已归档" if t["done"] else ("超期" if t["overdue"] else t["status"]),
             "resp_progress_pct": t["progress_pct"],
             "coop_progress_pct": t["coop_progress_pct"],
+            "coop_lag": _has_coop_lag(t),
             "coop_lag_depts": t["coop_lag_depts"],
             "latest_progress": (t["progress"] or "")[:180],
             **(
@@ -1027,16 +1219,20 @@ async def sup_cockpit_qa(request: Request):
         }
         for t in candidate_tasks[:prompt_limit]
     ]
+    zero_match = bool(has_kw_filter and len(candidate_tasks) == 0)
     summary = {
         "today": ds["bounds"]["today"],
         "role_mode": rmode,
         "total_unique_tasks": len(tasks),
+        "filter_applied": has_kw_filter,
+        "filter_conditions": filter_conditions,
         "matched_filter_tasks": len(candidate_tasks),
+        "zero_match": zero_match,
         "truncated": truncated,
         "active_tasks": sum(1 for t in tasks if not t["done"]),
         "archived_tasks": sum(1 for t in tasks if t["done"]),
         "overdue_tasks": sum(1 for t in tasks if t["overdue"]),
-        "coop_lag_tasks": sum(1 for t in tasks if len(t.get("coop_lag_depts") or []) > 0),
+        "coop_lag_tasks": sum(1 for t in tasks if _has_coop_lag(t)),
         "due_this_month": sum(
             1
             for t in tasks
@@ -1053,14 +1249,16 @@ async def sup_cockpit_qa(request: Request):
         if isinstance(h, dict) and str(h.get("q") or "").strip()
     ]
 
+    org_title = get_org_name()
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            "你是国网信通公司督办驾驶舱的「智能问数」决策参谋。请严格依据给定的实时督办台账 JSON（含易读展示编号 display_code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
+            f"你是{org_title}督办驾驶舱的「智能问数」决策参谋。请严格依据给定的实时督办台账 JSON（含易读展示编号 display_code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
             "1. 严禁编造任何不在台账中的任务编号或虚假数字；\n"
             "2. 提及具体任务时，必须在正文中优先引用其易读展示编号与任务简称（例如 `[DB-2026-001]`），严禁在回答正文裸露 12 位内部随机串 code；\n"
             "3. 统计口径严守：全盘按唯一任务去重，部门主办与配合分账表述；\n"
-            "4. 严格只返回合法 JSON 对象：\n"
+            "4. 当 `summary.zero_match` 为 `true`（即 `summary.matched_filter_tasks == 0`）时，必须明确如实告知用户当前筛选条件下命中 0 项（可同时列出命中的筛选条件），严禁引用或臆造筛选范围外的其他任务，且 `cited_codes` 必须返回空数组 `[]`；\n"
+            "5. 严格只返回合法 JSON 对象：\n"
             '{"answer":"简练专业的 Markdown 分析结论（250字以内，用 [DB-YYYY-NNN] 引用具体事项，严禁裸露12位随机串）","cited_codes":["DB-YYYY-NNN"]}',
             json.dumps(
                 {
@@ -1127,6 +1325,8 @@ async def sup_cockpit_qa(request: Request):
         "ok": True,
         "answer": answer,
         "truncated": truncated,
+        "filter_applied": has_kw_filter,
+        "matched_count": len(candidate_tasks),
         "cited_codes": [t["code"] for t in matched_tasks],
         "cited_display_codes": [t["display_code"] for t in matched_tasks],
         "related_tasks": matched_tasks[:6],
@@ -1259,9 +1459,10 @@ def sup_export_tasks(request: Request):
                 parts.append(seg)
             return "；".join(parts)
 
-        if t["stage"] != "archived":
+        t_state = evaluate_task_state(t, t_lines, dept_names=dept_names, today_iso=today_iso)
+        if not t_state["done"]:
             active_cnt += 1
-            if t["deadline"] and t["deadline"] < today_iso:
+            if t_state["overdue"]:
                 overdue_cnt += 1
 
         extra_map = _jload_dict(t.get("extra"))
