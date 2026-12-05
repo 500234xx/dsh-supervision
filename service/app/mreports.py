@@ -1292,19 +1292,46 @@ async def sup_mreport_save(report_id: int, request: Request):
     }
 
 
+def _count_period_branches(conn, dept_id: int, period_key: str, period_type: str) -> int | None:
+    """本期承办事项数（主办 + 配合）。相关表不齐时返回 None，催办保持原行为。"""
+    insp = sa.inspect(conn)
+    if not all(insp.has_table(name) for name in ("sup_tasks", "sup_task_depts", "sup_categories")):
+        return None
+    return len(
+        get_dept_mreport_branches(
+            conn, int(dept_id), str(period_key or ""), period_type=period_type
+        )
+    )
+
+
+def _load_report_for_urge(conn, report_id: int):
+    iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
+    pt_col = ", i.period_type" if "period_type" in iss_cols else ""
+    return conn.execute(
+        text(
+            f"SELECT m.*, i.month AS issue_month{pt_col} FROM sup_mreports m"
+            " JOIN sup_mreport_issues i ON i.id = m.issue_id WHERE m.id = :i"
+        ),
+        {"i": report_id},
+    ).mappings().first()
+
+
 async def sup_mreport_urge(report_id: int, request: Request):
-    """督办专责催办单份未提交周月报。"""
+    """督办专责催办单份未提交周月报。本期没有承办事项时拒绝。"""
     _, err = _require_inspector(request)
     if err:
         return err
     with engine.begin() as conn:
-        mr = conn.execute(
-            text("SELECT * FROM sup_mreports WHERE id = :i"), {"i": report_id}
-        ).mappings().first()
+        mr = _load_report_for_urge(conn, report_id)
         if not mr:
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if mr["status"] == "submitted":
             return JSONResponse({"error": "该部门报告已提交，无需催办"}, status_code=409)
+        pk = str(mr.get("issue_month") or "")
+        pt = normalize_period_type(mr.get("period_type"), pk)
+        branch_count = _count_period_branches(conn, mr["dept_id"], pk, pt)
+        if branch_count == 0:
+            return JSONResponse({"error": "该部门本期无承办事项，无需催办"}, status_code=409)
         conn.execute(
             text("UPDATE sup_mreports SET urged_at = :now WHERE id = :i"),
             {"now": _now_iso(), "i": report_id},
@@ -1313,52 +1340,54 @@ async def sup_mreport_urge(report_id: int, request: Request):
 
 
 async def sup_mreport_urge_batch(request: Request):
-    """督办专责一键催办某期全部未交部门（兼容 month 与 period_type + period）。"""
+    """督办专责一键催办某期未交且确有承办事项的部门（兼容 month 与 period_type + period）。"""
     _, err = _require_inspector(request)
     if err:
         return err
-    body = await request.json()
-    period_key = str((body or {}).get("period") or (body or {}).get("month") or "").strip()
-    raw_pt = (body or {}).get("period_type")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body or {}
+    period_key = str(body.get("period") or body.get("month") or "").strip()
+    raw_pt = body.get("period_type")
     now_iso = _now_iso()
     with engine.begin() as conn:
         insp = sa.inspect(conn)
         has_depts = insp.has_table("departments")
         iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
-        dept_clause = (
-            " AND dept_id IN (SELECT id FROM departments WHERE enabled = true)"
-            if has_depts
-            else ""
+        pt_sel = ", i.period_type" if "period_type" in iss_cols else ""
+        sql = (
+            "SELECT m.id, m.dept_id, i.month AS issue_month"
+            f"{pt_sel} FROM sup_mreports m"
+            " JOIN sup_mreport_issues i ON i.id = m.issue_id"
+            " WHERE m.status != 'submitted'"
         )
+        params: dict = {}
+        if has_depts:
+            sql += " AND m.dept_id IN (SELECT id FROM departments WHERE enabled = true)"
         if period_key:
-            pt = normalize_period_type(raw_pt, period_key)
+            pt_filter = normalize_period_type(raw_pt, period_key)
+            norm_key, _ = validate_period_key(pt_filter, period_key)
+            sql += " AND i.month = :m"
+            params["m"] = norm_key or period_key
             if "period_type" in iss_cols:
-                res = conn.execute(
-                    text(
-                        "UPDATE sup_mreports SET urged_at = :now"
-                        " WHERE issue_id IN (SELECT id FROM sup_mreport_issues WHERE month = :m AND period_type = :pt)"
-                        f" AND status != 'submitted'{dept_clause}"
-                    ),
-                    {"now": now_iso, "m": period_key, "pt": pt},
-                )
-            else:
-                res = conn.execute(
-                    text(
-                        "UPDATE sup_mreports SET urged_at = :now"
-                        " WHERE issue_id IN (SELECT id FROM sup_mreport_issues WHERE month = :m)"
-                        f" AND status != 'submitted'{dept_clause}"
-                    ),
-                    {"now": now_iso, "m": period_key},
-                )
-        else:
-            res = conn.execute(
-                text(
-                    "UPDATE sup_mreports SET urged_at = :now"
-                    f" WHERE status != 'submitted'{dept_clause}"
-                ),
-                {"now": now_iso},
+                sql += " AND i.period_type = :pt"
+                params["pt"] = pt_filter
+        rows = conn.execute(text(sql), params).mappings().all()
+        ids: list[int] = []
+        for r in rows:
+            pk = str(r.get("issue_month") or "")
+            pt = normalize_period_type(raw_pt if period_key else r.get("period_type"), pk)
+            branch_count = _count_period_branches(conn, int(r["dept_id"]), pk, pt)
+            if branch_count is None or branch_count > 0:
+                ids.append(int(r["id"]))
+        for rid in ids:
+            conn.execute(
+                text("UPDATE sup_mreports SET urged_at = :now WHERE id = :i"),
+                {"now": now_iso, "i": rid},
             )
-    cnt = int(res.rowcount or 0)
+    cnt = len(ids)
     return {"ok": True, "urged_count": cnt, "urged": cnt}
 
 

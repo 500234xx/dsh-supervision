@@ -2766,7 +2766,7 @@ function LedgerTable({
               ] }) : null,
               row.included === false ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
                 /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\xB7" }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u672A\u8BA1\u5165\u7EDF\u8BA1" })
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u672A\u7EB3\u5165\u7763\u529E" })
               ] }) : null
             ] })
           ] });
@@ -2972,11 +2972,18 @@ function LedgerView() {
         key: "all",
         label: "\u5168\u90E8",
         value: statusCounts.all,
-        sub: statusCounts.excluded > 0 ? `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${statusCounts.included} \xB7 \u672A\u8BA1\u5165 ${statusCounts.excluded}` : `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${statusCounts.included}`,
+        sub: `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${statusCounts.included} \xB7 \u672A\u7EB3\u5165\u7763\u529E ${statusCounts.excluded}`,
         testId: "sup-ledger-kpi-all"
       },
       { key: "pending_accept", label: "\u5F85\u627F\u63A5", value: statusCounts.pendingAccept, testId: "sup-ledger-kpi-pending" },
-      { key: "active", label: "\u63A8\u8FDB\u4E2D", value: statusCounts.active, tone: "brand", testId: "sup-ledger-kpi-active" },
+      {
+        key: "active",
+        label: "\u63A8\u8FDB\u4E2D",
+        value: statusCounts.active,
+        tone: "brand",
+        sub: "\u5728\u529E\uFF0C\u4E0D\u542B\u5DF2\u5F52\u6863",
+        testId: "sup-ledger-kpi-active"
+      },
       { key: "risk", label: "\u8D85\u671F / \u6EDE\u540E", value: statusCounts.risk, tone: "danger", testId: "sup-ledger-kpi-risk" },
       { key: "mine", label: "\u5F85\u6211\u5904\u7406", value: statusCounts.mine, tone: "warn", testId: "sup-ledger-kpi-mine" },
       { key: "archived", label: "\u5DF2\u5F52\u6863", value: statusCounts.archived, testId: "sup-ledger-kpi-archived" }
@@ -3083,6 +3090,7 @@ function LedgerView() {
         testId: "sup-ledger-kpis"
       }
     ),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "q-subtle", "data-testid": "sup-ledger-caliber", children: "\u53F0\u8D26\u5217\u51FA\u5F53\u524D\u53EF\u89C1\u7684\u5168\u90E8\u4E8B\u9879\u3002\u5DF2\u8BA1\u5165\u7EDF\u8BA1\u7684\u8FDB\u5165\u9A7E\u9A76\u8231\uFF1B\u672A\u7EB3\u5165\u7763\u529E\u53EA\u5728\u53F0\u8D26\u5C55\u793A\u3002\u63A8\u8FDB\u4E2D\u662F\u5728\u529E\uFF0C\u4E0D\u542B\u5DF2\u5F52\u6863\u3002" }),
     isInspector && attentionSegments.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       AttentionStrip,
       {
@@ -4575,7 +4583,7 @@ function RankingPanel({
       {
         icon: "inbox",
         title: "\u5F53\u524D\u8303\u56F4\u6682\u65E0\u5C65\u7EA6\u6570\u636E",
-        desc: "\u53EF\u5207\u6362\u7EF4\u5EA6\u3001\u300C\u4E3B\u529E\u5C65\u7EA6 / \u914D\u5408\u534F\u540C\u300D\u6216\u8C03\u6574\u4E0A\u65B9\u7B5B\u9009\u6761\u4EF6\u3002"
+        desc: "\u672A\u7EB3\u5165\u7763\u529E\u4E0D\u5728\u6B64\u6392\u884C\u3002\u53EF\u5207\u6362\u7EF4\u5EA6\u3001\u300C\u4E3B\u529E\u5C65\u7EA6 / \u914D\u5408\u534F\u540C\u300D\u6216\u8C03\u6574\u7B5B\u9009\u3002"
       }
     ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "sup-rank-list", style: { maxHeight: 210, overflowY: "auto" }, children: rows.map((r) => {
       const isSel = effectiveMode === "exec" ? selectedExecutor === r.key : effectiveMode === "leader" ? selectedLeadLeader === r.key : selectedDeptId != null && Number(selectedDeptId) === Number(r.key);
@@ -79844,9 +79852,16 @@ function CategoryDonutPanel({
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-donut", children: [
     /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-panel__head", children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-panel__title", children: "\u4EFB\u52A1\u7C7B\u522B\u6784\u6210" }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u6247\u533A\u6216\u7C7B\u522B\u5F39\u51FA\u660E\u7EC6" })
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-subtle", children: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1 \xB7 \u70B9\u51FB\u6247\u533A\u67E5\u770B" })
     ] }),
-    data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(EmptyState, { icon: "inbox", title: "\u6682\u65E0\u7EDF\u8BA1\u4EFB\u52A1", desc: "\u53EF\u5207\u6362\u53F3\u4E0A\u89D2\u300C\u7EDF\u8BA1\u7C7B\u522B\u300D\u6216\u6E05\u9664\u7B5B\u9009\u6761\u4EF6\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+    data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+      EmptyState,
+      {
+        icon: "inbox",
+        title: "\u6682\u65E0\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\u7684\u4E8B\u9879",
+        desc: "\u672A\u7EB3\u5165\u7763\u529E\u4E0D\u5728\u6B64\u56FE\u3002\u53EF\u5207\u6362\u53F3\u4E0A\u89D2\u300C\u7EDF\u8BA1\u7C7B\u522B\u300D\u6216\u6E05\u9664\u7B5B\u9009\u3002"
+      }
+    ) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         EChartBox,
         {
@@ -80996,13 +81011,18 @@ function CockpitView() {
       },
       {
         key: "total",
-        label: "\u7763\u529E\u4E8B\u9879\u603B\u6570",
+        label: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1",
         value: kpi.total,
-        sub: (ds?.excluded_count || 0) > 0 ? `\u5728\u529E ${kpi.active} \xB7 \u529E\u7ED3 ${kpi.archived}\uFF08\u53E6 ${ds.excluded_count} \u9879\u672A\u8BA1\u5165\u7EDF\u8BA1\uFF09` : `\u5728\u529E ${kpi.active} \xB7 \u529E\u7ED3 ${kpi.archived}\uFF08\u70B9\u51FB\u5168\u89C8\uFF09`,
+        sub: [
+          effectiveViewMode === "mine" && ds?.scope_type === "leader" ? "\u6211\u5206\u7BA1 / \u7275\u5934\u89C6\u91CE" : ds?.scope_type === "dept" ? "\u672C\u90E8\u95E8\u89C6\u91CE" : "\u5F53\u524D\u89C6\u91CE",
+          `\u5728\u529E ${kpi.active}\uFF08\u4E0D\u542B\u5DF2\u5F52\u6863\uFF09`,
+          `\u5DF2\u529E\u7ED3 ${kpi.archived}`,
+          (ds?.excluded_count || 0) > 0 ? `\u53E6 ${ds.excluded_count} \u9879\u672A\u7EB3\u5165\u7763\u529E` : "\u4E0D\u542B\u672A\u7EB3\u5165\u7763\u529E"
+        ].join(" \xB7 "),
         filterable: false,
         onClick: () => openDrill({
-          title: "\u5F53\u524D\u89C6\u91CE\u5168\u90E8\u7763\u529E\u4E8B\u9879",
-          subtitle: `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${kpi.total} \u9879\uFF08\u5728\u529E ${kpi.active} \xB7 \u5DF2\u529E\u7ED3 ${kpi.archived}\uFF09`,
+          title: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\u7684\u4E8B\u9879",
+          subtitle: `\u5DF2\u8BA1\u5165\u7EDF\u8BA1 ${kpi.total} \u9879\uFF08\u5728\u529E ${kpi.active}\uFF0C\u4E0D\u542B\u5DF2\u5F52\u6863 \xB7 \u5DF2\u529E\u7ED3 ${kpi.archived}\uFF09`,
           tasks: baseScopedTasks
         }),
         testId: "sup-kpi-total"
@@ -81017,7 +81037,7 @@ function CockpitView() {
         testId: "sup-kpi-ontime"
       }
     ],
-    [kpi, baseScopedTasks]
+    [kpi, baseScopedTasks, ds?.excluded_count, ds?.scope_type, effectiveViewMode]
   );
   const drilledLeaderName = drillLeader != null ? (ds?.leaders || []).find((l) => l.username === drillLeader)?.name || uName(drillLeader) : null;
   const drilledDeptName = drillDeptId != null ? (ds?.departments || []).find((d) => Number(d.id) === Number(drillDeptId))?.name || "\u6240\u9009\u90E8\u95E8" : null;
@@ -81179,7 +81199,7 @@ function CockpitView() {
           onClick: () => setDrillLeader(null),
           children: `\u8FD4\u56DE\u9886\u5BFC\u6392\u884C \xB7 \u5F53\u524D\u4E0B\u94BB\uFF1A${drilledLeaderName}`
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u4EFB\u610F\u6307\u6807\u78C1\u8D34\u3001\u6392\u884C\u6A2A\u6761/\u8272\u6BB5\u3001\u672A\u529E\u90E8\u95E8\u3001\u7C7B\u522B\u6247\u533A\u3001\u5468\u8D8B\u52BF\u67F1\u6216\u65E5\u5386\u65E5\u671F\uFF0C\u5373\u523B\u6ED1\u51FA\u4E8B\u9879\u5FEB\u89C8\u62BD\u5C49" }) }),
+      ) : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "q-subtle", "data-testid": "sup-ck-caliber", children: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\u53EA\u542B\u5DF2\u8BA1\u5165\u7EDF\u8BA1\u7684\u4E8B\u9879\uFF0C\u968F\u7EDF\u8BA1\u7C7B\u522B\u4E0E\u5F53\u524D\u89C6\u91CE\u53D8\u5316\uFF1B\u5728\u529E\u4E0D\u542B\u5DF2\u5F52\u6863\uFF0C\u672A\u7EB3\u5165\u7763\u529E\u4E0D\u8FDB\u672C\u9875\u6570\u5B57\u3002\u70B9\u51FB\u6307\u6807\u3001\u6392\u884C\u6216\u56FE\u8868\u53EF\u67E5\u770B\u5BF9\u5E94\u4E8B\u9879\u3002" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
         DropdownMenu,
         {
@@ -81930,9 +81950,6 @@ function WeekPickerCn({
   ] });
 }
 
-// src/features/mreport/MReportList.jsx
-var import_react23 = __toESM(require("react"), 1);
-
 // src/features/mreport/MReportEditor.jsx
 var import_react22 = __toESM(require("react"), 1);
 var import_jsx_runtime19 = require("react/jsx-runtime");
@@ -82005,7 +82022,9 @@ function canUserEditMReport(me, deptId, status) {
 function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }) {
   const toast = useToast();
   const supCtx = useSupData();
-  const [detail, setDetail] = (0, import_react22.useState)(null);
+  const [storedDetail, setDetail] = (0, import_react22.useState)(null);
+  const detail = storedDetail && Number(storedDetail.id) === Number(reportId) ? storedDetail : null;
+  const detailSeq = (0, import_react22.useRef)(0);
   const [sections, setSections] = (0, import_react22.useState)({});
   const [tables, setTables] = (0, import_react22.useState)([]);
   const [baseVersion, setBaseVersion] = (0, import_react22.useState)(1);
@@ -82029,19 +82048,25 @@ function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }) {
   }, [supCtx?.tasks]);
   const loadDetail = (0, import_react22.useCallback)(async () => {
     if (!reportId) return;
+    const seq = ++detailSeq.current;
+    const requestedId = reportId;
     setLoading(true);
     setConflictInfo(null);
     try {
-      const d = await supApi(`/mreports/${reportId}`);
+      const d = await supApi(`/mreports/${requestedId}`);
+      if (seq !== detailSeq.current) return;
+      if (Number(d.id) !== Number(requestedId)) return;
       setDetail(d);
       setSections(d.sections || {});
       setTables(d.tables || []);
       setBaseVersion(Number(d.version || 1));
       setDirty(false);
     } catch (err) {
+      if (seq !== detailSeq.current) return;
+      setDetail((prev) => prev && Number(prev.id) === Number(requestedId) ? prev : null);
       toast?.(err.message || "\u52A0\u8F7D\u6C47\u62A5\u8BE6\u60C5\u5931\u8D25", "danger");
     } finally {
-      setLoading(false);
+      if (seq === detailSeq.current) setLoading(false);
     }
   }, [reportId, toast]);
   (0, import_react22.useEffect)(() => {
@@ -82270,7 +82295,7 @@ ${v}`).join("\n\n");
         dirty,
         onClose,
         testId: "sup-mreport-editor",
-        children: loading && !detail ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(TableSkeleton, { rows: 5 }) : !detail ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
+        children: (loading || storedDetail && !detail) && !detail ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(TableSkeleton, { rows: 5 }) : !detail ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
           EmptyState,
           {
             icon: "alert",
@@ -82454,17 +82479,39 @@ ${v}`).join("\n\n");
 }
 
 // src/features/mreport/MReportList.jsx
+var import_react23 = __toESM(require("react"), 1);
 var import_jsx_runtime20 = require("react/jsx-runtime");
+function reportPeriodType(row) {
+  if (row?.period_type === "weekly" || row?.period_type === "monthly") return row.period_type;
+  return String(row?.period || row?.month || "").toUpperCase().includes("-W") ? "weekly" : "monthly";
+}
+function reportPeriodKey(row) {
+  return String(row?.period || row?.month || "");
+}
+function reportMatchesPeriod(row, periodType, periodKey) {
+  if (reportPeriodType(row) !== periodType) return false;
+  if (!periodKey) return true;
+  return reportPeriodKey(row) === String(periodKey);
+}
+function reportItemCount(row) {
+  if (row?.task_count != null && row.task_count !== "") return Number(row.task_count) || 0;
+  return (Number(row?.resp_count) || 0) + (Number(row?.coop_count) || 0);
+}
+function reportCanUrge(row) {
+  return row?.status !== "submitted" && reportItemCount(row) > 0;
+}
 function MReportList({
   items = [],
   periodType = "monthly",
-  periodLabel = "",
+  periodKey = "",
   me,
   loading,
   isInspector,
   onOpenEditor,
   onUrgeSingle,
-  urgingId
+  urgingId,
+  emptyTitle = "\u672C\u671F\u6682\u65E0\u627F\u529E\u4E8B\u9879",
+  emptyDesc = "\u5F53\u524D\u671F\u6B21\u6CA1\u6709\u53EF\u50AC\u529E\u7684\u90E8\u95E8\u6C47\u62A5\u3002"
 }) {
   const myDeptSet = (0, import_react23.useMemo)(
     () => new Set(
@@ -82477,14 +82524,19 @@ function MReportList({
     ),
     [me]
   );
+  const visibleItems = (0, import_react23.useMemo)(
+    () => (items || []).filter((row) => reportMatchesPeriod(row, periodType, periodKey)),
+    [items, periodType, periodKey]
+  );
+  const staleBlocking = (items || []).length > 0 && visibleItems.length === 0;
+  const tableLoading = Boolean(loading || staleBlocking);
   const columns = (0, import_react23.useMemo)(
     () => [
       {
         key: "dept_name",
         title: "\u627F\u529E\u90E8\u95E8",
         render: (row) => {
-          const pKey = row.period || row.month || "";
-          const pText = row.period_label || periodLabel || formatOfficialPeriodSubtitle(row.period_type || periodType, pKey).replace(/^（|）$/g, "");
+          const pText = row.period_label || formatOfficialPeriodSubtitle(reportPeriodType(row), reportPeriodKey(row)).replace(/^（|）$/g, "");
           const isMyDept = myDeptSet.has(Number(row.dept_id));
           return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
@@ -82505,7 +82557,7 @@ function MReportList({
         key: "counts",
         title: "\u5F52\u96C6\u4E8B\u9879\uFF08\u4E3B\u529E / \u914D\u5408\uFF09",
         priority: 2,
-        render: (row) => /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { children: [
+        render: (row) => reportItemCount(row) === 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { "data-testid": `sup-mr-empty-items-${row.id}`, children: "\u672C\u671F\u65E0\u7763\u529E\u4E8B\u9879" }) : /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { children: [
           "\u4E3B\u529E ",
           /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("b", { className: "q-mono", children: row.resp_count || 0 }),
           " \u9879 \xB7 \u914D\u5408",
@@ -82561,13 +82613,14 @@ function MReportList({
             style: { display: "flex", gap: 6, justifyContent: "flex-end" },
             onClick: (e2) => e2.stopPropagation(),
             children: [
-              isInspector && row.status !== "submitted" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+              isInspector && reportCanUrge(row) ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                 Button,
                 {
                   size: "sm",
                   variant: "ghost",
                   busy: urgingId === row.id,
                   onClick: () => onUrgeSingle(row.id),
+                  "data-testid": `sup-mr-urge-${row.id}`,
                   children: "\u50AC\u529E"
                 }
               ) : null,
@@ -82596,18 +82649,18 @@ function MReportList({
         )
       }
     ],
-    [isInspector, me, myDeptSet, onOpenEditor, onUrgeSingle, periodLabel, periodType, urgingId]
+    [isInspector, me, myDeptSet, onOpenEditor, onUrgeSingle, urgingId]
   );
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
     DataTable,
     {
       columns,
-      rows: items,
+      rows: visibleItems,
       rowKey: "id",
-      loading,
+      loading: tableLoading,
       onRowClick: (row) => onOpenEditor(row.id),
-      emptyTitle: "\u5F53\u524D\u53EF\u89C1\u8303\u56F4\u5185\u6682\u65E0\u90E8\u95E8\u6C47\u62A5\u8BB0\u5F55",
-      emptyDesc: "\u5207\u6362\u4E0A\u65B9\u6C47\u62A5\u671F\u6B21\u540E\u7CFB\u7EDF\u4F1A\u81EA\u52A8\u51C6\u5907\u542F\u7528\u90E8\u95E8\u7684\u8349\u7A3F\u8BB0\u5F55\u3002",
+      emptyTitle,
+      emptyDesc,
       ariaLabel: "\u90E8\u95E8\u5468\u6708\u62A5\u5217\u8868",
       testId: "sup-mreport-table"
     }
@@ -82616,33 +82669,53 @@ function MReportList({
 
 // src/features/mreport/MReportView.jsx
 var import_jsx_runtime21 = require("react/jsx-runtime");
+function selectedPeriodCaption(periodType, periodKey) {
+  if (periodType === "weekly") return formatIsoWeekCompact(periodKey);
+  const m2 = /^(\d{4})-(\d{2})$/.exec(String(periodKey || "").trim());
+  if (m2) return `${Number(m2[1])}\u5E74${Number(m2[2])}\u6708`;
+  return String(periodKey || "");
+}
 function MReportView() {
   const { me, refreshTick, reload, openTask, jumpMReportId, setJumpMReportId } = useSupData();
   const toast = useToast();
   const [periodType, setPeriodType] = (0, import_react24.useState)("monthly");
   const [monthPeriod, setMonthPeriod] = (0, import_react24.useState)(() => todayIsoCn().slice(0, 7));
   const [weekPeriod, setWeekPeriod] = (0, import_react24.useState)(() => currentIsoWeekCn());
-  const [periodLabel, setPeriodLabel] = (0, import_react24.useState)("");
   const [items, setItems] = (0, import_react24.useState)([]);
   const [loading, setLoading] = (0, import_react24.useState)(true);
   const [urgeAllBusy, setUrgeAllBusy] = (0, import_react24.useState)(false);
   const [urgingId, setUrgingId] = (0, import_react24.useState)(null);
   const [editorId, setEditorId] = (0, import_react24.useState)(null);
+  const listSeq = (0, import_react24.useRef)(0);
   const isInspector = Boolean(me?.inspector);
   const activePeriod = periodType === "weekly" ? weekPeriod : monthPeriod;
+  const periodCaption = selectedPeriodCaption(periodType, activePeriod);
   const loadList = (0, import_react24.useCallback)(async () => {
+    const seq = ++listSeq.current;
+    const requestedType = periodType;
+    const requestedPeriod = activePeriod;
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      params.set("period_type", periodType);
-      if (activePeriod) params.set("period", activePeriod);
+      params.set("period_type", requestedType);
+      if (requestedPeriod) params.set("period", requestedPeriod);
       const res = await supApi(`/mreports?${params.toString()}`);
-      setItems(res.items || []);
-      setPeriodLabel(res.period_label || "");
+      if (seq !== listSeq.current) return;
+      const responseType = res.period_type || requestedType;
+      const responsePeriod = String(res.period || res.month || requestedPeriod);
+      if (responseType !== requestedType || responsePeriod !== requestedPeriod) {
+        setItems([]);
+        return;
+      }
+      const rows = (res.items || []).filter(
+        (row) => reportMatchesPeriod(row, requestedType, requestedPeriod)
+      );
+      setItems(rows);
     } catch (err) {
+      if (seq !== listSeq.current) return;
       toast?.(err.message || "\u52A0\u8F7D\u5468\u6708\u62A5\u5217\u8868\u5931\u8D25", "danger");
     } finally {
-      setLoading(false);
+      if (seq === listSeq.current) setLoading(false);
     }
   }, [periodType, activePeriod, toast]);
   (0, import_react24.useEffect)(() => {
@@ -82654,7 +82727,27 @@ function MReportView() {
       setJumpMReportId(null);
     }
   }, [jumpMReportId, setJumpMReportId]);
+  const visibleItems = (0, import_react24.useMemo)(
+    () => items.filter((row) => reportMatchesPeriod(row, periodType, activePeriod)),
+    [items, periodType, activePeriod]
+  );
+  const urgeableItems = (0, import_react24.useMemo)(() => visibleItems.filter((row) => reportCanUrge(row)), [visibleItems]);
+  const periodHasItems = visibleItems.some((row) => reportItemCount(row) > 0);
+  const selectPeriodType = (next) => {
+    if (next === periodType) return;
+    setLoading(true);
+    setPeriodType(next);
+  };
+  const selectMonth = (next) => {
+    setLoading(true);
+    setMonthPeriod(next);
+  };
+  const selectWeek = (next) => {
+    setLoading(true);
+    setWeekPeriod(next);
+  };
   const handleUrgeAll = async () => {
+    if (!urgeableItems.length) return;
     setUrgeAllBusy(true);
     try {
       const res = await supApi("/mreport/urge-all", {
@@ -82665,7 +82758,8 @@ function MReportView() {
           month: activePeriod
         }
       });
-      toast?.(`\u5DF2\u5411 ${res.urged_count || 0} \u4E2A\u672A\u63D0\u4EA4\u90E8\u95E8\u53D1\u9001\u50AC\u529E\u63D0\u9192`);
+      const n = Number(res.urged_count || 0);
+      toast?.(n > 0 ? `\u5DF2\u5411 ${n} \u4E2A\u672A\u63D0\u4EA4\u90E8\u95E8\u53D1\u9001\u50AC\u529E\u63D0\u9192` : "\u672C\u671F\u6CA1\u6709\u53EF\u50AC\u529E\u7684\u627F\u529E\u4E8B\u9879");
       await loadList();
     } catch (err) {
       toast?.(err.message || "\u6279\u91CF\u50AC\u529E\u5931\u8D25", "danger");
@@ -82696,7 +82790,7 @@ function MReportView() {
               { value: "weekly", label: "\u5468\u62A5", testId: "sup-mr-tab-weekly" }
             ],
             value: periodType,
-            onChange: setPeriodType,
+            onChange: selectPeriodType,
             testId: "sup-mr-period-type"
           }
         ),
@@ -82704,43 +82798,46 @@ function MReportView() {
           MonthPickerCn,
           {
             value: monthPeriod,
-            onChange: setMonthPeriod,
+            onChange: selectMonth,
             testId: "sup-mr-month"
           }
         ) : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           WeekPickerCn,
           {
             value: weekPeriod,
-            onChange: setWeekPeriod,
+            onChange: selectWeek,
             testId: "sup-mr-week"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "q-subtle", children: "\u5404\u90E8\u95E8\u672C\u671F\u8349\u7A3F\u5DF2\u81EA\u52A8\u5C31\u7EEA\uFF0C\u672C\u90E8\u95E8\u53CA\u6709\u7763\u529E\u4E8B\u9879\u90E8\u95E8\u9ED8\u8BA4\u7F6E\u9876" })
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "q-subtle", "data-testid": "sup-mr-period-caption", children: `\u5F53\u524D\u671F\u6B21 ${periodCaption}\u3002\u5217\u8868\u53EA\u663E\u793A\u8FD9\u4E00\u671F\u7684\u90E8\u95E8\u6C47\u62A5\u3002` })
       ] }),
       isInspector ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         Button,
         {
           variant: "secondary",
           busy: urgeAllBusy,
-          disabled: items.every((i) => i.status === "submitted") || items.length === 0,
+          disabled: urgeableItems.length === 0,
           onClick: handleUrgeAll,
           "data-testid": "sup-mr-urge-all",
           children: "\u4E00\u952E\u50AC\u529E\u672A\u4EA4\u90E8\u95E8"
         }
       ) : null
     ] }),
+    !loading && visibleItems.length > 0 && !periodHasItems ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "q-subtle", "data-testid": "sup-mr-nothing-to-urge", children: "\u672C\u671F\u5404\u90E8\u95E8\u5747\u65E0\u627F\u529E\u4E8B\u9879\uFF0C\u65E0\u9700\u50AC\u529E\u3002" }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
       MReportList,
       {
-        items,
+        items: visibleItems,
         periodType,
-        periodLabel,
+        periodKey: activePeriod,
         me,
         loading,
         isInspector,
         onOpenEditor: setEditorId,
         onUrgeSingle: handleUrgeSingle,
-        urgingId
+        urgingId,
+        emptyTitle: "\u672C\u671F\u6682\u65E0\u627F\u529E\u4E8B\u9879",
+        emptyDesc: "\u5F53\u524D\u671F\u6B21\u6CA1\u6709\u53EF\u50AC\u529E\u7684\u90E8\u95E8\u6C47\u62A5\u3002\u5207\u6362\u671F\u6B21\u540E\u53EA\u663E\u793A\u8BE5\u671F\u5DF2\u5C31\u7EEA\u7684\u8349\u7A3F\u3002"
       }
     ),
     editorId ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(

@@ -213,7 +213,8 @@ def test_item3_and_4_cockpit_invariants_and_qa_filters():
 
     # 1) 顶部指标条按筛选子集实时重算（首格待我签批 + report_ledger 动态按时反馈率 + visibleCatIds 去重）
     assert "!visibleCatIds.has(tk.category_id)" in ck_jsx
-    assert "督办事项总数" in ck_jsx
+    assert "计入驾驶舱统计" in ck_jsx
+    assert "未纳入督办" in ck_jsx
     assert "待我签批" in ck_jsx
     assert "report_ledger" in ck_jsx
     assert "batch-approve" in dock_jsx or "steps" in dock_jsx
@@ -309,7 +310,19 @@ def test_item6_mreport_batch_urge_both_keys():
     eng = _make_sqlite_engine()
     with eng.begin() as conn:
         conn.execute(text("INSERT INTO sup_mreport_issues (id, month) VALUES (1, '2026-11')"))
-        conn.execute(text("INSERT INTO sup_mreports (issue_id, dept_id, status) VALUES (1, 10, 'draft'), (1, 20, 'editing'), (1, 30, 'submitted')"))
+        conn.execute(text(
+            "INSERT INTO sup_mreports (issue_id, dept_id, status)"
+            " VALUES (1, 10, 'draft'), (1, 20, 'editing'), (1, 30, 'submitted'), (1, 40, 'draft')"
+        ))
+        conn.execute(text(
+            "INSERT INTO sup_tasks (id, category_id, code, title, stage, included)"
+            " VALUES (1, 1, 'GURGE0000001', '有事项甲', 'active', 1),"
+            " (2, 1, 'GURGE0000002', '有事项乙', 'active', 1)"
+        ))
+        conn.execute(text(
+            "INSERT INTO sup_task_depts (task_id, dept_id, kind, line_status)"
+            " VALUES (1, 10, 'resp', 'active'), (2, 20, 'resp', 'active')"
+        ))
 
     req = _FakeReq(json_body={})
     with patch.object(mreports, "engine", eng), \
@@ -317,6 +330,34 @@ def test_item6_mreport_batch_urge_both_keys():
         out = asyncio.run(mreports.sup_mreport_urge_batch(req))
 
     assert out == {"ok": True, "urged_count": 2, "urged": 2}
+    with eng.connect() as conn:
+        urged_40 = conn.execute(text("SELECT urged_at FROM sup_mreports WHERE dept_id = 40")).scalar()
+    assert urged_40 is None
+
+
+def test_urge_single_rejects_department_with_zero_items():
+    eng = _make_sqlite_engine()
+    with eng.begin() as conn:
+        conn.execute(text("INSERT INTO sup_mreport_issues (id, month) VALUES (1, '2026-11')"))
+        conn.execute(text(
+            "INSERT INTO sup_mreports (id, issue_id, dept_id, status) VALUES (7, 1, 40, 'draft')"
+        ))
+    with patch.object(mreports, "engine", eng), \
+         patch.object(mreports, "_require_inspector", return_value=("lim", None)):
+        out = asyncio.run(mreports.sup_mreport_urge(7, _FakeReq(json_body={})))
+    assert out.status_code == 409
+    with eng.connect() as conn:
+        assert conn.execute(text("SELECT urged_at FROM sup_mreports WHERE id = 7")).scalar() is None
+
+    list_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/mreport/MReportList.jsx").read_text(encoding="utf-8")
+    view_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/mreport/MReportView.jsx").read_text(encoding="utf-8")
+    assert "reportMatchesPeriod" in list_jsx
+    assert "本期无督办事项" in list_jsx
+    assert "reportCanUrge" in list_jsx
+    assert "listSeq" in view_jsx
+    ledger = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/ledger/LedgerView.jsx").read_text(encoding="utf-8")
+    assert "未纳入督办" in ledger
+    assert "已计入统计" in ledger
 
 
 def test_item7_and_8_labels_roles_single_view_and_catalog_endpoints():
