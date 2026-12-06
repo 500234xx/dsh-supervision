@@ -6,16 +6,42 @@ import { uName } from '../../lib/helpers.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
 import { canUserEditMReport } from './MReportEditor.jsx';
 
+export function reportPeriodType(row) {
+    if (row?.period_type === 'weekly' || row?.period_type === 'monthly') return row.period_type;
+    return String(row?.period || row?.month || '').toUpperCase().includes('-W') ? 'weekly' : 'monthly';
+}
+
+export function reportPeriodKey(row) {
+    return String(row?.period || row?.month || '');
+}
+
+export function reportMatchesPeriod(row, periodType, periodKey) {
+    if (reportPeriodType(row) !== periodType) return false;
+    if (!periodKey) return true;
+    return reportPeriodKey(row) === String(periodKey);
+}
+
+export function reportItemCount(row) {
+    if (row?.task_count != null && row.task_count !== '') return Number(row.task_count) || 0;
+    return (Number(row?.resp_count) || 0) + (Number(row?.coop_count) || 0);
+}
+
+export function reportCanUrge(row) {
+    return row?.status !== 'submitted' && reportItemCount(row) > 0;
+}
+
 export function MReportList({
     items = [],
     periodType = 'monthly',
-    periodLabel = '',
+    periodKey = '',
     me,
     loading,
     isInspector,
     onOpenEditor,
     onUrgeSingle,
     urgingId,
+    emptyTitle = '本期暂无承办事项',
+    emptyDesc = '当前期次没有可催办的部门汇报。',
 }) {
     const myDeptSet = useMemo(
         () =>
@@ -30,17 +56,22 @@ export function MReportList({
         [me],
     );
 
+    const visibleItems = useMemo(
+        () => (items || []).filter((row) => reportMatchesPeriod(row, periodType, periodKey)),
+        [items, periodType, periodKey],
+    );
+    const staleBlocking = (items || []).length > 0 && visibleItems.length === 0;
+    const tableLoading = Boolean(loading || staleBlocking);
+
     const columns = useMemo(
         () => [
             {
                 key: 'dept_name',
                 title: '承办部门',
                 render: (row) => {
-                    const pKey = row.period || row.month || '';
                     const pText =
                         row.period_label ||
-                        periodLabel ||
-                        formatOfficialPeriodSubtitle(row.period_type || periodType, pKey).replace(/^（|）$/g, '');
+                        formatOfficialPeriodSubtitle(reportPeriodType(row), reportPeriodKey(row)).replace(/^（|）$/g, '');
                     const isMyDept = myDeptSet.has(Number(row.dept_id));
                     return (
                         <div>
@@ -65,12 +96,15 @@ export function MReportList({
                 key: 'counts',
                 title: '归集事项（主办 / 配合）',
                 priority: 2,
-                render: (row) => (
-                    <span>
-                        主办 <b className="q-mono">{row.resp_count || 0}</b> 项 · 配合{' '}
-                        <b className="q-mono">{row.coop_count || 0}</b> 项
-                    </span>
-                ),
+                render: (row) =>
+                    reportItemCount(row) === 0 ? (
+                        <span data-testid={`sup-mr-empty-items-${row.id}`}>本期无督办事项</span>
+                    ) : (
+                        <span>
+                            主办 <b className="q-mono">{row.resp_count || 0}</b> 项 · 配合{' '}
+                            <b className="q-mono">{row.coop_count || 0}</b> 项
+                        </span>
+                    ),
             },
             {
                 key: 'status',
@@ -112,12 +146,13 @@ export function MReportList({
                         style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {isInspector && row.status !== 'submitted' ? (
+                        {isInspector && reportCanUrge(row) ? (
                             <Button
                                 size="sm"
                                 variant="ghost"
                                 busy={urgingId === row.id}
                                 onClick={() => onUrgeSingle(row.id)}
+                                data-testid={`sup-mr-urge-${row.id}`}
                             >
                                 催办
                             </Button>
@@ -144,18 +179,18 @@ export function MReportList({
                 ),
             },
         ],
-        [isInspector, me, myDeptSet, onOpenEditor, onUrgeSingle, periodLabel, periodType, urgingId],
+        [isInspector, me, myDeptSet, onOpenEditor, onUrgeSingle, urgingId],
     );
 
     return (
         <DataTable
             columns={columns}
-            rows={items}
+            rows={visibleItems}
             rowKey="id"
-            loading={loading}
+            loading={tableLoading}
             onRowClick={(row) => onOpenEditor(row.id)}
-            emptyTitle="当前可见范围内暂无部门汇报记录"
-            emptyDesc="切换上方汇报期次后系统会自动准备启用部门的草稿记录。"
+            emptyTitle={emptyTitle}
+            emptyDesc={emptyDesc}
             ariaLabel="部门周月报列表"
             testId="sup-mreport-table"
         />

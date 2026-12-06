@@ -297,17 +297,25 @@ export function CockpitView() {
             },
             {
                 key: 'total',
-                label: '督办事项总数',
+                label: '计入驾驶舱统计',
                 value: kpi.total,
-                sub:
+                sub: [
+                    effectiveViewMode === 'mine' && ds?.scope_type === 'leader'
+                        ? '我分管 / 牵头视野'
+                        : ds?.scope_type === 'dept'
+                          ? '本部门视野'
+                          : '当前视野',
+                    `在办 ${kpi.active}（不含已归档）`,
+                    `已办结 ${kpi.archived}`,
                     (ds?.excluded_count || 0) > 0
-                        ? `在办 ${kpi.active} · 办结 ${kpi.archived}（另 ${ds.excluded_count} 项未计入统计）`
-                        : `在办 ${kpi.active} · 办结 ${kpi.archived}（点击全览）`,
+                        ? `另 ${ds.excluded_count} 项未纳入督办`
+                        : '不含未纳入督办',
+                ].join(' · '),
                 filterable: false,
                 onClick: () =>
                     openDrill({
-                        title: '当前视野全部督办事项',
-                        subtitle: `已计入统计 ${kpi.total} 项（在办 ${kpi.active} · 已办结 ${kpi.archived}）`,
+                        title: '计入驾驶舱统计的事项',
+                        subtitle: `已计入统计 ${kpi.total} 项（在办 ${kpi.active}，不含已归档 · 已办结 ${kpi.archived}）`,
                         tasks: baseScopedTasks,
                     }),
                 testId: 'sup-kpi-total',
@@ -322,7 +330,7 @@ export function CockpitView() {
                 testId: 'sup-kpi-ontime',
             },
         ],
-        [kpi, baseScopedTasks],
+        [kpi, baseScopedTasks, ds?.excluded_count, ds?.scope_type, effectiveViewMode],
     );
 
     const drilledLeaderName =
@@ -525,8 +533,8 @@ export function CockpitView() {
                             {`返回领导排行 · 当前下钻：${drilledLeaderName}`}
                         </Button>
                     ) : (
-                        <span className="q-subtle">
-                            点击任意指标磁贴、排行横条/色段、未办部门、类别扇区、周趋势柱或日历日期，即刻滑出事项快览抽屉
+                        <span className="q-subtle" data-testid="sup-ck-caliber">
+                            计入驾驶舱统计只含已计入统计的事项，随统计类别与当前视野变化；在办不含已归档，未纳入督办不进本页数字。点击指标、排行或图表可查看对应事项。
                         </span>
                     )}
                 </div>

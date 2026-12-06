@@ -111,14 +111,18 @@ export function LedgerView() {
                 key: 'all',
                 label: '全部',
                 value: statusCounts.all,
-                sub:
-                    statusCounts.excluded > 0
-                        ? `已计入统计 ${statusCounts.included} · 未计入 ${statusCounts.excluded}`
-                        : `已计入统计 ${statusCounts.included}`,
+                sub: `已计入统计 ${statusCounts.included} · 未纳入督办 ${statusCounts.excluded}`,
                 testId: 'sup-ledger-kpi-all',
             },
             { key: 'pending_accept', label: '待承接', value: statusCounts.pendingAccept, testId: 'sup-ledger-kpi-pending' },
-            { key: 'active', label: '推进中', value: statusCounts.active, tone: 'brand', testId: 'sup-ledger-kpi-active' },
+            {
+                key: 'active',
+                label: '推进中',
+                value: statusCounts.active,
+                tone: 'brand',
+                sub: '在办，不含已归档',
+                testId: 'sup-ledger-kpi-active',
+            },
             { key: 'risk', label: '超期 / 滞后', value: statusCounts.risk, tone: 'danger', testId: 'sup-ledger-kpi-risk' },
             { key: 'mine', label: '待我处理', value: statusCounts.mine, tone: 'warn', testId: 'sup-ledger-kpi-mine' },
             { key: 'archived', label: '已归档', value: statusCounts.archived, testId: 'sup-ledger-kpi-archived' },
@@ -240,6 +244,9 @@ export function LedgerView() {
                 className="sup-metrics-compact"
                 testId="sup-ledger-kpis"
             />
+            <div className="q-subtle" data-testid="sup-ledger-caliber">
+                台账列出当前可见的全部事项。已计入统计的进入驾驶舱；未纳入督办只在台账展示。推进中是在办，不含已归档。
+            </div>
 
             {isInspector && attentionSegments.length > 0 ? (
                 <AttentionStrip

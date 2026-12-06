@@ -105,10 +105,14 @@ export function CategoryDonutPanel({
         <div className="sup-panel" data-testid="sup-ck-donut">
             <div className="sup-panel__head">
                 <span className="sup-panel__title">任务类别构成</span>
-                <span className="q-subtle">点击扇区或类别弹出明细</span>
+                <span className="q-subtle">计入驾驶舱统计 · 点击扇区查看</span>
             </div>
             {data.length === 0 ? (
-                <EmptyState icon="inbox" title="暂无统计任务" desc="可切换右上角「统计类别」或清除筛选条件。" />
+                <EmptyState
+                    icon="inbox"
+                    title="暂无计入驾驶舱统计的事项"
+                    desc="未纳入督办不在此图。可切换右上角「统计类别」或清除筛选。"
+                />
             ) : (
                 <>
                     <EChartBox

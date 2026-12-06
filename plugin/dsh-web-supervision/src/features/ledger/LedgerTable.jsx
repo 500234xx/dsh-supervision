@@ -103,7 +103,7 @@ export function LedgerTable({
                                 {row.included === false ? (
                                     <>
                                         <span>·</span>
-                                        <span>未计入统计</span>
+                                        <span>未纳入督办</span>
                                     </>
                                 ) : null}
                             </div>

@@ -1,5 +1,5 @@
 // 1:1 真实公文《月度/周度工作情况汇报》协同编辑器：居中公文抬头 + 自动编号四章正文 + 标准五列合并附表（official_5col）
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Button,
     Drawer,
@@ -113,7 +113,9 @@ export function canUserEditMReport(me, deptId, status) {
 export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }) {
     const toast = useToast();
     const supCtx = useSupData();
-    const [detail, setDetail] = useState(null);
+    const [storedDetail, setDetail] = useState(null);
+    const detail = storedDetail && Number(storedDetail.id) === Number(reportId) ? storedDetail : null;
+    const detailSeq = useRef(0);
     const [sections, setSections] = useState({});
     const [tables, setTables] = useState([]);
     const [baseVersion, setBaseVersion] = useState(1);
@@ -141,19 +143,25 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
 
     const loadDetail = useCallback(async () => {
         if (!reportId) return;
+        const seq = ++detailSeq.current;
+        const requestedId = reportId;
         setLoading(true);
         setConflictInfo(null);
         try {
-            const d = await supApi(`/mreports/${reportId}`);
+            const d = await supApi(`/mreports/${requestedId}`);
+            if (seq !== detailSeq.current) return;
+            if (Number(d.id) !== Number(requestedId)) return;
             setDetail(d);
             setSections(d.sections || {});
             setTables(d.tables || []);
             setBaseVersion(Number(d.version || 1));
             setDirty(false);
         } catch (err) {
+            if (seq !== detailSeq.current) return;
+            setDetail((prev) => (prev && Number(prev.id) === Number(requestedId) ? prev : null));
             toast?.(err.message || '加载汇报详情失败', 'danger');
         } finally {
-            setLoading(false);
+            if (seq === detailSeq.current) setLoading(false);
         }
     }, [reportId, toast]);
 
@@ -422,7 +430,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                 onClose={onClose}
                 testId="sup-mreport-editor"
             >
-                {loading && !detail ? (
+                {(loading || (storedDetail && !detail)) && !detail ? (
                     <TableSkeleton rows={5} />
                 ) : !detail ? (
                     <EmptyState

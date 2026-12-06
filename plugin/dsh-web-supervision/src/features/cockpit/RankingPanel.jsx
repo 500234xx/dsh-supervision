@@ -301,7 +301,7 @@ export function RankingPanel({
                 <EmptyState
                     icon="inbox"
                     title="当前范围暂无履约数据"
-                    desc="可切换维度、「主办履约 / 配合协同」或调整上方筛选条件。"
+                    desc="未纳入督办不在此排行。可切换维度、「主办履约 / 配合协同」或调整筛选。"
                 />
             ) : (
                 <div className="sup-rank-list" style={{ maxHeight: 210, overflowY: 'auto' }}>
