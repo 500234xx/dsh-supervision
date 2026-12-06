@@ -42,7 +42,7 @@ flowchart LR
 
     subgraph Inst["个人实例容器（按 ISC 组织授权启动履约）"]
         subgraph WebApp["dsh-web-supervision 前端插件（青衡 DS + 千人千面单主场 src/）"]
-            SHELL["app/ + vendor/ui-kit (@dsh-web/ui)<br/>QinghengRoot / 吸顶 Panel 单主场路由 / 纯中文日期周月控件 / 全角色督办助手三合一抽屉(QaDrawer)"]
+            SHELL["app/ + 共享 @dsh-web/ui<br/>QinghengRoot / DocumentSurface(Univer) / 吸顶 Panel 单主场路由 / 全角色督办助手三合一抽屉(QaDrawer)"]
             FEAT_CORE["features/{ledger,todo,dept,task,create-import}<br/>专责全景台 / 部门工作台 / 经办三态视图 / 流转进度条 + 外露动作详情抽屉"]
             CKP_UI["features/cockpit/<br/>待我签批首格 MetricStrip + 动态重算图表区 + 底部满宽原地联动任务表"]
             CFG_MR["features/{mreport,admin}<br/>960px 周报+月报双周期自动就绪工作台(五列合并公文预览) / 规则配置抽屉 / 组织与权限"]

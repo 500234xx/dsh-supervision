@@ -14,9 +14,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BASE_REPO = path.resolve(REPO_ROOT, process.env.DSH_BASE_DIR || '../dsh-web-intranet');
 const TOKEN_CANDIDATES = [
+  path.join(BASE_REPO, 'deploy/instance/ui-kit/src/tokens.css'),
   path.join(REPO_ROOT, 'deploy/instance/ui-kit/src/tokens.css'),
-  path.join(REPO_ROOT, 'plugin/dsh-web-supervision/vendor/ui-kit/src/tokens.css'),
 ];
 const DEFINED_Q_TOKENS = new Set();
 for (const tp of TOKEN_CANDIDATES) {

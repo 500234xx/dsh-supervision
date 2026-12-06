@@ -1,11 +1,17 @@
 // 打包浏览器侧：esbuild 将 src/client.jsx + @dsh-web/ui（青衡设计系统）打包为 CJS，
 // 并包裹 __ModuleLoader__.load 工厂协议。React 由宿主模块加载器注入，不进 bundle。
 import { buildSync } from 'esbuild';
-import { writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const uiKitEntry =
+    process.env.DSH_UI_KIT_ENTRY ||
+    resolve(here, '../../../dsh-web-intranet/deploy/instance/ui-kit/src/index.js');
+if (!existsSync(uiKitEntry)) {
+    throw new Error(`未找到共享 @dsh-web/ui 源码入口: ${uiKitEntry}`);
+}
 const res = buildSync({
     entryPoints: [join(here, 'src/client.jsx')],
     bundle: true,
@@ -13,7 +19,7 @@ const res = buildSync({
     format: 'cjs',
     jsx: 'automatic',
     alias: {
-        '@dsh-web/ui': join(here, 'vendor/ui-kit/src/index.js'),
+        '@dsh-web/ui': uiKitEntry,
     },
     loader: {
         '.css': 'text',

@@ -1,11 +1,11 @@
-"""文档转纯净全文模块（Fail-Loud 去噪规则，复用底座开放文档与视觉网关 + 本地离线双模）。
+"""文档转纯净全文模块（Fail-Loud 去噪规则，统一复用底座开放文档与视觉网关 + 本地离线双模）。
 
 上传的 Word (.doc / .docx) / PDF / OFD 文件解析规则：
 1. 开放网关寻址：优先读取 `DSH_OPEN_API_URL`，未显式配置时默认回退 `${PLATFORM_INTERNAL_URL}/api/open/v1`；
-2. `.doc` 与 `.ofd` 优先调用开放网关 `POST /doc/extract`；
+2. `.doc / .docx / .pdf / .ofd` 统一优先调用开放网关 `POST /doc/extract`；
 3. 当 `.ofd` 或扫描版无文本层 `.pdf` 未能直接提取到文字时，自动调用开放网关 `POST /doc/convert`（`png_pages`）与 `POST /vision/ocr` 逐页识别文字；
    若外部 `vision` 未配置返回 `503`，显式抛出 `VisionOCRUnavailableError`，向前端返回清晰可读中文提示，严禁伪造文本；
-4. 离线环境或未开启开放网关时，`.docx / .pdf` 支持使用本地 `MarkItDown` 或 `python-docx` + `pypdf` 提取原生文字层；
+4. 离线单测或开放网关未就绪时，`.docx / .pdf` 使用本地 `python-docx` + `pypdf` 提取原生文字层；
 5. 彻底剥离内嵌 `data:image/...;base64,...`、Markdown data-URI 图片及 HTML base64 `<img>` 噪音，保留 100% 干净正文；
 6. 无有效可提取文字时显式抛出 `NoTextExtracted`，由调用侧向前端返回可读中文错误。
 """
@@ -20,11 +20,6 @@ import re
 import httpx
 
 from app.db import PLATFORM_INTERNAL_URL
-
-try:
-    from markitdown import MarkItDown
-except ImportError:  # pragma: no cover - dsh-web-platform:local 离线底座镜像无 markitdown
-    MarkItDown = None  # type: ignore[assignment]
 
 _DOC_EXTS = {".doc", ".docx", ".pdf", ".ofd", ".txt", ".md"}
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
@@ -287,10 +282,6 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
 
 
 def _extract_local_office_or_pdf(ext: str | None, data: bytes) -> str:
-    if MarkItDown is not None:
-        md = MarkItDown()
-        result = md.convert(io.BytesIO(data), file_extension=ext)
-        return result.text_content or ""
     if ext == ".docx":
         from docx import Document
 
@@ -318,7 +309,7 @@ def extract_text(filename: str, data: bytes) -> str:
         if "." in (filename or "")
         else None
     )
-    open_url, open_explicit = _resolve_open_api_url()
+    open_url, _open_explicit = _resolve_open_api_url()
 
     if ext in (".txt", ".md"):
         raw_text = data.decode("utf-8", errors="replace")
@@ -354,33 +345,24 @@ def extract_text(filename: str, data: bytes) -> str:
                 ) from exc
     else:
         raw_text = ""
-        if open_explicit:
-            try:
-                raw_text = clean_extracted_text(
-                    _extract_via_open_gateway(filename, data, open_url=open_url)
-                )
-            except VisionOCRUnavailableError:
-                raise
-            except (httpx.HTTPError, RuntimeError):
-                raw_text = ""
+        try:
+            raw_text = clean_extracted_text(
+                _extract_via_open_gateway(filename, data, open_url=open_url)
+            )
+        except VisionOCRUnavailableError:
+            raise
+        except (httpx.HTTPError, RuntimeError):
+            raw_text = ""
         if not raw_text:
             raw_text = clean_extracted_text(_extract_local_office_or_pdf(ext, data))
         if not raw_text and ext == ".pdf":
             # 扫描版无文本层 PDF：自动回退调用底座 /doc/convert (png_pages) + /vision/ocr
-            if not open_explicit:
-                try:
-                    raw_text = clean_extracted_text(
-                        _extract_via_open_gateway(filename, data, open_url=open_url)
-                    )
-                except (httpx.HTTPError, RuntimeError):
-                    raw_text = ""
-            if not raw_text:
-                try:
-                    raw_text = _ocr_via_open_gateway(filename, data, open_url=open_url)
-                except VisionOCRUnavailableError:
-                    raise
-                except httpx.HTTPError:
-                    raw_text = ""
+            try:
+                raw_text = _ocr_via_open_gateway(filename, data, open_url=open_url)
+            except VisionOCRUnavailableError:
+                raise
+            except httpx.HTTPError:
+                raw_text = ""
 
     text = clean_extracted_text(raw_text)
     if not text:

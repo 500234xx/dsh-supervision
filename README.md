@@ -1,6 +1,6 @@
 # dsh-supervision
 
-**「渝电小信」底座独立业务应用：重点工作督办（`dsh-web-supervision@2.1.0` 全栈一体包双模版）。** 本仓库运行在
+**「渝电小信」底座独立业务应用：重点工作督办（`dsh-web-supervision@2.2.0` 全栈一体包双模版）。** 本仓库运行在
 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上——
 底座负责统一身份（ISC_SSO OAuth2.0 / CAS 3.0）、每用户独立容器、唯一逻辑模型池网关、开放公共能力网关、能力目录与平台通道审计；
 本仓库专注督办全生命周期闭环管控：**纯人员 + Excel 内部归口角色配置（彻底零组织树依赖） → 一二三级分类词库与类别配置 → 纪要原文识文（`.doc/.docx/.pdf/.ofd` 及扫描件 `vision/ocr` 兜底 + 跨场景智能会议纪要定稿一键立项）与台账导入导出 → 主配同构承接、错派退转与确认完成标准各中心独立审批 → 生效即开放常态填报、5% 步进下拉、本周无进展免推免审、AI 质检与四档销项锁分 → 变更、专责直改、最新要求与专项考核 → 千人千面单主场联动指挥与顶栏全角色「督办助手」 → 双周期自动就绪公文周月报与五列合并附表导出**。
@@ -8,7 +8,7 @@
 ## 仓库结构
 
 - `service/` — 督办后端（FastAPI + 自有 Alembic 迁移，表 `sup_*`，独立版本表 `sup_alembic_version`）
-- `plugin/dsh-web-supervision/` — 独立业务应用包（`appKind: "business-app"`，青衡 2.0 视觉体系，含全屏 React 视图与实例侧只读代理；构建产物 `lib/client.js` 与全栈一体包 `tools/toolbox/dsh-web-supervision-2.1.0.tgz` 随仓同步）
+- `plugin/dsh-web-supervision/` — 独立业务应用包（`appKind: "business-app"`，青衡 2.0 视觉体系，含全屏 React 视图与实例侧只读代理；构建产物 `lib/client.js` 与全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.0.tgz` 随仓同步）
 - `compose.yml` — 开发联调编排片段（可选叠加底座 `deploy/docker-compose.yml` 使用；生产环境推荐直接通过 `/ops` 上传全栈一体包 `.tgz` 一键装载）
 - `tools/` — 全栈一体包打包器（`pack_all_in_one.py`）、统一验证门禁（`verify.py` / `repo-check.py` / `ui-lint.mjs`）、演示初始化脚本与手册构建脚本（`build_manual.py` / `build_quickstart.py`）
 - `docs/specs/supervision.md` — 权威行为契约（唯一规格主页）
@@ -22,7 +22,7 @@
 ```sh
 # 方式 A（生产推荐）：构建全栈一体包并在底座 /ops「运营管控 -> 能力目录与上架审批」通过 7 项体检后一键上传授权
 python3 tools/pack_all_in_one.py
-# 产出 tools/toolbox/dsh-web-supervision-2.1.0.tgz，底座自动分配独立库与 32200~32299 高端口拉起 dsh-app-supervision
+# 产出 tools/toolbox/dsh-web-supervision-2.2.0.tgz，底座自动分配独立库与 32200~32299 高端口拉起 dsh-app-supervision
 
 # 方式 B（本机开发叠加编排）：启动底座与督办场景服务
 SCENARIO_DIR=$(pwd) docker compose -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build

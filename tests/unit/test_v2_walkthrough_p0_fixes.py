@@ -519,11 +519,10 @@ def test_abnormal_xlsx_synonyms_and_unknown_unit_guard():
 
 
 def test_ui_escape_capture_undertaken_collapse_and_bundle_sync():
-    combo_src = (
-        REPO_ROOT / "plugin/dsh-web-supervision/vendor/ui-kit/src/components.jsx"
-    ).read_text(encoding="utf-8")
-    assert "stopImmediatePropagation" in combo_src
-    assert "document.addEventListener('keydown', onKey, true)" in combo_src
+    assert not (REPO_ROOT / "plugin/dsh-web-supervision/vendor/ui-kit").exists()
+    bundle_src = (REPO_ROOT / "plugin/dsh-web-supervision/lib/client.js").read_text(encoding="utf-8")
+    assert "stopImmediatePropagation" in bundle_src
+    assert "DocumentSurface" in bundle_src
 
     todo_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/todo/TodoView.jsx"

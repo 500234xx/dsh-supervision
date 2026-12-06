@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-supervision",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "main": "host.js",
   "files": [
@@ -48,5 +48,5 @@
       ]
     }
   },
-  "description": "重点工作督办 2.1：青衡 2.0 视觉体系、零组织树成员归口配置、两级驾驶舱与协同周月报"
+  "description": "重点工作督办 2.2：青衡 2.0 共享组件同源构建、Univer 全格式附件与公文预览、零组织树归口配置与两级驾驶舱"
 }

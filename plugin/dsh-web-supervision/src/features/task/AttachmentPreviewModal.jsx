@@ -1,43 +1,78 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Modal } from '@dsh-web/ui';
-import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { Button, DocumentSurface, EmptyState, Modal } from '@dsh-web/ui';
+import { resolveSupBase } from '../../app/api.js';
+
+function buildFullSupUrl(base, rawUrl, extraQuery = '') {
+    const clean = String(rawUrl || '').trim();
+    const fullPath = clean.startsWith('/api/') ? clean : `/api/supervision${clean}`;
+    if (!extraQuery) return `${base}${fullPath}`;
+    const sep = fullPath.includes('?') ? '&' : '?';
+    return `${base}${fullPath}${sep}${extraQuery}`;
+}
 
 export function AttachmentPreviewModal({ attachment, onClose }) {
-    const [extractedText, setExtractedText] = useState('');
-    const [extracting, setExtracting] = useState(false);
+    const [fileBytes, setFileBytes] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [loadErr, setLoadErr] = useState('');
+    const [downloadHref, setDownloadHref] = useState('');
+    const [inlineHref, setInlineHref] = useState('');
+    const [reloadTick, setReloadTick] = useState(0);
 
     const mime = String(attachment?.mime_type || '').toLowerCase();
     const fname = String(attachment?.file_name || '').toLowerCase();
-    const isImage = mime.startsWith('image/');
-    const isPdfOrText = mime === 'application/pdf' || mime.startsWith('text/plain');
-    const isExtractableDoc =
-        !isImage &&
-        !isPdfOrText &&
-        /\.(docx|xlsx|csv|md|txt)$/i.test(fname);
+    const isImage = mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(fname);
 
     useEffect(() => {
-        setExtractedText('');
-        if (!attachment || !isExtractableDoc || !attachment.url) return undefined;
+        setFileBytes(null);
+        setLoadErr('');
+        setDownloadHref('');
+        setInlineHref('');
+        if (!attachment || !attachment.url) return undefined;
+
+        const ctrl = new AbortController();
         let cancelled = false;
-        setExtracting(true);
-        supApi(`${attachment.url}?preview_text=1`)
-            .then((res) => {
-                if (!cancelled) setExtractedText(res?.text || '');
-            })
-            .catch(() => {
-                if (!cancelled) setExtractedText('');
-            })
-            .finally(() => {
-                if (!cancelled) setExtracting(false);
-            });
+        setLoading(!isImage);
+
+        (async () => {
+            try {
+                const base = await resolveSupBase();
+                if (cancelled) return;
+                const inlineUrl = buildFullSupUrl(base, attachment.url);
+                const dlUrl = buildFullSupUrl(base, attachment.url, 'download=1');
+                setInlineHref(inlineUrl);
+                setDownloadHref(dlUrl);
+                if (isImage) {
+                    setLoading(false);
+                    return;
+                }
+                const resp = await fetch(inlineUrl, {
+                    credentials: 'include',
+                    cache: 'no-store',
+                    signal: ctrl.signal,
+                });
+                if (!resp.ok) {
+                    const errBody = await resp.json().catch(() => ({}));
+                    throw new Error(errBody?.error || `读取附件字节失败（HTTP ${resp.status}）`);
+                }
+                const buf = await resp.arrayBuffer();
+                if (!cancelled) {
+                    setFileBytes(new Uint8Array(buf));
+                }
+            } catch (err) {
+                if (cancelled || err?.name === 'AbortError') return;
+                setLoadErr(err?.message || '读取附件内容失败');
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
+
         return () => {
             cancelled = true;
+            ctrl.abort();
         };
-    }, [attachment, isExtractableDoc]);
+    }, [attachment, isImage, reloadTick]);
 
     if (!attachment) return null;
-    const inlineUrl = buildSupDownloadUrl(attachment.url);
-    const downloadUrl = buildSupDownloadUrl(`${attachment.url}?download=1`);
 
     return (
         <Modal
@@ -51,7 +86,10 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
                     <Button
                         variant="primary"
                         icon="download"
-                        onClick={() => window.open(downloadUrl, '_blank', 'noopener')}
+                        disabled={!downloadHref}
+                        onClick={() => {
+                            if (downloadHref) window.open(downloadHref, '_blank', 'noopener');
+                        }}
                     >
                         下载原文件
                     </Button>
@@ -60,41 +98,39 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
         >
             {isImage ? (
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
-                    <img
-                        src={inlineUrl}
-                        alt={attachment.file_name}
-                        style={{ maxWidth: '100%', maxHeight: '65vh', objectFit: 'contain', borderRadius: 'var(--q-r-md)' }}
+                    {inlineHref ? (
+                        <img
+                            src={inlineHref}
+                            alt={attachment.file_name}
+                            style={{ maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain', borderRadius: 'var(--q-r-md)' }}
+                        />
+                    ) : null}
+                </div>
+            ) : loading ? (
+                <div className="q-subtle" style={{ padding: '32px 0', textAlign: 'center' }}>
+                    正在加载《{attachment.file_name || '附件'}》在线版式视图…
+                </div>
+            ) : loadErr ? (
+                <EmptyState
+                    icon="alert"
+                    title="附件预览加载失败"
+                    desc={loadErr}
+                    action={
+                        <Button size="sm" onClick={() => setReloadTick((n) => n + 1)}>
+                            重试
+                        </Button>
+                    }
+                />
+            ) : fileBytes ? (
+                <div style={{ height: '68vh', minHeight: 440, display: 'flex', flexDirection: 'column' }}>
+                    <DocumentSurface
+                        bytes={fileBytes}
+                        title={attachment.file_name || '附件预览'}
+                        readOnly
+                        testId="sup-attachment-doc-surface"
                     />
                 </div>
-            ) : isPdfOrText ? (
-                <iframe
-                    title={attachment.file_name}
-                    src={inlineUrl}
-                    style={{ width: '100%', height: '65vh', border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)' }}
-                />
-            ) : extracting ? (
-                <div className="q-subtle" style={{ padding: '24px 0', textAlign: 'center' }}>
-                    正在解析文档内容供在线查阅…
-                </div>
-            ) : extractedText ? (
-                <div
-                    className="q-prose"
-                    style={{
-                        maxHeight: '62vh',
-                        overflowY: 'auto',
-                        padding: '14px 16px',
-                        background: 'var(--q-surface-1)',
-                        borderRadius: 'var(--q-r-md)',
-                        whiteSpace: 'pre-wrap',
-                    }}
-                >
-                    {extractedText}
-                </div>
-            ) : (
-                <div className="q-subtle" style={{ padding: '24px 0', textAlign: 'center' }}>
-                    当前文件格式（{mime || '二进制文档'}）不支持浏览器内嵌渲染，请点击右下角「下载原文件」查阅。
-                </div>
-            )}
+            ) : null}
         </Modal>
     );
 }

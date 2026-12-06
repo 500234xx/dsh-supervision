@@ -102,7 +102,6 @@ def _step_ui_lint(strict: bool) -> StepResult:
         node_bin,
         "tools/ui-lint.mjs",
         "plugin/dsh-web-supervision/src",
-        "plugin/dsh-web-supervision/vendor/ui-kit/src",
     ])
     elapsed = time.monotonic() - t0
     if proc.returncode == 0:

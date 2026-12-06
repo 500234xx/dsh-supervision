@@ -131,15 +131,15 @@ def test_doc_extract_legacy_doc_via_open_gateway_and_fail_loud(monkeypatch):
 
 
 def test_all_in_one_tgz_layout_and_offline_dockerfile():
-    """验证 tools/toolbox/dsh-web-supervision-2.1.0.tgz 满足 V3 全栈一体包离线规范。"""
-    tgz_path = REPO_ROOT / "tools" / "toolbox" / "dsh-web-supervision-2.1.0.tgz"
+    """验证 tools/toolbox/dsh-web-supervision-2.2.0.tgz 满足 V3 全栈一体包离线规范。"""
+    tgz_path = REPO_ROOT / "tools" / "toolbox" / "dsh-web-supervision-2.2.0.tgz"
     assert tgz_path.is_file(), f"缺少一体包产物: {tgz_path}"
     with tarfile.open(tgz_path, "r:gz") as tf:
         names = set(tf.getnames())
         pkg_meta = json.loads(tf.extractfile("package/package.json").read().decode("utf-8"))
         dockerfile_txt = tf.extractfile("package/service/Dockerfile").read().decode("utf-8")
 
-    assert pkg_meta["version"] == "2.1.0"
+    assert pkg_meta["version"] == "2.2.0"
     assert pkg_meta["dsh"]["backend"] == {
         "serviceName": "supervision",
         "port": 8000,

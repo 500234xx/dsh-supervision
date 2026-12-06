@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Button,
+    DocumentSurface,
     Drawer,
     EmptyState,
     Field,
@@ -13,7 +14,7 @@ import {
     Textarea,
     useToast,
 } from '@dsh-web/ui';
-import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { buildSupDownloadUrl, resolveSupBase, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
@@ -131,6 +132,10 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
     const [rejectModalOpen, setRejectModalOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
     const [rejectBusy, setRejectBusy] = useState(false);
+    const [viewMode, setViewMode] = useState('edit');
+    const [previewBytes, setPreviewBytes] = useState(null);
+    const [previewBusy, setPreviewBusy] = useState(false);
+    const [previewErr, setPreviewErr] = useState('');
 
     const taskCodeLookup = useMemo(() => {
         const m = new Map();
@@ -166,6 +171,9 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
     }, [reportId, toast]);
 
     useEffect(() => {
+        setViewMode('edit');
+        setPreviewBytes(null);
+        setPreviewErr('');
         loadDetail();
     }, [loadDetail]);
 
@@ -321,6 +329,41 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
         );
     };
 
+    const loadExportPreviewBytes = async () => {
+        setPreviewBusy(true);
+        setPreviewErr('');
+        try {
+            const base = await resolveSupBase();
+            const resp = await fetch(`${base}/api/supervision/mreports/${reportId}/export`, {
+                credentials: 'include',
+                cache: 'no-store',
+            });
+            if (!resp.ok) {
+                const errBody = await resp.json().catch(() => ({}));
+                throw new Error(errBody?.error || `生成公文版式字节失败（HTTP ${resp.status}）`);
+            }
+            const buf = await resp.arrayBuffer();
+            setPreviewBytes(new Uint8Array(buf));
+        } catch (err) {
+            setPreviewErr(err?.message || '生成公文版式预览失败');
+        } finally {
+            setPreviewBusy(false);
+        }
+    };
+
+    const handleToggleLayoutPreview = async () => {
+        if (viewMode === 'preview') {
+            setViewMode('edit');
+            return;
+        }
+        if (dirty && canEdit) {
+            const saved = await saveDraft();
+            if (!saved) return;
+        }
+        setViewMode('preview');
+        await loadExportPreviewBytes();
+    };
+
     const copyLocalDraft = () => {
         const text = Object.entries(sections)
             .map(([k, v]) => `【${k}】\n${v}`)
@@ -361,7 +404,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                 tools={
                     detail ? (
                         <>
-                            {canEdit ? (
+                            {canEdit && viewMode !== 'preview' ? (
                                 <Button
                                     size="sm"
                                     variant="secondary"
@@ -374,6 +417,17 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                     智能分类汇编
                                 </Button>
                             ) : null}
+                            <Button
+                                size="sm"
+                                variant={viewMode === 'preview' ? 'primary' : 'secondary'}
+                                icon={viewMode === 'preview' ? 'penLine' : 'file'}
+                                busy={previewBusy}
+                                disabled={saveBusy || submitBusy}
+                                onClick={handleToggleLayoutPreview}
+                                data-testid="sup-mr-preview-btn"
+                            >
+                                {viewMode === 'preview' ? '返回协同编辑' : '版式预览'}
+                            </Button>
                             <Button
                                 size="sm"
                                 variant="secondary"
@@ -438,6 +492,32 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                         title="未找到该期汇报记录"
                         desc="该期部门汇报可能已被移除或当前账号不在可见部门范围内。"
                     />
+                ) : viewMode === 'preview' ? (
+                    <div style={{ height: '70vh', minHeight: 520, display: 'flex', flexDirection: 'column' }}>
+                        {previewBusy ? (
+                            <div className="q-subtle" style={{ padding: '36px 0', textAlign: 'center' }}>
+                                正在生成《{detail.dept_name} · {docMainTitle}》标准公文在线版式…
+                            </div>
+                        ) : previewErr ? (
+                            <EmptyState
+                                icon="alert"
+                                title="公文版式预览生成失败"
+                                desc={previewErr}
+                                action={
+                                    <Button size="sm" onClick={loadExportPreviewBytes}>
+                                        重试
+                                    </Button>
+                                }
+                            />
+                        ) : previewBytes ? (
+                            <DocumentSurface
+                                bytes={previewBytes}
+                                title={`${detail.dept_name}_${docMainTitle}.docx`}
+                                readOnly
+                                testId="sup-mr-doc-surface"
+                            />
+                        ) : null}
+                    </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
                         {detail.status === 'rejected' && detail.reject_reason ? (
