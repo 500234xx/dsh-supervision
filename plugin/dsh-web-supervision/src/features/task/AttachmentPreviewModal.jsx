@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Button, DocumentSurface, EmptyState, Modal } from '@dsh-web/ui';
-import { resolveSupBase } from '../../app/api.js';
+import {
+    buildSupDownloadUrl,
+    resolveSupBase,
+    sanitizeErrorMessage,
+    supFetchBytes,
+} from '../../app/api.js';
 
-function buildFullSupUrl(base, rawUrl, extraQuery = '') {
-    const clean = String(rawUrl || '').trim();
-    const fullPath = clean.startsWith('/api/') ? clean : `/api/supervision${clean}`;
-    if (!extraQuery) return `${base}${fullPath}`;
-    const sep = fullPath.includes('?') ? '&' : '?';
-    return `${base}${fullPath}${sep}${extraQuery}`;
+function appendQuery(rawPath, extraQuery) {
+    const clean = String(rawPath || '').trim();
+    if (!extraQuery) return clean;
+    const sep = clean.includes('?') ? '&' : '?';
+    return `${clean}${sep}${extraQuery}`;
 }
 
 export function AttachmentPreviewModal({ attachment, onClose }) {
@@ -35,32 +39,24 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
 
         (async () => {
             try {
-                const base = await resolveSupBase();
-                if (cancelled) return;
-                const inlineUrl = buildFullSupUrl(base, attachment.url);
-                const dlUrl = buildFullSupUrl(base, attachment.url, 'download=1');
-                setInlineHref(inlineUrl);
-                setDownloadHref(dlUrl);
                 if (isImage) {
+                    await resolveSupBase();
+                    if (cancelled) return;
+                    setInlineHref(buildSupDownloadUrl(attachment.url));
+                    setDownloadHref(buildSupDownloadUrl(appendQuery(attachment.url, 'download=1')));
                     setLoading(false);
                     return;
                 }
-                const resp = await fetch(inlineUrl, {
-                    credentials: 'include',
-                    cache: 'no-store',
-                    signal: ctrl.signal,
-                });
-                if (!resp.ok) {
-                    const errBody = await resp.json().catch(() => ({}));
-                    throw new Error(errBody?.error || `读取附件字节失败（HTTP ${resp.status}）`);
-                }
-                const buf = await resp.arrayBuffer();
+                const bytes = await supFetchBytes(attachment.url, { signal: ctrl.signal });
                 if (!cancelled) {
-                    setFileBytes(new Uint8Array(buf));
+                    setInlineHref(buildSupDownloadUrl(attachment.url));
+                    setDownloadHref(buildSupDownloadUrl(appendQuery(attachment.url, 'download=1')));
+                    setFileBytes(bytes);
                 }
             } catch (err) {
                 if (cancelled || err?.name === 'AbortError') return;
-                setLoadErr(err?.message || '读取附件内容失败');
+                setDownloadHref(buildSupDownloadUrl(appendQuery(attachment.url, 'download=1')));
+                setLoadErr(sanitizeErrorMessage(err, '读取附件内容失败，请点击重试'));
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -126,7 +122,6 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
                     <DocumentSurface
                         bytes={fileBytes}
                         title={attachment.file_name || '附件预览'}
-                        readOnly
                         testId="sup-attachment-doc-surface"
                     />
                 </div>

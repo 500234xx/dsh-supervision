@@ -95,7 +95,20 @@ export function candidateServiceUrls() {
     return candidates;
 }
 
-function isSupervisionBusinessResponse(status, bodyText) {
+function looksLikeHtmlBody(bodyText = '', contentType = '') {
+    const ct = String(contentType || '').toLowerCase();
+    if (ct.includes('text/html') || ct.includes('application/xhtml+xml')) {
+        return true;
+    }
+    const trimmed = String(bodyText || '').trimStart();
+    if (!trimmed) return false;
+    return /^<(?:!doctype\b|html\b|head\b|body\b|meta\b|title\b|style\b|script\b|div\b|h[1-6]\b|p\b|\?xml\b)/i.test(
+        trimmed,
+    );
+}
+
+function isSupervisionBusinessResponse(status, bodyText, contentType = '') {
+    if (looksLikeHtmlBody(bodyText, contentType)) return false;
     if (status >= 200 && status < 300) return true;
     if ((status === 400 || status === 403 || status === 409) && typeof bodyText === 'string' && bodyText.trim()) {
         try {
@@ -111,14 +124,35 @@ function isSupervisionBusinessResponse(status, bodyText) {
     return false;
 }
 
-function shouldFallbackStatus(status, bodyText) {
-    if (status === 404 || status === 502 || status === 503 || status === 504) {
+function shouldFallbackStatus(status, bodyText, contentType = '') {
+    if (looksLikeHtmlBody(bodyText, contentType)) {
         return true;
     }
-    if (status === 403 && !isSupervisionBusinessResponse(status, bodyText)) {
+    if (status === 401 || status === 404 || status === 502 || status === 503 || status === 504) {
+        return true;
+    }
+    if (status === 403 && !isSupervisionBusinessResponse(status, bodyText, contentType)) {
         return true;
     }
     return false;
+}
+
+function ensureSafeJsonBody(status, bodyText, contentType = '') {
+    if (!looksLikeHtmlBody(bodyText, contentType) && typeof bodyText === 'string' && bodyText.trim()) {
+        try {
+            JSON.parse(bodyText);
+            return bodyText;
+        } catch {}
+    }
+    const msg =
+        status === 401
+            ? '督办服务身份凭证未就绪或已过期'
+            : status === 403
+              ? '当前账号暂无督办服务访问权限'
+              : status === 404
+                ? '督办服务路由暂未就绪'
+                : `督办服务暂时不可用（HTTP ${status || 502}）`;
+    return JSON.stringify({ error: msg, status: status || 502 });
 }
 
 export const inject = ['connection'];
@@ -164,13 +198,14 @@ export async function proxy(request, platformPath) {
                 body: bodyPayload,
                 signal: AbortSignal.timeout(timeoutMs),
             });
+            const contentType = r.headers?.get?.('content-type') || '';
             const text = await r.text();
-            if (!shouldFallbackStatus(r.status, text)) {
-                if (isSupervisionBusinessResponse(r.status, text)) {
+            if (!shouldFallbackStatus(r.status, text, contentType)) {
+                if (isSupervisionBusinessResponse(r.status, text, contentType)) {
                     _cachedUpstream = base;
                     _cachedUpstreamAt = Date.now();
                 }
-                return new Response(text, {
+                return new Response(ensureSafeJsonBody(r.status, text, contentType), {
                     status: r.status,
                     headers: { 'content-type': 'application/json' },
                 });
@@ -179,7 +214,7 @@ export async function proxy(request, platformPath) {
                 resetUpstreamCache();
             }
             if (!firstFallbackResp) {
-                firstFallbackResp = { status: r.status, text };
+                firstFallbackResp = { status: r.status, text, contentType };
             }
         } catch (e) {
             if (_cachedUpstream === base) {
@@ -190,10 +225,17 @@ export async function proxy(request, platformPath) {
     }
 
     if (firstFallbackResp) {
-        return new Response(firstFallbackResp.text, {
-            status: firstFallbackResp.status,
-            headers: { 'content-type': 'application/json' },
-        });
+        return new Response(
+            ensureSafeJsonBody(
+                firstFallbackResp.status,
+                firstFallbackResp.text,
+                firstFallbackResp.contentType,
+            ),
+            {
+                status: firstFallbackResp.status,
+                headers: { 'content-type': 'application/json' },
+            },
+        );
     }
     return new Response(JSON.stringify({ error: String(lastErr || 'upstream unreachable') }), {
         status: 502,

@@ -1,6 +1,7 @@
 // 督办应用主壳（QinghengRoot 主题根 + 吸顶千人千面单主场顶栏 + 全局抽屉调度）
 import React, { useEffect, useState } from 'react';
 import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton } from '@dsh-web/ui';
+import { sanitizeErrorMessage } from './api.js';
 import { DataProvider, useSupData } from './DataProvider.jsx';
 import { useRoles } from './useRoles.js';
 import { LedgerView } from '../features/ledger/LedgerView.jsx';
@@ -110,14 +111,28 @@ function ShellInner({ t }) {
     }
 
     if (loadError && !me) {
+        const safeErrorDesc = sanitizeErrorMessage(loadError, '督办服务暂时不可用，请点击重试');
+        const showReauth = /登录|认证|401|403|权限/.test(safeErrorDesc);
+        const loginHref = `/services/platform/oauth_login?next=${encodeURIComponent(window.location.pathname)}`;
         return (
             <div className="sup-shell" data-testid="sup-panel">
                 <div className="sup-body">
                     <EmptyState
                         icon="alert"
                         title="督办面板加载失败"
-                        desc={loadError}
-                        action={<Button variant="primary" size="sm" onClick={reload}>重试</Button>}
+                        desc={safeErrorDesc}
+                        action={
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                                <Button variant="primary" size="sm" onClick={reload}>
+                                    重试
+                                </Button>
+                                {showReauth ? (
+                                    <a href={loginHref} className="q-btn q-btn--secondary q-btn--sm">
+                                        重新登录
+                                    </a>
+                                ) : null}
+                            </div>
+                        }
                     />
                 </div>
             </div>

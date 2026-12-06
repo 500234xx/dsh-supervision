@@ -260,6 +260,23 @@ let rFallback = await mod.proxy(
 );
 assert.equal(rFallback.status, 200);
 assert.equal(calls.length, 2);
+
+// 6. 上游返回 HTML 门户页时自动回退；若全部返回 HTML 亦绝不透传 <!DOCTYPE html> 原文
+mod.resetUpstreamCache();
+calls = [];
+const portalHtml = '<!DOCTYPE html><html lang="zh-CN"><head><title>渝电小信 · 访问提示</title></head><body>404</body></html>';
+globalThis.fetch = async (url) => {{
+  calls.push(url);
+  return new Response(portalHtml, {{ status: 404, headers: {{ 'content-type': 'text/html; charset=utf-8' }} }});
+}};
+let rHtml = await mod.proxy(
+  new Request('http://instance/api/dsh-web-supervision/todos'),
+  '/api/supervision/todos',
+);
+assert.equal(rHtml.status, 404);
+assert.equal(calls.length, 2);
+const safeErrJson = await rHtml.json();
+assert.ok(safeErrJson.error && !safeErrJson.error.includes('<!DOCTYPE') && !safeErrJson.error.includes('<html'));
 """
     proc = subprocess.run(
         [node_bin, "--input-type=module", "-e", script],
@@ -268,6 +285,152 @@ assert.equal(calls.length, 2);
         check=False,
     )
     assert proc.returncode == 0, f"host.js 测试失败:\n{proc.stdout}\n{proc.stderr}"
+
+
+def test_browser_api_dual_gateway_fallback_html_sanitization_and_univer_editable():
+    """验证浏览器端 api.js 模式 A/B 双前缀自动回退、门户 HTML 错误净化与 DocumentSurface 打开即编辑。"""
+    import shutil
+    import subprocess
+
+    node_bin = shutil.which("node")
+    assert node_bin, "需要 node 运行时测试 api.js"
+
+    att_modal_src = (
+        REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "features" / "task" / "AttachmentPreviewModal.jsx"
+    ).read_text(encoding="utf-8")
+    mr_editor_src = (
+        REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "features" / "mreport" / "MReportEditor.jsx"
+    ).read_text(encoding="utf-8")
+    assert "<DocumentSurface" in att_modal_src and "readOnly" not in att_modal_src
+    assert "<DocumentSurface" in mr_editor_src and "testId=\"sup-mr-doc-surface\"" in mr_editor_src
+    mr_surface_snippet = mr_editor_src.split("<DocumentSurface", 1)[1].split("/>", 1)[0]
+    assert "readOnly" not in mr_surface_snippet
+
+    plugin_dir = REPO_ROOT / "plugin" / "dsh-web-supervision"
+    script = """
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+const built = await build({
+  stdin: {
+    contents: `export * from './src/app/api.js';`,
+    resolveDir: process.cwd(),
+    loader: 'js',
+  },
+  bundle: true,
+  write: false,
+  format: 'esm',
+  plugins: [{
+    name: 'stub-ui',
+    setup(b) {
+      b.onResolve({ filter: /^@dsh-web\\/ui$/ }, () => ({ path: 'ui-stub', namespace: 'stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+        contents: `
+          export function warmSession() { return Promise.resolve(true); }
+          export function getInspectContext() { return globalThis.__dshInspectContext || { active: false }; }
+        `,
+        loader: 'js',
+      }));
+    },
+  }],
+});
+
+const dataUrl = 'data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64');
+const api = await import(dataUrl);
+
+const hub404Html = '<!DOCTYPE html>\\n<html lang="zh-CN"><head><title>渝电小信 · 访问提示</title><style>body{color:#111}</style></head><body>访问路径不存在</body></html>';
+
+// 1. 模式 A 返回 404 HTML 或模式 B 剥离 Cookie 返回未登录时，自动回退命中模式 B (/services/supervision)
+api.resetSupBaseCache();
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  if (u.startsWith('/services/platform/apps/supervision/')) {
+    return new Response(JSON.stringify({ username: null, authenticated: false }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  if (u === '/services/supervision/api/whoami?probe=1') {
+    return new Response(JSON.stringify({ username: 'tester', authenticated: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  if (u === '/services/supervision/api/supervision/me') {
+    return new Response(JSON.stringify({ username: 'tester', inspector: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  return new Response(hub404Html, { status: 404, headers: { 'content-type': 'text/html' } });
+};
+
+const meB = await api.supApi('/me');
+assert.equal(meB.username, 'tester');
+assert.equal(api.SUP_BASE, '/services/supervision');
+assert.equal(
+  api.rewriteSupGatewayUrl('/services/platform/apps/supervision/api/supervision/help/assets/a.png'),
+  '/services/supervision/api/supervision/help/assets/a.png',
+);
+
+// 2. 会话中途从模式 B 切换至模式 A：原缓存 /services/supervision 返回 404 HTML 时单次调用内无感回退至模式 A
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  if (u.startsWith('/services/supervision/')) {
+    return new Response(hub404Html, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  }
+  if (u === '/services/platform/apps/supervision/api/supervision/tasks') {
+    return new Response(JSON.stringify({ tasks: [{ id: 9, display_code: 'DB-2026-009' }] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  if (u === '/services/platform/apps/supervision/api/supervision/mreports/1/export') {
+    return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+      status: 200,
+      headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+    });
+  }
+  return new Response(JSON.stringify({ ok: true, authenticated: true }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+};
+
+const tasksRes = await api.supApi('/tasks');
+assert.equal(tasksRes.tasks.length, 1);
+assert.equal(api.SUP_BASE, '/services/platform/apps/supervision');
+const docxBytes = await api.supFetchBytes('/mreports/1/export');
+assert.equal(docxBytes[0], 0x50);
+assert.equal(docxBytes[1], 0x4b);
+
+// 3. 双网关均返回 <!DOCTYPE html> 门户页（404 / 502 / 200 HTML）时，错误文案 100% 净化为可读中文，严禁混入 HTML/CSS 源码
+api.resetSupBaseCache();
+globalThis.fetch = async () =>
+  new Response(hub404Html, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
+
+await assert.rejects(
+  () => api.supApi('/me'),
+  (err) => {
+    assert.equal(err.status, 404);
+    assert.ok(!err.message.includes('<!DOCTYPE'));
+    assert.ok(!err.message.includes('<html'));
+    assert.ok(!err.message.includes('<style>'));
+    assert.ok(err.message.includes('404'));
+    return true;
+  },
+);
+
+assert.ok(!api.sanitizeErrorMessage(hub404Html).includes('<!DOCTYPE'));
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", script],
+        cwd=str(plugin_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"api.js 测试失败:\n{proc.stdout}\n{proc.stderr}"
 
 
 def test_responsive_1280_layout_and_nowrap_action_guards():

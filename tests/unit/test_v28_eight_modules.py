@@ -29,6 +29,8 @@ def test_per_center_1to1_leaders_independent_approval_and_cycle_push():
     _upgrade_v28_cols(eng)
     day_wed = datetime.date(2026, 12, 2)  # 周三（本周 2026-11-30 ~ 2026-12-06）
     next_mon = datetime.date(2026, 12, 7)  # 下周一（下周 2026-12-07 ~ 2026-12-13）
+    wed_iso = f"{day_wed.isoformat()}T10:00:00+08:00"
+    mon_iso = f"{next_mon.isoformat()}T10:00:00+08:00"
 
     with (
         _patch_all(eng),
@@ -36,6 +38,9 @@ def test_per_center_1to1_leaders_independent_approval_and_cycle_push():
         patch.object(tasks_flow, "today_cn", return_value=day_wed),
         patch.object(reports, "today_cn", return_value=day_wed),
         patch.object(cockpit, "today_cn", return_value=day_wed),
+        patch.object(db, "_now_iso", return_value=wed_iso),
+        patch.object(tasks_flow, "_now_iso", return_value=wed_iso),
+        patch.object(reports, "_now_iso", return_value=wed_iso),
     ):
         with patch.object(categories, "_require_user", return_value=("yikedeng", None)):
             zyh_id = next(
@@ -176,6 +181,8 @@ def test_per_center_1to1_leaders_independent_approval_and_cycle_push():
         with (
             patch.object(db, "today_cn", return_value=next_mon),
             patch.object(tasks_flow, "today_cn", return_value=next_mon),
+            patch.object(db, "_now_iso", return_value=mon_iso),
+            patch.object(tasks_flow, "_now_iso", return_value=mon_iso),
         ):
             assert len([t for t in tasks_flow._my_todos("caowenzhong") if t["kind"] == "report_fill" and t["task_id"] == tid]) == 1
             assert len([t for t in tasks_flow._my_todos("chenlu") if t["kind"] == "report_fill" and t["task_id"] == tid]) == 1

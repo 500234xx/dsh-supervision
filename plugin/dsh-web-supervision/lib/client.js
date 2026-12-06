@@ -753,81 +753,6 @@ function warmSession(_serviceBase = "/services/platform", force = false) {
   })();
   return state.inflight;
 }
-function mapApiError(status, payload) {
-  const rawErr = payload?.error;
-  const code = typeof rawErr === "object" && rawErr?.code || payload?.code || "";
-  const serverMsg = (typeof rawErr === "object" ? rawErr?.message : rawErr) || payload?.detail || payload?.message || "";
-  if (status === 401) {
-    return { code: code || "unauthorized", message: "\u767B\u5F55\u72B6\u6001\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55", status };
-  }
-  if (status === 403) {
-    if (code === "forbidden_scope" || String(serverMsg).includes("\u63A5\u5165\u7EC4\u7EC7\u8303\u56F4")) {
-      return { code: "forbidden_scope", message: serverMsg || "\u5F53\u524D\u8D26\u53F7\u4E0D\u5728\u4E1A\u52A1\u63A5\u5165\u7EC4\u7EC7\u8303\u56F4\u5185", status };
-    }
-    return { code: code || "forbidden", message: serverMsg || "\u60A8\u6CA1\u6709\u6743\u9650\u6267\u884C\u6B64\u64CD\u4F5C", status };
-  }
-  if (status === 404) {
-    return { code: code || "not_found", message: serverMsg || "\u8BF7\u6C42\u7684\u5185\u5BB9\u4E0D\u5B58\u5728\u6216\u5DF2\u88AB\u5220\u9664", status };
-  }
-  if (status === 409) {
-    return { code: code || "conflict", message: serverMsg || "\u6570\u636E\u5DF2\u88AB\u66F4\u65B0\u6216\u72B6\u6001\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5237\u65B0\u540E\u518D\u8BD5", status };
-  }
-  if (status === 400 || status === 422) {
-    return { code: code || "invalid", message: serverMsg || "\u586B\u5199\u5185\u5BB9\u672A\u901A\u8FC7\u6821\u9A8C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u8BD5", status };
-  }
-  if (status >= 500) {
-    const clean = serverMsg && /[\u4e00-\u9fa5]/.test(String(serverMsg)) ? String(serverMsg) : "\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-    return { code: code || "server_error", message: clean, status };
-  }
-  return { code: code || "network_error", message: serverMsg || "\u7F51\u7EDC\u8BF7\u6C42\u5F02\u5E38\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5", status };
-}
-async function platformFetch(serviceBase, path, options = {}) {
-  const method = String(options.method || "GET").toUpperCase();
-  const rejectIfInspectWrite = () => {
-    if (globalThis.__dshInspectContext?.active && method !== "GET" && method !== "HEAD") {
-      const err = new Error("\u7BA1\u7406\u5458\u53EA\u8BFB\u5DE1\u68C0\u6A21\u5F0F\u4E0B\u7981\u6B62\u6267\u884C\u5199\u64CD\u4F5C\uFF0C\u5DF2\u62E6\u622A\u5BF9\u5E73\u53F0\u914D\u7F6E\u7684\u4FEE\u6539");
-      err.status = 403;
-      err.code = "inspect_readonly";
-      throw err;
-    }
-  };
-  rejectIfInspectWrite();
-  const base2 = serviceBase.replace(/\/+$/, "");
-  await warmSession(base2);
-  rejectIfInspectWrite();
-  const headers = new Headers(options.headers || {});
-  let body = options.body;
-  if (body && typeof body === "object" && !(body instanceof FormData) && !(body instanceof Blob) && !(body instanceof ArrayBuffer)) {
-    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-    body = JSON.stringify(body);
-  }
-  let res = await fetch(`${base2}${path}`, {
-    credentials: "include",
-    ...options,
-    headers,
-    body
-  });
-  if (res.status === 401) {
-    await warmSession(base2, true);
-    res = await fetch(`${base2}${path}`, {
-      credentials: "include",
-      ...options,
-      headers,
-      body
-    });
-  }
-  const ct = res.headers.get("content-type") || "";
-  const data = ct.includes("application/json") ? await res.json().catch(() => ({})) : await res.text().catch(() => "");
-  if (!res.ok) {
-    const mapped = mapApiError(res.status, typeof data === "object" ? data : { message: data });
-    const err = new Error(mapped.message);
-    err.status = mapped.status;
-    err.code = mapped.code;
-    err.payload = data;
-    throw err;
-  }
-  return data;
-}
 function fmtTime(val, { dateOnly = false } = {}) {
   if (!val) return "\u2014";
   const raw = String(val).trim();
@@ -2495,44 +2420,300 @@ var LOCALE_MESSAGES = {
 // src/app/Panel.jsx
 var import_react58 = __toESM(require("react"), 1);
 
-// src/app/DataProvider.jsx
-var import_react5 = __toESM(require("react"), 1);
-
 // src/app/api.js
 var OVERLAY_SUP_BASE = "/services/supervision";
 var MANAGED_SUP_BASE = "/services/platform/apps/supervision";
-var SUP_BASE = OVERLAY_SUP_BASE;
+var SUP_BASE_CANDIDATES = [MANAGED_SUP_BASE, OVERLAY_SUP_BASE];
+var SUP_BASE = MANAGED_SUP_BASE;
+var SUPERVISION_BUSINESS_CODES = /* @__PURE__ */ new Set([
+  "BROWSER_SESSION_REQUIRED",
+  "SUPERVISION_SCOPE_DENIED",
+  "ORIGIN_FORBIDDEN",
+  "ADMIN_FORBIDDEN",
+  "INSPECTOR_REQUIRED",
+  "forbidden_scope",
+  "inspect_readonly",
+  "conflict"
+]);
 var _resolved = false;
 var _probeInflight = null;
+function setActiveSupBase(nextBase) {
+  if (nextBase && SUP_BASE_CANDIDATES.includes(nextBase)) {
+    SUP_BASE = nextBase;
+  }
+  return SUP_BASE;
+}
+function isHtmlPayload(contentType = "", rawText = "") {
+  const ct = String(contentType || "").toLowerCase();
+  if (ct.includes("text/html") || ct.includes("application/xhtml+xml")) {
+    return true;
+  }
+  const trimmed = String(rawText || "").trimStart();
+  if (!trimmed) return false;
+  return /^<(?:!doctype\b|html\b|head\b|body\b|meta\b|title\b|style\b|script\b|div\b|section\b|main\b|h[1-6]\b|p\b|\?xml\b)/i.test(
+    trimmed
+  );
+}
+function containsHtmlSourceFragment(text = "") {
+  const s = String(text || "");
+  if (!s) return false;
+  return isHtmlPayload("", s) || /<!doctype\s+html|<html[\s>]|<\/html>|<head[\s>]|<style[\s>]/i.test(s);
+}
+function parseJsonObject(rawText) {
+  if (typeof rawText !== "string") return null;
+  const trimmed = rawText.trim();
+  if (!trimmed || !trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function cleanServerMessage(status, rawMsg) {
+  const msg = String(rawMsg || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").trim();
+  if (!msg) return "";
+  if (containsHtmlSourceFragment(msg) || /Unexpected token\s*['"`]?<|is not valid JSON/i.test(msg)) {
+    return "";
+  }
+  if (msg.startsWith("\u4E1A\u52A1\u5E94\u7528\u540E\u7AEF\u6682\u4E0D\u53EF\u8FBE")) {
+    return `\u7763\u529E\u540E\u7AEF\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u8FBE\u6216\u6B63\u5728\u542F\u52A8\u4E2D\uFF08HTTP ${status || 502}\uFF09\uFF0C\u8BF7\u7A0D\u540E\u70B9\u51FB\u91CD\u8BD5\uFF0C\u6216\u8054\u7CFB\u5E73\u53F0\u7BA1\u7406\u5458\u68C0\u67E5\u670D\u52A1\u72B6\u6001\u3002`;
+  }
+  if (status >= 500) {
+    if (!/[\u4e00-\u9fa5]/.test(msg) || /Traceback|Errno|httpx\.|sqlalchemy\.|psycopg/i.test(msg)) {
+      return "";
+    }
+  }
+  return msg.length > 260 ? `${msg.slice(0, 260)}\u2026` : msg;
+}
+function formatSupApiError(status, { contentType = "", rawText = "", payload = null } = {}) {
+  const obj = payload && typeof payload === "object" ? payload : parseJsonObject(rawText);
+  const rawErr = obj?.error;
+  const code = String(
+    typeof rawErr === "object" && rawErr?.code || obj?.code || obj?.error_code || ""
+  ).trim();
+  const detailText = Array.isArray(obj?.detail) ? obj.detail.map((item) => typeof item === "string" ? item : item?.msg || "").filter(Boolean).join("\uFF1B") : typeof obj?.detail === "string" ? obj.detail : "";
+  const candidateMsg = (typeof rawErr === "object" ? rawErr?.message : rawErr) || detailText || obj?.message || (!obj && !isHtmlPayload(contentType, rawText) ? rawText : "") || "";
+  const cleanMsg = cleanServerMessage(status, candidateMsg);
+  if (status === 401) {
+    return {
+      code: code || "unauthorized",
+      status: 401,
+      message: "\u767B\u5F55\u72B6\u6001\u5DF2\u8FC7\u671F\u6216\u5C1A\u672A\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u540E\u518D\u8BD5\u3002"
+    };
+  }
+  if (status === 403) {
+    if (code === "SUPERVISION_SCOPE_DENIED" || code === "forbidden_scope" || cleanMsg.includes("\u6210\u5458\u51C6\u5165\u540D\u5355") || cleanMsg.includes("\u63A5\u5165\u7EC4\u7EC7")) {
+      return {
+        code: code || "forbidden_scope",
+        status: 403,
+        message: cleanMsg || "\u5F53\u524D\u8D26\u53F7\u672A\u5728\u7763\u529E\u6210\u5458\u51C6\u5165\u540D\u5355\u5185\uFF0C\u8BF7\u8054\u7CFB\u7763\u529E\u7BA1\u7406\u5458\u5F00\u901A\u6743\u9650\u3002"
+      };
+    }
+    return {
+      code: code || "forbidden",
+      status: 403,
+      message: cleanMsg || "\u5F53\u524D\u8D26\u53F7\u6682\u65E0\u8BBF\u95EE\u6743\u9650\uFF0C\u6216\u767B\u5F55\u4F1A\u8BDD\u9700\u8981\u91CD\u65B0\u8BA4\u8BC1\uFF08HTTP 403\uFF09\u3002\u8BF7\u5237\u65B0\u91CD\u8BD5\u6216\u8054\u7CFB\u7BA1\u7406\u5458\u6838\u5B9E\u6388\u6743\u3002"
+    };
+  }
+  if (status === 404) {
+    return {
+      code: code || "not_found",
+      status: 404,
+      message: cleanMsg || "\u7763\u529E\u670D\u52A1\u8DEF\u7531\u6682\u672A\u5C31\u7EEA\u6216\u8BF7\u6C42\u5185\u5BB9\u4E0D\u5B58\u5728\uFF08HTTP 404\uFF09\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5\u6216\u8054\u7CFB\u5E73\u53F0\u7BA1\u7406\u5458\u68C0\u67E5\u7763\u529E\u670D\u52A1\u6302\u8F7D\u72B6\u6001\u3002"
+    };
+  }
+  if (status === 409) {
+    return {
+      code: code || "conflict",
+      status: 409,
+      message: cleanMsg || "\u6570\u636E\u5DF2\u88AB\u66F4\u65B0\u6216\u4EFB\u52A1\u72B6\u6001\u5DF2\u53D8\u5316\uFF08HTTP 409\uFF09\uFF0C\u8BF7\u5237\u65B0\u540E\u518D\u8BD5\u3002"
+    };
+  }
+  if (status === 413) {
+    return {
+      code: code || "payload_too_large",
+      status: 413,
+      message: cleanMsg || "\u4E0A\u4F20\u6587\u4EF6\u5185\u5BB9\u8D85\u51FA\u9650\u5236\uFF08HTTP 413\uFF09\uFF0C\u8BF7\u7CBE\u7B80\u9644\u4EF6\u540E\u91CD\u8BD5\u3002"
+    };
+  }
+  if (status === 400 || status === 422) {
+    return {
+      code: code || "invalid",
+      status,
+      message: cleanMsg || "\u63D0\u4EA4\u5185\u5BB9\u672A\u901A\u8FC7\u6821\u9A8C\uFF0C\u8BF7\u6838\u5BF9\u5FC5\u586B\u9879\u540E\u91CD\u8BD5\u3002"
+    };
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return {
+      code: code || "upstream_unavailable",
+      status,
+      message: cleanMsg || `\u7763\u529E\u540E\u7AEF\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u8FBE\u6216\u6B63\u5728\u91CD\u542F\u4E2D\uFF08HTTP ${status}\uFF09\uFF0C\u8BF7\u7A0D\u540E\u70B9\u51FB\u91CD\u8BD5\u3002`
+    };
+  }
+  if (status >= 500) {
+    return {
+      code: code || "server_error",
+      status,
+      message: cleanMsg || `\u7763\u529E\u670D\u52A1\u5904\u7406\u5F02\u5E38\uFF08HTTP ${status}\uFF09\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002`
+    };
+  }
+  return {
+    code: code || "network_error",
+    status: status || 0,
+    message: cleanMsg || `\u7763\u529E\u670D\u52A1\u8BF7\u6C42\u672A\u6210\u529F${status ? `\uFF08HTTP ${status}\uFF09` : ""}\uFF0C\u8BF7\u7A0D\u540E\u70B9\u51FB\u91CD\u8BD5\u3002`
+  };
+}
+function sanitizeErrorMessage(err, fallback = "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5") {
+  if (!err) return fallback;
+  const status = typeof err === "object" ? Number(err?.status || 0) : 0;
+  const raw = typeof err === "string" ? err : String(err?.message ?? "");
+  if (!raw.trim()) {
+    return status ? formatSupApiError(status).message : fallback;
+  }
+  if (containsHtmlSourceFragment(raw) || /Unexpected token\s*['"`]?<|is not valid JSON/i.test(raw)) {
+    return formatSupApiError(status || 502, {
+      contentType: "text/html",
+      rawText: raw
+    }).message;
+  }
+  const cleaned = cleanServerMessage(status, raw);
+  return cleaned || (status ? formatSupApiError(status).message : fallback);
+}
+function buildApiError(status, info = {}) {
+  const mapped = formatSupApiError(status, info);
+  const err = new Error(mapped.message);
+  err.status = mapped.status;
+  err.code = mapped.code;
+  err.payload = info.payload ?? null;
+  return err;
+}
+function isSupervisionBusiness403(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  const rawErr = payload.error;
+  const code = String(
+    typeof rawErr === "object" && rawErr?.code || payload.code || payload.error_code || ""
+  );
+  if (code && SUPERVISION_BUSINESS_CODES.has(code)) return true;
+  const msg = String(
+    (typeof rawErr === "object" ? rawErr?.message : rawErr) || payload.detail || payload.message || ""
+  );
+  return msg.includes("\u6210\u5458\u51C6\u5165\u540D\u5355") || msg.includes("\u63A5\u5165\u7EC4\u7EC7") || msg.includes("\u7763\u529E\u7BA1\u7406\u5458") || msg.includes("\u7763\u529E\u4E13\u8D23");
+}
+function isGatewayRouteMiss404(payload) {
+  if (!payload || typeof payload !== "object") return true;
+  if (payload.detail === "Not Found") return true;
+  const msg = String(
+    (typeof payload.error === "object" ? payload.error?.message : payload.error) || payload.detail || payload.message || ""
+  );
+  return !msg || msg.includes("\u672A\u6CE8\u518C") || msg.includes("\u672A\u5728\u80FD\u529B\u76EE\u5F55\u4E0A\u67B6") || msg.toLowerCase() === "not found";
+}
+function shouldFallbackGateway(status, { isHtml = false, payload = null } = {}) {
+  if (isHtml) return true;
+  if (status === 401 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  if (status === 404) {
+    return isGatewayRouteMiss404(payload);
+  }
+  if (status === 403) {
+    return !isSupervisionBusiness403(payload);
+  }
+  return false;
+}
+function scoreFallbackCandidate(entry) {
+  if (!entry) return 0;
+  if (entry.networkError) return 5;
+  const { status, isHtml, payload } = entry;
+  if (!isHtml && status === 403 && payload) return 50;
+  if (status === 401) return 40;
+  if (!isHtml && (status === 502 || status === 503 || status === 504)) return 30;
+  if (status === 502 || status === 503 || status === 504) return 20;
+  if (!isHtml && status === 404) return 15;
+  return 10;
+}
+function rejectIfInspectWrite(method) {
+  const active = Boolean(
+    getInspectContext()?.active || globalThis.__dshInspectContext?.active
+  );
+  if (active && method !== "GET" && method !== "HEAD") {
+    const err = new Error(
+      "\u7BA1\u7406\u5458\u53EA\u8BFB\u5DE1\u68C0\u6A21\u5F0F\u4E0B\u7981\u6B62\u6267\u884C\u5199\u64CD\u4F5C\uFF0C\u5DF2\u62E6\u622A\u5BF9\u7763\u529E\u6570\u636E\u7684\u4FEE\u6539"
+    );
+    err.status = 403;
+    err.code = "inspect_readonly";
+    throw err;
+  }
+}
+async function probeCandidateBase(base2) {
+  try {
+    const rWho = await fetch(`${base2}/api/whoami?probe=1`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/json" }
+    });
+    const ctWho = rWho.headers?.get?.("content-type") || "";
+    const txtWho = await rWho.text().catch(() => "");
+    if (!isHtmlPayload(ctWho, txtWho)) {
+      const body = parseJsonObject(txtWho);
+      if (rWho.ok && body && body.authenticated === true) {
+        return { base: base2, state: "authenticated" };
+      }
+      if (rWho.status === 401 && body) {
+        return { base: base2, state: "unauth_live" };
+      }
+      if (rWho.ok && body && "authenticated" in body) {
+        return { base: base2, state: "reachable_unauth" };
+      }
+    }
+  } catch {
+  }
+  try {
+    const rHealth = await fetch(`${base2}/healthz`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "application/json" }
+    });
+    const ctHealth = rHealth.headers?.get?.("content-type") || "";
+    const txtHealth = await rHealth.text().catch(() => "");
+    if (rHealth.ok && !isHtmlPayload(ctHealth, txtHealth)) {
+      const body = parseJsonObject(txtHealth);
+      if (body && body.ok === true) {
+        return { base: base2, state: "healthy" };
+      }
+    }
+  } catch {
+  }
+  return { base: base2, state: "unreachable" };
+}
 async function resolveSupBase(force = false) {
   if (_resolved && !force) return SUP_BASE;
   if (_probeInflight && !force) return _probeInflight;
   _probeInflight = (async () => {
     try {
       await warmSession("/services/platform", force);
-      const rOverlay = await fetch(`${OVERLAY_SUP_BASE}/healthz`, {
-        credentials: "include",
-        cache: "no-store"
-      }).catch(() => null);
-      if (rOverlay && rOverlay.ok) {
-        const body = await rOverlay.json().catch(() => null);
-        if (body && body.ok === true) {
-          SUP_BASE = OVERLAY_SUP_BASE;
+      const ordered = [
+        SUP_BASE,
+        ...SUP_BASE_CANDIDATES.filter((c) => c !== SUP_BASE)
+      ];
+      let fallbackLive = "";
+      for (const cand of ordered) {
+        const res = await probeCandidateBase(cand);
+        if (res.state === "authenticated") {
+          setActiveSupBase(cand);
           _resolved = true;
           return SUP_BASE;
+        }
+        if (!fallbackLive && (res.state === "unauth_live" || res.state === "reachable_unauth" || res.state === "healthy")) {
+          fallbackLive = cand;
+        } else if (res.state === "unauth_live" && cand === OVERLAY_SUP_BASE) {
+          fallbackLive = cand;
         }
       }
-      const rManaged = await fetch(`${MANAGED_SUP_BASE}/healthz`, {
-        credentials: "include",
-        cache: "no-store"
-      }).catch(() => null);
-      if (rManaged && rManaged.ok) {
-        const body = await rManaged.json().catch(() => null);
-        if (body && body.ok === true) {
-          SUP_BASE = MANAGED_SUP_BASE;
-          _resolved = true;
-          return SUP_BASE;
-        }
+      if (fallbackLive) {
+        setActiveSupBase(fallbackLive);
       }
       return SUP_BASE;
     } finally {
@@ -2545,19 +2726,176 @@ async function warmSupSession(force = false) {
   await resolveSupBase(force);
   return true;
 }
-async function supApi(path, options = {}) {
-  const base2 = await resolveSupBase();
-  const fullPath = path.startsWith("/api/") ? path : `/api/supervision${path}`;
+function buildOrderedBases(preferred) {
+  const start2 = SUP_BASE_CANDIDATES.includes(preferred) ? preferred : SUP_BASE;
+  return [start2, ...SUP_BASE_CANDIDATES.filter((c) => c !== start2)];
+}
+async function requestAcrossSupGateways(fullPath, options = {}, { expectBinary = false } = {}) {
   const method = String(options.method || "GET").toUpperCase();
-  const merged = method === "GET" ? { cache: "no-store", ...options } : options;
-  return platformFetch(base2, fullPath, merged);
+  rejectIfInspectWrite(method);
+  const initialBase = await resolveSupBase();
+  rejectIfInspectWrite(method);
+  const headers = new Headers(options.headers || {});
+  if (!expectBinary && !headers.has("Accept")) {
+    headers.set("Accept", "application/json");
+  }
+  let body = options.body;
+  if (body && typeof body === "object" && !(body instanceof FormData) && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && !ArrayBuffer.isView(body) && !(body instanceof URLSearchParams)) {
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    body = JSON.stringify(body);
+  }
+  const fetchOpts = {
+    credentials: "include",
+    ...method === "GET" ? { cache: "no-store" } : {},
+    ...options,
+    method,
+    headers,
+    body
+  };
+  const candidates = buildOrderedBases(initialBase);
+  let rewarmed = false;
+  let bestFailure = null;
+  const recordFailure = (entry) => {
+    if (scoreFallbackCandidate(entry) > scoreFallbackCandidate(bestFailure)) {
+      bestFailure = entry;
+    }
+  };
+  for (const base2 of candidates) {
+    try {
+      let res = await fetch(`${base2}${fullPath}`, fetchOpts);
+      if (res.status === 401 && !rewarmed) {
+        rewarmed = true;
+        await warmSession("/services/platform", true);
+        res = await fetch(`${base2}${fullPath}`, fetchOpts);
+      }
+      const contentType = res.headers?.get?.("content-type") || "";
+      if (expectBinary && res.ok) {
+        const ctLow = contentType.toLowerCase();
+        if (ctLow.includes("text/html") || ctLow.includes("application/xhtml+xml")) {
+          const htmlTxt = await res.text().catch(() => "");
+          recordFailure({
+            base: base2,
+            status: 502,
+            contentType,
+            rawText: htmlTxt,
+            payload: null,
+            isHtml: true
+          });
+          continue;
+        }
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.length > 0 && bytes[0] === 60) {
+          const headPreview = new TextDecoder("utf-8", { fatal: false }).decode(
+            bytes.subarray(0, Math.min(bytes.length, 256))
+          );
+          if (isHtmlPayload(contentType, headPreview)) {
+            recordFailure({
+              base: base2,
+              status: 502,
+              contentType: "text/html",
+              rawText: headPreview,
+              payload: null,
+              isHtml: true
+            });
+            continue;
+          }
+        }
+        setActiveSupBase(base2);
+        _resolved = true;
+        return bytes;
+      }
+      const rawText = await res.text().catch(() => "");
+      const isHtml = isHtmlPayload(contentType, rawText);
+      const payload = isHtml ? null : parseJsonObject(rawText);
+      if (res.ok && isHtml) {
+        const looksLikeLogin = /登录|认证|oauth|sign\s*in/i.test(
+          rawText.slice(0, 1200)
+        );
+        recordFailure({
+          base: base2,
+          status: looksLikeLogin ? 401 : 502,
+          contentType,
+          rawText,
+          payload: null,
+          isHtml: true
+        });
+        continue;
+      }
+      if (!res.ok && shouldFallbackGateway(res.status, { isHtml, payload })) {
+        recordFailure({
+          base: base2,
+          status: res.status,
+          contentType,
+          rawText,
+          payload,
+          isHtml
+        });
+        continue;
+      }
+      setActiveSupBase(base2);
+      _resolved = true;
+      if (!res.ok) {
+        throw buildApiError(res.status, { contentType, rawText, payload });
+      }
+      return payload !== null ? payload : {};
+    } catch (err) {
+      if (err?.name === "AbortError" || options?.signal?.aborted) {
+        throw err;
+      }
+      if (err && typeof err.status === "number" && err.code) {
+        throw err;
+      }
+      recordFailure({
+        base: base2,
+        status: 0,
+        networkError: err,
+        contentType: "",
+        rawText: "",
+        payload: null,
+        isHtml: false
+      });
+    }
+  }
+  _resolved = false;
+  if (bestFailure && !bestFailure.networkError) {
+    throw buildApiError(bestFailure.status, {
+      contentType: bestFailure.contentType,
+      rawText: bestFailure.rawText,
+      payload: bestFailure.payload
+    });
+  }
+  throw buildApiError(502, {
+    rawText: "\u7763\u529E\u670D\u52A1\u7F51\u7EDC\u8FDE\u63A5\u4E2D\u65AD\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u7A0D\u540E\u70B9\u51FB\u91CD\u8BD5\u3002"
+  });
+}
+async function supApi(path, options = {}) {
+  const fullPath = path.startsWith("/api/") ? path : `/api/supervision${path}`;
+  return requestAcrossSupGateways(fullPath, options, { expectBinary: false });
 }
 async function rootApi(path, options = {}) {
-  const base2 = await resolveSupBase();
   const fullPath = path.startsWith("/api/") ? path : `/api${path}`;
-  const method = String(options.method || "GET").toUpperCase();
-  const merged = method === "GET" ? { cache: "no-store", ...options } : options;
-  return platformFetch(base2, fullPath, merged);
+  return requestAcrossSupGateways(fullPath, options, { expectBinary: false });
+}
+async function supFetchBytes(path, options = {}) {
+  const clean = String(path || "").trim();
+  const fullPath = clean.startsWith("/api/") ? clean : `/api/supervision${clean}`;
+  return requestAcrossSupGateways(fullPath, options, { expectBinary: true });
+}
+function rewriteSupGatewayUrl(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  for (const prefix of SUP_BASE_CANDIDATES) {
+    if (s === prefix || s.startsWith(`${prefix}/`)) {
+      return `${SUP_BASE}${s.slice(prefix.length)}`;
+    }
+  }
+  if (s.startsWith("/api/")) {
+    return `${SUP_BASE}${s}`;
+  }
+  return s;
 }
 function buildSupDownloadUrl(path) {
   const fullPath = path.startsWith("/api/") ? path : `/api/supervision${path}`;
@@ -2567,6 +2905,9 @@ function buildRootDownloadUrl(path) {
   const fullPath = path.startsWith("/api/") ? path : `/api${path}`;
   return `${SUP_BASE}${fullPath}`;
 }
+
+// src/app/DataProvider.jsx
+var import_react5 = __toESM(require("react"), 1);
 
 // src/lib/status.js
 var STAGE_LABELS = {
@@ -3083,7 +3424,7 @@ function DataProvider({ children }) {
         return;
       }
       if (rMe.status === "rejected") {
-        setLoadError(rMe.reason?.message || "\u52A0\u8F7D\u5F53\u524D\u767B\u5F55\u8EAB\u4EFD\u5931\u8D25");
+        setLoadError(sanitizeErrorMessage(rMe.reason, "\u52A0\u8F7D\u5F53\u524D\u767B\u5F55\u8EAB\u4EFD\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5"));
         return;
       }
       const meVal = rMe.value;
@@ -3117,7 +3458,7 @@ function DataProvider({ children }) {
       }
       if (rCats.status === "rejected" || rTasks.status === "rejected") {
         const errReason = rCats.status === "rejected" ? rCats.reason : rTasks.reason;
-        setLoadError(errReason?.message || "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+        setLoadError(sanitizeErrorMessage(errReason, "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5"));
       }
       if (meVal?.inspector || meVal?.sup_admin || meVal?.platform_admin) {
         const [rAtt, rImp] = await Promise.allSettled([supApi("/attention"), supApi("/imports")]);
@@ -3138,7 +3479,7 @@ function DataProvider({ children }) {
       }
     } catch (err) {
       if (seq === reqSeqRef.current) {
-        setLoadError(err?.message || "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5");
+        setLoadError(sanitizeErrorMessage(err, "\u52A0\u8F7D\u7763\u529E\u6570\u636E\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5"));
       }
     } finally {
       if (seq === reqSeqRef.current) {
@@ -83182,19 +83523,10 @@ function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }) {
     setPreviewBusy(true);
     setPreviewErr("");
     try {
-      const base2 = await resolveSupBase();
-      const resp = await fetch(`${base2}/api/supervision/mreports/${reportId}/export`, {
-        credentials: "include",
-        cache: "no-store"
-      });
-      if (!resp.ok) {
-        const errBody = await resp.json().catch(() => ({}));
-        throw new Error(errBody?.error || `\u751F\u6210\u516C\u6587\u7248\u5F0F\u5B57\u8282\u5931\u8D25\uFF08HTTP ${resp.status}\uFF09`);
-      }
-      const buf = await resp.arrayBuffer();
-      setPreviewBytes(new Uint8Array(buf));
+      const bytes = await supFetchBytes(`/mreports/${reportId}/export`);
+      setPreviewBytes(bytes);
     } catch (err) {
-      setPreviewErr(err?.message || "\u751F\u6210\u516C\u6587\u7248\u5F0F\u9884\u89C8\u5931\u8D25");
+      setPreviewErr(sanitizeErrorMessage(err, "\u751F\u6210\u516C\u6587\u7248\u5F0F\u9884\u89C8\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5"));
     } finally {
       setPreviewBusy(false);
     }
@@ -83341,7 +83673,6 @@ ${v}`).join("\n\n");
           {
             bytes: previewBytes,
             title: `${detail.dept_name}_${docMainTitle}.docx`,
-            readOnly: true,
             testId: "sup-mr-doc-surface"
           }
         ) : null }) : /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 22 }, children: [
@@ -89184,12 +89515,11 @@ function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
 // src/features/task/AttachmentPreviewModal.jsx
 var import_react50 = __toESM(require("react"), 1);
 var import_jsx_runtime47 = require("react/jsx-runtime");
-function buildFullSupUrl(base2, rawUrl, extraQuery = "") {
-  const clean = String(rawUrl || "").trim();
-  const fullPath = clean.startsWith("/api/") ? clean : `/api/supervision${clean}`;
-  if (!extraQuery) return `${base2}${fullPath}`;
-  const sep = fullPath.includes("?") ? "&" : "?";
-  return `${base2}${fullPath}${sep}${extraQuery}`;
+function appendQuery(rawPath, extraQuery) {
+  const clean = String(rawPath || "").trim();
+  if (!extraQuery) return clean;
+  const sep = clean.includes("?") ? "&" : "?";
+  return `${clean}${sep}${extraQuery}`;
 }
 function AttachmentPreviewModal({ attachment, onClose }) {
   const [fileBytes, setFileBytes] = (0, import_react50.useState)(null);
@@ -89212,32 +89542,24 @@ function AttachmentPreviewModal({ attachment, onClose }) {
     setLoading(!isImage);
     (async () => {
       try {
-        const base2 = await resolveSupBase();
-        if (cancelled) return;
-        const inlineUrl = buildFullSupUrl(base2, attachment.url);
-        const dlUrl = buildFullSupUrl(base2, attachment.url, "download=1");
-        setInlineHref(inlineUrl);
-        setDownloadHref(dlUrl);
         if (isImage) {
+          await resolveSupBase();
+          if (cancelled) return;
+          setInlineHref(buildSupDownloadUrl(attachment.url));
+          setDownloadHref(buildSupDownloadUrl(appendQuery(attachment.url, "download=1")));
           setLoading(false);
           return;
         }
-        const resp = await fetch(inlineUrl, {
-          credentials: "include",
-          cache: "no-store",
-          signal: ctrl.signal
-        });
-        if (!resp.ok) {
-          const errBody = await resp.json().catch(() => ({}));
-          throw new Error(errBody?.error || `\u8BFB\u53D6\u9644\u4EF6\u5B57\u8282\u5931\u8D25\uFF08HTTP ${resp.status}\uFF09`);
-        }
-        const buf = await resp.arrayBuffer();
+        const bytes = await supFetchBytes(attachment.url, { signal: ctrl.signal });
         if (!cancelled) {
-          setFileBytes(new Uint8Array(buf));
+          setInlineHref(buildSupDownloadUrl(attachment.url));
+          setDownloadHref(buildSupDownloadUrl(appendQuery(attachment.url, "download=1")));
+          setFileBytes(bytes);
         }
       } catch (err) {
         if (cancelled || err?.name === "AbortError") return;
-        setLoadErr(err?.message || "\u8BFB\u53D6\u9644\u4EF6\u5185\u5BB9\u5931\u8D25");
+        setDownloadHref(buildSupDownloadUrl(appendQuery(attachment.url, "download=1")));
+        setLoadErr(sanitizeErrorMessage(err, "\u8BFB\u53D6\u9644\u4EF6\u5185\u5BB9\u5931\u8D25\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -89294,7 +89616,6 @@ function AttachmentPreviewModal({ attachment, onClose }) {
         {
           bytes: fileBytes,
           title: attachment.file_name || "\u9644\u4EF6\u9884\u89C8",
-          readOnly: true,
           testId: "sup-attachment-doc-surface"
         }
       ) }) : null
@@ -91207,7 +91528,8 @@ function isSafeSameOriginUrl(url) {
   return s.startsWith("/") && !s.startsWith("//") && !s.includes("..");
 }
 function HelpShotFigure({ url, caption, onPreview, keyName }) {
-  if (!isSafeSameOriginUrl(url)) return null;
+  const resolvedUrl = rewriteSupGatewayUrl(url);
+  if (!isSafeSameOriginUrl(resolvedUrl)) return null;
   const label = String(caption || "\u5B9E\u673A\u754C\u9762\u56FE\u793A").trim();
   return /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("figure", { className: "sup-help-shot", children: [
     /* @__PURE__ */ (0, import_jsx_runtime54.jsx)(
@@ -91215,10 +91537,10 @@ function HelpShotFigure({ url, caption, onPreview, keyName }) {
       {
         type: "button",
         className: "sup-help-shot__btn",
-        onClick: () => onPreview?.({ url, caption: label }),
+        onClick: () => onPreview?.({ url: resolvedUrl, caption: label }),
         title: "\u70B9\u51FB\u653E\u5927\u67E5\u770B\u9AD8\u6E05\u539F\u56FE",
         "data-testid": "sup-help-shot-zoom",
-        children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("img", { src: url, alt: label, loading: "lazy", className: "sup-help-shot__img" })
+        children: /* @__PURE__ */ (0, import_jsx_runtime54.jsx)("img", { src: resolvedUrl, alt: label, loading: "lazy", className: "sup-help-shot__img" })
       }
     ),
     /* @__PURE__ */ (0, import_jsx_runtime54.jsxs)("figcaption", { className: "sup-help-shot__cap", children: [
@@ -91475,7 +91797,7 @@ function QaDrawer({
       const res = await supApi("/help/docs");
       setHelpDocs(res);
     } catch (e2) {
-      setDocsErr(e2.message || "\u7763\u529E\u5E2E\u52A9\u901F\u67E5\u5361\u52A0\u8F7D\u5931\u8D25");
+      setDocsErr(sanitizeErrorMessage(e2, "\u7763\u529E\u5E2E\u52A9\u901F\u67E5\u5361\u52A0\u8F7D\u5931\u8D25"));
     } finally {
       setDocsLoading(false);
     }
@@ -91547,7 +91869,7 @@ function QaDrawer({
         )
       );
     } catch (e2) {
-      const msg = e2.message || "\u529F\u80FD\u4F7F\u7528\u6307\u5357\u95EE\u7B54\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u8BD5";
+      const msg = sanitizeErrorMessage(e2, "\u529F\u80FD\u4F7F\u7528\u6307\u5357\u95EE\u7B54\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u8BD5");
       setGuideTurns(
         (prev) => prev.map((t) => t.id === turnId ? { ...t, err: msg, pending: false } : t)
       );
@@ -91601,7 +91923,7 @@ function QaDrawer({
         )
       );
     } catch (e2) {
-      const msg = e2.message || "\u7763\u529E\u667A\u80FD\u95EE\u6570\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u8BD5";
+      const msg = sanitizeErrorMessage(e2, "\u7763\u529E\u667A\u80FD\u95EE\u6570\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u8BD5");
       setLedgerTurns(
         (prev) => prev.map((t) => t.id === turnId ? { ...t, err: msg, pending: false } : t)
       );
@@ -92056,13 +92378,19 @@ function ShellInner({ t }) {
     ) }) });
   }
   if (loadError && !me) {
+    const safeErrorDesc = sanitizeErrorMessage(loadError, "\u7763\u529E\u670D\u52A1\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u70B9\u51FB\u91CD\u8BD5");
+    const showReauth = /登录|认证|401|403|权限/.test(safeErrorDesc);
+    const loginHref = `/services/platform/oauth_login?next=${encodeURIComponent(window.location.pathname)}`;
     return /* @__PURE__ */ (0, import_jsx_runtime55.jsx)("div", { className: "sup-shell", "data-testid": "sup-panel", children: /* @__PURE__ */ (0, import_jsx_runtime55.jsx)("div", { className: "sup-body", children: /* @__PURE__ */ (0, import_jsx_runtime55.jsx)(
       EmptyState,
       {
         icon: "alert",
         title: "\u7763\u529E\u9762\u677F\u52A0\u8F7D\u5931\u8D25",
-        desc: loadError,
-        action: /* @__PURE__ */ (0, import_jsx_runtime55.jsx)(Button, { variant: "primary", size: "sm", onClick: reload, children: "\u91CD\u8BD5" })
+        desc: safeErrorDesc,
+        action: /* @__PURE__ */ (0, import_jsx_runtime55.jsxs)("div", { style: { display: "inline-flex", alignItems: "center", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime55.jsx)(Button, { variant: "primary", size: "sm", onClick: reload, children: "\u91CD\u8BD5" }),
+          showReauth ? /* @__PURE__ */ (0, import_jsx_runtime55.jsx)("a", { href: loginHref, className: "q-btn q-btn--secondary q-btn--sm", children: "\u91CD\u65B0\u767B\u5F55" }) : null
+        ] })
       }
     ) }) });
   }

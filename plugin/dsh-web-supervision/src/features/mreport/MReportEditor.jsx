@@ -14,7 +14,7 @@ import {
     Textarea,
     useToast,
 } from '@dsh-web/ui';
-import { buildSupDownloadUrl, resolveSupBase, supApi } from '../../app/api.js';
+import { buildSupDownloadUrl, sanitizeErrorMessage, supApi, supFetchBytes } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
@@ -333,19 +333,10 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
         setPreviewBusy(true);
         setPreviewErr('');
         try {
-            const base = await resolveSupBase();
-            const resp = await fetch(`${base}/api/supervision/mreports/${reportId}/export`, {
-                credentials: 'include',
-                cache: 'no-store',
-            });
-            if (!resp.ok) {
-                const errBody = await resp.json().catch(() => ({}));
-                throw new Error(errBody?.error || `生成公文版式字节失败（HTTP ${resp.status}）`);
-            }
-            const buf = await resp.arrayBuffer();
-            setPreviewBytes(new Uint8Array(buf));
+            const bytes = await supFetchBytes(`/mreports/${reportId}/export`);
+            setPreviewBytes(bytes);
         } catch (err) {
-            setPreviewErr(err?.message || '生成公文版式预览失败');
+            setPreviewErr(sanitizeErrorMessage(err, '生成公文版式预览失败，请点击重试'));
         } finally {
             setPreviewBusy(false);
         }
@@ -513,7 +504,6 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                             <DocumentSurface
                                 bytes={previewBytes}
                                 title={`${detail.dept_name}_${docMainTitle}.docx`}
-                                readOnly
                                 testId="sup-mr-doc-surface"
                             />
                         ) : null}

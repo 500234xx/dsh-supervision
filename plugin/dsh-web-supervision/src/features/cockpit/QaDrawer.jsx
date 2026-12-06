@@ -1,7 +1,7 @@
 // 顶栏滑出全角色「督办助手」右侧抽屉（集成功能使用指南图文问答、分角色速查卡与管理层台账智能问数）
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Drawer, InlineNotice, Input, Modal, SearchInput, Segmented, Skeleton } from '@dsh-web/ui';
-import { supApi } from '../../app/api.js';
+import { rewriteSupGatewayUrl, sanitizeErrorMessage, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode } from '../../lib/helpers.js';
 
@@ -40,18 +40,19 @@ function isSafeSameOriginUrl(url) {
 }
 
 function HelpShotFigure({ url, caption, onPreview, keyName }) {
-    if (!isSafeSameOriginUrl(url)) return null;
+    const resolvedUrl = rewriteSupGatewayUrl(url);
+    if (!isSafeSameOriginUrl(resolvedUrl)) return null;
     const label = String(caption || '实机界面图示').trim();
     return (
         <figure key={keyName} className="sup-help-shot">
             <button
                 type="button"
                 className="sup-help-shot__btn"
-                onClick={() => onPreview?.({ url, caption: label })}
+                onClick={() => onPreview?.({ url: resolvedUrl, caption: label })}
                 title="点击放大查看高清原图"
                 data-testid="sup-help-shot-zoom"
             >
-                <img src={url} alt={label} loading="lazy" className="sup-help-shot__img" />
+                <img src={resolvedUrl} alt={label} loading="lazy" className="sup-help-shot__img" />
             </button>
             <figcaption className="sup-help-shot__cap">
                 <span>{label}</span>
@@ -331,7 +332,7 @@ export function QaDrawer({
             const res = await supApi('/help/docs');
             setHelpDocs(res);
         } catch (e) {
-            setDocsErr(e.message || '督办帮助速查卡加载失败');
+            setDocsErr(sanitizeErrorMessage(e, '督办帮助速查卡加载失败'));
         } finally {
             setDocsLoading(false);
         }
@@ -414,7 +415,7 @@ export function QaDrawer({
                 ),
             );
         } catch (e) {
-            const msg = e.message || '功能使用指南问答服务暂时不可用，请重试';
+            const msg = sanitizeErrorMessage(e, '功能使用指南问答服务暂时不可用，请重试');
             setGuideTurns((prev) =>
                 prev.map((t) => (t.id === turnId ? { ...t, err: msg, pending: false } : t)),
             );
@@ -476,7 +477,7 @@ export function QaDrawer({
                 ),
             );
         } catch (e) {
-            const msg = e.message || '督办智能问数服务暂时不可用，请重试';
+            const msg = sanitizeErrorMessage(e, '督办智能问数服务暂时不可用，请重试');
             setLedgerTurns((prev) =>
                 prev.map((t) => (t.id === turnId ? { ...t, err: msg, pending: false } : t)),
             );

@@ -1,7 +1,7 @@
 // 督办全局数据与全局抽屉调度上下文
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@dsh-web/ui';
-import { rootApi, supApi, warmSupSession } from './api.js';
+import { rootApi, sanitizeErrorMessage, supApi, warmSupSession } from './api.js';
 import { buildPersonOptions, setDirectoryUsers } from '../lib/helpers.js';
 
 const SupDataContext = createContext(null);
@@ -140,7 +140,7 @@ export function DataProvider({ children }) {
             }
 
             if (rMe.status === 'rejected') {
-                setLoadError(rMe.reason?.message || '加载当前登录身份失败');
+                setLoadError(sanitizeErrorMessage(rMe.reason, '加载当前登录身份失败，请点击重试'));
                 return;
             }
             const meVal = rMe.value;
@@ -179,7 +179,7 @@ export function DataProvider({ children }) {
 
             if (rCats.status === 'rejected' || rTasks.status === 'rejected') {
                 const errReason = rCats.status === 'rejected' ? rCats.reason : rTasks.reason;
-                setLoadError(errReason?.message || '加载督办数据失败，请重试');
+                setLoadError(sanitizeErrorMessage(errReason, '加载督办数据失败，请点击重试'));
             }
 
             if (meVal?.inspector || meVal?.sup_admin || meVal?.platform_admin) {
@@ -201,7 +201,7 @@ export function DataProvider({ children }) {
             }
         } catch (err) {
             if (seq === reqSeqRef.current) {
-                setLoadError(err?.message || '加载督办数据失败，请重试');
+                setLoadError(sanitizeErrorMessage(err, '加载督办数据失败，请点击重试'));
             }
         } finally {
             if (seq === reqSeqRef.current) {
