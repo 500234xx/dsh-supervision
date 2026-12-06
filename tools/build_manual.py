@@ -98,7 +98,7 @@ def _add_header_footer(doc: Document):
     hp = hdr.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     _zh_font(
-        hp.add_run("智能督察督办系统 · 系统功能与操作说明书（v2.1.0）"),
+        hp.add_run("智能督察督办系统 · 系统功能与操作说明书（v2.2.0）"),
         size=8.5,
         color=GREY,
     )
@@ -154,14 +154,14 @@ def new_doc() -> Document:
     _zh_font(
         desc_p.add_run(
             "覆盖五类岗位千人千面专属单主场 · 28 项全生命周期核心功能矩阵（S-01～S-28）\n"
-            "零组织树内部归口与 Excel 导入 · Word/PDF/OFD/扫描件识文与跨场景立项 · 主配同构审批 · 公文周月报五列附表"
+            "零组织树内部归口与 Excel 导入 · Word/PDF/OFD/扫描件识文与跨场景立项 · Univer 版式预览 · 公文周月报五列附表"
         ),
         size=10.2,
         color=GREY,
     )
 
     meta_rows = [
-        ["应用包与版本", "dsh-web-supervision @ 2.1.0（青衡 2.0 · V3 全栈一体包双模正式版）"],
+        ["应用包与版本", "dsh-web-supervision @ 2.2.0（青衡 2.0 · V3 全栈一体包双模正式版）"],
         ["挂载运行方式", "「渝电小信」平台工作台左侧一级主导航栏「督办」及工具箱展陈分发（复用 ISC 统一身份会话）"],
         ["适用岗位对象", "公司主要负责人 / 分管领导、部门负责人 / 部门管理员、具体执行人、督办专责、督办与平台管理员"],
         ["核心管控范围", "周月会部署任务、年度目标任务、“1388”“235”落地举措、月度目标任务、领导指示批示任务及自定义专项类别"],

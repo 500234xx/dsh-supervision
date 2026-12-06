@@ -8,10 +8,9 @@
 """
 import os
 
-from _demo_common import login as _isc_login, require_env_pass, resolve_origin
+from _demo_common import login as _isc_login, require_env_pass, resolve_origin, resolve_supervision_api
 
 ORIGIN = resolve_origin()
-API = f"{ORIGIN}/services/supervision/api"
 UNIT_NAME = os.environ.get("DSH_DEMO_UNIT_TAG", "国网重庆信通公司")
 
 DEPT_ROLES_BY_NAME = {
@@ -35,6 +34,7 @@ if __name__ == "__main__":
         require_env_pass("DSH_ADMIN_PASS", "DSH_DEMO_PASS"),
         service="supervision",
     )
+    API = resolve_supervision_api(ORIGIN, sa)
     rows = [
         {"username": "zhangjinming", "unit_tag": UNIT_NAME, "dept_tag": "", "roles": ["主要负责人"]},
         {"username": "dengjunlin", "unit_tag": UNIT_NAME, "dept_tag": "数字平台架构中心", "roles": ["督办管理员", "承办人"]},

@@ -17,10 +17,10 @@ from zoneinfo import ZoneInfo
 import requests
 from docx import Document
 
-from _demo_common import login as _isc_login, require_env_pass, resolve_origin
+from _demo_common import login as _isc_login, require_env_pass, resolve_origin, resolve_supervision_api
 
 ORIGIN = resolve_origin()
-SUP = f"{ORIGIN}/services/supervision/api/supervision"
+SUP = f"{resolve_supervision_api(ORIGIN)}/supervision"
 ADMIN_USER = os.environ.get("DSH_ADMIN_LOGIN", "dengjunlin")
 TODAY = datetime.datetime.now(ZoneInfo("Asia/Shanghai")).date()
 MONDAY = TODAY - datetime.timedelta(days=TODAY.weekday())
@@ -28,8 +28,11 @@ LAST_MONDAY = MONDAY - datetime.timedelta(days=7)
 
 
 def login(username: str, password: str | None = None) -> requests.Session:
+    global SUP
     pw = password or require_env_pass("DSH_DEMO_PASS")
-    return _isc_login(ORIGIN, username, pw, service="supervision")
+    s = _isc_login(ORIGIN, username, pw, service="supervision")
+    SUP = f"{resolve_supervision_api(ORIGIN, s)}/supervision"
+    return s
 
 
 def approve_all_active(sessions_by_user: dict[str, requests.Session], task_id: int, stage_key: str) -> None:

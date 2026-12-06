@@ -217,4 +217,25 @@ def login(
         if r_svc.status_code == 404:
             r_svc = s.get(f"{base}/services/platform/apps/{service}/healthz", timeout=30)
         assert r_svc.status_code == 200, f"{service} 会话预热失败 ({username}): {r_svc.status_code}"
+    s.headers.update({"Origin": base, "Referer": f"{base}/"})
     return s
+
+
+def resolve_supervision_api(origin: str, session: requests.Session | None = None) -> str:
+    """自动识别模式 A（托管一体包 /services/platform/apps/supervision/api）与模式 B（叠加 /services/supervision/api）。"""
+    explicit = os.environ.get("DSH_SUPERVISION_API", "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    base = origin.rstrip("/")
+    probe = session or requests.Session()
+    if session is None:
+        probe.trust_env = False
+        probe.verify = False
+    for prefix in (f"{base}/services/platform/apps/supervision", f"{base}/services/supervision"):
+        try:
+            r = probe.get(f"{prefix}/healthz", timeout=10)
+            if r.status_code == 200:
+                return f"{prefix}/api"
+        except requests.RequestException:
+            continue
+    return f"{base}/services/platform/apps/supervision/api"

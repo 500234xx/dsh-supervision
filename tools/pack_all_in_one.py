@@ -58,12 +58,14 @@ def _add_file(tf: tarfile.TarFile, src: Path, arcname: str) -> None:
     _add_bytes(tf, arcname, raw, mode=mode)
 
 
-def build_all_in_one() -> Path:
-    npm_bin = shutil.which("npm")
-    if not npm_bin:
-        raise SystemExit("未找到 npm，无法构建前端插件 bundle")
-
-    subprocess.run([npm_bin, "run", "build"], cwd=str(PLUGIN_DIR), check=True)
+def build_all_in_one(*, skip_build: bool = False) -> Path:
+    if not skip_build:
+        npm_bin = shutil.which("npm")
+        if not npm_bin:
+            raise SystemExit("未找到 npm，无法构建前端插件 bundle")
+        subprocess.run([npm_bin, "run", "build"], cwd=str(PLUGIN_DIR), check=True)
+    elif not (PLUGIN_DIR / "lib" / "client.js").is_file():
+        raise SystemExit("缺少已构建的 plugin/dsh-web-supervision/lib/client.js")
 
     pkg_meta = json.loads((PLUGIN_DIR / "package.json").read_text(encoding="utf-8"))
     version = pkg_meta["version"]
@@ -107,4 +109,9 @@ def build_all_in_one() -> Path:
 
 
 if __name__ == "__main__":
-    build_all_in_one()
+    import argparse
+
+    ap = argparse.ArgumentParser(description="构建重点工作督办 2.2.0 全栈一体包")
+    ap.add_argument("--skip-build", action="store_true", help="直接使用已入库的 lib/client.js 打包（供独立单仓 CI 使用）")
+    ns = ap.parse_args()
+    build_all_in_one(skip_build=ns.skip_build)

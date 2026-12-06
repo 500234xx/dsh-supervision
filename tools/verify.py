@@ -171,15 +171,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="dsh-supervision unified verifier")
     parser.add_argument("mode", nargs="?", default="fast", choices=["fast"])
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--only", default="", help="Comma-separated step names (e.g. ruff,ui-lint,repo-check,unit-tests)")
     args = parser.parse_args()
 
-    steps = [
+    all_steps = [
         ("ruff", _step_ruff),
         ("ui-lint", _step_ui_lint),
         ("repo-check", _step_repo_check),
         ("compose-config", _step_compose_config),
         ("unit-tests", _step_unit_tests),
     ]
+    if args.only.strip():
+        wanted = {s.strip() for s in args.only.split(",") if s.strip()}
+        steps = [(n, fn) for n, fn in all_steps if n in wanted]
+        if not steps:
+            raise SystemExit(f"Unknown --only steps: {args.only}")
+    else:
+        steps = all_steps
     results: list[StepResult] = []
     t_start = time.monotonic()
     for idx, (name, fn) in enumerate(steps, 1):
