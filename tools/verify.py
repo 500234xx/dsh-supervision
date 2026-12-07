@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -167,6 +168,31 @@ def _step_unit_tests(_strict: bool) -> StepResult:
     return StepResult("unit-tests", "FAIL", elapsed, f"exit {proc.returncode}")
 
 
+def _step_ui_kit_sync(strict: bool) -> StepResult:
+    """校验已编译 lib/client.js 内联的 @dsh-web/ui 样式版本与底座共享 ui-kit 源码一致，防止发布陈旧青衡组件。"""
+    t0 = time.monotonic()
+    base_utils = BASE_REPO / "deploy/instance/ui-kit/src/utils.js"
+    built_client = REPO_ROOT / "plugin/dsh-web-supervision/lib/client.js"
+    if not base_utils.is_file() or not built_client.is_file():
+        return StepResult(
+            "ui-kit-sync", "FAIL" if strict else "SKIP", time.monotonic() - t0, "base ui-kit or lib/client.js unavailable"
+        )
+    pat = re.compile(r"QINGHENG_STYLE_VERSION\s*=\s*['\"](\d+)['\"]")
+    base_m = pat.search(base_utils.read_text("utf-8"))
+    built_m = pat.search(built_client.read_text("utf-8"))
+    elapsed = time.monotonic() - t0
+    if not base_m or not built_m:
+        return StepResult("ui-kit-sync", "FAIL", elapsed, "QINGHENG_STYLE_VERSION not found")
+    if base_m.group(1) != built_m.group(1):
+        return StepResult(
+            "ui-kit-sync",
+            "FAIL",
+            elapsed,
+            f"lib/client.js bundles @dsh-web/ui v{built_m.group(1)} but base is v{base_m.group(1)}; run python3 tools/pack_all_in_one.py",
+        )
+    return StepResult("ui-kit-sync", "PASS", elapsed, f"@dsh-web/ui v{base_m.group(1)} in sync with base")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="dsh-supervision unified verifier")
     parser.add_argument("mode", nargs="?", default="fast", choices=["fast"])
@@ -177,6 +203,7 @@ def main() -> int:
     all_steps = [
         ("ruff", _step_ruff),
         ("ui-lint", _step_ui_lint),
+        ("ui-kit-sync", _step_ui_kit_sync),
         ("repo-check", _step_repo_check),
         ("compose-config", _step_compose_config),
         ("unit-tests", _step_unit_tests),
