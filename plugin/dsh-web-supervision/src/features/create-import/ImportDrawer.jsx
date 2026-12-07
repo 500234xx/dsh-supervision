@@ -50,7 +50,8 @@ function collectLibraryImportFiles(payload) {
         if (!rawPath || isHiddenLibPath(rawPath, name)) return;
         const kind = String(item.type ?? item.kind ?? '').toLowerCase();
         const isDir = Boolean(
-            item.isDir === true ||
+            item.is_folder === true ||
+                item.isDir === true ||
                 item.is_dir === true ||
                 item.isDirectory === true ||
                 kind === 'dir' ||
@@ -64,11 +65,21 @@ function collectLibraryImportFiles(payload) {
         }
         if (!isSupportedLibImportFile(name) || seen.has(rawPath)) return;
         seen.add(rawPath);
+        const parsedUpdatedAt = item.updated_at ? Date.parse(item.updated_at) : 0;
         out.push({
             path: rawPath,
             name,
-            size: Number(item.size ?? item.bytes ?? 0) || 0,
-            mtime: Number(item.mtime ?? item.updatedAt ?? 0) || 0,
+            size: Number(item.size_bytes ?? item.size ?? item.bytes ?? 0) || 0,
+            mtime:
+                Number(
+                    item.updated_ms ??
+                        item.mtime ??
+                        (Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt > 0
+                            ? parsedUpdatedAt
+                            : null) ??
+                        item.updatedAt ??
+                        0,
+                ) || 0,
         });
     };
     if (Array.isArray(payload?.flatFiles) && payload.flatFiles.length > 0) {
@@ -880,10 +891,14 @@ export function ImportDrawer({
                                             {item.path}
                                         </span>
                                         <span
-                                            className="q-subtle"
-                                            style={{ flex: 'none', whiteSpace: 'nowrap' }}
+                                            className="q-subtle q-mono"
+                                            style={{
+                                                flex: 'none',
+                                                whiteSpace: 'nowrap',
+                                                fontVariantNumeric: 'tabular-nums',
+                                            }}
                                         >
-                                            {formatBytes(item.size)}
+                                            {item.size > 0 ? formatBytes(item.size) : '0 B'}
                                         </span>
                                     </button>
                                 );

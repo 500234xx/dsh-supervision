@@ -91050,7 +91050,7 @@ function collectLibraryImportFiles(payload) {
     if (!rawPath || isHiddenLibPath(rawPath, name)) return;
     const kind = String(item.type ?? item.kind ?? "").toLowerCase();
     const isDir = Boolean(
-      item.isDir === true || item.is_dir === true || item.isDirectory === true || kind === "dir" || kind === "directory" || kind === "folder" || Array.isArray(item.children)
+      item.is_folder === true || item.isDir === true || item.is_dir === true || item.isDirectory === true || kind === "dir" || kind === "directory" || kind === "folder" || Array.isArray(item.children)
     );
     if (isDir) {
       for (const child of item.children || []) pushItem(child);
@@ -91058,11 +91058,14 @@ function collectLibraryImportFiles(payload) {
     }
     if (!isSupportedLibImportFile(name) || seen.has(rawPath)) return;
     seen.add(rawPath);
+    const parsedUpdatedAt = item.updated_at ? Date.parse(item.updated_at) : 0;
     out2.push({
       path: rawPath,
       name,
-      size: Number(item.size ?? item.bytes ?? 0) || 0,
-      mtime: Number(item.mtime ?? item.updatedAt ?? 0) || 0
+      size: Number(item.size_bytes ?? item.size ?? item.bytes ?? 0) || 0,
+      mtime: Number(
+        item.updated_ms ?? item.mtime ?? (Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt > 0 ? parsedUpdatedAt : null) ?? item.updatedAt ?? 0
+      ) || 0
     });
   };
   if (Array.isArray(payload?.flatFiles) && payload.flatFiles.length > 0) {
@@ -91819,9 +91822,13 @@ function ImportDrawer({
                           /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
                             "span",
                             {
-                              className: "q-subtle",
-                              style: { flex: "none", whiteSpace: "nowrap" },
-                              children: formatBytes2(item.size)
+                              className: "q-subtle q-mono",
+                              style: {
+                                flex: "none",
+                                whiteSpace: "nowrap",
+                                fontVariantNumeric: "tabular-nums"
+                              },
+                              children: item.size > 0 ? formatBytes2(item.size) : "0 B"
                             }
                           )
                         ]
