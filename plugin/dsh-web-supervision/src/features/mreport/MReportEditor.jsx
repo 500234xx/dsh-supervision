@@ -8,14 +8,17 @@ import {
     Field,
     IconButton,
     InlineNotice,
+    instanceApiUrl,
     Modal,
     StatusDot,
     TableSkeleton,
     Textarea,
+    useConfirm,
     useToast,
 } from '@dsh-web/ui';
 import { buildSupDownloadUrl, sanitizeErrorMessage, supApi, supFetchBytes } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
+import { downloadBytesAsFile } from '../../lib/helpers.js';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
 
@@ -113,7 +116,9 @@ export function canUserEditMReport(me, deptId, status) {
 
 export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }) {
     const toast = useToast();
+    const confirm = useConfirm();
     const supCtx = useSupData();
+    const previewEditorRef = useRef(null);
     const [storedDetail, setDetail] = useState(null);
     const detail = storedDetail && Number(storedDetail.id) === Number(reportId) ? storedDetail : null;
     const detailSeq = useRef(0);
@@ -136,6 +141,9 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
     const [previewBytes, setPreviewBytes] = useState(null);
     const [previewBusy, setPreviewBusy] = useState(false);
     const [previewErr, setPreviewErr] = useState('');
+    const [univerDirty, setUniverDirty] = useState(false);
+    const [exportBusy, setExportBusy] = useState(false);
+    const [saveLibBusy, setSaveLibBusy] = useState(false);
 
     const taskCodeLookup = useMemo(() => {
         const m = new Map();
@@ -174,6 +182,8 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
         setViewMode('edit');
         setPreviewBytes(null);
         setPreviewErr('');
+        setUniverDirty(false);
+        previewEditorRef.current = null;
         loadDetail();
     }, [loadDetail]);
 
@@ -197,6 +207,9 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
     const docSubtitle =
         detail?.period_subtitle ||
         formatOfficialPeriodSubtitle(isWeekly ? 'weekly' : 'monthly', effPeriodKey);
+    const docxFileName = detail
+        ? `${String(detail.dept_name || '部门').replace(/[<>:"/\\|?*]+/g, '_')}_${effPeriodKey ? `${effPeriodKey}_` : ''}${docMainTitle}.docx`
+        : `${docMainTitle}.docx`;
 
     const saveDraft = async (overrideSections = sections, overrideTables = tables) => {
         setSaveBusy(true);
@@ -263,6 +276,17 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
     };
 
     const handleSubmitReport = async () => {
+        if (viewMode === 'preview' && univerDirty) {
+            const ok = confirm
+                ? await confirm({
+                      title: '版式预览微调尚未导出归档',
+                      body: '正式提交将归档当前结构化四章与附表数据；若您在在线版式中做了排版微调，建议先点击右上角「导出 Word」或「存入资料库」保留定稿。是否继续提交汇报？',
+                      confirmText: '继续提交',
+                      cancelText: '先导出定稿',
+                  })
+                : window.confirm('版式预览中的排版微调尚未导出或存入资料库，是否继续提交结构化汇报？');
+            if (!ok) return;
+        }
         setSubmitBusy(true);
         try {
             if (dirty) {
@@ -332,6 +356,8 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
     const loadExportPreviewBytes = async () => {
         setPreviewBusy(true);
         setPreviewErr('');
+        setUniverDirty(false);
+        previewEditorRef.current = null;
         try {
             const bytes = await supFetchBytes(`/mreports/${reportId}/export`);
             setPreviewBytes(bytes);
@@ -344,6 +370,20 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
 
     const handleToggleLayoutPreview = async () => {
         if (viewMode === 'preview') {
+            if (univerDirty) {
+                const ok = confirm
+                    ? await confirm({
+                          title: '返回协同编辑将重置版式微调',
+                          body: '您在在线版式预览中的排版或文字微调尚未导出或存入资料库，返回结构化表单编辑后这些微调不会回写。是否继续返回？',
+                          confirmText: '继续返回',
+                          cancelText: '留在本页导出',
+                          tone: 'danger',
+                      })
+                    : window.confirm('版式预览中的微调尚未导出或存入资料库，是否放弃微调并返回协同编辑？');
+                if (!ok) return;
+            }
+            setUniverDirty(false);
+            previewEditorRef.current = null;
             setViewMode('edit');
             return;
         }
@@ -353,6 +393,67 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
         }
         setViewMode('preview');
         await loadExportPreviewBytes();
+    };
+
+    const handleExportWord = async () => {
+        if (viewMode === 'preview' && (previewEditorRef.current || previewBytes)) {
+            setExportBusy(true);
+            try {
+                const outBytes = previewEditorRef.current
+                    ? await previewEditorRef.current.flush()
+                    : previewBytes;
+                downloadBytesAsFile(outBytes, docxFileName);
+                setPreviewBytes(outBytes);
+                setUniverDirty(false);
+                toast?.(`已导出当前版式文稿「${docxFileName}」`);
+            } catch (err) {
+                toast?.(sanitizeErrorMessage(err, '导出当前版式 Word 失败，请重试'), 'danger');
+            } finally {
+                setExportBusy(false);
+            }
+            return;
+        }
+        if (dirty && canEdit) {
+            const saved = await saveDraft();
+            if (!saved) return;
+        }
+        window.open(buildSupDownloadUrl(`/mreports/${reportId}/export`), '_blank', 'noopener');
+    };
+
+    const handleSaveToLibrary = async () => {
+        if (!previewEditorRef.current && !previewBytes) return;
+        setSaveLibBusy(true);
+        try {
+            const outBytes = previewEditorRef.current
+                ? await previewEditorRef.current.flush()
+                : previewBytes;
+            const blob = new Blob([outBytes], {
+                type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            });
+            const qs = new URLSearchParams({
+                parentPath: '个人上传与笔记',
+                filename: docxFileName,
+            });
+            const resp = await fetch(instanceApiUrl(`api/dsh-web-library/upload?${qs.toString()}`), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                },
+                body: blob,
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data?.ok === false) {
+                throw new Error(data?.error || data?.message || `存入资料库失败（HTTP ${resp.status}）`);
+            }
+            setPreviewBytes(outBytes);
+            setUniverDirty(false);
+            toast?.(`已存入个人资料库「${data?.file?.relPath || `个人上传与笔记/${docxFileName}`}」`);
+        } catch (err) {
+            toast?.(sanitizeErrorMessage(err, '存入个人资料库失败，请稍后重试'), 'danger');
+        } finally {
+            setSaveLibBusy(false);
+        }
     };
 
     const copyLocalDraft = () => {
@@ -413,19 +514,33 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                 variant={viewMode === 'preview' ? 'primary' : 'secondary'}
                                 icon={viewMode === 'preview' ? 'penLine' : 'file'}
                                 busy={previewBusy}
-                                disabled={saveBusy || submitBusy}
+                                disabled={saveBusy || submitBusy || exportBusy || saveLibBusy}
                                 onClick={handleToggleLayoutPreview}
                                 data-testid="sup-mr-preview-btn"
                             >
                                 {viewMode === 'preview' ? '返回协同编辑' : '版式预览'}
                             </Button>
+                            {viewMode === 'preview' && canEdit && previewBytes ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    icon="folder"
+                                    busy={saveLibBusy}
+                                    disabled={previewBusy || exportBusy || submitBusy}
+                                    onClick={handleSaveToLibrary}
+                                    data-testid="sup-mr-save-lib-btn"
+                                >
+                                    存入资料库
+                                </Button>
+                            ) : null}
                             <Button
                                 size="sm"
                                 variant="secondary"
                                 icon="download"
-                                onClick={() =>
-                                    window.open(buildSupDownloadUrl(`/mreports/${reportId}/export`), '_blank', 'noopener')
-                                }
+                                busy={exportBusy}
+                                disabled={previewBusy || saveBusy || saveLibBusy}
+                                onClick={handleExportWord}
+                                data-testid="sup-mr-export-btn"
                             >
                                 导出 Word
                             </Button>
@@ -445,7 +560,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                 </Button>
                             ) : null}
                             <div style={{ flex: 1 }} />
-                            {canEdit ? (
+                            {canEdit && viewMode !== 'preview' ? (
                                 <Button
                                     variant="secondary"
                                     busy={saveBusy}
@@ -471,7 +586,7 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                         </>
                     ) : null
                 }
-                dirty={dirty}
+                dirty={dirty || univerDirty}
                 onClose={onClose}
                 testId="sup-mreport-editor"
             >
@@ -484,7 +599,14 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                         desc="该期部门汇报可能已被移除或当前账号不在可见部门范围内。"
                     />
                 ) : viewMode === 'preview' ? (
-                    <div style={{ height: '70vh', minHeight: 520, display: 'flex', flexDirection: 'column' }}>
+                    <div
+                        style={{
+                            height: 'calc(100vh - var(--q-top-banner-h, 0px) - 250px)',
+                            minHeight: 420,
+                            display: 'flex',
+                            flexDirection: 'column',
+                        }}
+                    >
                         {previewBusy ? (
                             <div className="q-subtle" style={{ padding: '36px 0', textAlign: 'center' }}>
                                 正在生成《{detail.dept_name} · {docMainTitle}》标准公文在线版式…
@@ -503,7 +625,10 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                         ) : previewBytes ? (
                             <DocumentSurface
                                 bytes={previewBytes}
-                                title={`${detail.dept_name}_${docMainTitle}.docx`}
+                                title={docxFileName}
+                                readOnly={!canEdit}
+                                editorRef={previewEditorRef}
+                                onDirty={setUniverDirty}
                                 testId="sup-mr-doc-surface"
                             />
                         ) : null}

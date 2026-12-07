@@ -247,7 +247,7 @@ function ShellInner({ t }) {
                         </Button>
                     ) : null}
 
-                    {roleProfile.canCreateImport ? (
+                    {!subView && roleProfile.canCreateImport ? (
                         <>
                             <Button
                                 size="sm"

@@ -293,4 +293,20 @@ export function extractUnresolvedDepts(cand) {
     return { badResp, badCoop, badAll };
 }
 
+export function downloadBytesAsFile(
+    bytes,
+    fileName,
+    mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+) {
+    const blob = new Blob([bytes], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export { fmtTime };

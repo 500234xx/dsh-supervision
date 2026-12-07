@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Button, DocumentSurface, EmptyState, Modal } from '@dsh-web/ui';
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, DocumentSurface, EmptyState, Modal, useToast } from '@dsh-web/ui';
 import {
     buildSupDownloadUrl,
     resolveSupBase,
     sanitizeErrorMessage,
     supFetchBytes,
 } from '../../app/api.js';
+import { downloadBytesAsFile } from '../../lib/helpers.js';
 
 function appendQuery(rawPath, extraQuery) {
     const clean = String(rawPath || '').trim();
@@ -15,12 +16,15 @@ function appendQuery(rawPath, extraQuery) {
 }
 
 export function AttachmentPreviewModal({ attachment, onClose }) {
+    const toast = useToast();
+    const attEditorRef = useRef(null);
     const [fileBytes, setFileBytes] = useState(null);
     const [loading, setLoading] = useState(false);
     const [loadErr, setLoadErr] = useState('');
     const [downloadHref, setDownloadHref] = useState('');
     const [inlineHref, setInlineHref] = useState('');
     const [reloadTick, setReloadTick] = useState(0);
+    const [dlBusy, setDlBusy] = useState(false);
 
     const mime = String(attachment?.mime_type || '').toLowerCase();
     const fname = String(attachment?.file_name || '').toLowerCase();
@@ -82,12 +86,30 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
                     <Button
                         variant="primary"
                         icon="download"
-                        disabled={!downloadHref}
-                        onClick={() => {
+                        busy={dlBusy}
+                        disabled={!downloadHref && !fileBytes}
+                        onClick={async () => {
+                            if (attEditorRef.current?.dirty) {
+                                setDlBusy(true);
+                                try {
+                                    const outBytes = await attEditorRef.current.flush();
+                                    downloadBytesAsFile(
+                                        outBytes,
+                                        attachment.file_name || '附件',
+                                        attachment.mime_type || 'application/octet-stream',
+                                    );
+                                    return;
+                                } catch (err) {
+                                    toast?.(sanitizeErrorMessage(err, '导出修订版附件失败'), 'danger');
+                                    return;
+                                } finally {
+                                    setDlBusy(false);
+                                }
+                            }
                             if (downloadHref) window.open(downloadHref, '_blank', 'noopener');
                         }}
                     >
-                        下载原文件
+                        下载文件
                     </Button>
                 </>
             }
@@ -118,10 +140,18 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
                     }
                 />
             ) : fileBytes ? (
-                <div style={{ height: '68vh', minHeight: 440, display: 'flex', flexDirection: 'column' }}>
+                <div
+                    style={{
+                        height: 'calc(100vh - var(--q-top-banner-h, 0px) - 240px)',
+                        minHeight: 400,
+                        display: 'flex',
+                        flexDirection: 'column',
+                    }}
+                >
                     <DocumentSurface
                         bytes={fileBytes}
                         title={attachment.file_name || '附件预览'}
+                        editorRef={attEditorRef}
                         testId="sup-attachment-doc-surface"
                     />
                 </div>

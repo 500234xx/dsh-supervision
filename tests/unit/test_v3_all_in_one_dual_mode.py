@@ -301,10 +301,18 @@ def test_browser_api_dual_gateway_fallback_html_sanitization_and_univer_editable
     mr_editor_src = (
         REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "features" / "mreport" / "MReportEditor.jsx"
     ).read_text(encoding="utf-8")
+    panel_src = (
+        REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "app" / "Panel.jsx"
+    ).read_text(encoding="utf-8")
+    assert "!subView && roleProfile.canCreateImport" in panel_src
     assert "<DocumentSurface" in att_modal_src and "readOnly" not in att_modal_src
     assert "<DocumentSurface" in mr_editor_src and "testId=\"sup-mr-doc-surface\"" in mr_editor_src
     mr_surface_snippet = mr_editor_src.split("<DocumentSurface", 1)[1].split("/>", 1)[0]
-    assert "readOnly" not in mr_surface_snippet
+    assert "readOnly={true}" not in mr_surface_snippet
+    assert "readOnly={!canEdit}" in mr_surface_snippet
+    assert "editorRef={previewEditorRef}" in mr_surface_snippet
+    assert "onDirty={setUniverDirty}" in mr_surface_snippet
+    assert 'data-testid="sup-mr-save-lib-btn"' in mr_editor_src
 
     plugin_dir = REPO_ROOT / "plugin" / "dsh-web-supervision"
     script = """
