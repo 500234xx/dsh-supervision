@@ -764,6 +764,13 @@
   background: var(--q-surface-2);
 }
 
+.sup-date-picker__error {
+  margin-top: 4px;
+  font-size: var(--q-fs-caption);
+  line-height: 18px;
+  color: var(--q-danger);
+}
+
 .sup-cn-cal-pop {
   padding: 10px 12px;
   display: flex;
@@ -942,7 +949,7 @@
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: var(--q-radius-xs);
+  border-radius: var(--q-r-sm);
   background: transparent;
   color: var(--q-brand-text);
   cursor: pointer;

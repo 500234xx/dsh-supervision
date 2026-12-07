@@ -1,7 +1,7 @@
 // 青衡纯中文日期、月份与 ISO 周次选择控件（彻底取代原生英文 date/month 输入框）
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Icon, IconButton } from '@dsh-web/ui';
+import { Button, Icon, IconButton, useToast } from '@dsh-web/ui';
 import { todayIsoCn } from '../lib/status.js';
 
 const WEEKDAYS_CN = ['一', '二', '三', '四', '五', '六', '日'];
@@ -82,6 +82,18 @@ export function parseIsoDateParts(isoStr) {
         return null;
     }
     return { y, m: mo, d };
+}
+
+export function normalizeTypedCnDate(raw) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) return '';
+    if (parseIsoDateParts(trimmed)) return trimmed;
+    const flex =
+        /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(trimmed) ||
+        /^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?$/.exec(trimmed);
+    if (!flex) return null;
+    const normalized = `${flex[1]}-${String(Number(flex[2])).padStart(2, '0')}-${String(Number(flex[3])).padStart(2, '0')}`;
+    return parseIsoDateParts(normalized) ? normalized : null;
 }
 
 export function isoDateToIsoWeek(isoStr = todayIsoCn()) {
@@ -182,8 +194,10 @@ export function DatePickerCn({
     'data-testid': dataTestId,
 }) {
     const today = todayIsoCn();
+    const toast = useToast();
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState(value || '');
+    const [inputError, setInputError] = useState('');
     const wrapRef = useRef(null);
     const popRef = useRef(null);
     const anchorRect = useFloatingRect(open, wrapRef, 300);
@@ -192,6 +206,7 @@ export function DatePickerCn({
 
     useEffect(() => {
         setDraft(value || '');
+        setInputError('');
     }, [value]);
 
     const initParts = parseIsoDateParts(value) || parseIsoDateParts(today) || { y: 2026, m: 11, d: 1 };
@@ -241,25 +256,19 @@ export function DatePickerCn({
 
     const commitIso = (nextVal) => {
         setDraft(nextVal);
+        setInputError('');
         onChange?.(nextVal);
     };
 
     const handleInputChange = (e) => {
         const raw = e.target.value;
         setDraft(raw);
-        const trimmed = raw.trim();
-        if (trimmed === '') {
+        if (inputError) setInputError('');
+        const normalized = normalizeTypedCnDate(raw);
+        if (normalized === '') {
             onChange?.('');
-        } else if (parseIsoDateParts(trimmed)) {
-            onChange?.(trimmed);
-        } else {
-            const flex = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(trimmed);
-            if (flex) {
-                const normalized = `${flex[1]}-${String(Number(flex[2])).padStart(2, '0')}-${String(Number(flex[3])).padStart(2, '0')}`;
-                if (parseIsoDateParts(normalized)) {
-                    onChange?.(normalized);
-                }
-            }
+        } else if (normalized) {
+            onChange?.(normalized);
         }
     };
 
@@ -267,31 +276,33 @@ export function DatePickerCn({
         const trimmed = draft.trim();
         if (!trimmed) {
             setDraft('');
+            setInputError('');
+            if (value) onChange?.('');
             return;
         }
-        // 支持用户输入 2026-11-5 自动补齐为 2026-11-05
-        const flex = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(trimmed);
-        if (flex) {
-            const normalized = `${flex[1]}-${String(Number(flex[2])).padStart(2, '0')}-${String(Number(flex[3])).padStart(2, '0')}`;
-            if (parseIsoDateParts(normalized)) {
-                commitIso(normalized);
-                return;
-            }
+        // 支持用户输入 2026-11-5 或 2026年12月31日 自动归一化为标准 ISO 日期；非法输入显式报错提示，不静默擦除
+        const normalized = normalizeTypedCnDate(trimmed);
+        if (normalized) {
+            commitIso(normalized);
+            return;
         }
-        setDraft(value || '');
+        const msg = '请输入有效日期（如 2026-12-31 或 2026年12月31日）';
+        setInputError(msg);
+        toast?.(msg, 'danger');
     };
 
     const effTestId = testId || dataTestId;
     const portalTarget = getPortalTarget();
+    const hasInvalid = invalid || Boolean(inputError);
 
     return (
         <div ref={wrapRef} className={`sup-date-picker ${className}`.trim()}>
             <div className="sup-date-picker__box">
                 <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode="text"
                     disabled={disabled}
-                    aria-invalid={invalid ? 'true' : undefined}
+                    aria-invalid={hasInvalid ? 'true' : undefined}
                     className={`q-input ${size === 'sm' ? 'q-input--sm' : ''} sup-date-picker__input`.trim()}
                     value={draft}
                     placeholder={placeholder}
@@ -300,7 +311,7 @@ export function DatePickerCn({
                     onBlur={handleBlur}
                     data-testid={effTestId}
                 />
-                {allowClear && value && !disabled ? (
+                {allowClear && (value || draft) && !disabled ? (
                     <button
                         type="button"
                         className="sup-date-picker__clear"
@@ -323,6 +334,11 @@ export function DatePickerCn({
                     <Icon name="calendar" size={15} />
                 </button>
             </div>
+            {inputError ? (
+                <div className="sup-date-picker__error" role="alert">
+                    {inputError}
+                </div>
+            ) : null}
 
             {open && anchorRect && portalTarget
                 ? createPortal(

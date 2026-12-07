@@ -1,6 +1,6 @@
 // 顶栏滑出全角色「督办助手」右侧抽屉（集成功能使用指南图文问答、分角色速查卡与管理层台账智能问数）
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Drawer, InlineNotice, Input, Modal, SearchInput, Segmented, Skeleton } from '@dsh-web/ui';
+import { Button, Drawer, EmptyState, InlineNotice, Input, Modal, SearchInput, Segmented, Skeleton } from '@dsh-web/ui';
 import { rewriteSupGatewayUrl, sanitizeErrorMessage, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode } from '../../lib/helpers.js';
@@ -739,28 +739,48 @@ export function QaDrawer({
                                         onChange={setFaqQuery}
                                         placeholder="检索高频问题关键字（如：撤回重填、五列附表、双轨编号、403）…"
                                     />
-                                    {filteredFaq.map((fq, idx) => (
-                                        <article key={fq.id || idx} className="sup-help-faq-card">
-                                            <div className="sup-help-faq-card__q">
-                                                <span className="sup-help-step__num">{`Q${idx + 1}`}</span>
-                                                <span>{fq.question}</span>
-                                            </div>
-                                            <div className="sup-help-faq-card__a">{fq.answer}</div>
-                                            {(fq.images || []).length > 0 ? (
-                                                <div className="sup-help-shot-grid">
-                                                    {fq.images.map((im) => (
-                                                        <HelpShotFigure
-                                                            key={im.filename}
-                                                            keyName={im.filename}
-                                                            url={im.url}
-                                                            caption={im.caption}
-                                                            onPreview={setPreviewShot}
-                                                        />
-                                                    ))}
+                                    {filteredFaq.length === 0 ? (
+                                        <EmptyState
+                                            icon="inbox"
+                                            title="未找到匹配的常见问题，可直接输入问题向督办助手提问"
+                                            action={
+                                                <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    icon="message"
+                                                    onClick={() => {
+                                                        if (faqQuery.trim()) setInputVal(faqQuery.trim());
+                                                        setUserPickedMode('guide');
+                                                    }}
+                                                >
+                                                    向督办助手提问
+                                                </Button>
+                                            }
+                                        />
+                                    ) : (
+                                        filteredFaq.map((fq, idx) => (
+                                            <article key={fq.id || idx} className="sup-help-faq-card">
+                                                <div className="sup-help-faq-card__q">
+                                                    <span className="sup-help-step__num">{`Q${idx + 1}`}</span>
+                                                    <span>{fq.question}</span>
                                                 </div>
-                                            ) : null}
-                                        </article>
-                                    ))}
+                                                <div className="sup-help-faq-card__a">{fq.answer}</div>
+                                                {(fq.images || []).length > 0 ? (
+                                                    <div className="sup-help-shot-grid">
+                                                        {fq.images.map((im) => (
+                                                            <HelpShotFigure
+                                                                key={im.filename}
+                                                                keyName={im.filename}
+                                                                url={im.url}
+                                                                caption={im.caption}
+                                                                onPreview={setPreviewShot}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                ) : null}
+                                            </article>
+                                        ))
+                                    )}
                                 </div>
                             ) : activeCardObj ? (
                                 <div className="sup-help-role-card" data-testid={`sup-help-card-${activeCardObj.id}`}>

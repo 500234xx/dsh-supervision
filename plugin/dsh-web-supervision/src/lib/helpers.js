@@ -309,4 +309,19 @@ export function downloadBytesAsFile(
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export async function confirmDiscardDirty(dirty, confirm, onConfirmed) {
+    if (dirty && confirm) {
+        const ok = await confirm({
+            title: '放弃未保存的修改？',
+            body: '当前表单存在尚未保存的内容，关闭后修改将丢失。',
+            confirmText: '放弃修改',
+            cancelText: '继续编辑',
+            tone: 'danger',
+        });
+        if (!ok) return false;
+    }
+    onConfirmed?.();
+    return true;
+}
+
 export { fmtTime };

@@ -5,6 +5,7 @@ import calendar as _cal
 import datetime
 import json
 import re
+from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
@@ -1496,8 +1497,12 @@ def sup_export_tasks(request: Request):
 
     xlsx_bytes = export_tasks_xlsx(cat_title, headers, rows, summary)
     fn_suffix = f"cat-{cat_id}" if cat_id else "all"
+    ascii_fn = f"supervision-ledger-{fn_suffix}.xlsx"
+    utf8_fn = quote(f"重点工作督办台账-{fn_suffix}.xlsx", safe="")
     return Response(
         xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"content-disposition": f"attachment; filename=supervision-ledger-{fn_suffix}.xlsx"},
+        headers={
+            "content-disposition": f"attachment; filename={ascii_fn}; filename*=UTF-8''{utf8_fn}",
+        },
     )

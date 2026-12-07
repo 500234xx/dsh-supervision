@@ -9,10 +9,12 @@ import {
     PersonPicker,
     Tag,
     Textarea,
+    useConfirm,
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
+import { confirmDiscardDirty } from '../../lib/helpers.js';
 import { FREQ_OPTIONS, todayIsoCn } from '../../lib/status.js';
 import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
@@ -22,6 +24,7 @@ import { CustomFieldsGrid } from '../task/CustomFieldsGrid.jsx';
 export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
     const { cats, depts, defaultIssueLeaders, dictItems, personList, reload } = useSupData();
     const toast = useToast();
+    const confirm = useConfirm();
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
     const defaultCatId = initialCategoryId || enabledCats[0]?.id || '';
@@ -245,6 +248,8 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
         ...coopIds.map((did) => ({ did, tag: '配合' })),
     ];
 
+    const requestDiscard = (action) => confirmDiscardDirty(dirty, confirm, action);
+
     return (
         <Drawer
             open={open}
@@ -258,7 +263,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                         size="sm"
                         variant="ghost"
                         icon="upload"
-                        onClick={() => onSwitchImport(Number(categoryId) || null)}
+                        onClick={() => requestDiscard(() => onSwitchImport(Number(categoryId) || null))}
                     >
                         从纪要或台账导入
                     </Button>
@@ -266,7 +271,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
             }
             footer={
                 <>
-                    <Button variant="ghost" onClick={onClose}>取消</Button>
+                    <Button variant="ghost" onClick={() => requestDiscard(onClose)}>取消</Button>
                     <Button
                         variant="primary"
                         busy={busy}

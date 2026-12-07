@@ -365,3 +365,155 @@ def test_hygiene_qc_stderr_logging_and_shared_demo_login(capsys, monkeypatch):
         src = (REPO_ROOT / "tools" / name).read_text(encoding="utf-8")
         assert "from _demo_common import" in src
         assert "isc_sso/oauth2.0/authorize" not in src
+
+
+def test_export_rfc5987_utf8_filename_and_micro_polish_contracts():
+    """验证台账导出 RFC 5987 UTF-8 中文文件名、中文日期容错解析、抽屉未保存拦截、空态与键盘无障碍契约。"""
+    import shutil
+    import subprocess
+    from urllib.parse import quote
+    from sqlalchemy import create_engine, text
+    from app import cockpit
+
+    eng = create_engine("sqlite:///:memory:")
+    with eng.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE sup_categories ("
+                " id INTEGER PRIMARY KEY, name TEXT, config TEXT, in_cockpit_chart BOOLEAN DEFAULT 1,"
+                " enabled BOOLEAN DEFAULT 1, sort_no INTEGER DEFAULT 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE sup_tasks ("
+                " id INTEGER PRIMARY KEY, code TEXT, seq_no INTEGER, category_id INTEGER, title TEXT,"
+                " l1_name TEXT, l2_name TEXT, l3_name TEXT, assign_date TEXT, deadline TEXT,"
+                " issue_leaders TEXT, stage TEXT, status TEXT, included BOOLEAN DEFAULT 1,"
+                " extra TEXT, created_at TEXT)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE sup_task_depts ("
+                " id INTEGER PRIMARY KEY, task_id INTEGER, dept_id INTEGER, kind TEXT,"
+                " lead_leaders TEXT, executor TEXT, dept_head TEXT, standard TEXT,"
+                " deadline TEXT, freq TEXT, stage TEXT, status TEXT, progress INTEGER,"
+                " progress_note TEXT)"
+            )
+        )
+        conn.execute(
+            text("INSERT INTO sup_categories (id, name, config, in_cockpit_chart) VALUES (1, '周月会部署任务', '{}', 1)")
+        )
+
+    class _ExportReq:
+        def __init__(self, params=None):
+            self.query_params = params or {}
+
+    with (
+        patch.object(cockpit, "engine", eng),
+        patch.object(cockpit, "_require_inspector", return_value=("inspector_u", None)),
+        patch.object(cockpit, "_org_map", return_value={"departments": [{"id": 10, "name": "数字化部"}]}),
+        patch.object(cockpit, "_real_names_map", return_value={"inspector_u": "张专责"}),
+    ):
+        resp_all = cockpit.sup_export_tasks(_ExportReq())
+        cd_all = resp_all.headers.get("content-disposition", "")
+        expected_utf8_all = quote("重点工作督办台账-all.xlsx", safe="")
+        assert "filename=supervision-ledger-all.xlsx" in cd_all
+        assert f"filename*=UTF-8''{expected_utf8_all}" in cd_all
+
+        resp_cat = cockpit.sup_export_tasks(_ExportReq({"category_id": "1"}))
+        cd_cat = resp_cat.headers.get("content-disposition", "")
+        expected_utf8_cat = quote("重点工作督办台账-cat-1.xlsx", safe="")
+        assert "filename=supervision-ledger-cat-1.xlsx" in cd_cat
+        assert f"filename*=UTF-8''{expected_utf8_cat}" in cd_cat
+
+    node_bin = shutil.which("node")
+    plugin_dir = REPO_ROOT / "plugin" / "dsh-web-supervision"
+    assert node_bin, "需要 node 环境运行中文日期解析单测"
+    script = """
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+
+const built = await build({
+  stdin: {
+    contents: `export { normalizeTypedCnDate, parseIsoDateParts } from './src/shared/ChineseDateInputs.jsx';`,
+    resolveDir: process.cwd(),
+    loader: 'js',
+  },
+  bundle: true,
+  write: false,
+  format: 'esm',
+  plugins: [{
+    name: 'stub-deps',
+    setup(b) {
+      b.onResolve({ filter: /^(react|react-dom|@dsh-web\\/ui)$/ }, (args) => ({ path: args.path, namespace: 'stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+        contents: `
+          export default {};
+          export const useEffect = () => {};
+          export const useMemo = (fn) => fn();
+          export const useRef = () => ({ current: null });
+          export const useState = (v) => [v, () => {}];
+          export const createPortal = (node) => node;
+          export const Button = () => null;
+          export const Icon = () => null;
+          export const IconButton = () => null;
+          export const useToast = () => () => {};
+        `,
+        loader: 'js',
+      }));
+    },
+  }],
+});
+
+const mod = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
+assert.equal(mod.normalizeTypedCnDate(''), '');
+assert.equal(mod.normalizeTypedCnDate('2026-12-31'), '2026-12-31');
+assert.equal(mod.normalizeTypedCnDate('2026-11-5'), '2026-11-05');
+assert.equal(mod.normalizeTypedCnDate('2026/1/8'), '2026-01-08');
+assert.equal(mod.normalizeTypedCnDate('2026年12月31日'), '2026-12-31');
+assert.equal(mod.normalizeTypedCnDate('2026年1月5日'), '2026-01-05');
+assert.equal(mod.normalizeTypedCnDate('2026-02-29'), null);
+assert.equal(mod.normalizeTypedCnDate('2026年2月30日'), null);
+assert.equal(mod.normalizeTypedCnDate('非法文本'), null);
+"""
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", script],
+        cwd=str(plugin_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"ChineseDateInputs 解析单测失败:\n{proc.stdout}\n{proc.stderr}"
+
+    src_root = plugin_dir / "src"
+    create_src = (src_root / "features" / "create-import" / "CreateDrawer.jsx").read_text(encoding="utf-8")
+    edit_src = (src_root / "features" / "task" / "InspectorEditDrawer.jsx").read_text(encoding="utf-8")
+    date_src = (src_root / "shared" / "ChineseDateInputs.jsx").read_text(encoding="utf-8")
+    qa_src = (src_root / "features" / "cockpit" / "QaDrawer.jsx").read_text(encoding="utf-8")
+    tlist_src = (src_root / "features" / "create-import" / "TaskListDrawer.jsx").read_text(encoding="utf-8")
+    cal_src = (src_root / "features" / "cockpit" / "TrendCalendarPanel.jsx").read_text(encoding="utf-8")
+    panel_src = (src_root / "app" / "Panel.jsx").read_text(encoding="utf-8")
+    sup_css = (src_root / "sup.css").read_text(encoding="utf-8")
+    manual_md = (REPO_ROOT / "docs" / "manual.md").read_text(encoding="utf-8")
+
+    helpers_src = (src_root / "lib" / "helpers.js").read_text(encoding="utf-8")
+
+    assert "export async function confirmDiscardDirty" in helpers_src
+    assert "放弃未保存的修改？" in helpers_src
+    assert "requestDiscard(onClose)" in create_src
+    assert "requestDiscard(() => onSwitchImport" in create_src
+    assert "confirmDiscardDirty(dirty, confirm" in create_src
+    assert "onClick={handleRequestClose}>取消</Button>" in edit_src
+    assert "confirmDiscardDirty(dirty, confirm, onClose)" in edit_src
+    assert "请输入有效日期（如 2026-12-31 或 2026年12月31日）" in date_src
+    assert "sup-date-picker__error" in date_src and ".sup-date-picker__error" in sup_css
+    assert "--q-radius-xs" not in sup_css
+    assert "未找到匹配的常见问题，可直接输入问题向督办助手提问" in qa_src
+    assert 'role="button"' in tlist_src and "tabIndex={0}" in tlist_src
+    assert "onKeyDown=" in tlist_src and "e.stopPropagation()" in tlist_src
+    assert "Date.UTC(yy, mm - 1, 1)).getUTCDay()" in cal_src
+    assert "成员与权限" not in panel_src and "在「组织与权限」中配置" in panel_src
+    assert manual_md.startswith("# 重点工作督办 · 系统功能与操作说明书")
+    assert "`.pptx/.pdf/.ofd/.doc/.xls/.ppt` 打开高清逐页版式图" in manual_md

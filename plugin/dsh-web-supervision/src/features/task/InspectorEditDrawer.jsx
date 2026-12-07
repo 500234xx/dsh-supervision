@@ -14,7 +14,7 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { FREQ_OPTIONS } from '../../lib/status.js';
-import { displayCode } from '../../lib/helpers.js';
+import { confirmDiscardDirty, displayCode } from '../../lib/helpers.js';
 import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from './CustomFieldsGrid.jsx';
@@ -278,6 +278,8 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
 
     const enabledDepts = (depts || []).filter((d) => d.enabled !== false);
 
+    const handleRequestClose = () => confirmDiscardDirty(dirty, confirm, onClose);
+
     return (
         <Drawer
             open={open}
@@ -289,7 +291,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
             testId="sup-inspector-edit-drawer"
             footer={
                 <>
-                    <Button variant="ghost" onClick={onClose}>取消</Button>
+                    <Button variant="ghost" onClick={handleRequestClose}>取消</Button>
                     <Button variant="primary" busy={busy} onClick={handleSave} data-testid="sup-edit-save">
                         保存修改
                     </Button>

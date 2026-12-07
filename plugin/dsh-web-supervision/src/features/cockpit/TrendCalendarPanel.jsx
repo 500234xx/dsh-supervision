@@ -89,8 +89,8 @@ export function CalendarPanel({
     const [yy, mm] = baseStr.split('-').map(Number);
 
     const calendarCells = useMemo(() => {
-        const daysInMonth = new Date(yy, mm, 0).getDate();
-        const firstDow = (new Date(yy, mm - 1, 1).getDay() + 6) % 7;
+        const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+        const firstDow = (new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay() + 6) % 7;
 
         const byDate = {};
         for (const t of tasks) {

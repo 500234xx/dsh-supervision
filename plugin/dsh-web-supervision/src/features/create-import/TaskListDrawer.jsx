@@ -22,13 +22,22 @@ export function TaskListDrawer({ modal, onClose, onOpenTask }) {
                 <div className="sup-flat-list">
                     {list.map((t) => {
                         const st = resolveTaskStatusMeta(t, today);
+                        const openItem = () => {
+                            onClose();
+                            onOpenTask(t.id);
+                        };
                         return (
                             <div
                                 key={t.id}
+                                role="button"
+                                tabIndex={0}
                                 className="sup-todo-row"
-                                onClick={() => {
-                                    onClose();
-                                    onOpenTask(t.id);
+                                onClick={openItem}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        openItem();
+                                    }
                                 }}
                             >
                                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -41,7 +50,16 @@ export function TaskListDrawer({ modal, onClose, onOpenTask }) {
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                     <StatusDot tone={st.tone} label={st.label} />
-                                    <Button size="sm" variant="ghost">查看</Button>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            openItem();
+                                        }}
+                                    >
+                                        查看
+                                    </Button>
                                 </div>
                             </div>
                         );
