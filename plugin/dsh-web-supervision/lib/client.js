@@ -4424,7 +4424,7 @@ function LedgerView() {
         testId: "sup-ledger-kpis"
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "q-subtle", "data-testid": "sup-ledger-caliber", children: "\u53F0\u8D26\u5217\u51FA\u5F53\u524D\u53EF\u89C1\u7684\u5168\u90E8\u4E8B\u9879\u3002\u5DF2\u8BA1\u5165\u7EDF\u8BA1\u7684\u8FDB\u5165\u9A7E\u9A76\u8231\uFF1B\u672A\u7EB3\u5165\u7763\u529E\u53EA\u5728\u53F0\u8D26\u5C55\u793A\u3002\u63A8\u8FDB\u4E2D\u662F\u5728\u529E\uFF0C\u4E0D\u542B\u5DF2\u5F52\u6863\u3002" }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "q-subtle", "data-testid": "sup-ledger-caliber", children: "\u70B9\u51FB\u4E0A\u65B9\u72B6\u6001\u6570\u5B57\u7B5B\u9009\u4E8B\u9879\uFF0C\u70B9\u51FB\u4EFB\u610F\u884C\u8FDB\u5165\u6D3E\u5355\u3001\u586B\u62A5\u6216\u7B7E\u6279\uFF1B\u53F3\u4E0A\u89D2\u53EF\u300C\u5BFC\u5165\u7EAA\u8981/\u53F0\u8D26\u300D\u667A\u80FD\u8BC6\u6587\u7ACB\u9879\u6216\u300C\u65B0\u5EFA\u4EFB\u52A1\u300D\u3002\uFF08\u5DF2\u8BA1\u5165\u7EDF\u8BA1\u7684\u4E8B\u9879\u540C\u6B65\u6C47\u603B\u81F3\u9A7E\u9A76\u8231\uFF1B\u63A8\u8FDB\u4E2D\u4E0D\u542B\u5DF2\u5F52\u6863\uFF09" }),
     isInspector && attentionSegments.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
       AttentionStrip,
       {
@@ -82507,7 +82507,7 @@ function CockpitView() {
           onClick: () => setDrillLeader(null),
           children: `\u8FD4\u56DE\u9886\u5BFC\u6392\u884C \xB7 \u5F53\u524D\u4E0B\u94BB\uFF1A${drilledLeaderName}`
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "q-subtle", "data-testid": "sup-ck-caliber", children: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\u53EA\u542B\u5DF2\u8BA1\u5165\u7EDF\u8BA1\u7684\u4E8B\u9879\uFF0C\u968F\u7EDF\u8BA1\u7C7B\u522B\u4E0E\u5F53\u524D\u89C6\u91CE\u53D8\u5316\uFF1B\u5728\u529E\u4E0D\u542B\u5DF2\u5F52\u6863\uFF0C\u672A\u7EB3\u5165\u7763\u529E\u4E0D\u8FDB\u672C\u9875\u6570\u5B57\u3002\u70B9\u51FB\u6307\u6807\u3001\u6392\u884C\u6216\u56FE\u8868\u53EF\u67E5\u770B\u5BF9\u5E94\u4E8B\u9879\u3002" }) }),
+      ) : /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "q-subtle", "data-testid": "sup-ck-caliber", children: "\u70B9\u51FB\u4E0B\u65B9\u4EFB\u610F\u6307\u6807\u6570\u5B57\u3001\u6392\u884C\u6A2A\u6761\u6216\u56FE\u8868\u5206\u5757\u5373\u53EF\u6ED1\u51FA\u4E8B\u9879\u5FEB\u89C8\u4E0E\u96C6\u4E2D\u7B7E\u6279\u62BD\u5C49\uFF1B\u53F3\u4E0A\u89D2\u53EF\u6253\u5F00\u300C\u7763\u529E\u52A9\u624B\u300D\u5BF9\u8BDD\u95EE\u6570\u3002\uFF08\u4EC5\u7EDF\u8BA1\u5DF2\u7EB3\u5165\u7763\u529E\u4E8B\u9879\uFF0C\u5728\u529E\u4E0D\u542B\u5DF2\u5F52\u6863\uFF09" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
         DropdownMenu,
         {
@@ -84302,7 +84302,7 @@ function MReportView() {
             testId: "sup-mr-week"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "q-subtle", "data-testid": "sup-mr-period-caption", children: `\u5F53\u524D\u671F\u6B21 ${periodCaption}\u3002\u5217\u8868\u53EA\u663E\u793A\u8FD9\u4E00\u671F\u7684\u90E8\u95E8\u6C47\u62A5\u3002` })
+        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "q-subtle", "data-testid": "sup-mr-period-caption", children: `\u5F53\u524D\u671F\u6B21 ${periodCaption} \xB7 \u7CFB\u7EDF\u5DF2\u6309\u5404\u90E8\u95E8\u5728\u529E\u4E8B\u9879\u81EA\u52A8\u6C47\u603B\u9644\u8868\uFF0C\u70B9\u51FB\u672C\u90E8\u95E8\u884C\u300C\u7F16\u5199\u300D\u5373\u53EF\u667A\u80FD\u6C47\u7F16\u6B63\u6587\u3001\u5728\u7EBF\u7248\u5F0F\u5FAE\u8C03\u5E76\u5BFC\u51FA\u516C\u6587 Word\u3002` })
       ] }),
       isInspector ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
         Button,
@@ -85303,19 +85303,22 @@ var import_jsx_runtime26 = require("react/jsx-runtime");
 function ConfigView() {
   const [tab, setTab] = (0, import_react29.useState)("categories");
   return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, "data-testid": "sup-view-body-config", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-      Segmented,
-      {
-        items: [
-          { value: "categories", label: "\u4EFB\u52A1\u7C7B\u522B", testId: "sup-cfg-tab-categories" },
-          { value: "dict", label: "\u5206\u7C7B\u8BCD\u5E93", testId: "sup-cfg-tab-dict" },
-          { value: "templates", label: "\u62A5\u544A\u6A21\u677F", testId: "sup-cfg-tab-templates" }
-        ],
-        value: tab,
-        onChange: setTab,
-        testId: "sup-config-tabs"
-      }
-    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "sup-subhead", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+        Segmented,
+        {
+          items: [
+            { value: "categories", label: "\u4EFB\u52A1\u7C7B\u522B", testId: "sup-cfg-tab-categories" },
+            { value: "dict", label: "\u5206\u7C7B\u8BCD\u5E93", testId: "sup-cfg-tab-dict" },
+            { value: "templates", label: "\u62A5\u544A\u6A21\u677F", testId: "sup-cfg-tab-templates" }
+          ],
+          value: tab,
+          onChange: setTab,
+          testId: "sup-config-tabs"
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "q-subtle", children: "\u96C6\u4E2D\u7EF4\u62A4\u7763\u529E\u4EFB\u52A1\u7C7B\u522B\u5B57\u6BB5\u3001\u7EAA\u8981\u667A\u80FD\u5F52\u7C7B\u4E09\u7EA7\u8BCD\u5E93\u53CA\u5468\u6708\u62A5\u516C\u6587\u6A21\u677F\uFF0C\u4FDD\u5B58\u540E\u5168\u5458\u7ACB\u9879\u4E0E\u6C47\u7F16\u5373\u65F6\u751F\u6548\u3002" })
+    ] }),
     tab === "categories" ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(CategoryConfigPanel, {}) : null,
     tab === "dict" ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(DictConfigPanel, {}) : null,
     tab === "templates" ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(TemplateSection, { canEdit: true }) : null
@@ -85893,7 +85896,7 @@ function OrgAdminView() {
       /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "sup-panel__head", children: [
         /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "sup-panel__title", children: "\u7763\u529E\u6210\u5458\u4E0E\u4E1A\u52A1\u5F52\u53E3\u914D\u7F6E" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "q-subtle", children: "\u4EC5\u540C\u6B65\u5E73\u53F0\u5B9E\u540D\u8D26\u53F7\uFF08\u96F6\u4F9D\u8D56\u5916\u90E8\u7EC4\u7EC7\u6811\uFF09\uFF1B\u652F\u6301\u6309\u4EBA\u76F4\u63A5\u7F16\u8F91\u89D2\u8272\u4E0E\u5F52\u53E3\uFF0C\u6216\u901A\u8FC7\u6807\u51C6 Excel \u4E00\u952E\u6279\u91CF\u5BFC\u5165\u300C\u8D26\u53F7 | \u59D3\u540D | \u6240\u5C5E\u5355\u4F4D | \u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8 | \u7763\u529E\u89D2\u8272\u300D" })
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "q-subtle", children: "\u540C\u6B65\u5E73\u53F0\u5B9E\u540D\u8D26\u53F7\u540D\u5F55\uFF1B\u652F\u6301\u6309\u4EBA\u76F4\u63A5\u7F16\u8F91\u89D2\u8272\u4E0E\u5F52\u53E3\uFF0C\u6216\u4E0B\u8F7D\u6807\u51C6 Excel \u6A21\u677F\u4E00\u952E\u6279\u91CF\u5BFC\u5165\u300C\u8D26\u53F7 | \u59D3\u540D | \u6240\u5C5E\u5355\u4F4D | \u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8 | \u7763\u529E\u89D2\u8272\u300D" })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(

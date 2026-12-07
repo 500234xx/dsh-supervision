@@ -10,7 +10,7 @@ export function ConfigView() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="sup-view-body-config">
-            <div>
+            <div className="sup-subhead">
                 <Segmented
                     items={[
                         { value: 'categories', label: '任务类别', testId: 'sup-cfg-tab-categories' },
@@ -21,6 +21,9 @@ export function ConfigView() {
                     onChange={setTab}
                     testId="sup-config-tabs"
                 />
+                <span className="q-subtle">
+                    集中维护督办任务类别字段、纪要智能归类三级词库及周月报公文模板，保存后全员立项与汇编即时生效。
+                </span>
             </div>
 
             {tab === 'categories' ? <CategoryConfigPanel /> : null}

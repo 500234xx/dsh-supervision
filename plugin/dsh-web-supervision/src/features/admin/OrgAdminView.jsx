@@ -562,7 +562,7 @@ export function OrgAdminView() {
                     <div>
                         <div className="sup-panel__title">督办成员与业务归口配置</div>
                         <div className="q-subtle">
-                            仅同步平台实名账号（零依赖外部组织树）；支持按人直接编辑角色与归口，或通过标准 Excel 一键批量导入「账号 | 姓名 | 所属单位 | 业务归口部门 | 督办角色」
+                            同步平台实名账号名录；支持按人直接编辑角色与归口，或下载标准 Excel 模板一键批量导入「账号 | 姓名 | 所属单位 | 业务归口部门 | 督办角色」
                         </div>
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

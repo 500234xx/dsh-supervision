@@ -163,7 +163,7 @@ export function MReportView() {
                     )}
 
                     <span className="q-subtle" data-testid="sup-mr-period-caption">
-                        {`当前期次 ${periodCaption}。列表只显示这一期的部门汇报。`}
+                        {`当前期次 ${periodCaption} · 系统已按各部门在办事项自动汇总附表，点击本部门行「编写」即可智能汇编正文、在线版式微调并导出公文 Word。`}
                     </span>
                 </div>
 

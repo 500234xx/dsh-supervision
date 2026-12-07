@@ -245,7 +245,7 @@ export function LedgerView() {
                 testId="sup-ledger-kpis"
             />
             <div className="q-subtle" data-testid="sup-ledger-caliber">
-                台账列出当前可见的全部事项。已计入统计的进入驾驶舱；未纳入督办只在台账展示。推进中是在办，不含已归档。
+                点击上方状态数字筛选事项，点击任意行进入派单、填报或签批；右上角可「导入纪要/台账」智能识文立项或「新建任务」。（已计入统计的事项同步汇总至驾驶舱；推进中不含已归档）
             </div>
 
             {isInspector && attentionSegments.length > 0 ? (
