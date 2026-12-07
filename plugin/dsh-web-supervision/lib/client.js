@@ -42,7 +42,7 @@ module.exports = __toCommonJS(client_exports);
 var import_react59 = __toESM(require("react"), 1);
 var import_react_dom3 = require("react-dom");
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/icons.js
+// @dsh-web/ui/src/icons.js
 var import_react = __toESM(require("react"), 1);
 var ICONS = {
   x: ["M18 6 6 18", "m6 6 12 12"],
@@ -112,7 +112,10 @@ var ICONS = {
   video: ["m22 8-6 4 6 4V8Z", "M2 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"],
   grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   code: ["m16 18 6-6-6-6", "m8 6-6 6 6 6"],
-  volume: ["M11 5 6 9H2v6h4l5 4V5Z", "M15.54 8.46a5 5 0 0 1 0 7.07", "M19.07 4.93a10 10 0 0 1 0 14.14"]
+  volume: ["M11 5 6 9H2v6h4l5 4V5Z", "M15.54 8.46a5 5 0 0 1 0 7.07", "M19.07 4.93a10 10 0 0 1 0 14.14"],
+  recordCircle: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z", "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"],
+  pptSlide: ["M3 4h18v12H3z", "M8 20h8", "M12 16v4", "M7 8h4", "M7 12h6", "M15 8v4h2"],
+  pieChart: ["M21.21 15.89A10 10 0 1 1 8 2.83", "M22 12A10 10 0 0 0 12 2v10z"]
 };
 function Icon({ name, size = 16, filled = false, className = "", title, style }) {
   const paths = ICONS[name] || ICONS.info;
@@ -138,13 +141,13 @@ function Icon({ name, size = 16, filled = false, className = "", title, style })
   );
 }
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/utils.js
+// @dsh-web/ui/src/utils.js
 var import_react2 = require("react");
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/generatedStyles.js
+// @dsh-web/ui/src/generatedStyles.js
 var QINGHENG_CSS = '/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\uFF08Qingheng DS\uFF09\u8BED\u4E49\u4EE4\u724C \u2014\u2014 \u552F\u4E00\u5141\u8BB8\u5B9A\u4E49\u8272\u503C\u7684\u6587\u4EF6 */\n:root {\n  --q-top-banner-h: 0px;\n}\n\n:root,\nbody,\n.q-root,\n[data-theme="light"] {\n  --q-gray-0: #FFFFFF;\n  --q-gray-25: #FAFBFB;\n  --q-gray-50: #F5F7F7;\n  --q-gray-100: #EEF1F1;\n  --q-gray-150: #E6EAEA;\n  --q-gray-200: #D9DFDE;\n  --q-gray-300: #C2CAC9;\n  --q-gray-400: #97A2A0;\n  --q-gray-500: #727D7B;\n  --q-gray-600: #566160;\n  --q-gray-700: #3D4746;\n  --q-gray-800: #262E2D;\n  --q-gray-900: #141A19;\n\n  --q-teal-50: #EDF6F4;\n  --q-teal-100: #D3EAE5;\n  --q-teal-300: #7FBFB2;\n  --q-teal-500: #14806E;\n  --q-teal-600: #006B5B;\n  --q-teal-700: #005A4C;\n  --q-teal-800: #00473C;\n\n  --q-red-50: #FDF3F2;\n  --q-red-600: #C8372D;\n  --q-amber-50: #FDF6EA;\n  --q-amber-600: #A8650A;\n\n  /* \u4E09\u5C42\u8868\u9762 */\n  --q-bg: var(--dsw-alias-bg-base, #FFFFFF);\n  --q-surface-1: var(--dsw-alias-bg-layer-1, #FAFBFB);\n  --q-surface-2: var(--dsw-alias-bg-layer-2, #F5F7F7);\n  --q-surface-3: var(--dsw-alias-bg-layer-3, #EEF1F1);\n  --q-overlay: #FFFFFF;\n  --q-scrim: rgba(20, 26, 25, 0.32);\n\n  /* \u6587\u5B57\u7070\u9636 */\n  --q-text-1: var(--dsw-alias-label-primary, #141A19);\n  --q-text-2: var(--dsw-alias-label-secondary, #566160);\n  --q-text-3: var(--dsw-alias-label-tertiary, #727D7B);\n  --q-text-disabled: #A9B2B0;\n  --q-text-on-brand: #FFFFFF;\n\n  /* \u7EBF\u6761 */\n  --q-line: var(--dsw-alias-border-l3, rgba(20, 26, 25, 0.08));\n  --q-line-strong: var(--dsw-alias-border-l2, rgba(20, 26, 25, 0.14));\n\n  /* \u54C1\u724C\u4E0E\u8BED\u4E49 */\n  --q-brand: #006B5B;\n  --q-brand-hover: #005A4C;\n  --q-brand-press: #00473C;\n  --q-brand-subtle: #EDF6F4;\n  --q-brand-text: #006B5B;\n  --q-focus: 0 0 0 3px rgba(0, 107, 91, 0.20);\n\n  --q-danger: #C8372D;\n  --q-danger-subtle: #FDF3F2;\n  --q-warning: #A8650A;\n  --q-warning-subtle: #FDF6EA;\n\n  /* \u72B6\u6001\u70B9 */\n  --q-dot-idle: #97A2A0;\n  --q-dot-active: #006B5B;\n  --q-dot-done: #566160;\n  --q-dot-warn: #C98A1A;\n  --q-dot-danger: #C8372D;\n\n  /* \u6D6E\u5C42\u9634\u5F71\u4E0E\u9752\u8861 2.0 \u6BDB\u73BB\u7483\u666F\u6DF1\u4EE4\u724C */\n  --q-glass-bg: rgba(255, 255, 255, 0.84);\n  --q-glass-blur: blur(14px);\n  --q-border-luminous: rgba(0, 107, 91, 0.16);\n  --q-glow-ambient: radial-gradient(640px 140px at 14% 0%, rgba(0, 107, 91, 0.07), transparent 72%);\n  --q-shadow-elevated: 0 0 0 1px rgba(20, 26, 25, 0.06), 0 14px 36px -6px rgba(20, 26, 25, 0.12), 0 4px 12px -2px rgba(0, 107, 91, 0.06);\n  --q-shimmer-grad: linear-gradient(90deg, #F5F7F7 0%, #E6ECEB 45%, #F5F7F7 90%);\n  --q-luminous-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);\n  --q-shadow-seg: 0 1px 3px rgba(20, 26, 25, 0.09);\n  --q-shadow-pop: 0 0 0 1px rgba(20, 26, 25, 0.07), 0 10px 28px rgba(20, 26, 25, 0.10);\n  --q-shadow-drawer: 0 0 0 1px rgba(20, 26, 25, 0.07), -18px 0 44px rgba(20, 26, 25, 0.12);\n  --q-shadow-modal: 0 0 0 1px rgba(20, 26, 25, 0.08), 0 24px 68px rgba(20, 26, 25, 0.18);\n\n  /* \u4F4E\u9971\u548C\u5934\u50CF 6 \u8272\u677F */\n  --q-av-bg-0: #E6F0EE; --q-av-fg-0: #0F5247;\n  --q-av-bg-1: #E8EDF2; --q-av-fg-1: #2C4863;\n  --q-av-bg-2: #F1ECE4; --q-av-fg-2: #634A26;\n  --q-av-bg-3: #EEEAF1; --q-av-fg-3: #4E3B63;\n  --q-av-bg-4: #ECEFE6; --q-av-fg-4: #3F5228;\n  --q-av-bg-5: #EEF0F0; --q-av-fg-5: #3D4746;\n\n  /* \u56FE\u8868\u8272\u677F */\n  --q-chart-1: #006B5B;\n  --q-chart-2: #4F7A8A;\n  --q-chart-3: #A88A52;\n  --q-chart-4: #7D6A8C;\n  --q-chart-5: #7F8C5A;\n  --q-chart-6: #9DB0AD;\n  --q-chart-grid: rgba(20, 26, 25, 0.06);\n\n  /* \u5B57\u4F53\u4E0E\u5B57\u9636 */\n  --q-font: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\n  --q-font-mono: "JetBrains Mono", "SF Mono", Consolas, "Liberation Mono", ui-monospace, monospace;\n\n  --q-fs-caption: 12px;\n  --q-fs-body-sm: 13px;\n  --q-fs-body: 14px;\n  --q-fs-title-sm: 15px;\n  --q-fs-title: 17px;\n  --q-fs-headline: 20px;\n  --q-fs-display: 28px;\n  --q-fs-read: 15px;\n  --q-fs-read-lg: 16px;\n\n  /* \u95F4\u8DDD\u4E0E\u5C3A\u5BF8 */\n  --q-space-1: 4px;\n  --q-space-2: 8px;\n  --q-space-3: 12px;\n  --q-space-4: 16px;\n  --q-space-5: 20px;\n  --q-space-6: 24px;\n  --q-space-8: 32px;\n  --q-space-10: 40px;\n  --q-space-12: 48px;\n  --q-space-16: 64px;\n\n  --q-drawer-s: 480px;\n  --q-drawer-m: 720px;\n  --q-drawer-l: 960px;\n\n  --q-radius-xs: 4px;\n  --q-radius-sm: 6px;\n  --q-radius-md: 8px;\n  --q-radius-lg: 12px;\n\n  --q-ease: cubic-bezier(0.2, 0, 0, 1);\n  --q-dur-1: 120ms;\n  --q-dur-2: 180ms;\n  --q-dur-3: 240ms;\n\n  /* \u7EC4\u4EF6\u5C42\u5E38\u7528\u540C\u6E90\u8BED\u4E49\u6620\u5C04\uFF08\u8DDF\u968F\u5F53\u524D\u4E3B\u9898\u81EA\u52A8\u6D3E\u53D1\uFF09 */\n  --q-canvas: var(--q-bg);\n  --q-surface-0: var(--q-overlay);\n  --q-font-sans: var(--q-font);\n  --q-r-sm: var(--q-radius-sm);\n  --q-r-md: var(--q-radius-md);\n  --q-r-lg: var(--q-radius-lg);\n  --q-r-pill: 999px;\n  --q-warn: var(--q-warning);\n  --q-warn-bg: var(--q-warning-subtle);\n  --q-danger-bg: var(--q-danger-subtle);\n  --q-brand-ink: var(--q-text-on-brand);\n  --q-shadow-card: var(--q-shadow-pop);\n  --q-fs-title-lg: var(--q-fs-headline);\n  --q-lh-title-lg: 28px;\n  --q-lh-title-sm: 22px;\n  --q-dur-fast: var(--q-dur-1);\n  --q-skeleton: var(--q-shimmer-grad);\n  color-scheme: light;\n}\n\n.dark,\nhtml.dark,\nhtml.dark body,\nbody.dark,\n.q-root[data-theme="dark"],\n[data-theme="dark"],\n[data-theme="dark"] body,\n[data-color-scheme="dark"],\n[data-color-scheme="dark"] body,\n[data-color-mode="dark"],\n[data-color-mode="dark"] body,\n[data-ds-theme-source="dark"],\n[data-ds-theme-source="dark"] body,\n[data-ds-dark-theme],\n[data-ds-dark-theme] body,\n:root[data-q-theme="dark"],\n:root[data-q-theme="dark"] body {\n  --q-bg: var(--dsw-alias-bg-base, #111515);\n  --q-surface-1: var(--dsw-alias-bg-layer-1, #161B1B);\n  --q-surface-2: var(--dsw-alias-bg-layer-2, #1C2221);\n  --q-surface-3: var(--dsw-alias-bg-layer-3, #232A29);\n  --q-overlay: #1A1F1F;\n  --q-scrim: rgba(0, 0, 0, 0.56);\n\n  --q-text-1: var(--dsw-alias-label-primary, #E7EBEA);\n  --q-text-2: var(--dsw-alias-label-secondary, #A6AFAD);\n  --q-text-3: var(--dsw-alias-label-tertiary, #7D8785);\n  --q-text-disabled: #566060;\n  --q-text-on-brand: #06201B;\n\n  --q-line: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.08));\n  --q-line-strong: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.15));\n\n  --q-brand: #3FB29E;\n  --q-brand-hover: #5CC2B0;\n  --q-brand-press: #2E9886;\n  --q-brand-subtle: rgba(63, 178, 158, 0.14);\n  --q-brand-text: #6CCAB8;\n  --q-focus: 0 0 0 3px rgba(63, 178, 158, 0.32);\n\n  --q-danger: #F0796F;\n  --q-danger-subtle: rgba(240, 121, 111, 0.14);\n  --q-warning: #E2A54A;\n  --q-warning-subtle: rgba(226, 165, 74, 0.14);\n\n  --q-dot-idle: #6B7573;\n  --q-dot-active: #3FB29E;\n  --q-dot-done: #A6AFAD;\n  --q-dot-warn: #E2A54A;\n  --q-dot-danger: #F0796F;\n\n  --q-glass-bg: rgba(24, 30, 30, 0.84);\n  --q-glass-blur: blur(14px);\n  --q-border-luminous: rgba(92, 194, 176, 0.24);\n  --q-glow-ambient: radial-gradient(640px 140px at 14% 0%, rgba(63, 178, 158, 0.14), transparent 72%);\n  --q-shadow-elevated: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 16px 40px -6px rgba(0, 0, 0, 0.54), 0 4px 12px -2px rgba(0, 0, 0, 0.34);\n  --q-shimmer-grad: linear-gradient(90deg, #1C2221 0%, #283130 45%, #1C2221 90%);\n  --q-luminous-inset: inset 0 1px 0 rgba(255, 255, 255, 0.08);\n  --q-shadow-seg: 0 1px 3px rgba(0, 0, 0, 0.42);\n  --q-shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 10px 28px rgba(0, 0, 0, 0.48);\n  --q-shadow-drawer: 0 0 0 1px rgba(255, 255, 255, 0.09), -18px 0 44px rgba(0, 0, 0, 0.52);\n  --q-shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 24px 68px rgba(0, 0, 0, 0.60);\n\n  --q-av-bg-0: rgba(63, 178, 158, 0.18); --q-av-fg-0: #7AD6C5;\n  --q-av-bg-1: rgba(111, 155, 171, 0.20); --q-av-fg-1: #B4D2DE;\n  --q-av-bg-2: rgba(201, 168, 104, 0.18); --q-av-fg-2: #E2C995;\n  --q-av-bg-3: rgba(156, 136, 174, 0.20); --q-av-fg-3: #D0C2DE;\n  --q-av-bg-4: rgba(157, 170, 116, 0.18); --q-av-fg-4: #C7D4A3;\n  --q-av-bg-5: rgba(166, 175, 173, 0.16); --q-av-fg-5: #CFD6D5;\n\n  --q-chart-1: #4CC3AE;\n  --q-chart-2: #6F9BAB;\n  --q-chart-3: #C9A868;\n  --q-chart-4: #9C88AE;\n  --q-chart-5: #9DAA74;\n  --q-chart-6: #5C7470;\n  --q-chart-grid: rgba(255, 255, 255, 0.07);\n  color-scheme: dark;\n}\n\n/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\u6392\u7248\u57FA\u7EBF\u4E0E\u53CC\u6001\u5E03\u5C40\u9AA8\u67B6 */\n.q-root,\n.q-portal-root {\n  font-family: var(--q-font);\n  font-size: var(--q-fs-body);\n  line-height: 22px;\n  color: var(--q-text-1);\n  font-feature-settings: "tnum" 1;\n  -webkit-font-smoothing: antialiased;\n  box-sizing: border-box;\n}\n\n.q-root *,\n.q-root *::before,\n.q-root *::after,\n.q-portal-root *,\n.q-portal-root *::before,\n.q-portal-root *::after {\n  box-sizing: border-box;\n}\n\n.q-root {\n  width: 100%;\n  min-height: 100%;\n  background: var(--q-bg);\n}\n\n.q-page {\n  width: 100%;\n  max-width: 1440px;\n  margin: 0 auto;\n  padding: var(--q-space-6) var(--q-space-8) var(--q-space-10);\n}\n\n@media (max-width: 1024px) {\n  .q-page {\n    padding: var(--q-space-5) var(--q-space-5) var(--q-space-8);\n  }\n}\n\n/* \u9605\u8BFB\u4E0E\u521B\u4F5C\u6001\u7248\u5FC3\uFF08\u7EA6 40 \u6C49\u5B57/\u884C\uFF09 */\n.q-canvas-read {\n  width: 100%;\n  max-width: 720px;\n  margin: 0 auto;\n}\n\n.q-canvas-read--wide {\n  width: 100%;\n  max-width: 760px;\n  margin: 0 auto;\n}\n\n.q-prose {\n  font-size: var(--q-fs-read);\n  line-height: 26px;\n  color: var(--q-text-1);\n  text-wrap: pretty;\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n.q-prose--lg {\n  font-size: var(--q-fs-read-lg);\n  line-height: 28px;\n}\n\n.q-prose p + p {\n  margin-top: var(--q-space-3);\n}\n\n.q-prose table:not(.q-table),\n.q-modal__body table:not(.q-table),\n.q-drawer__body table:not(.q-table) {\n  width: 100%;\n  margin: var(--q-space-3) 0;\n  border-collapse: collapse;\n  border-spacing: 0;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  font-variant-numeric: tabular-nums;\n  white-space: normal;\n}\n\n.q-prose table:not(.q-table) th,\n.q-prose table:not(.q-table) td,\n.q-modal__body table:not(.q-table) th,\n.q-modal__body table:not(.q-table) td,\n.q-drawer__body table:not(.q-table) th,\n.q-drawer__body table:not(.q-table) td {\n  padding: 8px 12px;\n  border: 1px solid var(--q-line);\n  vertical-align: middle;\n  box-sizing: border-box;\n}\n\n.q-prose table:not(.q-table) th:not([align]):not([style*="text-align"]),\n.q-prose table:not(.q-table) td:not([align]):not([style*="text-align"]),\n.q-modal__body table:not(.q-table) th:not([align]):not([style*="text-align"]),\n.q-modal__body table:not(.q-table) td:not([align]):not([style*="text-align"]),\n.q-drawer__body table:not(.q-table) th:not([align]):not([style*="text-align"]),\n.q-drawer__body table:not(.q-table) td:not([align]):not([style*="text-align"]) {\n  text-align: left;\n}\n\n.q-prose table:not(.q-table) th,\n.q-modal__body table:not(.q-table) th,\n.q-drawer__body table:not(.q-table) th {\n  background: var(--q-surface-1);\n  font: 600 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-2);\n  white-space: nowrap;\n}\n\n.q-page-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-4);\n  margin-bottom: var(--q-space-5);\n  padding: var(--q-space-2) 0;\n  background-image: var(--q-glow-ambient);\n  flex-wrap: wrap;\n}\n\n.q-topbar-ambient {\n  background-color: var(--q-glass-bg);\n  background-image: var(--q-glow-ambient);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border-bottom: 1px solid var(--q-border-luminous);\n}\n\n.q-page-title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 600;\n  color: var(--q-text-1);\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n}\n\n.q-page-meta {\n  margin-top: 2px;\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-text-3);\n}\n\n.q-section {\n  margin-top: var(--q-space-8);\n}\n\n.q-section:first-child {\n  margin-top: 0;\n}\n\n.q-section-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  margin-bottom: var(--q-space-3);\n  flex-wrap: wrap;\n}\n\n.q-section-title {\n  margin: 0;\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 600;\n  color: var(--q-text-1);\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n}\n\n/* \u8868\u9762\u9762\u677F\u4E0E\u9752\u8861 2.0 \u666F\u6DF1\u5FAE\u5149\u5361\u7247 */\n.q-panel {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  box-shadow: var(--q-luminous-inset);\n  border-radius: var(--q-radius-lg);\n  padding: var(--q-space-6);\n  transition: transform var(--q-dur-2) var(--q-ease), opacity var(--q-dur-2) var(--q-ease), box-shadow var(--q-dur-2) var(--q-ease), border-color var(--q-dur-1) var(--q-ease);\n}\n\n.q-card {\n  background: var(--q-surface-0);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-luminous-inset);\n  padding: var(--q-space-4) var(--q-space-5);\n  will-change: transform, opacity;\n  transition: transform var(--q-dur-2) var(--q-ease), opacity var(--q-dur-2) var(--q-ease), box-shadow var(--q-dur-2) var(--q-ease), border-color var(--q-dur-1) var(--q-ease);\n}\n\n.q-card--interactive:hover {\n  transform: translateY(-1px);\n  border-color: var(--q-border-luminous);\n  box-shadow: var(--q-shadow-elevated);\n}\n\n.q-panel--compact {\n  padding: var(--q-space-4) var(--q-space-5);\n}\n\n.q-panel--highlight {\n  background: var(--q-brand-subtle);\n  border: 1px solid var(--q-border-luminous);\n  border-radius: var(--q-radius-lg);\n  padding: var(--q-space-5);\n}\n\n.q-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  margin-bottom: var(--q-space-4);\n  flex-wrap: wrap;\n}\n\n.q-toolbar__group {\n  display: flex;\n  align-items: center;\n  gap: var(--q-space-2);\n  flex-wrap: wrap;\n}\n\n.q-code {\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-text-3);\n  font-weight: 400;\n  white-space: nowrap;\n}\n\n.q-mono {\n  font-family: var(--q-font-mono);\n  font-variant-numeric: tabular-nums;\n}\n\n.q-sep {\n  color: var(--q-text-3);\n  margin: 0 var(--q-space-1);\n  user-select: none;\n}\n\n.q-nowrap {\n  white-space: nowrap;\n}\n\n.q-muted {\n  color: var(--q-text-2);\n}\n\n.q-subtle {\n  color: var(--q-text-3);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .q-root *,\n  .q-portal-root * {\n    transition-duration: 0ms !important;\n    animation: none !important;\n  }\n}\n\n/* \u9752\u8861\u8BBE\u8BA1\u7CFB\u7EDF\u6838\u5FC3\u7EC4\u4EF6\u6837\u5F0F\uFF08q-* \u547D\u540D\u7A7A\u95F4\uFF0C100% \u4EE4\u724C\u9A71\u52A8\uFF09 */\n\n/* 1. Button & IconButton */\n.q-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  border: 1px solid transparent;\n  border-radius: var(--q-radius-md);\n  cursor: pointer;\n  white-space: nowrap;\n  text-decoration: none;\n  flex-shrink: 0;\n  will-change: transform, opacity;\n  transition: transform var(--q-dur-1) var(--q-ease), opacity var(--q-dur-1) var(--q-ease), background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease), border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-btn:active:not([disabled]):not([aria-busy="true"]) {\n  transform: scale(0.985);\n}\n.q-btn--sm { height: 28px; padding: 0 10px; font-size: var(--q-fs-body-sm); line-height: 20px; border-radius: var(--q-radius-sm); }\n.q-btn--md { height: 32px; padding: 0 12px; }\n.q-btn--lg { height: 36px; padding: 0 16px; }\n\n.q-btn--primary { background: var(--q-brand); color: var(--q-text-on-brand); border-color: var(--q-border-luminous); box-shadow: var(--q-luminous-inset); }\n.q-btn--primary:hover { background: var(--q-brand-hover); }\n.q-btn--primary:active { background: var(--q-brand-press); }\n\n.q-btn--secondary { background: var(--q-surface-2); color: var(--q-text-1); border-color: var(--q-line); box-shadow: var(--q-luminous-inset); }\n.q-btn--secondary:hover { background: var(--q-surface-3); border-color: var(--q-border-luminous); }\n\n.q-btn--ghost { background: transparent; color: var(--q-text-2); }\n.q-btn--ghost:hover { background: var(--q-surface-2); color: var(--q-text-1); }\n\n.q-btn--danger { background: transparent; color: var(--q-danger); }\n.q-btn--danger:hover { background: var(--q-danger-subtle); }\n\n.q-btn--danger-solid { background: var(--q-danger); color: var(--q-gray-0); }\n.q-btn--danger-solid:hover { opacity: 0.92; }\n\n.q-btn:focus-visible,\n.q-icon-btn:focus-visible {\n  outline: none;\n  box-shadow: var(--q-focus);\n}\n\n.q-btn[disabled],\n.q-btn[aria-disabled="true"],\n.q-btn[aria-busy="true"],\n.q-icon-btn[disabled],\n.q-icon-btn[aria-disabled="true"] {\n  opacity: 0.45;\n  filter: grayscale(0.45);\n  cursor: not-allowed;\n  pointer-events: none;\n  box-shadow: none;\n}\n\n.q-icon {\n  display: inline-block;\n  vertical-align: middle;\n  flex-shrink: 0;\n}\n\n.q-spin {\n  width: 14px;\n  height: 14px;\n  border: 1.75px solid currentColor;\n  border-right-color: transparent;\n  border-radius: 999px;\n  animation: q-spin 0.65s linear infinite;\n  flex-shrink: 0;\n}\n\n@keyframes q-spin {\n  to { transform: rotate(360deg); }\n}\n\n.q-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 32px;\n  height: 32px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-radius-md);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease);\n}\n.q-icon-btn--sm { width: 28px; height: 28px; border-radius: var(--q-radius-sm); }\n.q-icon-btn:hover { background: var(--q-surface-2); color: var(--q-text-1); }\n\n/* 2. Input / Search / Textarea / Field */\n.q-input {\n  height: 32px;\n  width: 100%;\n  padding: 0 12px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-radius-md);\n  transition: border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease), width var(--q-dur-2) var(--q-ease);\n}\n.q-input--sm { height: 28px; padding: 0 10px; font-size: var(--q-fs-body-sm); border-radius: var(--q-radius-sm); }\n.q-input::placeholder,\n.q-textarea::placeholder { color: var(--q-text-3); }\n.q-input:hover,\n.q-textarea:hover { border-color: color-mix(in srgb, var(--q-text-1) 24%, transparent); }\n.q-input:focus,\n.q-textarea:focus { outline: none; border-color: var(--q-brand); box-shadow: var(--q-focus); }\n.q-input[aria-invalid="true"],\n.q-textarea[aria-invalid="true"] { border-color: var(--q-danger); }\n.q-input[readonly],\n.q-input[disabled],\n.q-textarea[readonly],\n.q-textarea[disabled] {\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n}\n\n.q-search-wrap {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 240px;\n  max-width: 100%;\n  transition: width var(--q-dur-2) var(--q-ease);\n}\n.q-search-wrap:focus-within { width: 300px; }\n.q-search-wrap__icon {\n  position: absolute;\n  left: 10px;\n  color: var(--q-text-3);\n  pointer-events: none;\n}\n.q-search-wrap .q-input { padding-left: 32px; padding-right: 28px; }\n.q-search-wrap__clear {\n  position: absolute;\n  right: 4px;\n  width: 22px;\n  height: 22px;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.q-search-wrap__clear:hover { color: var(--q-text-1); background: var(--q-surface-2); }\n\n.q-textarea {\n  width: 100%;\n  min-height: 88px;\n  padding: 8px 12px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-radius-md);\n  resize: vertical;\n  transition: border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-textarea--read {\n  font-size: var(--q-fs-read);\n  line-height: 26px;\n  padding: 12px 16px;\n  min-height: 160px;\n}\n.q-textarea--doc {\n  font-size: var(--q-fs-read-lg);\n  line-height: 28px;\n  padding: 16px 20px;\n  min-height: 360px;\n}\n\n.q-field { display: grid; gap: 6px; margin-bottom: var(--q-space-5); }\n.q-field:last-child { margin-bottom: 0; }\n.q-field__label {\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n.q-field__hint { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n.q-field__error { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-danger); }\n\n/* 3. Popover / Combobox / DropdownMenu */\n.q-combo { position: relative; display: inline-block; width: 100%; min-width: 140px; }\n.q-combo--inline { width: auto; min-width: 148px; }\n.q-combo__trigger {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  text-align: left;\n  cursor: pointer;\n}\n.q-combo__value {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n}\n.q-combo__placeholder { color: var(--q-text-3); }\n.q-combo__meta { color: var(--q-text-3); font-size: var(--q-fs-caption); }\n\n.q-pop {\n  background: var(--q-glass-bg);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-md);\n  box-shadow: var(--q-shadow-elevated);\n  padding: 4px;\n  max-height: 320px;\n  overflow-y: auto;\n  z-index: 1200;\n  animation: q-zoom-in var(--q-dur-1) var(--q-ease);\n}\n.q-combo__search-box { padding: 4px 4px 6px; position: sticky; top: 0; background: var(--q-glass-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); z-index: 1; }\n.q-combo__group {\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  padding: 8px 8px 4px;\n}\n.q-combo__option {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  min-height: 32px;\n  padding: 4px 8px;\n  border-radius: var(--q-radius-sm);\n  font-size: var(--q-fs-body);\n  line-height: 20px;\n  color: var(--q-text-1);\n  cursor: pointer;\n  border: 0;\n  width: 100%;\n  background: transparent;\n  text-align: left;\n}\n.q-combo__option:hover,\n.q-combo__option[data-active="true"] { background: var(--q-surface-2); }\n.q-combo__option[aria-selected="true"] { color: var(--q-brand-text); font-weight: 500; background: var(--q-brand-subtle); }\n.q-combo__option-sub { font-size: var(--q-fs-caption); color: var(--q-text-3); white-space: nowrap; }\n\n.q-menu-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-radius-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  text-align: left;\n  white-space: nowrap;\n}\n.q-menu-item:hover { background: var(--q-surface-2); }\n.q-menu-item[data-tone="danger"] { color: var(--q-danger); }\n.q-menu-item[data-tone="danger"]:hover { background: var(--q-danger-subtle); }\n.q-menu-sep { height: 1px; background: var(--q-line); margin: 4px 0; }\n\n/* 4. Tabs & Segmented */\n.q-tabs {\n  display: flex;\n  align-items: center;\n  gap: var(--q-space-6);\n  border-bottom: 1px solid var(--q-line);\n  margin-bottom: var(--q-space-5);\n  overflow-x: auto;\n  overflow-y: hidden;\n  scrollbar-width: none;\n}\n.q-tabs::-webkit-scrollbar { display: none; }\n.q-tabs--sm { gap: var(--q-space-4); margin-bottom: var(--q-space-3); }\n.q-tab {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 10px 0;\n  border: 0;\n  background: transparent;\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n  white-space: nowrap;\n  flex-shrink: 0;\n  transition: color var(--q-dur-1) var(--q-ease);\n}\n.q-tabs--sm .q-tab { font-size: var(--q-fs-body-sm); padding: 8px 0; }\n.q-tab:hover { color: var(--q-text-1); }\n.q-tab[aria-selected="true"] { color: var(--q-text-1); font-weight: 600; }\n.q-tab[aria-selected="true"]::after {\n  content: "";\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  height: 2px;\n  background: var(--q-brand);\n  border-radius: 2px;\n}\n\n.q-seg {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-radius-md);\n}\n.q-seg__item {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 12px;\n  border: 1px solid transparent;\n  border-radius: var(--q-radius-sm);\n  background: transparent;\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  white-space: nowrap;\n  will-change: transform, opacity;\n  transition: transform var(--q-dur-1) var(--q-ease), opacity var(--q-dur-1) var(--q-ease), background var(--q-dur-1) var(--q-ease), color var(--q-dur-1) var(--q-ease), border-color var(--q-dur-1) var(--q-ease), box-shadow var(--q-dur-1) var(--q-ease);\n}\n.q-seg__item:hover { color: var(--q-text-1); }\n.q-seg__item[aria-pressed="true"],\n.q-seg__item[aria-selected="true"] {\n  background: var(--q-bg);\n  color: var(--q-brand-text);\n  border-color: var(--q-border-luminous);\n  box-shadow: var(--q-shadow-seg), var(--q-luminous-inset);\n}\n\n/* 5. StatusDot / Tag / CountBadge */\n.q-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  white-space: nowrap;\n}\n.q-status__dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--q-dot-idle);\n  flex-shrink: 0;\n}\n.q-status[data-tone="active"],\n.q-status[data-tone="ok"] { color: var(--q-text-1); }\n.q-status[data-tone="active"] .q-status__dot,\n.q-status[data-tone="ok"] .q-status__dot { background: var(--q-dot-active); }\n.q-status[data-tone="done"] { color: var(--q-text-2); }\n.q-status[data-tone="done"] .q-status__dot { background: var(--q-dot-done); }\n.q-status[data-tone="warn"] { color: var(--q-warning); }\n.q-status[data-tone="warn"] .q-status__dot { background: var(--q-dot-warn); }\n.q-status[data-tone="danger"] { color: var(--q-danger); font-weight: 500; }\n.q-status[data-tone="danger"] .q-status__dot { background: var(--q-dot-danger); }\n\n.q-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 22px;\n  padding: 0 8px;\n  border-radius: var(--q-radius-xs);\n  background: var(--q-surface-2);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-caption)/22px var(--q-font);\n  white-space: nowrap;\n}\n.q-tag[data-tone="brand"],\n.q-tag[data-tone="ok"],\n.q-tag[data-tone="active"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n}\n.q-tag[data-tone="warn"] {\n  background: var(--q-warning-subtle);\n  color: var(--q-warning);\n}\n.q-tag[data-tone="danger"] {\n  background: var(--q-danger-subtle);\n  color: var(--q-danger);\n}\n.q-tag__rm {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  padding: 0;\n  margin-right: -4px;\n  border: 0;\n  border-radius: var(--q-radius-xs);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n.q-tag__rm:hover { color: var(--q-text-1); background: var(--q-surface-3); }\n\n.q-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--q-surface-3);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  font-variant-numeric: tabular-nums;\n}\n.q-count[data-tone="danger"] { background: var(--q-danger); color: var(--q-gray-0); }\n.q-count[data-tone="warn"] { background: var(--q-warning-subtle); color: var(--q-warning); }\n.q-count[data-tone="brand"] { background: var(--q-brand-subtle); color: var(--q-brand-text); }\n\n/* 6. DataTable\uFF08\u65E0\u5916\u6846\uFF0C\u56FA\u5B9A\u53F3\u4FA7\u64CD\u4F5C\u5217 + \u54CD\u5E94\u5F0F\u5217\u4F18\u5148\u7EA7\uFF09 */\n.q-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  scrollbar-gutter: stable;\n}\n.q-table {\n  width: 100%;\n  border-collapse: separate;\n  border-spacing: 0;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  font-variant-numeric: tabular-nums;\n  color: var(--q-text-1);\n}\n.q-table th,\n.q-table td {\n  box-sizing: border-box;\n}\n.q-table th {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--q-bg);\n  height: 38px;\n  padding: 0 12px;\n  text-align: left;\n  vertical-align: middle;\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  border-bottom: 1px solid var(--q-line);\n  white-space: nowrap;\n}\n.q-table td {\n  padding: 12px;\n  text-align: left;\n  border-bottom: 1px solid var(--q-line);\n  vertical-align: middle;\n}\n.q-table--compact td { padding: 8px 12px; }\n.q-table tfoot th,\n.q-table tfoot td {\n  padding: 10px 12px;\n  text-align: left;\n  background: var(--q-surface-1);\n  font-weight: 600;\n  color: var(--q-text-1);\n  border-top: 1px solid var(--q-line-strong);\n  border-bottom: 1px solid var(--q-line);\n  vertical-align: middle;\n}\n.q-table--compact tfoot th,\n.q-table--compact tfoot td { padding: 8px 12px; }\n.q-table th > svg,\n.q-table td > svg {\n  vertical-align: middle;\n}\n.q-table input[type="checkbox"],\n.q-table input[type="radio"] {\n  width: 16px;\n  height: 16px;\n  margin: 0;\n  vertical-align: middle;\n  accent-color: var(--q-brand);\n  cursor: pointer;\n}\n.q-row { transition: background var(--q-dur-1) var(--q-ease); }\n.q-row--clickable { cursor: pointer; }\n.q-row:hover td { background: var(--q-surface-1); }\n.q-row[aria-selected="true"] td,\n.q-row[aria-selected="true"] td.q-col-actions { background: var(--q-brand-subtle); }\n\n.q-cell-title {\n  font: 500 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  display: -webkit-box;\n  -webkit-line-clamp: 2;\n  -webkit-box-orient: vertical;\n  overflow: hidden;\n}\n.q-cell-meta {\n  margin-top: 2px;\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n.q-col-main { min-width: 280px; }\n.q-col-person { min-width: 76px; white-space: nowrap; }\n.q-col-status { min-width: 160px; white-space: nowrap; }\n.q-table th.q-col-num,\n.q-table td.q-col-num,\n.q-col-num {\n  text-align: right;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.q-table th.q-col-center,\n.q-table td.q-col-center,\n.q-col-center {\n  text-align: center;\n  white-space: nowrap;\n}\n.q-table th.q-col-check,\n.q-table td.q-col-check,\n.q-col-check {\n  width: 40px;\n  min-width: 40px;\n  max-width: 40px;\n  padding-left: 10px;\n  padding-right: 10px;\n  text-align: center;\n  vertical-align: middle;\n}\n.q-table th.q-col-actions,\n.q-table td.q-col-actions,\n.q-col-actions {\n  position: sticky;\n  right: 0;\n  width: 1%;\n  white-space: nowrap;\n  background: var(--q-bg);\n  text-align: right;\n  vertical-align: middle;\n}\n.q-table th.q-col-actions {\n  z-index: 3;\n}\n.q-card .q-table th,\n.q-card .q-table th.q-col-actions,\n.q-card .q-table td.q-col-actions {\n  background: var(--q-surface-0);\n}\n.q-card .q-row:hover td,\n.q-card .q-row:hover td.q-col-actions {\n  background: var(--q-surface-1);\n}\n.q-panel .q-table th,\n.q-panel .q-table th.q-col-actions,\n.q-panel .q-table td.q-col-actions {\n  background: var(--q-surface-1);\n}\n.q-panel .q-row:hover td,\n.q-panel .q-row:hover td.q-col-actions {\n  background: var(--q-surface-2);\n}\n.q-table td.q-col-actions > div,\n.q-actions {\n  display: inline-flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: nowrap;\n  white-space: nowrap;\n}\n.q-table td.q-col-actions .q-btn {\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n.q-row:hover .q-col-actions { background: var(--q-surface-1); }\n.q-col-actions--hover .q-btn,\n.q-col-actions--hover .q-icon-btn { opacity: 0; transition: opacity var(--q-dur-1) var(--q-ease); }\n.q-row:hover .q-col-actions--hover .q-btn,\n.q-row:hover .q-col-actions--hover .q-icon-btn,\n.q-row:focus-within .q-col-actions--hover .q-btn,\n.q-row:focus-within .q-col-actions--hover .q-icon-btn,\n.q-col-actions[data-always="true"] .q-btn { opacity: 1; }\n@media (hover: none) {\n  .q-col-actions--hover .q-btn,\n  .q-col-actions--hover .q-icon-btn { opacity: 1; }\n}\n@media (max-width: 1100px) {\n  .q-table [data-pri="3"] { display: none; }\n}\n@media (max-width: 900px) {\n  .q-table [data-pri="2"] { display: none; }\n}\n\n/* \u884C\u5185\u8BA1\u6570\u7B5B\u9009\u5668\uFF08\u53F0\u8D26\u5DE5\u5177\u680F\uFF09 */\n.q-count-filters {\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-3);\n  flex-wrap: wrap;\n}\n.q-count-filter {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 4px 2px;\n  border: 0;\n  background: transparent;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n}\n.q-count-filter b { font-weight: 600; color: var(--q-text-1); font-variant-numeric: tabular-nums; }\n.q-count-filter[data-tone="danger"] b { color: var(--q-danger); }\n.q-count-filter[data-tone="warn"] b { color: var(--q-warning); }\n.q-count-filter[aria-pressed="true"] {\n  color: var(--q-brand-text);\n  border-bottom-color: var(--q-brand);\n}\n\n/* 7. Drawer & Modal */\n.q-scrim {\n  position: fixed;\n  top: var(--q-top-banner-h, 0px);\n  right: 0;\n  bottom: 0;\n  left: 0;\n  background: var(--q-scrim);\n  z-index: 1000;\n  animation: q-fade var(--q-dur-2) var(--q-ease);\n}\n.q-scrim--modal {\n  z-index: 1099;\n}\n.q-drawer {\n  position: fixed;\n  top: calc(var(--q-top-banner-h, 0px) + 8px);\n  right: 8px;\n  bottom: 8px;\n  width: var(--q-drawer-m);\n  max-width: calc(100vw - 24px);\n  background: var(--q-glass-bg);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-shadow-drawer);\n  display: flex;\n  flex-direction: column;\n  z-index: 1001;\n  will-change: transform, opacity;\n  animation: q-slide-in var(--q-dur-3) var(--q-ease);\n}\n.q-drawer--s { width: var(--q-drawer-s); }\n.q-drawer--m { width: var(--q-drawer-m); }\n.q-drawer--l { width: var(--q-drawer-l); }\n.q-drawer--xl { width: min(1040px, 76vw); }\n\n.q-drawer__head {\n  position: relative;\n  padding: 20px 24px 16px;\n  background-image: var(--q-glow-ambient);\n  border-bottom: 1px solid var(--q-line);\n}\n.q-drawer__eyebrow {\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  margin-bottom: 4px;\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n.q-drawer__title {\n  margin: 0;\n  font: 600 var(--q-fs-title)/24px var(--q-font);\n  color: var(--q-text-1);\n  padding-right: 72px;\n}\n.q-drawer__hold {\n  margin-top: 8px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.q-drawer__hold b { font-weight: 500; color: var(--q-text-1); }\n.q-drawer__tools {\n  position: absolute;\n  top: 16px;\n  right: 16px;\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n.q-drawer__body {\n  flex: 1;\n  overflow-y: auto;\n  padding: 24px;\n}\n.q-drawer__foot {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding: 12px 24px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-glass-bg);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border-bottom-left-radius: var(--q-radius-lg);\n  border-bottom-right-radius: var(--q-radius-lg);\n}\n\n.q-modal-wrap {\n  position: fixed;\n  top: var(--q-top-banner-h, 0px);\n  right: 0;\n  bottom: 0;\n  left: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  z-index: 1100;\n}\n.q-modal {\n  position: relative;\n  width: 400px;\n  max-width: calc(100vw - 32px);\n  max-height: calc(100vh - var(--q-top-banner-h, 0px) - 48px);\n  background: var(--q-glass-bg);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-1);\n  border-radius: var(--q-radius-lg);\n  box-shadow: var(--q-shadow-modal);\n  display: flex;\n  flex-direction: column;\n  z-index: 1101;\n  will-change: transform, opacity;\n  animation: q-zoom-in var(--q-dur-2) var(--q-ease);\n}\n.q-modal--m { width: 560px; }\n.q-modal--l { width: 720px; }\n.q-modal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 20px 24px 12px;\n  background-image: var(--q-glow-ambient);\n}\n.q-modal__title { margin: 0; font: 600 var(--q-fs-title)/24px var(--q-font); color: var(--q-text-1); }\n.q-modal__body { padding: 4px 24px 20px; overflow-y: auto; font: 400 var(--q-fs-read)/26px var(--q-font); color: var(--q-text-2); white-space: pre-wrap; }\n.q-modal__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 24px 20px; }\n\n@keyframes q-fade { from { opacity: 0; } to { opacity: 1; } }\n@keyframes q-slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }\n@keyframes q-zoom-in { from { transform: scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }\n\n/* 8. AttentionStrip / InlineNotice / Toast */\n.q-strip {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  min-height: 40px;\n  padding: 8px 16px;\n  margin-bottom: var(--q-space-4);\n  border: 0;\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  cursor: pointer;\n  text-align: left;\n  transition: background var(--q-dur-1) var(--q-ease);\n}\n.q-strip:hover { background: var(--q-surface-2); }\n.q-strip__go {\n  margin-left: auto;\n  color: var(--q-text-3);\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n.q-notice {\n  display: grid;\n  grid-template-columns: 1fr auto;\n  align-items: start;\n  gap: 12px;\n  padding: 12px 16px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  margin-bottom: var(--q-space-4);\n}\n.q-notice:has(> svg),\n.q-notice:has(> .q-notice__icon) {\n  grid-template-columns: 16px 1fr auto;\n}\n.q-notice__icon { margin-top: 3px; color: var(--q-text-2); }\n.q-notice[data-tone="danger"] { background: var(--q-danger-subtle); }\n.q-notice[data-tone="danger"] .q-notice__icon,\n.q-notice[data-tone="danger"] .q-notice__title { color: var(--q-danger); }\n.q-notice[data-tone="warn"] { background: var(--q-warning-subtle); }\n.q-notice[data-tone="warn"] .q-notice__icon,\n.q-notice[data-tone="warn"] .q-notice__title { color: var(--q-warning); }\n.q-notice[data-tone="brand"] { background: var(--q-brand-subtle); }\n.q-notice[data-tone="brand"] .q-notice__icon,\n.q-notice[data-tone="brand"] .q-notice__title { color: var(--q-brand-text); }\n.q-notice__title { font: 500 var(--q-fs-body)/22px var(--q-font); color: var(--q-text-1); }\n.q-notice__body { margin-top: 4px; font: 400 var(--q-fs-read)/26px var(--q-font); color: var(--q-text-1); white-space: pre-wrap; }\n\n.q-toast-stack {\n  position: fixed;\n  bottom: 24px;\n  left: 50%;\n  transform: translateX(-50%);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 1300;\n  pointer-events: none;\n}\n.q-toast {\n  pointer-events: auto;\n  min-width: 240px;\n  max-width: 480px;\n  padding: 10px 16px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-text-1);\n  color: var(--q-bg);\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  box-shadow: var(--q-shadow-pop);\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n.q-toast[data-tone="danger"] { background: var(--q-danger); color: var(--q-gray-0); }\n\n/* 9. MetricStrip\uFF08\u53D6\u4EE3\u4E03\u5F69\u9876\u7EBF KPI \u5361\uFF09 */\n.q-metrics {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));\n  gap: 12px 0;\n  padding: 4px 0 var(--q-space-5);\n}\n.q-metric {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 4px;\n  padding: 6px 24px;\n  border: 0;\n  border-left: 1px solid var(--q-line);\n  background: transparent;\n  cursor: pointer;\n  text-align: left;\n  font: inherit;\n  border-radius: 0;\n}\n.q-metric--static { cursor: default; }\n.q-metric:first-child { border-left: 0; padding-left: 0; }\n.q-metric__label { font: 400 var(--q-fs-body-sm)/20px var(--q-font); color: var(--q-text-2); }\n.q-metric__value {\n  font: 600 var(--q-fs-display)/36px var(--q-font);\n  color: var(--q-text-1);\n  font-variant-numeric: tabular-nums;\n}\n.q-metric[data-zero="true"] .q-metric__value { color: var(--q-text-3); }\n.q-metric[data-tone="danger"]:not([data-zero="true"]) .q-metric__value { color: var(--q-danger); }\n.q-metric[data-tone="warn"]:not([data-zero="true"]) .q-metric__value { color: var(--q-warning); }\n.q-metric:not(.q-metric--static):hover .q-metric__label { color: var(--q-text-1); }\n.q-metric[aria-pressed="true"] .q-metric__label { color: var(--q-brand-text); font-weight: 500; }\n.q-metric[aria-pressed="true"] .q-metric__value {\n  text-decoration: underline 2px var(--q-brand);\n  text-underline-offset: 6px;\n}\n.q-metric__sub { font: 400 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n\n/* 10. EmptyState & Skeleton */\n.q-empty {\n  display: grid;\n  justify-items: center;\n  gap: 8px;\n  padding: 56px 24px;\n  text-align: center;\n  color: var(--q-text-3);\n}\n.q-empty__title { font: 500 var(--q-fs-body)/22px var(--q-font); color: var(--q-text-1); }\n.q-empty__desc { font: 400 var(--q-fs-body-sm)/20px var(--q-font); color: var(--q-text-2); max-width: 420px; }\n.q-empty__actions { margin-top: 8px; display: flex; gap: 8px; }\n\n.q-skel,\n.q-skeleton {\n  background: var(--q-skeleton, var(--q-shimmer-grad));\n  background-size: 200% 100%;\n  animation: q-shimmer 1.4s linear infinite;\n  border-radius: var(--q-radius-xs);\n}\n@keyframes q-shimmer { to { background-position: -200% 0; } }\n\n/* 11. Timeline\uFF08\u6536\u6298\u6D41\u8F6C\u5386\u53F2\uFF0C\u5B8C\u6574\u663E\u793A\u610F\u89C1\u5168\u6587\uFF09 */\n.q-history { margin-top: var(--q-space-6); }\n.q-history__toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 0;\n  border: 0;\n  background: transparent;\n  font: 500 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n  cursor: pointer;\n}\n.q-history__toggle:hover { color: var(--q-text-1); }\n.q-tl { list-style: none; margin: 12px 0 0; padding: 0; }\n.q-tl__item {\n  position: relative;\n  display: grid;\n  grid-template-columns: 96px 1fr;\n  gap: 12px;\n  padding: 0 0 16px 16px;\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-2);\n}\n.q-tl__item::before {\n  content: "";\n  position: absolute;\n  left: 0;\n  top: 7px;\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--q-dot-done);\n}\n.q-tl__item::after {\n  content: "";\n  position: absolute;\n  left: 2.5px;\n  top: 17px;\n  bottom: 0;\n  width: 1px;\n  background: var(--q-line);\n}\n.q-tl__item:last-child::after { display: none; }\n.q-tl__item[data-tone="active"]::before { background: var(--q-dot-active); }\n.q-tl__item[data-tone="danger"]::before { background: var(--q-dot-danger); }\n.q-tl__item[data-tone="idle"]::before { background: var(--q-dot-idle); }\n.q-tl__time { color: var(--q-text-3); font-variant-numeric: tabular-nums; font-size: var(--q-fs-caption); }\n.q-tl__main b { font-weight: 500; color: var(--q-text-1); }\n.q-tl__comment {\n  grid-column: 2;\n  margin-top: 4px;\n  font: 400 var(--q-fs-read)/26px var(--q-font);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n}\n\n/* 12. Avatar / Switch / Dropzone\uFF08\u65E0\u865A\u7EBF\uFF09 / HelpTip / Diff */\n.q-avatar {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 32px;\n  height: 32px;\n  border-radius: 999px;\n  font: 600 var(--q-fs-body)/1 var(--q-font);\n  flex-shrink: 0;\n  user-select: none;\n}\n.q-avatar--employee { width: 40px; height: 40px; border-radius: 10px; font-size: var(--q-fs-title-sm); }\n.q-avatar--sm { width: 24px; height: 24px; border-radius: 6px; font-size: var(--q-fs-caption); }\n.q-avatar--employee.q-avatar--sm { width: 24px; height: 24px; border-radius: 6px; font-size: var(--q-fs-caption); }\n.q-avatar[data-slot="0"] { background: var(--q-av-bg-0); color: var(--q-av-fg-0); }\n.q-avatar[data-slot="1"] { background: var(--q-av-bg-1); color: var(--q-av-fg-1); }\n.q-avatar[data-slot="2"] { background: var(--q-av-bg-2); color: var(--q-av-fg-2); }\n.q-avatar[data-slot="3"] { background: var(--q-av-bg-3); color: var(--q-av-fg-3); }\n.q-avatar[data-slot="4"] { background: var(--q-av-bg-4); color: var(--q-av-fg-4); }\n.q-avatar[data-slot="5"] { background: var(--q-av-bg-5); color: var(--q-av-fg-5); }\n\n.q-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 28px;\n  height: 16px;\n  padding: 2px;\n  border: 0;\n  border-radius: 999px;\n  background: var(--q-gray-300);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background var(--q-dur-1) var(--q-ease);\n}\n.q-switch[aria-checked="true"] { background: var(--q-brand); }\n.q-switch__thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 999px;\n  background: var(--q-gray-0);\n  transition: transform var(--q-dur-1) var(--q-ease);\n}\n.q-switch[aria-checked="true"] .q-switch__thumb { transform: translateX(12px); }\n.q-switch[disabled] { opacity: 0.45; pointer-events: none; }\n\n.q-check {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  font: 400 var(--q-fs-body)/22px var(--q-font);\n  color: var(--q-text-1);\n  cursor: pointer;\n}\n.q-check input[type="checkbox"],\n.q-check input[type="radio"] {\n  width: 16px;\n  height: 16px;\n  margin: 0;\n  accent-color: var(--q-brand);\n}\n\n/* \u96F6\u865A\u7EBF\u62D6\u62FD\u4E0A\u4F20\u533A */\n.q-dropzone {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  padding: var(--q-space-4) var(--q-space-5);\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  border: 1px solid transparent;\n  cursor: pointer;\n  transition: background var(--q-dur-1) var(--q-ease), border-color var(--q-dur-1) var(--q-ease);\n}\n.q-dropzone:hover,\n.q-dropzone[data-drag="true"] {\n  background: var(--q-surface-2);\n  border-color: var(--q-brand);\n}\n\n.q-helptip {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  color: var(--q-text-3);\n  cursor: help;\n}\n.q-helptip__pop {\n  position: absolute;\n  left: 50%;\n  bottom: calc(100% + 8px);\n  transform: translateX(-50%);\n  width: max-content;\n  max-width: 280px;\n  padding: 8px 12px;\n  border-radius: var(--q-radius-md);\n  background: var(--q-glass-bg);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 1px solid var(--q-border-luminous);\n  color: var(--q-text-2);\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  box-shadow: var(--q-shadow-elevated);\n  z-index: 1250;\n  pointer-events: none;\n  white-space: normal;\n}\n\n/* \u667A\u80FD\u6DA6\u8272 / \u667A\u80FD\u6C47\u7F16 \u524D\u540E\u5BF9\u6BD4\u9762\u677F */\n.q-diff {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: var(--q-space-4);\n  padding: var(--q-space-4);\n  border-radius: var(--q-radius-md);\n  background: var(--q-surface-1);\n  margin: var(--q-space-3) 0;\n}\n@media (max-width: 760px) {\n  .q-diff { grid-template-columns: 1fr; }\n}\n.q-diff__col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }\n.q-diff__head { font: 500 var(--q-fs-caption)/18px var(--q-font); color: var(--q-text-3); }\n.q-diff__box {\n  padding: 12px;\n  border-radius: var(--q-radius-sm);\n  background: var(--q-bg);\n  font: 400 var(--q-fs-read)/26px var(--q-font);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  max-height: 280px;\n  overflow-y: auto;\n}\n.q-diff__box--new { background: var(--q-brand-subtle); }\n\n.q-drawer__body--flush {\n  padding: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  min-height: 0;\n}\n\n/* \u5168\u5E73\u53F0\u7EDF\u4E00\u6587\u6863\u9884\u89C8\u4E0E\u53D7\u63A7\u7F13\u51B2\u7F16\u8F91\u8868\u9762 */\n.q-doc-surface,\n.q-doc-surface__host,\n.q-doc-buffer {\n  flex: 1;\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-height: 480px;\n  background: var(--q-surface-1);\n  position: relative;\n  overflow: hidden;\n}\n\n.q-doc-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: var(--q-space-3);\n  min-height: 40px;\n  padding: 6px var(--q-space-4);\n  background: var(--q-surface-1);\n  border-bottom: 1px solid var(--q-line);\n  flex-shrink: 0;\n}\n\n.q-doc-bar__actions {\n  display: inline-flex;\n  align-items: center;\n  gap: var(--q-space-2);\n  flex-shrink: 0;\n}\n\n.q-doc-stage {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  position: relative;\n  background: var(--q-surface-1);\n}\n\n.q-doc-stage--image {\n  align-items: center;\n  justify-content: center;\n  padding: var(--q-space-5);\n  overflow: auto;\n}\n\n.q-doc-stage--scroll {\n  overflow: auto;\n  background: var(--q-bg);\n}\n\n.q-doc-stage--pages {\n  overflow: auto;\n  background: var(--q-surface-2);\n}\n\n.q-doc-pages {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: var(--q-space-5);\n  padding: var(--q-space-5) var(--q-space-4) var(--q-space-8);\n  min-height: 100%;\n}\n\n.q-doc-page-card {\n  margin: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: var(--q-space-2);\n  max-width: 100%;\n}\n\n.q-doc-page-img {\n  display: block;\n  width: 100%;\n  height: auto;\n  background: var(--q-gray-0);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-radius-xs);\n  box-shadow: var(--q-shadow-card);\n}\n\n.q-doc-page-no {\n  font: 400 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-3);\n  font-variant-numeric: tabular-nums;\n}\n\n.q-doc-zoom-meta {\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  color: var(--q-text-2);\n  font-variant-numeric: tabular-nums;\n  padding: 0 var(--q-space-1);\n}\n\n.q-doc-frame {\n  flex: 1;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: var(--q-bg);\n  transition: opacity var(--q-dur-2) var(--q-ease);\n}\n\n.q-doc-frame--loading {\n  opacity: 0.04;\n}\n\n.q-doc-frame--ready {\n  opacity: 1;\n}\n\n.q-doc-skel {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: var(--q-space-6);\n  font: 400 var(--q-fs-body-sm)/20px var(--q-font);\n  color: var(--q-text-3);\n  background: var(--q-surface-1);\n  background-image: var(--q-shimmer-grad);\n  background-size: 240% 100%;\n  pointer-events: none;\n  z-index: 1;\n}\n\n.q-doc-image {\n  max-width: 100%;\n  max-height: 100%;\n  object-fit: contain;\n  border-radius: var(--q-radius-sm);\n  box-shadow: var(--q-shadow-card);\n}\n\n.q-doc-text {\n  margin: 0;\n  padding: var(--q-space-5);\n  font: 400 var(--q-fs-body-sm)/22px var(--q-font-mono);\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n';
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/officeBuffer.js
+// @dsh-web/ui/src/officeBuffer.js
 function extOfPath(nameOrPath) {
   const s = String(nameOrPath || "").trim();
   const base2 = s.split("/").pop() || s;
@@ -455,9 +458,9 @@ async function renderOfficeBufferPages(bytes, {
   };
 }
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/utils.js
+// @dsh-web/ui/src/utils.js
 var STYLE_EL_ID = "qingheng-ds-styles";
-var QINGHENG_STYLE_VERSION = "8";
+var QINGHENG_STYLE_VERSION = "9";
 var hostThemeObserverInstalled = false;
 function parseBgLuminance(rawBg) {
   const s = String(rawBg || "").trim();
@@ -818,7 +821,7 @@ function instanceApiUrl(apiPath) {
   return `${prefix}/${clean}`;
 }
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/components.jsx
+// @dsh-web/ui/src/components.jsx
 var import_react3 = __toESM(require("react"), 1);
 var import_react_dom = require("react-dom");
 var import_jsx_runtime = require("react/jsx-runtime");
@@ -1876,7 +1879,7 @@ function PolishDiffView({ originalText = "", suggestedText = "", title = "\u667A
   ] });
 }
 
-// ../../../../.gemini/antigravity/worktrees/f98ec4e4-2496-49ce-8fbf-16fbc5bd5991/swarm-ui-table-polisher-a7908b4c/deploy/instance/ui-kit/src/document.jsx
+// @dsh-web/ui/src/document.jsx
 var import_react4 = __toESM(require("react"), 1);
 var import_jsx_runtime2 = require("react/jsx-runtime");
 var UNIVER_EXTS = /* @__PURE__ */ new Set([".docx", ".xlsx", ".csv", ".tsv", ".univer"]);
@@ -2427,8 +2430,8 @@ var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u68
 var NS = "dsh-web-supervision";
 var PANEL_ID = "dsh-web-supervision/panel";
 var DICT = {
-  panel: "\u7763\u529E",
-  needLogin: "\u8BF7\u91CD\u65B0\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u7763\u529E\u5DE5\u4F5C\u53F0\u3002",
+  panel: "\u91CD\u70B9\u5DE5\u4F5C\u7763\u529E",
+  needLogin: "\u8BF7\u91CD\u65B0\u5B8C\u6210\u7EDF\u4E00\u8EAB\u4EFD\u8BA4\u8BC1\u540E\u518D\u8FDB\u5165\u91CD\u70B9\u5DE5\u4F5C\u7763\u529E\u3002",
   loginPlatform: "\u524D\u5F80\u767B\u5F55"
 };
 var LOCALE_MESSAGES = {
@@ -3716,7 +3719,7 @@ function computeRoleProfile(me) {
     ];
   } else if (isInspector) {
     homeView = "ledger";
-    homeTitle = "\u5168\u666F\u7763\u529E\u53F0";
+    homeTitle = "\u91CD\u70B9\u5DE5\u4F5C\u7763\u529E";
     patrolViews = [
       { value: "ledger", label: "\u5168\u666F\u53F0\u8D26", testId: "sup-view-ledger" },
       { value: "cockpit", label: "\u6307\u6325\u9A7E\u9A76\u8231", testId: "sup-view-cockpit" }
@@ -91026,6 +91029,60 @@ function CandidateList({
 
 // src/features/create-import/ImportDrawer.jsx
 var import_jsx_runtime52 = require("react/jsx-runtime");
+var LIB_IMPORT_EXTS = [".doc", ".docx", ".pdf", ".ofd", ".txt", ".md", ".xlsx", ".xlsm"];
+var LIB_HIDDEN_SEGMENTS = /* @__PURE__ */ new Set([".trash", ".Trash", "\u56DE\u6536\u7AD9", "__MACOSX", ".ipynb_checkpoints"]);
+function isSupportedLibImportFile(name) {
+  const low = String(name || "").trim().toLowerCase();
+  return Boolean(low) && LIB_IMPORT_EXTS.some((ext) => low.endsWith(ext));
+}
+function isHiddenLibPath(rawPath, name) {
+  if (!name || name.startsWith(".") || name === "\u56DE\u6536\u7AD9") return true;
+  return String(rawPath || "").replace(/\\/g, "/").split("/").filter(Boolean).some((seg) => seg.startsWith(".") || LIB_HIDDEN_SEGMENTS.has(seg));
+}
+function collectLibraryImportFiles(payload) {
+  const seen = /* @__PURE__ */ new Set();
+  const out2 = [];
+  const pushItem = (item) => {
+    if (!item || typeof item !== "object") return;
+    const rawPath = String(item.path ?? item.relPath ?? item.rel_path ?? item.name ?? "").trim();
+    const segs = rawPath.replace(/\\/g, "/").replace(/\/+$/, "").split("/").filter(Boolean);
+    const name = String(item.name || segs[segs.length - 1] || "").trim();
+    if (!rawPath || isHiddenLibPath(rawPath, name)) return;
+    const kind = String(item.type ?? item.kind ?? "").toLowerCase();
+    const isDir = Boolean(
+      item.isDir === true || item.is_dir === true || item.isDirectory === true || kind === "dir" || kind === "directory" || kind === "folder" || Array.isArray(item.children)
+    );
+    if (isDir) {
+      for (const child of item.children || []) pushItem(child);
+      return;
+    }
+    if (!isSupportedLibImportFile(name) || seen.has(rawPath)) return;
+    seen.add(rawPath);
+    out2.push({
+      path: rawPath,
+      name,
+      size: Number(item.size ?? item.bytes ?? 0) || 0,
+      mtime: Number(item.mtime ?? item.updatedAt ?? 0) || 0
+    });
+  };
+  if (Array.isArray(payload?.flatFiles) && payload.flatFiles.length > 0) {
+    for (const f of payload.flatFiles) pushItem(f);
+  } else {
+    const roots2 = Array.isArray(payload) ? payload : payload?.tree || payload?.items || payload?.entries || payload?.files || [];
+    for (const node of Array.isArray(roots2) ? roots2 : [roots2]) pushItem(node);
+  }
+  return out2.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.path.localeCompare(b.path, "zh-CN"));
+}
+function inferImportMimeType(fileName) {
+  const low = String(fileName || "").toLowerCase();
+  if (low.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (low.endsWith(".doc")) return "application/msword";
+  if (low.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (low.endsWith(".xlsm")) return "application/vnd.ms-excel.sheet.macroEnabled.12";
+  if (low.endsWith(".pdf")) return "application/pdf";
+  if (low.endsWith(".md") || low.endsWith(".txt")) return "text/plain";
+  return "application/octet-stream";
+}
 function ImportDrawer({
   open,
   initialImportId,
@@ -91049,9 +91106,16 @@ function ImportDrawer({
   const [inputMode, setInputMode] = (0, import_react55.useState)(
     () => initialMinutesText || fromScenarioIntent ? "text" : "file"
   );
-  const [minutesTitle, setMinutesTitle] = (0, import_react55.useState)(initialMinutesTitle || "\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F");
+  const [minutesTitle, setMinutesTitle] = (0, import_react55.useState)(initialMinutesTitle || "\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F");
   const [minutesText, setMinutesText] = (0, import_react55.useState)(initialMinutesText || "");
   const autoIntentSubmittedRef = (0, import_react55.useRef)(false);
+  const [libPickerOpen, setLibPickerOpen] = (0, import_react55.useState)(false);
+  const [libLoading, setLibLoading] = (0, import_react55.useState)(false);
+  const [libDownloading, setLibDownloading] = (0, import_react55.useState)(false);
+  const [libErr, setLibErr] = (0, import_react55.useState)("");
+  const [libQuery, setLibQuery] = (0, import_react55.useState)("");
+  const [libFiles, setLibFiles] = (0, import_react55.useState)([]);
+  const [selectedLibPath, setSelectedLibPath] = (0, import_react55.useState)("");
   (0, import_react55.useEffect)(() => {
     if (initialMinutesText) {
       setInputMode("text");
@@ -91207,7 +91271,7 @@ function ImportDrawer({
         body: {
           category_id: Number(effCat),
           text: cleanBody,
-          filename: `${String(minutesTitle || "\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F").trim()}.md`
+          filename: `${String(minutesTitle || "\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F").trim()}.md`
         }
       });
       createdId = res.id;
@@ -91321,13 +91385,74 @@ function ImportDrawer({
       setConfirmBusy(false);
     }
   };
+  const openLibraryPicker = async () => {
+    if (!categoryId) {
+      toast?.("\u8BF7\u5148\u9009\u62E9\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", "danger");
+      return;
+    }
+    setLibPickerOpen(true);
+    setLibLoading(true);
+    setLibErr("");
+    setLibQuery("");
+    setSelectedLibPath("");
+    try {
+      const res = await fetch(instanceApiUrl("api/dsh-web-library/tree"), {
+        credentials: "same-origin"
+      });
+      if (!res.ok) {
+        throw new Error(`\u8BFB\u53D6\u4E2A\u4EBA\u8D44\u6599\u5E93\u5931\u8D25\uFF08HTTP ${res.status}\uFF09`);
+      }
+      const data = await res.json();
+      const items = collectLibraryImportFiles(data);
+      setLibFiles(items);
+      if (items.length > 0) {
+        setSelectedLibPath(items[0].path);
+      }
+    } catch (err) {
+      setLibErr(err?.message || "\u4E2A\u4EBA\u8D44\u6599\u5E93\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u6539\u7528\u672C\u5730\u4E0A\u4F20");
+    } finally {
+      setLibLoading(false);
+    }
+  };
+  const handleConfirmLibraryPick = async (overrideItem = null) => {
+    const target = overrideItem || libFiles.find((f) => f.path === selectedLibPath);
+    if (!target) return;
+    setLibDownloading(true);
+    setLibErr("");
+    try {
+      const dlUrl = instanceApiUrl(
+        `api/dsh-web-library/download?path=${encodeURIComponent(target.path)}`
+      );
+      const res = await fetch(dlUrl, { credentials: "same-origin" });
+      if (!res.ok) {
+        throw new Error(`\u4E0B\u8F7D\u8D44\u6599\u5E93\u6587\u4EF6\u5931\u8D25\uFF08HTTP ${res.status}\uFF09`);
+      }
+      const buf = await res.arrayBuffer();
+      const file = new File([buf], target.name, {
+        type: inferImportMimeType(target.name)
+      });
+      setLibPickerOpen(false);
+      await handleUpload([file]);
+    } catch (err) {
+      setLibErr(err?.message || "\u8BFB\u53D6\u6240\u9009\u8D44\u6599\u5E93\u6587\u4EF6\u5931\u8D25");
+    } finally {
+      setLibDownloading(false);
+    }
+  };
+  const filteredLibFiles = (0, import_react55.useMemo)(() => {
+    const q = String(libQuery || "").trim().toLowerCase();
+    if (!q) return libFiles;
+    return libFiles.filter(
+      (item) => item.name.toLowerCase().includes(q) || item.path.toLowerCase().includes(q)
+    );
+  }, [libFiles, libQuery]);
   const activeCat = enabledCats.find((c) => String(c.id) === String(categoryId)) || {};
   const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
   const showLeadLeader = activeCat.config?.fields?.lead_leader !== false;
   const previewText = importMeta?.text || importMeta?.normalized?.text || minutesText || "";
   const effectiveDictItems = importMeta?.dict_items || dictItems || [];
   const anyFooterBusy = draftBusy || discardBusy || confirmBusy || extractBusy || uploading;
-  return /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(
     Drawer,
     {
       open,
@@ -91383,191 +91508,333 @@ function ImportDrawer({
           }
         )
       ] }) : /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Button, { variant: "ghost", onClick: onClose, children: "\u5173\u95ED" }),
-      children: /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
-        fromScenarioIntent ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(InlineNotice, { tone: "brand", title: "\u5DF2\u63A5\u6536\u300C\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u300D\u63A8\u9001\u5B9A\u7A3F", testId: "sup-import-intent-banner", children: "\u5DF2\u81EA\u52A8\u586B\u5165\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u539F\u6587\u5E76\u8FDB\u5165\u7EAA\u8981\u667A\u80FD\u8BC6\u6587\u7ACB\u9879\uFF0C\u8BF7\u6838\u5BF9\u63D0\u53D6\u7ED3\u679C\u5E76\u786E\u8BA4\u4E3B\u529E\u5F52\u53E3\u90E8\u95E8\u540E\u53D1\u5E03\u3002" }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-kv-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-            Combobox,
-            {
-              disabled: Boolean(importId),
-              value: categoryId,
-              onChange: setCategoryId,
-              options: enabledCats.map((c) => ({ value: String(c.id), label: c.name })),
-              testId: "sup-import-cat"
-            }
-          ) }),
-          showIssueLeader ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Field, { label: "\u6279\u6B21\u9ED8\u8BA4\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u9ED8\u8BA4\u4E3B\u8981\u8D1F\u8D23\u4EBA\uFF0C\u53EF\u4FEE\u6539\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-            SerialLeaderPicker,
-            {
-              users: personList,
-              value: issueLeaders,
-              onChange: (v) => {
-                setIssueCustom(true);
-                setIssueLeaders(v);
-                setCandidates(
-                  (prev) => prev.map(
-                    (c) => c._issue_custom ? c : { ...c, issue_leaders: [...v] }
-                  )
-                );
-                setDirty(true);
-              },
-              placeholder: "\u9009\u62E9\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC",
-              testId: "sup-import-issue-leaders"
-            }
-          ) }) : null
-        ] }),
-        !importId ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(import_jsx_runtime52.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-              Segmented,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+          fromScenarioIntent ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(InlineNotice, { tone: "brand", title: "\u5DF2\u8F7D\u5165\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u6B63\u6587", testId: "sup-import-intent-banner", children: "\u5DF2\u81EA\u52A8\u586B\u5165\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u539F\u6587\u5E76\u8FDB\u5165\u7EAA\u8981\u667A\u80FD\u8BC6\u6587\u7ACB\u9879\uFF0C\u8BF7\u6838\u5BF9\u63D0\u53D6\u7ED3\u679C\u5E76\u786E\u8BA4\u4E3B\u529E\u5F52\u53E3\u90E8\u95E8\u540E\u53D1\u5E03\u3002" }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-kv-grid", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Field, { label: "\u5BFC\u5165\u76EE\u6807\u4EFB\u52A1\u7C7B\u522B", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+              Combobox,
               {
-                items: [
-                  { value: "file", label: "\u4E0A\u4F20\u516C\u6587 / \u53F0\u8D26\u6587\u4EF6" },
-                  { value: "text", label: "\u7EAA\u8981\u539F\u6587\u8BC6\u6587\u7ACB\u9879" }
-                ],
-                value: inputMode,
-                onChange: setInputMode,
-                testId: "sup-import-mode-switch"
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-subtle", children: "\u652F\u6301\u7535\u5B50\u516C\u6587 .doc / .docx / .pdf / .ofd\u3001\u626B\u63CF\u4EF6 PDF \u89C6\u89C9 OCR \u515C\u5E95\u4E0E Excel \u53F0\u8D26" })
-          ] }),
-          inputMode === "file" ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-            FileDropzone,
-            {
-              label: uploading ? "\u6B63\u5728\u4E0A\u4F20\u5E76\u89E3\u6790\u6587\u6863\uFF08\u542B\u626B\u63CF\u4EF6/OFD \u8BC6\u522B\uFF09\u2026" : "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08.doc / .docx / .pdf / .ofd\uFF09\u6216\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF09",
-              hint: "\u7535\u5B50\u516C\u6587\u4E0E\u626B\u63CF\u4EF6\u81EA\u52A8\u8C03\u7528\u5E73\u53F0\u5F00\u653E\u6587\u6863/\u89C6\u89C9 OCR \u670D\u52A1\u53BB\u566A\u63D0\u53D6\u539F\u6587\uFF1BExcel \u53F0\u8D26\u81EA\u52A8\u8BC6\u522B\u8868\u5934",
-              accept: ".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm",
-              disabled: uploading || extractBusy,
-              onFiles: handleUpload,
-              testId: "sup-import-dropzone"
-            }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-section-card", "data-testid": "sup-import-minutes-panel", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Field, { label: "\u7EAA\u8981\u6765\u6E90\u6807\u9898", children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-              Input,
-              {
-                value: minutesTitle,
-                onChange: (e2) => setMinutesTitle(e2.target.value),
-                placeholder: "\u5982\uFF1A\u516C\u53F8\u7B2C 12 \u5468\u5468\u4F8B\u4F1A\u7EAA\u8981\u5B9A\u7A3F",
-                "data-testid": "sup-import-minutes-title"
+                disabled: Boolean(importId),
+                value: categoryId,
+                onChange: setCategoryId,
+                options: enabledCats.map((c) => ({ value: String(c.id), label: c.name })),
+                testId: "sup-import-cat"
               }
             ) }),
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-              Field,
+            showIssueLeader ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Field, { label: "\u6279\u6B21\u9ED8\u8BA4\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC\uFF08\u9ED8\u8BA4\u4E3B\u8981\u8D1F\u8D23\u4EBA\uFF0C\u53EF\u4FEE\u6539\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+              SerialLeaderPicker,
               {
-                label: "\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u5168\u6587",
-                required: true,
-                hint: "\u652F\u6301\u4ECE\u300C\u667A\u80FD\u4F1A\u8BAE\u7EAA\u8981\u300D\u4E00\u952E\u63A8\u9001\u5E26\u5165\u6216\u76F4\u63A5\u7C98\u8D34\u7EAA\u8981\u5B9A\u7A3F\u5168\u6587\uFF0C\u7CFB\u7EDF\u5C06\u4E00\u5B57\u4E0D\u843D\u62C6\u5206\u5019\u9009\u7763\u529E\u4E8B\u9879",
-                children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-                  Textarea,
+                users: personList,
+                value: issueLeaders,
+                onChange: (v) => {
+                  setIssueCustom(true);
+                  setIssueLeaders(v);
+                  setCandidates(
+                    (prev) => prev.map(
+                      (c) => c._issue_custom ? c : { ...c, issue_leaders: [...v] }
+                    )
+                  );
+                  setDirty(true);
+                },
+                placeholder: "\u9009\u62E9\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC",
+                testId: "sup-import-issue-leaders"
+              }
+            ) }) : null
+          ] }),
+          !importId ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(import_jsx_runtime52.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Segmented,
+                {
+                  items: [
+                    { value: "file", label: "\u4E0A\u4F20\u516C\u6587 / \u53F0\u8D26\u6587\u4EF6" },
+                    { value: "text", label: "\u7EAA\u8981\u539F\u6587\u8BC6\u6587\u7ACB\u9879" }
+                  ],
+                  value: inputMode,
+                  onChange: setInputMode,
+                  testId: "sup-import-mode-switch"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-subtle", children: "\u652F\u6301\u7535\u5B50\u516C\u6587 .doc / .docx / .pdf / .ofd\u3001\u626B\u63CF\u4EF6 PDF \u89C6\u89C9 OCR \u515C\u5E95\u4E0E Excel \u53F0\u8D26" })
+            ] }),
+            inputMode === "file" ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                FileDropzone,
+                {
+                  label: uploading ? "\u6B63\u5728\u4E0A\u4F20\u5E76\u89E3\u6790\u6587\u6863\uFF08\u542B\u626B\u63CF\u4EF6/OFD \u8BC6\u522B\uFF09\u2026" : "\u4E0A\u4F20\u4F1A\u8BAE\u7EAA\u8981\uFF08.doc / .docx / .pdf / .ofd\uFF09\u6216\u7763\u529E\u53F0\u8D26\uFF08.xlsx\uFF09",
+                  hint: "\u7535\u5B50\u516C\u6587\u4E0E\u626B\u63CF\u4EF6\u81EA\u52A8\u8C03\u7528\u5E73\u53F0\u5F00\u653E\u6587\u6863/\u89C6\u89C9 OCR \u670D\u52A1\u53BB\u566A\u63D0\u53D6\u539F\u6587\uFF1BExcel \u53F0\u8D26\u81EA\u52A8\u8BC6\u522B\u8868\u5934",
+                  accept: ".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm",
+                  disabled: uploading || extractBusy,
+                  onFiles: handleUpload,
+                  testId: "sup-import-dropzone"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-subtle", children: "\u4E5F\u53EF\u76F4\u63A5\u4ECE\u4E2A\u4EBA\u8D44\u6599\u5E93\u9009\u53D6\u5DF2\u4FDD\u5B58\u7684\u4F1A\u8BAE\u7EAA\u8981\uFF08.docx / .md / .pdf\uFF09\u6216 Excel \u53F0\u8D26" }),
+                /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                  Button,
                   {
-                    mode: "read",
-                    value: minutesText,
-                    onChange: (e2) => setMinutesText(e2.target.value),
-                    placeholder: "\u7C98\u8D34\u4F1A\u8BAE\u7EAA\u8981\u5168\u6587\uFF08\u5982\uFF1A\u4F1A\u8BAE\u5F3A\u8C03\uFF0C\u4E00\u662F\u2026\u4E8C\u662F\u2026\uFF09",
-                    "data-testid": "sup-import-minutes-text"
+                    size: "sm",
+                    variant: "secondary",
+                    icon: "fileText",
+                    disabled: uploading || extractBusy,
+                    onClick: openLibraryPicker,
+                    "data-testid": "sup-import-from-library-btn",
+                    children: "\u4ECE\u4E2A\u4EBA\u8D44\u6599\u5E93\u9009\u62E9"
                   }
                 )
-              }
-            )
-          ] })
-        ] }) : null,
-        extractBusy ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-branch-card", "data-testid": "sup-import-extracting", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-spin", "aria-hidden": "true" }),
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { style: { fontWeight: 600 }, children: "\u6B63\u5728\u667A\u80FD\u8BC6\u522B\u7763\u529E\u4E8B\u9879\u2026" }),
-              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { className: "q-subtle", children: "\u7CFB\u7EDF\u5DF2\u5265\u79BB\u975E\u6587\u672C\u566A\u97F3\uFF0C\u6B63\u5728\u5BF9\u7167\u4E00\u4E8C\u4E09\u7EA7\u6807\u51C6\u5206\u7C7B\u8BCD\u5E93\u4E0E\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8\u539F\u539F\u672C\u672C\u63D0\u53D6\u4E8B\u9879\uFF0C\u8BF7\u7A0D\u5019" })
+              ] })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-section-card", "data-testid": "sup-import-minutes-panel", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(Field, { label: "\u7EAA\u8981\u6765\u6E90\u6807\u9898", children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Input,
+                {
+                  value: minutesTitle,
+                  onChange: (e2) => setMinutesTitle(e2.target.value),
+                  placeholder: "\u5982\uFF1A\u516C\u53F8\u7B2C 12 \u5468\u5468\u4F8B\u4F1A\u7EAA\u8981\u5B9A\u7A3F",
+                  "data-testid": "sup-import-minutes-title"
+                }
+              ) }),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Field,
+                {
+                  label: "\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u5168\u6587",
+                  required: true,
+                  hint: "\u76F4\u63A5\u7C98\u8D34\u4F1A\u8BAE\u7EAA\u8981\u5B9A\u7A3F\u5168\u6587\uFF0C\u7CFB\u7EDF\u5C06\u4E00\u5B57\u4E0D\u843D\u62C6\u5206\u5019\u9009\u7763\u529E\u4E8B\u9879",
+                  children: /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                    Textarea,
+                    {
+                      mode: "read",
+                      value: minutesText,
+                      onChange: (e2) => setMinutesText(e2.target.value),
+                      placeholder: "\u7C98\u8D34\u4F1A\u8BAE\u7EAA\u8981\u5168\u6587\uFF08\u5982\uFF1A\u4F1A\u8BAE\u5F3A\u8C03\uFF0C\u4E00\u662F\u2026\u4E8C\u662F\u2026\uFF09",
+                      "data-testid": "sup-import-minutes-text"
+                    }
+                  )
+                }
+              )
             ] })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(TableSkeleton, { rows: 3 })
-        ] }) : null,
-        extractErr ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-          InlineNotice,
-          {
-            tone: "danger",
-            title: "\u667A\u80FD\u8BC6\u522B\u6216\u6587\u6863\u89E3\u6790\u672A\u80FD\u5B8C\u6210",
-            action: importId ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "secondary",
-                busy: extractBusy,
-                onClick: () => runAiExtract(importId),
-                "data-testid": "sup-import-ai-extract",
-                children: "\u91CD\u65B0\u8BC6\u522B"
-              }
-            ) : null,
-            children: extractErr
-          }
-        ) : null,
-        importId && !extractBusy && candidates.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-branch-card", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { style: { fontWeight: 600 }, children: "\u539F\u6587\u5185\u5BB9\u9884\u89C8" }),
-              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { className: "q-subtle", children: "\u5C1A\u672A\u8BC6\u522B\u51FA\u5019\u9009\u5DE5\u4F5C\u4E8B\u9879\uFF0C\u53EF\u6838\u67E5\u539F\u6587\u6216\u70B9\u51FB\u53F3\u4FA7\u91CD\u65B0\u8BC6\u522B" })
+          ] }) : null,
+          extractBusy ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-branch-card", "data-testid": "sup-import-extracting", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-spin", "aria-hidden": "true" }),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { style: { fontWeight: 600 }, children: "\u6B63\u5728\u667A\u80FD\u8BC6\u522B\u7763\u529E\u4E8B\u9879\u2026" }),
+                /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { className: "q-subtle", children: "\u7CFB\u7EDF\u5DF2\u5265\u79BB\u975E\u6587\u672C\u566A\u97F3\uFF0C\u6B63\u5728\u5BF9\u7167\u4E00\u4E8C\u4E09\u7EA7\u6807\u51C6\u5206\u7C7B\u8BCD\u5E93\u4E0E\u4E1A\u52A1\u5F52\u53E3\u90E8\u95E8\u539F\u539F\u672C\u672C\u63D0\u53D6\u4E8B\u9879\uFF0C\u8BF7\u7A0D\u5019" })
+              ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-              Button,
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(TableSkeleton, { rows: 3 })
+          ] }) : null,
+          extractErr ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+            InlineNotice,
+            {
+              tone: "danger",
+              title: "\u667A\u80FD\u8BC6\u522B\u6216\u6587\u6863\u89E3\u6790\u672A\u80FD\u5B8C\u6210",
+              action: importId ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "secondary",
+                  busy: extractBusy,
+                  onClick: () => runAiExtract(importId),
+                  "data-testid": "sup-import-ai-extract",
+                  children: "\u91CD\u65B0\u8BC6\u522B"
+                }
+              ) : null,
+              children: extractErr
+            }
+          ) : null,
+          importId && !extractBusy && candidates.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { className: "sup-branch-card", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { style: { fontWeight: 600 }, children: "\u539F\u6587\u5185\u5BB9\u9884\u89C8" }),
+                /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("div", { className: "q-subtle", children: "\u5C1A\u672A\u8BC6\u522B\u51FA\u5019\u9009\u5DE5\u4F5C\u4E8B\u9879\uFF0C\u53EF\u6838\u67E5\u539F\u6587\u6216\u70B9\u51FB\u53F3\u4FA7\u91CD\u65B0\u8BC6\u522B" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Button,
+                {
+                  variant: "primary",
+                  busy: extractBusy,
+                  onClick: () => runAiExtract(importId),
+                  "data-testid": "sup-import-ai-extract",
+                  children: "\u91CD\u65B0\u8BC6\u522B"
+                }
+              )
+            ] }),
+            previewText ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+              "div",
               {
-                variant: "primary",
-                busy: extractBusy,
-                onClick: () => runAiExtract(importId),
-                "data-testid": "sup-import-ai-extract",
-                children: "\u91CD\u65B0\u8BC6\u522B"
+                className: "q-prose",
+                style: {
+                  maxHeight: 200,
+                  overflowY: "auto",
+                  padding: "10px 12px",
+                  background: "var(--q-bg)",
+                  borderRadius: "var(--q-r-md)"
+                },
+                "data-testid": "sup-import-preview-text",
+                children: previewText
+              }
+            ) : null
+          ] }) : null,
+          candidates.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(import_jsx_runtime52.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-section-title", children: `\u5019\u9009\u4E8B\u9879\u6838\u5BF9\u6E05\u5355 \xB7 ${candidates.length} \u6761` }),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "ghost",
+                  busy: extractBusy,
+                  onClick: () => runAiExtract(importId),
+                  children: "\u91CD\u65B0\u8BC6\u522B"
+                }
+              )
+            ] }),
+            confirmErr ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(InlineNotice, { tone: "danger", title: "\u5C1A\u672A\u6EE1\u8DB3\u53D1\u5E03\u6761\u4EF6", testId: "sup-import-confirm-error", children: confirmErr }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+              CandidateList,
+              {
+                candidates,
+                depts,
+                dictItems: effectiveDictItems,
+                personList,
+                showLeadLeader,
+                showIssueLeader,
+                forceExpandIdx,
+                onChange: (next) => {
+                  setCandidates(next);
+                  setConfirmErr(null);
+                  setDirty(true);
+                }
               }
             )
-          ] }),
-          previewText ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-            "div",
-            {
-              className: "q-prose",
-              style: {
-                maxHeight: 200,
-                overflowY: "auto",
-                padding: "10px 12px",
-                background: "var(--q-bg)",
-                borderRadius: "var(--q-r-md)"
-              },
-              "data-testid": "sup-import-preview-text",
-              children: previewText
-            }
-          ) : null
-        ] }) : null,
-        candidates.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(import_jsx_runtime52.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)("span", { className: "q-section-title", children: `\u5019\u9009\u4E8B\u9879\u6838\u5BF9\u6E05\u5355 \xB7 ${candidates.length} \u6761` }),
-            /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "ghost",
-                busy: extractBusy,
-                onClick: () => runAiExtract(importId),
-                children: "\u91CD\u65B0\u8BC6\u522B"
-              }
-            )
-          ] }),
-          confirmErr ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(InlineNotice, { tone: "danger", title: "\u5C1A\u672A\u6EE1\u8DB3\u53D1\u5E03\u6761\u4EF6", testId: "sup-import-confirm-error", children: confirmErr }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
-            CandidateList,
-            {
-              candidates,
-              depts,
-              dictItems: effectiveDictItems,
-              personList,
-              showLeadLeader,
-              showIssueLeader,
-              forceExpandIdx,
-              onChange: (next) => {
-                setCandidates(next);
-                setConfirmErr(null);
-                setDirty(true);
-              }
-            }
-          )
-        ] }) : null
-      ] })
+          ] }) : null
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+          Modal,
+          {
+            open: libPickerOpen,
+            size: "m",
+            title: "\u4ECE\u4E2A\u4EBA\u8D44\u6599\u5E93\u9009\u62E9\u7EAA\u8981\u6216\u53F0\u8D26",
+            onClose: () => {
+              if (!libDownloading) setLibPickerOpen(false);
+            },
+            testId: "sup-import-library-modal",
+            footer: /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(import_jsx_runtime52.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Button,
+                {
+                  variant: "ghost",
+                  disabled: libDownloading,
+                  onClick: () => setLibPickerOpen(false),
+                  children: "\u53D6\u6D88"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Button,
+                {
+                  variant: "primary",
+                  busy: libDownloading,
+                  disabled: libLoading || !selectedLibPath,
+                  onClick: () => handleConfirmLibraryPick(),
+                  "data-testid": "sup-import-library-confirm",
+                  children: "\u5BFC\u5165\u6240\u9009\u6587\u4EF6"
+                }
+              )
+            ] }),
+            children: /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                Input,
+                {
+                  value: libQuery,
+                  onChange: (e2) => setLibQuery(e2.target.value),
+                  placeholder: "\u641C\u7D22\u8D44\u6599\u5E93\u6587\u4EF6\u540D\u6216\u76EE\u5F55\uFF08\u652F\u6301 .docx / .pdf / .ofd / .md / .xlsx\uFF09",
+                  "data-testid": "sup-import-library-search"
+                }
+              ),
+              libErr ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(InlineNotice, { tone: "danger", title: "\u8BFB\u53D6\u8D44\u6599\u5E93\u5F02\u5E38", children: libErr }) : null,
+              libLoading ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(TableSkeleton, { rows: 4 }) : filteredLibFiles.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                EmptyState,
+                {
+                  icon: "folder",
+                  title: libFiles.length === 0 ? "\u4E2A\u4EBA\u8D44\u6599\u5E93\u6682\u65E0\u53EF\u5BFC\u5165\u7684\u7EAA\u8981\u6216\u53F0\u8D26\u6587\u4EF6" : "\u6CA1\u6709\u5339\u914D\u7684\u6587\u4EF6",
+                  desc: "\u652F\u6301\u9009\u53D6 .doc / .docx / .pdf / .ofd / .txt / .md / .xlsx / .xlsm \u6587\u4EF6"
+                }
+              ) : /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                "div",
+                {
+                  style: {
+                    maxHeight: 340,
+                    overflowY: "auto",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4,
+                    padding: 6,
+                    border: "1px solid var(--q-line)",
+                    borderRadius: "var(--q-r-md)",
+                    background: "var(--q-bg)"
+                  },
+                  "data-testid": "sup-import-library-list",
+                  children: filteredLibFiles.map((item) => {
+                    const active = item.path === selectedLibPath;
+                    return /* @__PURE__ */ (0, import_jsx_runtime52.jsxs)(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => setSelectedLibPath(item.path),
+                        onDoubleClick: () => handleConfirmLibraryPick(item),
+                        style: {
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 12,
+                          width: "100%",
+                          padding: "8px 10px",
+                          textAlign: "left",
+                          borderRadius: "var(--q-r-sm)",
+                          border: active ? "1px solid var(--q-brand)" : "1px solid transparent",
+                          background: active ? "var(--q-brand-subtle)" : "transparent",
+                          color: "var(--q-text-1)",
+                          font: "inherit",
+                          cursor: "pointer"
+                        },
+                        "data-testid": "sup-import-library-row",
+                        children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                            "span",
+                            {
+                              style: {
+                                flex: 1,
+                                minWidth: 0,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                                fontWeight: active ? 600 : 400
+                              },
+                              title: item.path,
+                              children: item.path
+                            }
+                          ),
+                          /* @__PURE__ */ (0, import_jsx_runtime52.jsx)(
+                            "span",
+                            {
+                              className: "q-subtle",
+                              style: { flex: "none", whiteSpace: "nowrap" },
+                              children: formatBytes2(item.size)
+                            }
+                          )
+                        ]
+                      },
+                      item.path
+                    );
+                  })
+                }
+              )
+            ] })
+          }
+        )
+      ]
     }
   );
 }
@@ -92440,7 +92707,7 @@ var SUBVIEW_TITLES = {
   manage: "\u7EC4\u7EC7\u4E0E\u6743\u9650"
 };
 var PATROL_TITLES = {
-  ledger: "\u5168\u666F\u7763\u529E\u53F0",
+  ledger: "\u91CD\u70B9\u5DE5\u4F5C\u7763\u529E",
   cockpit: "\u6307\u6325\u9A7E\u9A76\u8231",
   manage: "\u7EC4\u7EC7\u4E0E\u6743\u9650"
 };

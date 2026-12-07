@@ -27,7 +27,7 @@ COMPOSE_FILES = [
 SCENARIO_ENV = {
     "DSH_SEED_SERVICES":
         '[{"name":"supervision","url":"http://supervision:8000",'
-        '"token":"e2e-supervision-token","title":"督办"}]',
+        '"token":"e2e-supervision-token","title":"重点工作督办"}]',
     "DSH_SUPERVISION_TEST_HOOKS": "1",
     "DSH_SUPERVISION_API_TOKEN": "e2e-supervision-token",
 }

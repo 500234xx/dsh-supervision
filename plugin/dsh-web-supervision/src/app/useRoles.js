@@ -56,7 +56,7 @@ function computeRoleProfile(me) {
         ];
     } else if (isInspector) {
         homeView = 'ledger';
-        homeTitle = '全景督办台';
+        homeTitle = '重点工作督办';
         patrolViews = [
             { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
             { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },

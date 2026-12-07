@@ -17,7 +17,9 @@ def declare_supervision(session):
 
 
 SUP_CLICK = (
-    'button:has-text("督办"), [role="button"]:has-text("督办"),'
+    'button:has-text("重点工作督办"), [role="button"]:has-text("重点工作督办"),'
+    ' a:has-text("重点工作督办"), [class*=panelRow]:has-text("重点工作督办"),'
+    ' button:has-text("督办"), [role="button"]:has-text("督办"),'
     ' a:has-text("督办"), [class*=panelRow]:has-text("督办"),'
     ' button:has-text("Supervision"),'
     ' [role="button"]:has-text("Supervision"),'

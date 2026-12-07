@@ -1,13 +1,16 @@
-// 纪要智能识文立项与台账导入抽屉：支持 .doc/.docx/.pdf/.ofd（含扫描件 OCR 兜底）、Excel 台账及跨场景「智能会议纪要」定稿一键接收立项
+// 纪要智能识文立项与台账导入抽屉：支持 .doc/.docx/.pdf/.ofd（含扫描件 OCR 兜底）、Excel 台账及从个人资料库一键选件导入
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Button,
     Combobox,
     Drawer,
+    EmptyState,
     Field,
     FileDropzone,
     InlineNotice,
     Input,
+    instanceApiUrl,
+    Modal,
     Segmented,
     TableSkeleton,
     Textarea,
@@ -15,9 +18,80 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
-import { extractUnresolvedDepts } from '../../lib/helpers.js';
+import { extractUnresolvedDepts, formatBytes } from '../../lib/helpers.js';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CandidateList } from './CandidateList.jsx';
+
+const LIB_IMPORT_EXTS = ['.doc', '.docx', '.pdf', '.ofd', '.txt', '.md', '.xlsx', '.xlsm'];
+const LIB_HIDDEN_SEGMENTS = new Set(['.trash', '.Trash', '回收站', '__MACOSX', '.ipynb_checkpoints']);
+
+function isSupportedLibImportFile(name) {
+    const low = String(name || '').trim().toLowerCase();
+    return Boolean(low) && LIB_IMPORT_EXTS.some((ext) => low.endsWith(ext));
+}
+
+function isHiddenLibPath(rawPath, name) {
+    if (!name || name.startsWith('.') || name === '回收站') return true;
+    return String(rawPath || '')
+        .replace(/\\/g, '/')
+        .split('/')
+        .filter(Boolean)
+        .some((seg) => seg.startsWith('.') || LIB_HIDDEN_SEGMENTS.has(seg));
+}
+
+function collectLibraryImportFiles(payload) {
+    const seen = new Set();
+    const out = [];
+    const pushItem = (item) => {
+        if (!item || typeof item !== 'object') return;
+        const rawPath = String(item.path ?? item.relPath ?? item.rel_path ?? item.name ?? '').trim();
+        const segs = rawPath.replace(/\\/g, '/').replace(/\/+$/, '').split('/').filter(Boolean);
+        const name = String(item.name || segs[segs.length - 1] || '').trim();
+        if (!rawPath || isHiddenLibPath(rawPath, name)) return;
+        const kind = String(item.type ?? item.kind ?? '').toLowerCase();
+        const isDir = Boolean(
+            item.isDir === true ||
+                item.is_dir === true ||
+                item.isDirectory === true ||
+                kind === 'dir' ||
+                kind === 'directory' ||
+                kind === 'folder' ||
+                Array.isArray(item.children),
+        );
+        if (isDir) {
+            for (const child of item.children || []) pushItem(child);
+            return;
+        }
+        if (!isSupportedLibImportFile(name) || seen.has(rawPath)) return;
+        seen.add(rawPath);
+        out.push({
+            path: rawPath,
+            name,
+            size: Number(item.size ?? item.bytes ?? 0) || 0,
+            mtime: Number(item.mtime ?? item.updatedAt ?? 0) || 0,
+        });
+    };
+    if (Array.isArray(payload?.flatFiles) && payload.flatFiles.length > 0) {
+        for (const f of payload.flatFiles) pushItem(f);
+    } else {
+        const roots = Array.isArray(payload)
+            ? payload
+            : payload?.tree || payload?.items || payload?.entries || payload?.files || [];
+        for (const node of Array.isArray(roots) ? roots : [roots]) pushItem(node);
+    }
+    return out.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.path.localeCompare(b.path, 'zh-CN'));
+}
+
+function inferImportMimeType(fileName) {
+    const low = String(fileName || '').toLowerCase();
+    if (low.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (low.endsWith('.doc')) return 'application/msword';
+    if (low.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (low.endsWith('.xlsm')) return 'application/vnd.ms-excel.sheet.macroEnabled.12';
+    if (low.endsWith('.pdf')) return 'application/pdf';
+    if (low.endsWith('.md') || low.endsWith('.txt')) return 'text/plain';
+    return 'application/octet-stream';
+}
 
 export function ImportDrawer({
     open,
@@ -44,9 +118,17 @@ export function ImportDrawer({
     const [inputMode, setInputMode] = useState(() =>
         initialMinutesText || fromScenarioIntent ? 'text' : 'file',
     );
-    const [minutesTitle, setMinutesTitle] = useState(initialMinutesTitle || '智能会议纪要定稿');
+    const [minutesTitle, setMinutesTitle] = useState(initialMinutesTitle || '会议纪要定稿');
     const [minutesText, setMinutesText] = useState(initialMinutesText || '');
     const autoIntentSubmittedRef = useRef(false);
+
+    const [libPickerOpen, setLibPickerOpen] = useState(false);
+    const [libLoading, setLibLoading] = useState(false);
+    const [libDownloading, setLibDownloading] = useState(false);
+    const [libErr, setLibErr] = useState('');
+    const [libQuery, setLibQuery] = useState('');
+    const [libFiles, setLibFiles] = useState([]);
+    const [selectedLibPath, setSelectedLibPath] = useState('');
 
     useEffect(() => {
         if (initialMinutesText) {
@@ -216,7 +298,7 @@ export function ImportDrawer({
                 body: {
                     category_id: Number(effCat),
                     text: cleanBody,
-                    filename: `${String(minutesTitle || '智能会议纪要定稿').trim()}.md`,
+                    filename: `${String(minutesTitle || '会议纪要定稿').trim()}.md`,
                 },
             });
             createdId = res.id;
@@ -345,6 +427,71 @@ export function ImportDrawer({
         }
     };
 
+    const openLibraryPicker = async () => {
+        if (!categoryId) {
+            toast?.('请先选择目标任务类别', 'danger');
+            return;
+        }
+        setLibPickerOpen(true);
+        setLibLoading(true);
+        setLibErr('');
+        setLibQuery('');
+        setSelectedLibPath('');
+        try {
+            const res = await fetch(instanceApiUrl('api/dsh-web-library/tree'), {
+                credentials: 'same-origin',
+            });
+            if (!res.ok) {
+                throw new Error(`读取个人资料库失败（HTTP ${res.status}）`);
+            }
+            const data = await res.json();
+            const items = collectLibraryImportFiles(data);
+            setLibFiles(items);
+            if (items.length > 0) {
+                setSelectedLibPath(items[0].path);
+            }
+        } catch (err) {
+            setLibErr(err?.message || '个人资料库暂不可用，请改用本地上传');
+        } finally {
+            setLibLoading(false);
+        }
+    };
+
+    const handleConfirmLibraryPick = async (overrideItem = null) => {
+        const target = overrideItem || libFiles.find((f) => f.path === selectedLibPath);
+        if (!target) return;
+        setLibDownloading(true);
+        setLibErr('');
+        try {
+            const dlUrl = instanceApiUrl(
+                `api/dsh-web-library/download?path=${encodeURIComponent(target.path)}`,
+            );
+            const res = await fetch(dlUrl, { credentials: 'same-origin' });
+            if (!res.ok) {
+                throw new Error(`下载资料库文件失败（HTTP ${res.status}）`);
+            }
+            const buf = await res.arrayBuffer();
+            const file = new File([buf], target.name, {
+                type: inferImportMimeType(target.name),
+            });
+            setLibPickerOpen(false);
+            await handleUpload([file]);
+        } catch (err) {
+            setLibErr(err?.message || '读取所选资料库文件失败');
+        } finally {
+            setLibDownloading(false);
+        }
+    };
+
+    const filteredLibFiles = useMemo(() => {
+        const q = String(libQuery || '').trim().toLowerCase();
+        if (!q) return libFiles;
+        return libFiles.filter(
+            (item) =>
+                item.name.toLowerCase().includes(q) || item.path.toLowerCase().includes(q),
+        );
+    }, [libFiles, libQuery]);
+
     const activeCat = enabledCats.find((c) => String(c.id) === String(categoryId)) || {};
     const showIssueLeader = activeCat.config?.fields?.issue_leader !== false;
     const showLeadLeader = activeCat.config?.fields?.lead_leader !== false;
@@ -411,7 +558,7 @@ export function ImportDrawer({
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {fromScenarioIntent ? (
-                    <InlineNotice tone="brand" title="已接收「智能会议纪要」推送定稿" testId="sup-import-intent-banner">
+                    <InlineNotice tone="brand" title="已载入会议纪要定稿正文" testId="sup-import-intent-banner">
                         已自动填入会议纪要定稿原文并进入纪要智能识文立项，请核对提取结果并确认主办归口部门后发布。
                     </InlineNotice>
                 ) : null}
@@ -466,18 +613,35 @@ export function ImportDrawer({
                         </div>
 
                         {inputMode === 'file' ? (
-                            <FileDropzone
-                                label={
-                                    uploading
-                                        ? '正在上传并解析文档（含扫描件/OFD 识别）…'
-                                        : '上传会议纪要（.doc / .docx / .pdf / .ofd）或督办台账（.xlsx）'
-                                }
-                                hint="电子公文与扫描件自动调用平台开放文档/视觉 OCR 服务去噪提取原文；Excel 台账自动识别表头"
-                                accept=".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm"
-                                disabled={uploading || extractBusy}
-                                onFiles={handleUpload}
-                                testId="sup-import-dropzone"
-                            />
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <FileDropzone
+                                    label={
+                                        uploading
+                                            ? '正在上传并解析文档（含扫描件/OFD 识别）…'
+                                            : '上传会议纪要（.doc / .docx / .pdf / .ofd）或督办台账（.xlsx）'
+                                    }
+                                    hint="电子公文与扫描件自动调用平台开放文档/视觉 OCR 服务去噪提取原文；Excel 台账自动识别表头"
+                                    accept=".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm"
+                                    disabled={uploading || extractBusy}
+                                    onFiles={handleUpload}
+                                    testId="sup-import-dropzone"
+                                />
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                                    <span className="q-subtle">
+                                        也可直接从个人资料库选取已保存的会议纪要（.docx / .md / .pdf）或 Excel 台账
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        icon="fileText"
+                                        disabled={uploading || extractBusy}
+                                        onClick={openLibraryPicker}
+                                        data-testid="sup-import-from-library-btn"
+                                    >
+                                        从个人资料库选择
+                                    </Button>
+                                </div>
+                            </div>
                         ) : (
                             <div className="sup-section-card" data-testid="sup-import-minutes-panel">
                                 <Field label="纪要来源标题">
@@ -491,7 +655,7 @@ export function ImportDrawer({
                                 <Field
                                     label="会议纪要定稿全文"
                                     required
-                                    hint="支持从「智能会议纪要」一键推送带入或直接粘贴纪要定稿全文，系统将一字不落拆分候选督办事项"
+                                    hint="直接粘贴会议纪要定稿全文，系统将一字不落拆分候选督办事项"
                                 >
                                     <Textarea
                                         mode="read"
@@ -610,6 +774,124 @@ export function ImportDrawer({
                     </>
                 ) : null}
             </div>
+
+            <Modal
+                open={libPickerOpen}
+                size="m"
+                title="从个人资料库选择纪要或台账"
+                onClose={() => {
+                    if (!libDownloading) setLibPickerOpen(false);
+                }}
+                testId="sup-import-library-modal"
+                footer={
+                    <>
+                        <Button
+                            variant="ghost"
+                            disabled={libDownloading}
+                            onClick={() => setLibPickerOpen(false)}
+                        >
+                            取消
+                        </Button>
+                        <Button
+                            variant="primary"
+                            busy={libDownloading}
+                            disabled={libLoading || !selectedLibPath}
+                            onClick={() => handleConfirmLibraryPick()}
+                            data-testid="sup-import-library-confirm"
+                        >
+                            导入所选文件
+                        </Button>
+                    </>
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Input
+                        value={libQuery}
+                        onChange={(e) => setLibQuery(e.target.value)}
+                        placeholder="搜索资料库文件名或目录（支持 .docx / .pdf / .ofd / .md / .xlsx）"
+                        data-testid="sup-import-library-search"
+                    />
+                    {libErr ? (
+                        <InlineNotice tone="danger" title="读取资料库异常">
+                            {libErr}
+                        </InlineNotice>
+                    ) : null}
+                    {libLoading ? (
+                        <TableSkeleton rows={4} />
+                    ) : filteredLibFiles.length === 0 ? (
+                        <EmptyState
+                            icon="folder"
+                            title={libFiles.length === 0 ? '个人资料库暂无可导入的纪要或台账文件' : '没有匹配的文件'}
+                            desc="支持选取 .doc / .docx / .pdf / .ofd / .txt / .md / .xlsx / .xlsm 文件"
+                        />
+                    ) : (
+                        <div
+                            style={{
+                                maxHeight: 340,
+                                overflowY: 'auto',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 4,
+                                padding: 6,
+                                border: '1px solid var(--q-line)',
+                                borderRadius: 'var(--q-r-md)',
+                                background: 'var(--q-bg)',
+                            }}
+                            data-testid="sup-import-library-list"
+                        >
+                            {filteredLibFiles.map((item) => {
+                                const active = item.path === selectedLibPath;
+                                return (
+                                    <button
+                                        key={item.path}
+                                        type="button"
+                                        onClick={() => setSelectedLibPath(item.path)}
+                                        onDoubleClick={() => handleConfirmLibraryPick(item)}
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: 12,
+                                            width: '100%',
+                                            padding: '8px 10px',
+                                            textAlign: 'left',
+                                            borderRadius: 'var(--q-r-sm)',
+                                            border: active
+                                                ? '1px solid var(--q-brand)'
+                                                : '1px solid transparent',
+                                            background: active ? 'var(--q-brand-subtle)' : 'transparent',
+                                            color: 'var(--q-text-1)',
+                                            font: 'inherit',
+                                            cursor: 'pointer',
+                                        }}
+                                        data-testid="sup-import-library-row"
+                                    >
+                                        <span
+                                            style={{
+                                                flex: 1,
+                                                minWidth: 0,
+                                                overflow: 'hidden',
+                                                textOverflow: 'ellipsis',
+                                                whiteSpace: 'nowrap',
+                                                fontWeight: active ? 600 : 400,
+                                            }}
+                                            title={item.path}
+                                        >
+                                            {item.path}
+                                        </span>
+                                        <span
+                                            className="q-subtle"
+                                            style={{ flex: 'none', whiteSpace: 'nowrap' }}
+                                        >
+                                            {formatBytes(item.size)}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </Modal>
         </Drawer>
     );
 }

@@ -25,7 +25,7 @@ const SUBVIEW_TITLES = {
 };
 
 const PATROL_TITLES = {
-    ledger: '全景督办台',
+    ledger: '重点工作督办',
     cockpit: '指挥驾驶舱',
     manage: '组织与权限',
 };

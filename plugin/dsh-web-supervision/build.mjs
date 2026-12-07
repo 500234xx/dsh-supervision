@@ -31,7 +31,10 @@ const res = buildSync({
         '@deepseek-ai/dsh-client-ui-primitives',
     ],
 });
-const body = res.outputFiles[0].text;
+const body = res.outputFiles[0].text.replace(
+    /^\/\/ .*?deploy\/instance\/ui-kit\//gm,
+    '// @dsh-web/ui/',
+);
 mkdirSync(join(here, 'lib'), { recursive: true });
 writeFileSync(
     join(here, 'lib/client.js'),

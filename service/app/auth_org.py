@@ -337,7 +337,7 @@ def root_page(request: Request):
     return HTMLResponse(
         _render_root_card_html(
             "重点工作督办服务运行正常",
-            f"当前已登录账号：{name}。请前往{PRODUCT_NAME}工作台左侧栏点击「督办」进入业务面板。",
+            f"当前已登录账号：{name}。请前往{PRODUCT_NAME}工作台左侧栏点击「重点工作督办」进入业务面板。",
             f"{PUBLIC_ORIGIN}/",
             f"进入{PRODUCT_NAME}工作台",
         ),

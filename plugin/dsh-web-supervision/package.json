@@ -28,12 +28,16 @@
   "dsh": {
     "kind": "plugin",
     "appKind": "business-app",
-    "title": "督办",
+    "title": "重点工作督办",
     "requiresHostBoot": true,
     "backend": {
       "serviceName": "supervision",
       "port": 8000,
       "healthz": "/healthz"
+    },
+    "market": {
+      "title": "重点工作督办",
+      "summary": "重点工作督办全生命周期管控：纪要与批示即传即析、主配同构流转、周期考核、双周期自动就绪公文周月报与两级指挥驾驶舱。"
     },
     "bundle": {
       "patch": "./cordis.patch.yml"

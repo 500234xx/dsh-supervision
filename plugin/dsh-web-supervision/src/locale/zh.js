@@ -2,8 +2,8 @@ export const NS = 'dsh-web-supervision';
 export const PANEL_ID = 'dsh-web-supervision/panel';
 
 const DICT = {
-    panel: '督办',
-    needLogin: '请重新完成统一身份认证后再进入督办工作台。',
+    panel: '重点工作督办',
+    needLogin: '请重新完成统一身份认证后再进入重点工作督办。',
     loginPlatform: '前往登录',
 };
 
