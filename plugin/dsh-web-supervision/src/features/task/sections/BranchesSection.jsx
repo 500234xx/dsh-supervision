@@ -79,33 +79,20 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
 
             {/* 次要节点责任人与频率后置 */}
             <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                <span>执行人：{branch.executor ? uName(branch.executor) : '待指派'}</span>
+                <span className="sup-meta-seg">执行人：{branch.executor ? uName(branch.executor) : '待指派'}</span>
                 {catFields?.dept_head !== false && branch.dept_head ? (
-                    <>
-                        <span>·</span>
-                        <span>负责人：{uName(branch.dept_head)}</span>
-                    </>
+                    <span className="sup-meta-seg">负责人：{uName(branch.dept_head)}</span>
                 ) : null}
                 {branch.dept_admin ? (
-                    <>
-                        <span>·</span>
-                        <span>管理员：{uName(branch.dept_admin)}</span>
-                    </>
+                    <span className="sup-meta-seg">管理员：{uName(branch.dept_admin)}</span>
                 ) : null}
                 {catFields?.lead_leader !== false && (branch.lead_leaders || []).length > 0 ? (
-                    <>
-                        <span>·</span>
-                        <span>分管领导：{uSerialNames(branch.lead_leaders)}</span>
-                    </>
+                    <span className="sup-meta-seg">分管领导：{uSerialNames(branch.lead_leaders)}</span>
                 ) : null}
                 {branch.deadline ? (
-                    <>
-                        <span>·</span>
-                        <span className="q-mono">时限 {branch.deadline}</span>
-                    </>
+                    <span className="sup-meta-seg q-mono">时限 {branch.deadline}</span>
                 ) : null}
-                <span>·</span>
-                <span>{FREQ_LABELS[branch.freq] || '按周'}反馈</span>
+                <span className="sup-meta-seg">{FREQ_LABELS[branch.freq] || '按周'}反馈</span>
             </div>
 
             {canViewQc && latestRep?.check?.has_issue ? (
@@ -155,14 +142,14 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                             {history.map((rp) => (
                                 <div key={rp.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--q-line)' }}>
                                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                                        <span className="q-mono">{rp.period_start} ~ {rp.period_end}</span>
-                                        <span>·</span>
-                                        <span>{rp.report_status || '推进中'}</span>
-                                        {rp.progress_pct != null ? <span>· {Math.round(rp.progress_pct)}%</span> : null}
-                                        {rp.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
-                                        {rp.no_progress ? <Tag>免推免审</Tag> : null}
-                                        <span>·</span>
-                                        <span>{uName(rp.submitted_by)} 提交于 {fmtTime(rp.submitted_at)}</span>
+                                        <span className="sup-meta-seg q-mono">{rp.period_start} ~ {rp.period_end}</span>
+                                        <span className="sup-meta-seg">
+                                            <span>{rp.report_status || '推进中'}</span>
+                                            {rp.progress_pct != null ? <span>· {Math.round(rp.progress_pct)}%</span> : null}
+                                            {rp.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
+                                            {rp.no_progress ? <Tag>免推免审</Tag> : null}
+                                        </span>
+                                        <span className="sup-meta-seg">{uName(rp.submitted_by)} 提交于 {fmtTime(rp.submitted_at)}</span>
                                     </div>
                                     <div className="q-prose" style={{ marginTop: 4 }}>{rp.progress_note}</div>
                                     {(rp.attachments || []).length > 0 ? (

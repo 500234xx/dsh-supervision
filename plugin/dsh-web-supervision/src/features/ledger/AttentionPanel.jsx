@@ -48,9 +48,8 @@ export function AttentionPanel({
                                     <div style={{ minWidth: 0 }}>
                                         <div className="q-cell-title">{imp.filename}</div>
                                         <div className="q-cell-meta">
-                                            <span>上传于 {fmtTime(imp.created_at)}</span>
-                                            <span>·</span>
-                                            <span>{imp.status === 'candidates' ? '已抽取待发布' : '待提取事项'}</span>
+                                            <span className="sup-meta-seg">上传于 {fmtTime(imp.created_at)}</span>
+                                            <span className="sup-meta-seg">{imp.status === 'candidates' ? '已抽取待发布' : '待提取事项'}</span>
                                         </div>
                                     </div>
                                     <Button
@@ -58,7 +57,7 @@ export function AttentionPanel({
                                         variant="secondary"
                                         onClick={() => {
                                             onClose();
-                                            onResumeImport({ importId: imp.id, categoryId: imp.category_id });
+                                            onResumeImport?.({ importId: imp.id, categoryId: imp.category_id });
                                         }}
                                     >
                                         继续核对

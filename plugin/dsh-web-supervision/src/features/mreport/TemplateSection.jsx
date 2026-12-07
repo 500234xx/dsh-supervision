@@ -241,12 +241,13 @@ export function TemplateSection({ canEdit = true }) {
                             <div style={{ minWidth: 0, flex: 1 }}>
                                 <div className="q-cell-title">{tpl.name}</div>
                                 <div className="q-cell-meta">
-                                    <StatusDot
-                                        tone={tpl.enabled !== false ? 'active' : 'idle'}
-                                        label={tpl.enabled !== false ? '启用中' : '已停用'}
-                                    />
-                                    <span>·</span>
-                                    <span>章节：{(tpl.config?.sections || []).join(' / ')}</span>
+                                    <span className="sup-meta-seg">
+                                        <StatusDot
+                                            tone={tpl.enabled !== false ? 'active' : 'idle'}
+                                            label={tpl.enabled !== false ? '启用中' : '已停用'}
+                                        />
+                                    </span>
+                                    <span className="sup-meta-seg">章节：{(tpl.config?.sections || []).join(' / ')}</span>
                                 </div>
                             </div>
                             {canEdit ? (

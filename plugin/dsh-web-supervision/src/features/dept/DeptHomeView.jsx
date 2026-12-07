@@ -351,8 +351,8 @@ export function DeptHomeView() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <div className="q-cell-title">{row.title}</div>
                             <div className="q-cell-meta">
-                                <span className="q-mono">{shown}</span>
-                                {row.category_name ? <span>· {row.category_name}</span> : null}
+                                <span className="sup-meta-seg q-mono">{shown}</span>
+                                {row.category_name ? <span className="sup-meta-seg">{row.category_name}</span> : null}
                             </div>
                             {b?.standard ? (
                                 <div className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
@@ -379,8 +379,12 @@ export function DeptHomeView() {
                                 <span>{b.executor ? uName(b.executor) : '待指派'}</span>
                             </div>
                             <div className="q-cell-meta">
-                                <StatusDot tone={brMeta.tone} label={brMeta.label} />
-                                {b.progress_pct != null ? <span>· {Math.round(b.progress_pct)}%</span> : null}
+                                <span className="sup-meta-seg">
+                                    <StatusDot tone={brMeta.tone} label={brMeta.label} />
+                                </span>
+                                {b.progress_pct != null ? (
+                                    <span className="sup-meta-seg q-mono">{Math.round(b.progress_pct)}%</span>
+                                ) : null}
                             </div>
                         </div>
                     );
@@ -389,6 +393,7 @@ export function DeptHomeView() {
             {
                 key: 'deadline',
                 title: '支线时限',
+                className: 'sup-col-date',
                 priority: 2,
                 width: '14%',
                 render: (row) => {
@@ -404,8 +409,8 @@ export function DeptHomeView() {
                     }
                     return (
                         <div>
-                            <div className="q-mono">{dl}</div>
-                            {sub ? <div className="q-cell-meta">{sub}</div> : null}
+                            <div className="q-mono q-nowrap">{dl}</div>
+                            {sub ? <div className="q-cell-meta q-nowrap">{sub}</div> : null}
                         </div>
                     );
                 },
@@ -413,6 +418,7 @@ export function DeptHomeView() {
             {
                 key: 'status',
                 title: '整单状态与当前环节',
+                className: 'sup-col-status',
                 priority: 3,
                 width: '20%',
                 render: (row) => {
@@ -428,7 +434,7 @@ export function DeptHomeView() {
             },
             {
                 key: 'actions',
-                title: '',
+                title: '操作',
                 isActions: true,
                 alwaysShowActions: (row) => Boolean(row.held_info?.is_me || row.stage === 'active'),
                 render: (row) => {
@@ -436,7 +442,7 @@ export function DeptHomeView() {
                     const b = myBrs[0];
                     const canProxyFill = row.stage === 'active' && b?.line_status === 'active';
                     return (
-                        <div onClick={(e) => e.stopPropagation()}>
+                        <div className="q-actions" onClick={(e) => e.stopPropagation()}>
                             <Button
                                 size="sm"
                                 variant={row.held_info?.is_me ? 'primary' : 'secondary'}
@@ -596,14 +602,15 @@ export function DeptHomeView() {
                                     <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
                                         <div className="q-cell-title">{c.title}</div>
                                         <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                                            <span className="q-mono">{c.display_code || c.code}</span>
-                                            <span>·</span>
-                                            <Tag>{c.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
-                                            <span>执行人：{c.executor_name || '待指派'}</span>
-                                            <span>·</span>
-                                            <span>{FREQ_LABELS[c.period_kind] || '按周'}（至 {c.period_end}）</span>
-                                            <span>·</span>
-                                            <StatusDot tone={tone} label={stLabel} />
+                                            <span className="sup-meta-seg q-mono">{c.display_code || c.code}</span>
+                                            <span className="sup-meta-seg">
+                                                <Tag>{c.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
+                                                <span>执行人：{c.executor_name || '待指派'}</span>
+                                            </span>
+                                            <span className="sup-meta-seg">{FREQ_LABELS[c.period_kind] || '按周'}（至 {c.period_end}）</span>
+                                            <span className="sup-meta-seg">
+                                                <StatusDot tone={tone} label={stLabel} />
+                                            </span>
                                         </div>
                                         {(c.standard || c.progress_note) ? (
                                             <div className="sup-std-vs-prog sup-std-vs-prog--compact">

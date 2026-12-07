@@ -143,17 +143,15 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
                                     <div style={{ minWidth: 0, flex: 1 }}>
                                         <div className="q-cell-title">{lk.title}</div>
                                         <div className="q-cell-meta">
-                                            <span className="q-mono">{displayCode(lk)}</span>
-                                            <span>·</span>
-                                            <StatusDot
-                                                tone={lk.stage === 'archived' ? 'done' : 'active'}
-                                                label={lk.status || '推进中'}
-                                            />
+                                            <span className="sup-meta-seg q-mono">{displayCode(lk)}</span>
+                                            <span className="sup-meta-seg">
+                                                <StatusDot
+                                                    tone={lk.stage === 'archived' ? 'done' : 'active'}
+                                                    label={lk.status || '推进中'}
+                                                />
+                                            </span>
                                             {lk.latest?.progress_note ? (
-                                                <>
-                                                    <span>·</span>
-                                                    <span>{lk.latest.progress_note}</span>
-                                                </>
+                                                <span className="sup-meta-seg">{lk.latest.progress_note}</span>
                                             ) : null}
                                         </div>
                                     </div>

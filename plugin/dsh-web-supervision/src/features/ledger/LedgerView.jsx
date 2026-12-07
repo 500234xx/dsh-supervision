@@ -318,7 +318,7 @@ export function LedgerView() {
                 attention={attention}
                 pendingImports={pendingImports}
                 onOpenTask={openTask}
-                onOpenImport={(impId) => openImport({ importId: impId })}
+                onResumeImport={openImport}
             />
 
             <Modal

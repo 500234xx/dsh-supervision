@@ -241,6 +241,74 @@
   flex-shrink: 0;
 }
 
+/* 表格列级精确对齐护栏：同源复用 @dsh-web/ui v7 (.q-col-check/.q-col-num/.q-col-center/.q-actions)，保持 th/td 原生 table-cell */
+.sup-check-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  vertical-align: middle;
+}
+
+.sup-cell-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.sup-shell .q-table th.sup-col-date,
+.sup-shell .q-table td.sup-col-date {
+  min-width: 112px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sup-shell .q-table th.sup-col-status,
+.sup-shell .q-table td.sup-col-status {
+  min-width: 168px;
+}
+
+.sup-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+/* 单元格次级元信息分段：折行时绝不在行尾残留孤立中圆点 */
+.sup-meta-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.sup-meta-seg + .sup-meta-seg::before {
+  content: "·";
+  margin-right: 2px;
+  color: var(--q-text-3);
+  flex-shrink: 0;
+}
+
+/* 归口部门三角色配置矩阵：固定列宽比例防止长职务撑破横向滚动或挤压部门名称断字 */
+[data-testid="sup-admin-dept-table"] .q-table {
+  table-layout: fixed;
+  min-width: 780px;
+}
+
+[data-testid="sup-admin-dept-table"] .q-combo {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+[data-testid="sup-admin-dept-table"] .q-combo__trigger {
+  width: 100%;
+  min-width: 0;
+}
+
 .q-metric[data-tone="brand"]:not([data-zero="true"]) .q-metric__value {
   color: var(--q-brand-text);
 }
@@ -314,13 +382,31 @@
 
 .sup-rank-row {
   display: grid;
-  grid-template-columns: minmax(112px, 150px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(96px, 128px) minmax(0, 1fr) 86px 56px;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
   border-radius: var(--q-r-md);
   cursor: pointer;
   transition: background var(--q-dur-fast) var(--q-ease);
+}
+
+.sup-rank-row--plain {
+  grid-template-columns: minmax(96px, 128px) minmax(0, 1fr) 86px;
+}
+
+.sup-rank-row--cycle {
+  grid-template-columns: minmax(108px, 140px) minmax(0, 1fr) 44px 64px;
+}
+
+.sup-rank-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: var(--q-fs-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .sup-rank-row:hover {
@@ -371,8 +457,10 @@
 .sup-rank-row__right {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* 4. 通用列表与详情卡片 */
@@ -989,6 +1077,8 @@
 
 .sup-official-table {
   width: 100%;
+  min-width: 680px;
+  table-layout: fixed;
   border-collapse: collapse;
   background: var(--q-bg);
   color: var(--q-text-1);
@@ -1009,6 +1099,20 @@
   color: var(--q-text-1);
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
+}
+
+.sup-official-task-cell {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sup-official-task-cell > span {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
 }
 
 .sup-official-table__center {

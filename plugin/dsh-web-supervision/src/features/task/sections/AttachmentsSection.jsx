@@ -57,18 +57,12 @@ export function AttachmentsSection({ detail, onPreview }) {
                         <div style={{ minWidth: 0 }}>
                             <div className="q-cell-title">{att.file_name}</div>
                             <div className="q-cell-meta">
-                                <span>{att.sourceLabel}</span>
+                                <span className="sup-meta-seg">{att.sourceLabel}</span>
                                 {att.file_size ? (
-                                    <>
-                                        <span>·</span>
-                                        <span>{formatBytes(att.file_size)}</span>
-                                    </>
+                                    <span className="sup-meta-seg q-mono">{formatBytes(att.file_size)}</span>
                                 ) : null}
                                 {att.uploaded_by ? (
-                                    <>
-                                        <span>·</span>
-                                        <span>{uName(att.uploaded_by)} 上传于 {fmtTime(att.created_at)}</span>
-                                    </>
+                                    <span className="sup-meta-seg">{uName(att.uploaded_by)} 上传于 {fmtTime(att.created_at)}</span>
                                 ) : null}
                             </div>
                         </div>

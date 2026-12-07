@@ -156,9 +156,8 @@ export function ChangesAssessSection({
                         <div key={c.id} className="sup-branch-card">
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <div className="q-cell-meta">
-                                    <span>{c.dept_name || '承办支线'}</span>
-                                    <span>·</span>
-                                    <span>{uName(c.submitted_by)} 申请于 {fmtTime(c.submitted_at)}</span>
+                                    <span className="sup-meta-seg">{c.dept_name || '承办支线'}</span>
+                                    <span className="sup-meta-seg">{uName(c.submitted_by)} 申请于 {fmtTime(c.submitted_at)}</span>
                                 </div>
                                 <StatusDot
                                     tone={c.status === 'approved' ? 'done' : c.status === 'rejected' ? 'danger' : 'warn'}

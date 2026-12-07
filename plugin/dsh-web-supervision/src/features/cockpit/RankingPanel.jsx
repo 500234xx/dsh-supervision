@@ -323,10 +323,14 @@ export function RankingPanel({
                         const normW = r.total > 0 ? (r.normal / r.total) * 100 : 0;
                         const overW = r.total > 0 ? (r.overdue / r.total) * 100 : 0;
 
+                        const hasDrillCol =
+                            (effectiveMode === 'leader' && Boolean(onDrillLeader)) ||
+                            (effectiveMode === 'dept' && Boolean(onDrillDept));
+
                         return (
                             <div
                                 key={String(r.key)}
-                                className="sup-rank-row"
+                                className={`sup-rank-row ${hasDrillCol ? '' : 'sup-rank-row--plain'}`.trim()}
                                 data-selected={isSel ? 'true' : undefined}
                                 data-dimmed={hasAnySel && !isSel ? 'true' : undefined}
                                 onClick={() => {
@@ -350,87 +354,87 @@ export function RankingPanel({
                                     {r.name}
                                 </span>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div className="sup-rank-track" style={{ width: `${pctScale}%` }}>
-                                            {doneW > 0 ? (
-                                                <div
-                                                    className="sup-rank-seg--done"
-                                                    style={{ width: `${doneW}%` }}
-                                                    title={`已完成 ${r.done} 项（点击查看）`}
-                                                    onClick={(e) => {
-                                                        if (!onInspectRow) return;
-                                                        e.stopPropagation();
-                                                        onInspectRow(effectiveMode, r, 'done');
-                                                    }}
-                                                />
-                                            ) : null}
-                                            {normW > 0 ? (
-                                                <div
-                                                    className="sup-rank-seg--normal"
-                                                    style={{ width: `${normW}%` }}
-                                                    title={`推进中 ${r.normal} 项（点击查看）`}
-                                                    onClick={(e) => {
-                                                        if (!onInspectRow) return;
-                                                        e.stopPropagation();
-                                                        onInspectRow(effectiveMode, r, 'normal');
-                                                    }}
-                                                />
-                                            ) : null}
-                                            {overW > 0 ? (
-                                                <div
-                                                    className="sup-rank-seg--overdue"
-                                                    style={{ width: `${overW}%` }}
-                                                    title={`超期滞后 ${r.overdue} 项（点击查看）`}
-                                                    onClick={(e) => {
-                                                        if (!onInspectRow) return;
-                                                        e.stopPropagation();
-                                                        onInspectRow(effectiveMode, r, 'overdue');
-                                                    }}
-                                                />
-                                            ) : null}
-                                        </div>
-                                    </div>
-                                    <span className="q-mono q-subtle" style={{ fontSize: 'var(--q-fs-caption)', flexShrink: 0 }}>
-                                        {`${r.total}项`}
-                                        {r.overdue > 0 ? (
-                                            <button
-                                                type="button"
-                                                className="sup-pill-btn sup-pill-btn--danger"
-                                                style={{ marginLeft: 4 }}
+                                <div style={{ minWidth: 0 }}>
+                                    <div className="sup-rank-track" style={{ width: `${pctScale}%` }}>
+                                        {doneW > 0 ? (
+                                            <div
+                                                className="sup-rank-seg--done"
+                                                style={{ width: `${doneW}%` }}
+                                                title={`已完成 ${r.done} 项（点击查看）`}
+                                                onClick={(e) => {
+                                                    if (!onInspectRow) return;
+                                                    e.stopPropagation();
+                                                    onInspectRow(effectiveMode, r, 'done');
+                                                }}
+                                            />
+                                        ) : null}
+                                        {normW > 0 ? (
+                                            <div
+                                                className="sup-rank-seg--normal"
+                                                style={{ width: `${normW}%` }}
+                                                title={`推进中 ${r.normal} 项（点击查看）`}
+                                                onClick={(e) => {
+                                                    if (!onInspectRow) return;
+                                                    e.stopPropagation();
+                                                    onInspectRow(effectiveMode, r, 'normal');
+                                                }}
+                                            />
+                                        ) : null}
+                                        {overW > 0 ? (
+                                            <div
+                                                className="sup-rank-seg--overdue"
+                                                style={{ width: `${overW}%` }}
+                                                title={`超期滞后 ${r.overdue} 项（点击查看）`}
                                                 onClick={(e) => {
                                                     if (!onInspectRow) return;
                                                     e.stopPropagation();
                                                     onInspectRow(effectiveMode, r, 'overdue');
                                                 }}
-                                            >
-                                                {`超${r.overdue}`}
-                                            </button>
+                                            />
                                         ) : null}
-                                    </span>
+                                    </div>
                                 </div>
 
-                                <div className="sup-rank-row__right" onClick={(e) => e.stopPropagation()}>
-                                    {effectiveMode === 'leader' && r.key !== '__unassigned__' && onDrillLeader ? (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onDrillLeader(String(r.key))}
-                                            data-testid={`sup-ck-drill-leader-${r.key}`}
+                                <span className="q-mono q-subtle sup-rank-count">
+                                    <span>{`${r.total}项`}</span>
+                                    {r.overdue > 0 ? (
+                                        <button
+                                            type="button"
+                                            className="sup-pill-btn sup-pill-btn--danger"
+                                            onClick={(e) => {
+                                                if (!onInspectRow) return;
+                                                e.stopPropagation();
+                                                onInspectRow(effectiveMode, r, 'overdue');
+                                            }}
                                         >
-                                            下钻 ›
-                                        </Button>
-                                    ) : effectiveMode === 'dept' && Number(r.key) > 0 && onDrillDept ? (
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onDrillDept(Number(r.key))}
-                                            data-testid={`sup-ck-drill-${r.key}`}
-                                        >
-                                            下钻 ›
-                                        </Button>
+                                            {`超${r.overdue}`}
+                                        </button>
                                     ) : null}
-                                </div>
+                                </span>
+
+                                {hasDrillCol ? (
+                                    <div className="sup-rank-row__right" onClick={(e) => e.stopPropagation()}>
+                                        {effectiveMode === 'leader' && r.key !== '__unassigned__' && onDrillLeader ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => onDrillLeader(String(r.key))}
+                                                data-testid={`sup-ck-drill-leader-${r.key}`}
+                                            >
+                                                下钻 ›
+                                            </Button>
+                                        ) : effectiveMode === 'dept' && Number(r.key) > 0 && onDrillDept ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => onDrillDept(Number(r.key))}
+                                                data-testid={`sup-ck-drill-${r.key}`}
+                                            >
+                                                下钻 ›
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                ) : null}
                             </div>
                         );
                     })}

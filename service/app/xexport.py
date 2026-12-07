@@ -7,6 +7,7 @@ import docx
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
 from openpyxl import Workbook
@@ -56,8 +57,23 @@ def _set_cell_content(
     _add_cn_run(p, str(text or ""), font_name, size_pt, bold=bold)
 
 
+def _mark_docx_row_header(row) -> None:
+    tr_pr = row._tr.get_or_add_trPr()
+    if tr_pr.find(qn("w:tblHeader")) is None:
+        tr_pr.append(OxmlElement("w:tblHeader"))
+    if tr_pr.find(qn("w:cantSplit")) is None:
+        tr_pr.append(OxmlElement("w:cantSplit"))
+
+
+def _mark_docx_row_no_split(row) -> None:
+    tr_pr = row._tr.get_or_add_trPr()
+    if tr_pr.find(qn("w:cantSplit")) is None:
+        tr_pr.append(OxmlElement("w:cantSplit"))
+
+
 def _render_official_5col_table(doc, rows: list[dict]) -> None:
-    col_widths = [Mm(14), Mm(14), Mm(102), Mm(24), Mm(88)]
+    # 横版 A4 正文版心宽 246.2mm：列宽总计 246mm，保证「牵头部门（中心）」8 字单行不断词且一二级分类 4 字不断行
+    col_widths = [Mm(22), Mm(24), Mm(92), Mm(38), Mm(70)]
     table = doc.add_table(rows=1 + len(rows), cols=5)
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -67,12 +83,14 @@ def _render_official_5col_table(doc, rows: list[dict]) -> None:
         table.columns[ci].width = w
 
     # 表头行：第 0~2 列合并写入「工作任务」，第 3 列「牵头部门（中心）」，第 4 列「工作进展」
+    _mark_docx_row_header(table.rows[0])
     hdr = table.rows[0].cells
     for ci, w in enumerate(col_widths):
         hdr[ci].width = w
     hdr[1].text = ""
     hdr[2].text = ""
     merged_task_hdr = hdr[0].merge(hdr[2])
+    merged_task_hdr.width = Mm(22 + 24 + 92)
     _set_cell_content(
         merged_task_hdr,
         "工作任务",
@@ -100,6 +118,7 @@ def _render_official_5col_table(doc, rows: list[dict]) -> None:
 
     norm_rows: list[dict] = []
     for ri, row in enumerate(rows, start=1):
+        _mark_docx_row_no_split(table.rows[ri])
         c1 = str(row.get("col1") if "col1" in row else row.get("Ⅰ级分类", "") or "")
         c2 = str(row.get("col2") if "col2" in row else row.get("Ⅱ级分类", "") or "")
         c3 = str(row.get("col3") if "col3" in row else row.get("任务内容", "") or "")
@@ -155,10 +174,20 @@ def _render_official_5col_table(doc, rows: list[dict]) -> None:
 
 def _render_generic_table(doc, cols: list[str], rows: list[dict]) -> None:
     ncols = max(1, len(cols))
+    weights = [
+        3.2 if any(k in str(c) for k in ("内容", "进展", "标准", "说明", "描述")) else 1.2
+        for c in (cols or [""])
+    ]
+    total_w = sum(weights) or 1.0
+    col_widths = [Mm(round(246.0 * w / total_w, 1)) for w in weights]
     table = doc.add_table(rows=1 + len(rows), cols=ncols)
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    _mark_docx_row_header(table.rows[0])
     for ci, col_name in enumerate(cols):
+        table.columns[ci].width = col_widths[ci]
+        table.rows[0].cells[ci].width = col_widths[ci]
         _set_cell_content(
             table.rows[0].cells[ci],
             col_name,
@@ -168,13 +197,16 @@ def _render_generic_table(doc, cols: list[str], rows: list[dict]) -> None:
             align=WD_ALIGN_PARAGRAPH.CENTER,
         )
     for ri, row in enumerate(rows, start=1):
+        _mark_docx_row_no_split(table.rows[ri])
         for ci, col_name in enumerate(cols):
+            table.rows[ri].cells[ci].width = col_widths[ci]
+            is_short = any(k in str(col_name) for k in ("编号", "序号", "时限", "状态", "部门"))
             _set_cell_content(
                 table.rows[ri].cells[ci],
                 str(row.get(col_name, "") or ""),
                 font_name="宋体",
                 size_pt=12,
-                align=WD_ALIGN_PARAGRAPH.LEFT,
+                align=WD_ALIGN_PARAGRAPH.CENTER if is_short else WD_ALIGN_PARAGRAPH.LEFT,
             )
 
 
@@ -305,6 +337,19 @@ _HEAD_FONT = Font(bold=True, size=10.5, color="005447")
 _HEAD_FILL = PatternFill(start_color="EEF6F4", end_color="EEF6F4", fill_type="solid")
 
 
+def _xlsx_display_width(value: object) -> float:
+    text = str(value or "")
+    best = 0.0
+    for line in text.splitlines() or [""]:
+        w = sum(2.05 if ord(ch) > 127 else 1.05 for ch in line)
+        if w > best:
+            best = w
+    return best
+
+
+_CENTER_HEADERS = {"任务编号", "交办时间", "完成时限", "完成状态"}
+
+
 def export_tasks_xlsx(
     cat_name: str, headers: list[str], rows: list[list], summary: str
 ) -> bytes:
@@ -316,47 +361,66 @@ def export_tasks_xlsx(
     ws.title = (cat_name or "督办台账")[:28]
     span = max(len(headers), 1)
 
+    ws.row_dimensions[1].height = 30
     t_cell = ws.cell(row=1, column=1, value=f"{cat_name} · 重点工作督办台账")
     t_cell.font = _TITLE_FONT
     t_cell.alignment = Alignment(horizontal="center", vertical="center")
     if span > 1:
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=span)
 
+    ws.row_dimensions[2].height = 22
     s_cell = ws.cell(row=2, column=1, value=summary)
     s_cell.font = _SUB_FONT
+    s_cell.alignment = Alignment(horizontal="left", vertical="center")
     if span > 1:
         ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=span)
 
+    ws.row_dimensions[3].height = 26
     for ci, h in enumerate(headers, start=1):
         c = ws.cell(row=3, column=ci, value=h)
         c.font = _HEAD_FONT
         c.fill = _HEAD_FILL
-        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=False)
+
+    min_widths = {
+        "任务编号": 16,
+        "任务类别": 18,
+        "Ⅰ级分类": 16,
+        "Ⅱ级分类": 18,
+        "Ⅲ级分类": 18,
+        "任务内容": 44,
+        "交办时间": 14,
+        "任务下达领导": 16,
+        "牵头领导": 16,
+        "责任部门": 22,
+        "主办进展与状态": 28,
+        "配合部门": 22,
+        "配合进展与状态": 26,
+        "完成时限": 14,
+        "完成状态": 14,
+    }
+    col_max = [max(min_widths.get(h, 16), _xlsx_display_width(h) + 5) for h in headers]
 
     for ri, row in enumerate(rows, start=4):
         for ci, val in enumerate(row, start=1):
+            col_name = headers[ci - 1] if ci - 1 < len(headers) else ""
+            is_num = isinstance(val, (int, float)) and not isinstance(val, bool)
+            h_align = (
+                "right"
+                if is_num
+                else ("center" if col_name in _CENTER_HEADERS else "left")
+            )
             cell = ws.cell(row=ri, column=ci, value=val)
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            cell.alignment = Alignment(
+                horizontal=h_align,
+                vertical="center",
+                wrap_text=not is_num and col_name not in _CENTER_HEADERS,
+            )
+            if ci - 1 < len(col_max):
+                col_max[ci - 1] = max(col_max[ci - 1], min(52.0, _xlsx_display_width(val) + 4))
 
-    widths = {
-        "任务编号": 16,
-        "任务类别": 18,
-        "Ⅰ级分类": 14,
-        "Ⅱ级分类": 16,
-        "Ⅲ级分类": 16,
-        "任务内容": 42,
-        "交办时间": 13,
-        "任务下达领导": 16,
-        "牵头领导": 16,
-        "责任部门": 20,
-        "主办进展与状态": 26,
-        "配合部门": 20,
-        "配合进展与状态": 24,
-        "完成时限": 13,
-        "完成状态": 12,
-    }
-    for ci, h in enumerate(headers, start=1):
-        ws.column_dimensions[get_column_letter(ci)].width = widths.get(h, 16)
+    for ci, w in enumerate(col_max, start=1):
+        ws.column_dimensions[get_column_letter(ci)].width = round(w, 1)
 
     buf = io.BytesIO()
     wb.save(buf)

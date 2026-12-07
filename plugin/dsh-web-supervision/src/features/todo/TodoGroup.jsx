@@ -89,8 +89,7 @@ export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                                 <div className="q-cell-title">{mainTitle}</div>
                                 <div className="q-cell-meta" style={{ marginTop: 4 }}>
                                     {meta.map((m, mi) => (
-                                        <React.Fragment key={mi}>
-                                            {mi > 0 ? <span>·</span> : null}
+                                        <span key={mi} className="sup-meta-seg">
                                             {m.tag ? (
                                                 <Tag>{m.tag}</Tag>
                                             ) : m.tone ? (
@@ -98,7 +97,7 @@ export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                                             ) : (
                                                 <span className={m.mono ? 'q-mono' : undefined}>{m.text}</span>
                                             )}
-                                        </React.Fragment>
+                                        </span>
                                     ))}
                                 </div>
                                 {item.kind === 'directive' && item.text ? (

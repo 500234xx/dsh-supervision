@@ -131,15 +131,14 @@ export function DirectivesSection({
                         <div key={d.id} className="sup-branch-card">
                             <div className="q-prose">{d.text || d.note}</div>
                             <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                                <span>{uName(d.author)} 下达于 {fmtTime(d.created_at)}</span>
+                                <span className="sup-meta-seg">{uName(d.author)} 下达于 {fmtTime(d.created_at)}</span>
                                 {(d.targets || []).map((t) => (
-                                    <React.Fragment key={t.username}>
-                                        <span>·</span>
+                                    <span key={t.username} className="sup-meta-seg">
                                         <StatusDot
                                             tone={t.acked_at ? 'done' : 'warn'}
                                             label={`${uName(t.username)}${t.acked_at ? '已阅' : '待阅'}`}
                                         />
-                                    </React.Fragment>
+                                    </span>
                                 ))}
                             </div>
                         </div>

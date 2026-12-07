@@ -799,15 +799,16 @@ def sup_dict_template(request: Request):
     head_fill = PatternFill(start_color="EEF6F4", end_color="EEF6F4", fill_type="solid")
     head_font = Font(bold=True, color="006B5B", size=11)
     headers = ["Ⅰ级分类", "Ⅱ级分类", "Ⅲ级分类（可选）", "排序号（可选）"]
+    ws.row_dimensions[1].height = 26
     for col_idx, h in enumerate(headers, start=1):
         cell = ws.cell(row=1, column=col_idx, value=h)
         cell.font = head_font
         cell.fill = head_fill
         cell.alignment = Alignment(horizontal="center", vertical="center")
-    ws.column_dimensions["A"].width = 24
-    ws.column_dimensions["B"].width = 28
-    ws.column_dimensions["C"].width = 30
-    ws.column_dimensions["D"].width = 16
+    ws.column_dimensions["A"].width = 26
+    ws.column_dimensions["B"].width = 30
+    ws.column_dimensions["C"].width = 32
+    ws.column_dimensions["D"].width = 18
 
     with engine.connect() as conn:
         items = get_l1_l2_dict_rows(conn)
@@ -815,11 +816,17 @@ def sup_dict_template(request: Request):
         {"l1_name": l1, "l2_name": l2, "l3_name": l3, "sort_no": sno}
         for l1, l2, l3, sno in SEED_L1_L2_L3_DICT[:10]
     ]
+    text_align = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    num_align = Alignment(horizontal="right", vertical="center")
     for row_idx, it in enumerate(sample, start=2):
-        ws.cell(row=row_idx, column=1, value=it["l1_name"])
-        ws.cell(row=row_idx, column=2, value=it["l2_name"])
-        ws.cell(row=row_idx, column=3, value=it.get("l3_name") or "")
-        ws.cell(row=row_idx, column=4, value=it["sort_no"])
+        c1 = ws.cell(row=row_idx, column=1, value=it["l1_name"])
+        c2 = ws.cell(row=row_idx, column=2, value=it["l2_name"])
+        c3 = ws.cell(row=row_idx, column=3, value=it.get("l3_name") or "")
+        c4 = ws.cell(row=row_idx, column=4, value=it["sort_no"])
+        c1.alignment = text_align
+        c2.alignment = text_align
+        c3.alignment = text_align
+        c4.alignment = num_align
 
     buf = io.BytesIO()
     wb.save(buf)

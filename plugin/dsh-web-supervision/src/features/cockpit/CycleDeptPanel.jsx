@@ -99,7 +99,7 @@ export function CycleDeptPanel({
                         return (
                             <div
                                 key={r.deptId}
-                                className="sup-rank-row"
+                                className="sup-rank-row sup-rank-row--cycle"
                                 onClick={() => onInspectDeptCycle?.(r, 'all')}
                                 data-testid={`sup-ck-cycle-row-${r.deptId}`}
                             >
@@ -107,37 +107,36 @@ export function CycleDeptPanel({
                                     {r.deptName}
                                 </span>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div className="sup-rank-track" style={{ width: '100%' }}>
-                                            {doneW > 0 ? (
-                                                <div
-                                                    className="sup-rank-seg--done"
-                                                    style={{ width: `${doneW}%` }}
-                                                    title={`已办 ${r.done} 项（点击查看）`}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        onInspectDeptCycle?.(r, 'done');
-                                                    }}
-                                                />
-                                            ) : null}
-                                            {undueW > 0 ? (
-                                                <div
-                                                    className="sup-rank-seg--overdue"
-                                                    style={{ width: `${undueW}%` }}
-                                                    title={`未办 ${r.undue} 项（点击查看）`}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        onInspectDeptCycle?.(r, 'undue');
-                                                    }}
-                                                />
-                                            ) : null}
-                                        </div>
+                                <div style={{ minWidth: 0 }}>
+                                    <div className="sup-rank-track" style={{ width: '100%' }}>
+                                        {doneW > 0 ? (
+                                            <div
+                                                className="sup-rank-seg--done"
+                                                style={{ width: `${doneW}%` }}
+                                                title={`已办 ${r.done} 项（点击查看）`}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onInspectDeptCycle?.(r, 'done');
+                                                }}
+                                            />
+                                        ) : null}
+                                        {undueW > 0 ? (
+                                            <div
+                                                className="sup-rank-seg--overdue"
+                                                style={{ width: `${undueW}%` }}
+                                                title={`未办 ${r.undue} 项（点击查看）`}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onInspectDeptCycle?.(r, 'undue');
+                                                }}
+                                            />
+                                        ) : null}
                                     </div>
-                                    <span className="q-mono q-subtle" style={{ fontSize: 'var(--q-fs-caption)', flexShrink: 0 }}>
-                                        {`${r.done}/${r.total}`}
-                                    </span>
                                 </div>
+
+                                <span className="q-mono q-subtle sup-rank-count">
+                                    {`${r.done}/${r.total}`}
+                                </span>
 
                                 <div className="sup-rank-row__right">
                                     {r.undue > 0 ? (

@@ -80,12 +80,11 @@ export function MReportList({
                                 {isMyDept ? <Tag>本部门</Tag> : null}
                             </div>
                             <div className="q-cell-meta">
-                                <span>{pText}</span>
+                                <span className="sup-meta-seg">{pText}</span>
                                 {row.urged_at && row.status !== 'submitted' ? (
-                                    <>
-                                        <span>·</span>
+                                    <span className="sup-meta-seg">
                                         <StatusDot tone="warn" label="已催办" />
-                                    </>
+                                    </span>
                                 ) : null}
                             </div>
                         </div>
@@ -96,11 +95,12 @@ export function MReportList({
                 key: 'counts',
                 title: '归集事项（主办 / 配合）',
                 priority: 2,
+                width: '20%',
                 render: (row) =>
                     reportItemCount(row) === 0 ? (
-                        <span data-testid={`sup-mr-empty-items-${row.id}`}>本期无督办事项</span>
+                        <span className="q-subtle q-nowrap" data-testid={`sup-mr-empty-items-${row.id}`}>本期无督办事项</span>
                     ) : (
-                        <span>
+                        <span className="q-nowrap">
                             主办 <b className="q-mono">{row.resp_count || 0}</b> 项 · 配合{' '}
                             <b className="q-mono">{row.coop_count || 0}</b> 项
                         </span>
@@ -109,6 +109,7 @@ export function MReportList({
             {
                 key: 'status',
                 title: '状态',
+                width: '14%',
                 render: (row) => {
                     const meta = MREPORT_STATUS_META[row.status] || { label: row.status, tone: 'idle' };
                     return (
@@ -125,25 +126,26 @@ export function MReportList({
                 key: 'version',
                 title: '版本与提交信息',
                 priority: 3,
+                width: '24%',
                 render: (row) => (
                     <div className="q-cell-meta">
-                        <span className="q-mono">v{row.version || 1}</span>
+                        <span className="sup-meta-seg q-mono">v{row.version || 1}</span>
                         {row.submitted_at ? (
-                            <span>· {uName(row.submitted_by)} 提交于 {fmtTime(row.submitted_at)}</span>
+                            <span className="sup-meta-seg">{uName(row.submitted_by)} 提交于 {fmtTime(row.submitted_at)}</span>
                         ) : row.updated_at ? (
-                            <span>· {uName(row.updated_by)} 保存于 {fmtTime(row.updated_at)}</span>
+                            <span className="sup-meta-seg">{uName(row.updated_by)} 保存于 {fmtTime(row.updated_at)}</span>
                         ) : null}
                     </div>
                 ),
             },
             {
                 key: 'actions',
-                title: '',
+                title: '操作',
                 isActions: true,
                 alwaysShowActions: (row) => row.status !== 'submitted',
                 render: (row) => (
                     <div
-                        style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}
+                        className="q-actions"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {isInspector && reportCanUrge(row) ? (

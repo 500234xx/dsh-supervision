@@ -371,13 +371,16 @@ export function OrgAdminView() {
             {
                 key: 'person',
                 title: '姓名 / 账号',
+                width: '18%',
                 render: (row) => (
                     <div>
-                        <div className="q-cell-title">{row.display_name || row.username}</div>
+                        <div className="q-cell-title q-nowrap">{row.display_name || row.username}</div>
                         <div className="q-cell-meta">
-                            <span className="q-mono">{row.username}</span>
+                            <span className="sup-meta-seg q-mono">{row.username}</span>
                             {row.authorized === false ? (
-                                <StatusDot tone="danger" label="账号已停用" />
+                                <span className="sup-meta-seg">
+                                    <StatusDot tone="danger" label="账号已停用" />
+                                </span>
                             ) : null}
                         </div>
                     </div>
@@ -387,9 +390,10 @@ export function OrgAdminView() {
                 key: 'unit_tag',
                 title: '所属单位',
                 priority: 2,
+                width: '18%',
                 render: (row) =>
                     row.unit_tag ? (
-                        <span>{row.unit_tag}</span>
+                        <span className="q-nowrap">{row.unit_tag}</span>
                     ) : (
                         <span className="q-subtle">—</span>
                     ),
@@ -397,6 +401,7 @@ export function OrgAdminView() {
             {
                 key: 'dept_tag',
                 title: '业务归口部门',
+                width: '20%',
                 render: (row) =>
                     row.dept_tag ? (
                         <StatusDot tone="active" label={row.dept_tag} />
@@ -424,7 +429,7 @@ export function OrgAdminView() {
                 isActions: true,
                 alwaysShowActions: true,
                 render: (row) => (
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                    <div className="q-actions">
                         <Button
                             size="sm"
                             variant="secondary"
@@ -456,16 +461,19 @@ export function OrgAdminView() {
             {
                 key: 'name',
                 title: '业务归口部门 / 专班',
+                width: '26%',
                 render: (row) => (
                     <div>
                         <div className="q-cell-title">{row.name}</div>
                         <div className="q-cell-meta">
-                            <StatusDot
-                                tone={row.enabled ? 'active' : 'idle'}
-                                label={row.enabled ? '启用' : '停用'}
-                            />
-                            {row.unit_tag ? <span>· {row.unit_tag}</span> : null}
-                            <span>· 承办人 {(row.members || []).length} 人</span>
+                            <span className="sup-meta-seg">
+                                <StatusDot
+                                    tone={row.enabled ? 'active' : 'idle'}
+                                    label={row.enabled ? '启用' : '停用'}
+                                />
+                            </span>
+                            {row.unit_tag ? <span className="sup-meta-seg">{row.unit_tag}</span> : null}
+                            <span className="sup-meta-seg q-nowrap">承办人 {(row.members || []).length} 人</span>
                         </div>
                     </div>
                 ),
@@ -473,6 +481,7 @@ export function OrgAdminView() {
             {
                 key: 'head',
                 title: '部门负责人',
+                width: '22%',
                 render: (row) => (
                     <PersonPicker
                         users={adminUsers}
@@ -488,6 +497,7 @@ export function OrgAdminView() {
                 key: 'admin',
                 title: '部门管理员',
                 priority: 2,
+                width: '22%',
                 render: (row) => (
                     <PersonPicker
                         users={adminUsers}
@@ -503,6 +513,7 @@ export function OrgAdminView() {
                 key: 'leader',
                 title: '分管领导',
                 priority: 2,
+                width: '22%',
                 render: (row) => (
                     <PersonPicker
                         users={adminUsers}
@@ -516,13 +527,16 @@ export function OrgAdminView() {
             {
                 key: 'enabled',
                 title: '状态',
-                width: 80,
+                align: 'center',
+                width: 76,
                 render: (row) => (
-                    <Switch
-                        checked={Boolean(row.enabled)}
-                        onChange={() => handleToggleDept(row)}
-                        label={`启用 ${row.name}`}
-                    />
+                    <div className="sup-cell-center">
+                        <Switch
+                            checked={Boolean(row.enabled)}
+                            onChange={() => handleToggleDept(row)}
+                            label={`启用 ${row.name}`}
+                        />
+                    </div>
                 ),
             },
         ],

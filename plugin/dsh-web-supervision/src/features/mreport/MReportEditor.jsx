@@ -628,11 +628,18 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                         <div className="sup-official-sheet__caption">{captionTitle}</div>
                                         <div className="sup-official-table-wrap">
                                             <table className="sup-official-table">
+                                                <colgroup>
+                                                    <col style={{ width: '11%' }} />
+                                                    <col style={{ width: '10%' }} />
+                                                    <col style={{ width: '37%' }} />
+                                                    <col style={{ width: '14%' }} />
+                                                    <col style={{ width: '28%' }} />
+                                                </colgroup>
                                                 <thead>
                                                     <tr>
-                                                        <th colSpan={3} style={{ width: '58%' }}>工作任务</th>
-                                                        <th style={{ width: '14%' }}>牵头部门（中心）</th>
-                                                        <th style={{ width: '28%' }}>工作进展</th>
+                                                        <th colSpan={3}>工作任务</th>
+                                                        <th>牵头部门（中心）</th>
+                                                        <th>工作进展</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -645,13 +652,21 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                                     ) : (
                                                         mergedRows.map((mr) => {
                                                             const hitTaskId = resolveRowTaskId(mr.raw);
+                                                            const progStr = String(mr.col5 || '');
+                                                            const autoProgRows = Math.max(
+                                                                2,
+                                                                Math.min(
+                                                                    6,
+                                                                    Math.ceil(progStr.length / 18) +
+                                                                        (progStr.match(/\n/g) || []).length,
+                                                                ),
+                                                            );
                                                             return (
                                                                 <tr key={mr.raw._code || mr.rIdx}>
                                                                     {mr.col1Span > 0 ? (
                                                                         <td
                                                                             rowSpan={mr.col1Span}
                                                                             className="sup-official-table__center"
-                                                                            style={{ width: '11%' }}
                                                                         >
                                                                             {mr.col1}
                                                                         </td>
@@ -660,13 +675,12 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                                                         <td
                                                                             rowSpan={mr.col2Span}
                                                                             className="sup-official-table__center"
-                                                                            style={{ width: '10%' }}
                                                                         >
                                                                             {mr.col2}
                                                                         </td>
                                                                     ) : null}
-                                                                    <td style={{ width: '37%' }}>
-                                                                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
+                                                                    <td>
+                                                                        <div className="sup-official-task-cell">
                                                                             <span>{mr.col3 || '—'}</span>
                                                                             {hitTaskId && onOpenTask ? (
                                                                                 <IconButton
@@ -678,22 +692,19 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
                                                                             ) : null}
                                                                         </div>
                                                                     </td>
-                                                                    <td
-                                                                        className="sup-official-table__center"
-                                                                        style={{ width: '14%' }}
-                                                                    >
+                                                                    <td className="sup-official-table__center">
                                                                         {mr.col4 || '—'}
                                                                     </td>
-                                                                    <td style={{ width: '28%' }}>
+                                                                    <td>
                                                                         {canEdit ? (
                                                                             <Textarea
-                                                                                rows={2}
+                                                                                rows={autoProgRows}
                                                                                 value={mr.col5}
                                                                                 onChange={(e) =>
                                                                                     updateProgressCell(tIdx, mr.rIdx, e.target.value)
                                                                                 }
                                                                                 placeholder="填写本周期工作进展…"
-                                                                                style={{ minHeight: 52, width: '100%' }}
+                                                                                style={{ minHeight: 56, width: '100%' }}
                                                                             />
                                                                         ) : (
                                                                             <span style={{ whiteSpace: 'pre-wrap' }}>

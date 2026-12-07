@@ -119,11 +119,12 @@ export function SimilarSearchModal({
                                     <div style={{ minWidth: 0, flex: 1 }}>
                                         <div className="q-cell-title">{it.title}</div>
                                         <div className="q-cell-meta">
-                                            <span className="q-mono">{displayCode(it)}</span>
-                                            <span>·</span>
-                                            <Tag>{it.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
-                                            {it.category_name ? <span>· {it.category_name}</span> : null}
-                                            {it.deadline ? <span>· 时限 {it.deadline}</span> : null}
+                                            <span className="sup-meta-seg q-mono">{displayCode(it)}</span>
+                                            <span className="sup-meta-seg">
+                                                <Tag>{it.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
+                                            </span>
+                                            {it.category_name ? <span className="sup-meta-seg">{it.category_name}</span> : null}
+                                            {it.deadline ? <span className="sup-meta-seg">时限 {it.deadline}</span> : null}
                                         </div>
                                         {it.latest_note ? <div className="q-subtle">{it.latest_note}</div> : null}
                                     </div>

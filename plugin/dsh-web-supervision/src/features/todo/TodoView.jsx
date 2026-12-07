@@ -254,50 +254,25 @@ export function TodoView({ onNavigateMReport }) {
                 <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div className="q-cell-title">{t.title}</div>
                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                        {shown ? <span className="q-mono">{shown}</span> : null}
-                        {t.category_name ? (
-                            <>
-                                <span>·</span>
-                                <span>{t.category_name}</span>
-                            </>
-                        ) : null}
-                        {deptLabel ? (
-                            <>
-                                <span>·</span>
-                                <span>{deptLabel}</span>
-                            </>
-                        ) : null}
+                        {shown ? <span className="sup-meta-seg q-mono">{shown}</span> : null}
+                        {t.category_name ? <span className="sup-meta-seg">{t.category_name}</span> : null}
+                        {deptLabel ? <span className="sup-meta-seg">{deptLabel}</span> : null}
                         {b ? (
-                            <>
-                                <span>·</span>
+                            <span className="sup-meta-seg">
                                 <Tag>{b.kind === 'coop' ? '配合' : '主办'}</Tag>
-                            </>
-                        ) : null}
-                        {b?.freq ? (
-                            <>
-                                <span>·</span>
-                                <span>{FREQ_LABELS[b.freq] || '按周'}反馈</span>
-                            </>
-                        ) : null}
-                        {dl ? (
-                            <>
-                                <span>·</span>
-                                <span className="q-mono">时限 {dl}</span>
-                            </>
-                        ) : null}
-                        <span>·</span>
-                        <StatusDot tone={stMeta.tone} label={stMeta.label} />
-                        {b?.progress_pct != null ? (
-                            <span className="q-mono" style={{ color: 'var(--q-brand-text)', fontWeight: 600 }}>
-                                {Math.round(b.progress_pct)}%
                             </span>
                         ) : null}
-                        {hold && !isArch ? (
-                            <>
-                                <span>·</span>
-                                <span>{hold}</span>
-                            </>
-                        ) : null}
+                        {b?.freq ? <span className="sup-meta-seg">{FREQ_LABELS[b.freq] || '按周'}反馈</span> : null}
+                        {dl ? <span className="sup-meta-seg q-mono">时限 {dl}</span> : null}
+                        <span className="sup-meta-seg">
+                            <StatusDot tone={stMeta.tone} label={stMeta.label} />
+                            {b?.progress_pct != null ? (
+                                <span className="q-mono" style={{ color: 'var(--q-brand-text)', fontWeight: 600 }}>
+                                    {Math.round(b.progress_pct)}%
+                                </span>
+                            ) : null}
+                        </span>
+                        {hold && !isArch ? <span className="sup-meta-seg">{hold}</span> : null}
                     </div>
                     {(b?.standard || b?.progress_note) ? (
                         <div className="sup-std-vs-prog sup-std-vs-prog--compact">

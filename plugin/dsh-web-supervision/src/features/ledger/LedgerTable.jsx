@@ -39,9 +39,10 @@ export function LedgerTable({
         if (canBatchSelect) {
             base.push({
                 key: 'select',
+                className: 'q-col-check',
                 title: (
                     <label
-                        className="q-check"
+                        className="q-check sup-check-cell"
                         onClick={(e) => e.stopPropagation()}
                         title="全选当前筛选结果"
                     >
@@ -59,7 +60,7 @@ export function LedgerTable({
                     const checked = Boolean(selectedIds?.has(row.id));
                     return (
                         <label
-                            className="q-check"
+                            className="q-check sup-check-cell"
                             onClick={(e) => e.stopPropagation()}
                         >
                             <input
@@ -87,24 +88,15 @@ export function LedgerTable({
                         <div>
                             <div className="q-cell-title">{row.title}</div>
                             <div className="q-cell-meta">
-                                <span className="q-mono">{shown}</span>
+                                <span className="sup-meta-seg q-mono">{shown}</span>
                                 {row.category_name ? (
-                                    <>
-                                        <span>·</span>
-                                        <span>{row.category_name}</span>
-                                    </>
+                                    <span className="sup-meta-seg">{row.category_name}</span>
                                 ) : null}
                                 {cls ? (
-                                    <>
-                                        <span>·</span>
-                                        <span>{cls}</span>
-                                    </>
+                                    <span className="sup-meta-seg">{cls}</span>
                                 ) : null}
                                 {row.included === false ? (
-                                    <>
-                                        <span>·</span>
-                                        <span>未纳入督办</span>
-                                    </>
+                                    <span className="sup-meta-seg">未纳入督办</span>
                                 ) : null}
                             </div>
                         </div>
@@ -115,7 +107,7 @@ export function LedgerTable({
                 key: 'depts',
                 title: '主办 / 配合',
                 priority: 2,
-                width: '21%',
+                width: '20%',
                 render: (row) => {
                     const respNames = (row.dept_ids || []).map((id) => deptNames[id] || `#${id}`).join('、');
                     const coopNames = (row.coop_ids || []).map((id) => deptNames[id] || `#${id}`).join('、');
@@ -134,8 +126,9 @@ export function LedgerTable({
             {
                 key: 'deadline',
                 title: '完成时限',
+                className: 'sup-col-date',
                 priority: 3,
-                width: '14%',
+                width: '13%',
                 render: (row) => {
                     if (!row.deadline) return <span className="q-muted">—</span>;
                     const done = isTaskEffectivelyDone(row);
@@ -148,8 +141,8 @@ export function LedgerTable({
                     }
                     return (
                         <div>
-                            <div className="q-mono">{row.deadline}</div>
-                            {sub ? <div className="q-cell-meta">{sub}</div> : null}
+                            <div className="q-mono q-nowrap">{row.deadline}</div>
+                            {sub ? <div className="q-cell-meta q-nowrap">{sub}</div> : null}
                         </div>
                     );
                 },
@@ -157,6 +150,7 @@ export function LedgerTable({
             {
                 key: 'status',
                 title: '状态与当前责任',
+                className: 'sup-col-status',
                 width: '22%',
                 render: (row) => {
                     const stMeta = resolveTaskStatusMeta(row, today);
@@ -164,10 +158,10 @@ export function LedgerTable({
                     const coopLag = getActiveCoopLagDepts(row);
                     return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                            <div>
+                            <div className="sup-status-line">
                                 <StatusDot tone={stMeta.tone} label={stMeta.label} />
                                 {row.progress_pct != null && row.stage !== 'archived' ? (
-                                    <span className="q-subtle" style={{ marginLeft: 8 }}>
+                                    <span className="q-subtle q-mono">
                                         {Math.round(row.progress_pct)}%
                                     </span>
                                 ) : null}
@@ -184,13 +178,13 @@ export function LedgerTable({
             },
             {
                 key: 'actions',
-                title: '',
+                title: '操作',
                 isActions: true,
                 alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
                 render: (row) => {
                     const isMine = todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me);
                     return (
-                        <div onClick={(e) => e.stopPropagation()}>
+                        <div className="q-actions" onClick={(e) => e.stopPropagation()}>
                             {isMine ? (
                                 <Button
                                     size="sm"

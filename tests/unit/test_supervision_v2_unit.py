@@ -232,6 +232,10 @@ def test_excel_export_and_idempotent_code_reimport_roundtrip():
     ws = wb.active
     assert ws.cell(3, 1).value == "任务编号"
     assert ws.cell(4, 1).value == "G0S78Q2KQPKW"
+    assert ws.cell(4, 1).alignment.horizontal == "center"
+    assert ws.cell(4, 7).alignment.wrap_text is True
+    assert (ws.column_dimensions["A"].width or 0) >= 16
+    assert (ws.column_dimensions["G"].width or 0) >= 44
 
     sheets = normalize_xlsx(xlsx_bytes)
     cands = _extract_structured_sheet_candidates(sheets, [

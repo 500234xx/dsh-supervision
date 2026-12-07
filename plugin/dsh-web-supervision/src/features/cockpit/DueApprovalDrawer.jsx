@@ -264,11 +264,12 @@ export function DueApprovalDrawer({
                 <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="q-cell-title">{r.title}</div>
                     <div className="q-cell-meta">
-                        <span className="q-mono">{shownCode}</span>
-                        <span>·</span>
-                        <Tag>{r.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
-                        <span>{r.dept_name}</span>
-                        {r.period_end ? <span>· 截止 {r.period_end}</span> : null}
+                        <span className="sup-meta-seg q-mono">{shownCode}</span>
+                        <span className="sup-meta-seg">
+                            <Tag>{r.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
+                            <span>{r.dept_name}</span>
+                        </span>
+                        {r.period_end ? <span className="sup-meta-seg">截止 {r.period_end}</span> : null}
                     </div>
                     {r.progress_note ? <div className="q-subtle">{r.progress_note}</div> : null}
                 </div>

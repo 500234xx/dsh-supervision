@@ -145,16 +145,17 @@ export function DictConfigPanel() {
             {
                 key: 'sort_no',
                 title: '排序号',
+                align: 'right',
                 width: 96,
                 render: (row) => <span className="q-mono">{row.sort_no}</span>,
             },
             {
                 key: 'actions',
-                title: '',
+                title: '操作',
                 width: 112,
                 isActions: true,
                 render: (row) => (
-                    <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                    <div className="q-actions">
                         <IconButton
                             icon="pencil"
                             label="编辑词条"

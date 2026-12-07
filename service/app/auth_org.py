@@ -1683,7 +1683,8 @@ def admin_members_template(request: Request):
     head_fill = PatternFill(start_color="EEF6F4", end_color="EEF6F4", fill_type="solid")
     head_font = Font(bold=True, color="006B5B", size=11)
     headers = ["账号", "姓名", "所属单位", "业务归口部门", "督办角色"]
-    widths = [20, 16, 26, 26, 34]
+    widths = [20, 16, 26, 26, 36]
+    ws.row_dimensions[1].height = 26
     for col_idx, (h, w) in enumerate(zip(headers, widths), start=1):
         cell = ws.cell(row=1, column=col_idx, value=h)
         cell.font = head_font
@@ -1691,14 +1692,20 @@ def admin_members_template(request: Request):
         cell.alignment = Alignment(horizontal="center", vertical="center")
         ws.column_dimensions[chr(64 + col_idx)].width = w
 
+    body_align = Alignment(horizontal="left", vertical="center", wrap_text=True)
     rows_data = snap["members"]
     if rows_data:
         for row_idx, m in enumerate(rows_data, start=2):
-            ws.cell(row=row_idx, column=1, value=m["username"])
-            ws.cell(row=row_idx, column=2, value=m["display_name"])
-            ws.cell(row=row_idx, column=3, value=m["unit_tag"])
-            ws.cell(row=row_idx, column=4, value=m["dept_tag"])
-            ws.cell(row=row_idx, column=5, value="、".join(m["roles_zh"]))
+            vals = (
+                m["username"],
+                m["display_name"],
+                m["unit_tag"],
+                m["dept_tag"],
+                "、".join(m["roles_zh"]),
+            )
+            for c_idx, val in enumerate(vals, start=1):
+                c = ws.cell(row=row_idx, column=c_idx, value=val)
+                c.alignment = body_align
     else:
         examples = [
             ("zhangsan", "张三", "国网重庆信通公司", "综合管理部", "督办管理员、督办专责"),
@@ -1708,11 +1715,13 @@ def admin_members_template(request: Request):
         ]
         for row_idx, ex in enumerate(examples, start=2):
             for c_idx, val in enumerate(ex, start=1):
-                ws.cell(row=row_idx, column=c_idx, value=val)
+                c = ws.cell(row=row_idx, column=c_idx, value=val)
+                c.alignment = body_align
 
     ws_guide = wb.create_sheet("填写说明")
     ws_guide.column_dimensions["A"].width = 24
-    ws_guide.column_dimensions["B"].width = 68
+    ws_guide.column_dimensions["B"].width = 72
+    ws_guide.row_dimensions[1].height = 26
     guide_rows = [
         ("字段名", "填写规范说明"),
         ("账号（必填）", "对应平台统一身份认证登录名（username），按账号幂等新增或覆盖更新。"),
@@ -1729,6 +1738,11 @@ def admin_members_template(request: Request):
             c2.font = head_font
             c1.fill = head_fill
             c2.fill = head_fill
+            c1.alignment = Alignment(horizontal="center", vertical="center")
+            c2.alignment = Alignment(horizontal="center", vertical="center")
+        else:
+            c1.alignment = Alignment(horizontal="left", vertical="center")
+            c2.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
     buf = io.BytesIO()
     wb.save(buf)
