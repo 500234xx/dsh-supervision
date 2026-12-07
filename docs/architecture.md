@@ -1,4 +1,4 @@
-# 架构视图（2.2 目标态）
+# 架构视图（2.2.1 现行基线）
 
 督办业务应用（`dsh-supervision @ 2.2.1`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
 
@@ -40,32 +40,32 @@ flowchart TB
 flowchart LR
     UI["员工浏览器<br/>DSH 工作台左侧一级业务应用「重点工作督办」"]
 
-    subgraph Inst["个人实例容器（按 ISC 组织授权启动履约）"]
-        subgraph WebApp["dsh-web-supervision 前端插件（青衡 DS + 千人千面单主场 src/）"]
-            SHELL["app/ + 共享 @dsh-web/ui<br/>QinghengRoot / DocumentSurface(Univer) / 吸顶 Panel 单主场路由 / 全角色督办助手三合一抽屉(QaDrawer)"]
-            FEAT_CORE["features/{ledger,todo,dept,task,create-import}<br/>专责全景台 / 部门工作台 / 经办三态视图 / 流转进度条 + 外露动作详情抽屉"]
-            CKP_UI["features/cockpit/<br/>待我签批首格 MetricStrip + 动态重算图表区 + 底部满宽原地联动任务表"]
-            CFG_MR["features/{mreport,admin}<br/>960px 周报+月报双周期自动就绪工作台(五列合并公文预览) / 规则配置抽屉 / 组织与权限"]
+    subgraph Inst["个人实例容器（按底座 /ops 人员级 assigned 授权启动履约）"]
+        subgraph WebApp["dsh-web-supervision 前端插件（青衡 2.0 + 千人千面单主场 src/）"]
+            SHELL["app/ + 共享 @dsh-web/ui<br/>QinghengRoot / DocumentSurface(Univer) / 吸顶 Panel(无底座品牌徽章) / 全角色督办助手抽屉(QaDrawer)"]
+            FEAT_CORE["features/{ledger,todo,dept,task,create-import}<br/>专责全景台 / 部门工作台 / 我的督办 / 流转进度条 + 外露动作详情抽屉(Done Auto-Close)"]
+            CKP_UI["features/cockpit/<br/>4 指标 MetricStrip + 统一「待我处理(多选批量处理)」+ 按部门中心/牵头领导排行 + 联动快览抽屉"]
+            CFG_MR["features/{mreport,admin}<br/>周报+月报双周期工作台(Univer 版式预览) / 结构化规则配置与?气泡 / 组织与权限"]
         end
     end
 
-    subgraph Sup["supervision 服务 :8000（领域模块化 service/app/ 15 模块）"]
+    subgraph Sup["supervision 服务 :8000（领域模块化 service/app/）"]
         MAIN["main.py 路由装配与 APScheduler 周期履约/周月报自动就绪引擎"]
-        AUTH_M["auth_org.py<br/>共用会话验签 + ISC 单根锚点名录同步 + 角色鉴权(含管理员全局巡检)"]
-        CAT_M["categories.py<br/>一二级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵"]
-        TASK_M["tasks_flow.py + task_actions.py + db.py<br/>固定 code + DB-YYYY-NNN 展示编号 / 零损导入导出 / held_info 与 my_actions 收口"]
-        REP_M["reports.py<br/>active 随时推进填报或报结 / 在途 withdraw 撤回重填 / 周·月·季最低履约考核与四档打分"]
-        CKP_M["cockpit.py + xexport.py + xlsx_norm.py<br/>按筛选子集实时重算指标(on_time_rate) / DB-YYYY-NNN 引用问数 / 零损台账导出"]
+        AUTH_M["auth_org.py<br/>共用会话验签 + 单入口 authorized_only 名录 + 4列Excel/多中心分管 + 角色鉴权"]
+        CAT_M["categories.py<br/>一二三级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵与周月报分组"]
+        TASK_M["tasks_flow.py + task_actions.py + db.py<br/>code + DB-YYYY-NNN / 一两级自适应与配合已知晓 / 变更撤回重发 / todos/batch-handle / dept-aliases"]
+        REP_M["reports.py<br/>生效即开放随时填报 / 在途 withdraw / 5%步进与无进展免审 / 周·月·季最低履约考核与四档打分"]
+        CKP_M["cockpit.py + xexport.py + xlsx_norm.py<br/>严格本人下达∪本人牵头视野隔离 / 任务级本周已办·应办 / DB-YYYY-NNN 问数 / 零损台账导出"]
         MR_M["mreports.py<br/>weekly+monthly 自动幂等建期 / 乐观锁 / 1:1 公文四章与横版五列合并附表 Word 导出"]
-        AI_M["ai_assist.py + doc_extract.py + llm.py<br/>去 base64 全文解析 + Fail-Loud 纪要抽取 / 相似推荐 / 填报质检"]
+        AI_M["ai_assist.py + doc_extract.py + llm.py<br/>去 base64 纪要头部continue+章节继承抽取 / Fail-Loud 网关(${DSH_OPEN_API_URL}/llm/v1) / 质检"]
         HELP_M["help_kb.py + help_assets/*.png<br/>场景自闭环「督办助手」：4类岗位速查卡 / 10条FAQ / 实机图同源伺服 / 图文问答"]
     end
 
     subgraph Base["平台底座（dsh-web-intranet V3）"]
         HUB["hub :31081<br/>统一门户与反向代理 (/services/platform/apps/supervision/* 或 /services/supervision/*)"]
-        PLAT["platform :8000<br/>全栈一体包托管反代 + /api/idp/directory 名录 + /api/open/v1/*"]
+        PLAT["platform :8000<br/>全栈一体包托管反代 + /api/idp/directory + /api/open/v1/*"]
         GW["开放模型网关 ${DSH_OPEN_API_URL}/llm/v1 (Bearer DSH_SERVICE_TOKEN · 单一配置档位)"]
-        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db)")]
+        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db · Alembic 0001..0030)")]
     end
 
     UI --> SHELL --> FEAT_CORE & CKP_UI & CFG_MR
@@ -102,21 +102,26 @@ flowchart TB
     T1 ---|"以固定 code / id 聚合"| T2 & T3 & T4 & T5 & T6
 ```
 
-## 四、技术挂载与质量门禁
+## 四、技术挂载、核心路由域与质量门禁
 
 ```mermaid
 flowchart TB
-    subgraph Mount["底座 2.0 标准业务应用挂载"]
-        W1["DSH_SEED_SERVICES 自注册<br/>Hub 同源路由 / 内网白名单自动放行 / /ops 服务健康探测"]
-        W2["业务应用组织级履约<br/>/ops 按 ISC 组织子树授权 dsh-web-supervision → 实例启动自动装载至侧栏"]
+    subgraph Mount["底座 V3 标准双模业务应用挂载"]
+        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.2.1.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
+        W2["模式 B 开发叠加 + 单一 DSH_SERVICE_TOKEN 开放网关<br/>compose.yml DSH_SEED_SERVICES 自注册 / /ops 人员级 assigned 授权 / api.js 禁写误回退"]
     end
-    subgraph Guard["工程与运行硬保障"]
-        G1["Fail-Loud 大模型链路<br/>剥离内嵌 base64 噪音全文送模，超时/格式错误显式抛错绝不假兜底"]
-        G2["常态随时填报 + 周期自动引擎<br/>active 生效即开放随时填报/报结（单支线在途唯一）；周一周报 / 1日月报幂等自动就绪"]
-        G3["计数与合并确定性<br/>全盘按唯一 code 去重计 1 项；部门主配两本账物理分算绝不混加"]
+    subgraph Guard["工程与运行硬保障（verify.py fast --strict + CI）"]
+        G1["Fail-Loud 大模型链路<br/>剥离内嵌 base64 噪音 + 头部 continue/章节继承，单一配置档位，异常直报绝不假兜底"]
+        G2["自适应流转与常态引擎<br/>有/无牵头领导 1/2 级自适应 · 变更/维护直改撤回重发 · 周一周报 / 1日月报幂等自动就绪"]
+        G3["计数确定性与严格视野隔离<br/>全盘按唯一 code 去重计 1 项 · 主办合并/配合已知晓零阻塞 · 严格本人下达∪本人牵头隔离"]
     end
     Mount --> Guard
 ```
+
+核心新增与演进接口域（完整装配见 [service/app/main.py](../service/app/main.py)）：
+- **组织与零硬编码治理**：`GET /api/admin/directory`、`GET /api/admin/members/template`、`POST /api/admin/members/import`、`PUT /api/admin/members/{username}`、`PUT /api/admin/org/qc-policy`、`GET|PUT /api/admin/org/dept-aliases`
+- **待办统一与批量处理**：`GET /api/supervision/todos`、`POST /api/supervision/todos/batch-handle`（事务化处理 `step` / `directive` / `coop_ack` / `leader_report_review`）
+- **主配流转、变更与阶段汇报**：`POST .../assign`、`POST .../coop-ack`、`POST .../return-inspector`、`POST .../transfer-dept`、`POST .../plan`、`POST .../report`、`POST .../changes`、`POST .../directives`、`POST .../leader-reports`、`POST /api/supervision/leader-reports/{id}/review`
 
 ## 五、全生命周期闭环调用时序
 
@@ -131,16 +136,16 @@ sequenceDiagram
     participant SUP as supervision 服务
     participant GW as 底座模型网关
 
-    INSP->>UI: 维护一二三级词库 Excel → 上传会议纪要/台账/批示件（即传即析）
-    UI->>SUP: 去噪提取全文 + 调 AI 按词库 100% 原文一字不落抽取独立任务(重点展开·其余缩略折叠)
-    SUP->>GW: Fail-Loud 结构化提取（异常直接报错不兜底）
-    INSP->>SUP: 手选「任务下达领导 *」、补齐主配部门(多选)与可选牵头领导(按分管建议)、三级分类 → 发布生成 code + DB-YYYY-NNN
-    DEPT->>SUP: 1.2a 各主办/配合支线指派具体执行人（若错派可一键退回专责或转发其他部门）
-    EXEC->>SUP: 1.2b 确认完成标准/时限/频率(周·月·季) + 保存草稿或提交审核 + 绑定相似任务
+    INSP->>UI: 维护一二三级词库 Excel → 上传或从个人资料库选入纪要/台账（即传即析）
+    UI->>SUP: 去噪提取全文（跳过头部元数据行 + 继承章节标题点名）调 AI 100% 原文抽取独立任务
+    SUP->>GW: Fail-Loud 结构化提取（${DSH_OPEN_API_URL}/llm/v1 · 异常直接报错不兜底）
+    INSP->>SUP: 手选必填「任务下达领导 *」+ 主配部门与可选牵头领导（按中心分管建议）→ 暂存或发布 DB-YYYY-NNN
+    DEPT->>SUP: 1.2a 主办/配合支线指派具体执行人（若错派可一键退回专责或转发其他部门）
+    EXEC->>SUP: 1.2b 主办确认完成标准/时限/频率；配合支线仅点击「已知晓」即移入个人只读台账（零阻塞）
     LEAD->>SUP: 1.2c 本部门负责人 → [有牵头领导则经牵头领导] → 任务下达领导终审生效(active)
-    EXEC->>SUP: 2.1 生效即随时填报进展或已完成(支持流转中撤回重填与相似同步) → 异步 AI 三类质检
-    SUP-->>INSP: 质检命中问题推送至专责全景台「需要关注」栏与部门审核卡
+    EXEC->>SUP: 2.1 生效即推 + 周期推送填报(5%步进/已线下汇报/本周无进展免审/撤回重填) → 异步 AI 质检
+    SUP-->>INSP: 质检命中问题推送至专责全景台「需要关注」栏与授权角色审核卡
     LEAD->>SUP: 有牵头领导时正常推进审至牵头领导止、异常/销项呈下达领导；无牵头领导时全部直达任务下达领导止
-    LEAD->>UI: 驾驶舱首格待我签批集中审批 · 图表与满宽表原地联动 · 顶栏督办助手（图文指南/速查卡/智能问数）并下达最新要求
-    DEPT->>SUP: 周初/月初自动就绪周月报 · 四章公文正文 + 横版 A4 五列合并附表导出 Word
+    LEAD->>UI: 严格本人下达∪牵头驾驶舱 · 首格「待我处理」复选框多选一键「批量处理」 · 督办助手问数与下达要求
+    DEPT->>SUP: 周初/月初自动就绪周月报 · 四章公文正文 + 横版 A4 五列合并附表 Univer 预览及导出 Word
 ```
