@@ -5,6 +5,7 @@ import {
     Combobox,
     EmptyState,
     Field,
+    HelpTip,
     IconButton,
     Input,
     Modal,
@@ -12,13 +13,18 @@ import {
     StatusDot,
     Switch,
     TableSkeleton,
-    Textarea,
     useToast,
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
+import { EditableListTable } from '../../shared/EditableListTable.jsx';
 
+const CN_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 const MONTHLY_SECTIONS = ['上月工作开展情况', '本月工作计划', '工作提醒', '存在问题及建议'];
 const WEEKLY_SECTIONS = ['本周工作开展情况', '下周工作计划', '工作提醒', '存在问题及建议'];
+
+function formatCnSectionNo(idx) {
+    return `${CN_NUMS[idx] || idx + 1}、`;
+}
 
 function defaultTablesFor(periodType) {
     return [
@@ -78,8 +84,8 @@ export function TemplateSection({ canEdit = true }) {
             id: null,
             period_type: periodType,
             name: periodType === 'weekly' ? '部门周度工作情况汇报模板' : '部门月度工作情况汇报模板',
-            sectionsText: secs.join('\n'),
-            tables: tbs.map((t) => ({ ...t, columnsText: t.columns.join('、') })),
+            sections: [...secs],
+            tables: tbs.map((t) => ({ ...t, columns: [...(t.columns || [])] })),
         });
     };
 
@@ -91,13 +97,13 @@ export function TemplateSection({ canEdit = true }) {
             name: t.name || '',
             role_kind: t.role_kind || 'resp',
             layout: t.layout || 'official_5col',
-            columnsText: (t.columns || []).join('、'),
+            columns: [...(t.columns || [])],
         }));
         setEditing({
             id: tpl.id,
             period_type: pt,
             name: tpl.name || '',
-            sectionsText: secs.join('\n'),
+            sections: secs.length ? [...secs] : [''],
             tables: tbs,
         });
     };
@@ -107,9 +113,8 @@ export function TemplateSection({ canEdit = true }) {
             toast?.('模板名称不能为空', 'danger');
             return;
         }
-        const sections = editing.sectionsText
-            .split('\n')
-            .map((s) => s.trim())
+        const sections = (editing.sections || [])
+            .map((s) => String(s || '').trim())
             .filter(Boolean);
         if (sections.length === 0) {
             toast?.('请至少配置一个正文章节', 'danger');
@@ -119,9 +124,8 @@ export function TemplateSection({ canEdit = true }) {
             name: t.name.trim(),
             role_kind: t.role_kind,
             layout: 'official_5col',
-            columns: t.columnsText
-                .split(/[、,，\s]+/)
-                .map((c) => c.trim())
+            columns: (t.columns || [])
+                .map((c) => String(c || '').trim())
                 .filter(Boolean),
         }));
         for (let i = 0; i < tables.length; i += 1) {
@@ -205,7 +209,7 @@ export function TemplateSection({ canEdit = true }) {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="sup-mreport-templates">
             <div className="sup-subhead">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                <div className="sup-title-with-help">
                     <Segmented
                         items={[
                             { value: 'monthly', label: '月报模板', testId: 'sup-tpl-monthly' },
@@ -215,9 +219,7 @@ export function TemplateSection({ canEdit = true }) {
                         onChange={setPeriodType}
                         testId="sup-tpl-period-type"
                     />
-                    <span className="q-subtle">
-                        定义四章公文标题与五列合并附表（工作任务三列合并 + 牵头部门 + 工作进展）
-                    </span>
+                    <HelpTip text="定义四章公文正文标题与标准五列合并附表（工作任务三列合并 + 牵头部门 + 工作进展）。" />
                 </div>
                 {canEdit ? (
                     <Button size="sm" variant="primary" icon="plus" onClick={openCreate}>
@@ -311,11 +313,20 @@ export function TemplateSection({ canEdit = true }) {
                                 />
                             </Field>
                         </div>
-                        <Field label="正文章节（每行一个章节标题，自动加一、二、三、四编号）" required>
-                            <Textarea
-                                rows={4}
-                                value={editing.sectionsText}
-                                onChange={(e) => setEditing((p) => ({ ...p, sectionsText: e.target.value }))}
+                        <Field
+                            label="正文章节"
+                            helpTip="按公文结构顺序维护章节标题，系统自动前置「一、二、三…」编号。"
+                            required
+                        >
+                            <EditableListTable
+                                items={editing.sections || []}
+                                onChange={(nextSections) => setEditing((p) => ({ ...p, sections: nextSections }))}
+                                prefixHeader="序号"
+                                valueHeader="章节标题"
+                                getPrefix={formatCnSectionNo}
+                                placeholder="请输入正文章节标题"
+                                addLabel="添加章节"
+                                testId="sup-tpl-sections-table"
                             />
                         </Field>
                         {editing.tables.map((tb, idx) => (
@@ -346,14 +357,25 @@ export function TemplateSection({ canEdit = true }) {
                                         />
                                     </Field>
                                 </div>
-                                <Field label="列头说明（顿号分隔，标准公文五列合并版式）" required>
-                                    <Input
-                                        value={tb.columnsText}
-                                        onChange={(e) => {
+                                <Field
+                                    label="列头配置"
+                                    helpTip="标准公文采用五列合并版式（最多 6 列），前 3 列按业务分类与具体事项自动纵向/横向合并。"
+                                    required
+                                >
+                                    <EditableListTable
+                                        items={tb.columns || []}
+                                        onChange={(nextCols) => {
                                             const next = [...editing.tables];
-                                            next[idx] = { ...next[idx], columnsText: e.target.value };
+                                            next[idx] = { ...next[idx], columns: nextCols };
                                             setEditing((p) => ({ ...p, tables: next }));
                                         }}
+                                        prefixHeader="列序"
+                                        valueHeader="列头名称"
+                                        getPrefix={(cIdx) => `第 ${cIdx + 1} 列`}
+                                        placeholder="请输入列头名称"
+                                        addLabel="添加列头"
+                                        maxItems={6}
+                                        testId={`sup-tpl-cols-table-${idx}`}
                                     />
                                 </Field>
                             </div>

@@ -275,6 +275,7 @@ PRESET_CATEGORIES = [
             issue_leader=True,
             default_freq="monthly",
             cockpit_collapse=True,
+            mreport_group="annual",
         ),
     },
     {

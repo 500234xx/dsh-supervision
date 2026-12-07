@@ -199,7 +199,7 @@ export function DirectivesSection({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <span className="q-subtle">
-                            {`呈报对象：${uSerialNames(detail.issue_leaders?.length ? detail.issue_leaders : detail.principal ? [detail.principal] : [])}`}
+                            {`呈报对象：${uSerialNames(detail.issue_leaders || [])}`}
                         </span>
                         <Button size="sm" variant="secondary" onClick={fillCurrentProgress}>
                             带入当前进展摘要

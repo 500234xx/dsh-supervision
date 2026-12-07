@@ -280,7 +280,7 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "2.2.0"
+    assert pkg["version"] == "2.2.1"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "重点工作督办"
     assert pkg["dsh"]["market"]["title"] == "重点工作督办"
@@ -299,7 +299,7 @@ def test_plugin_package_json_business_app_contract():
     assert "q-subtle q-mono" in import_jsx
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
-    assert tgz_files[0].name == "dsh-web-supervision-2.2.0.tgz"
+    assert tgz_files[0].name == "dsh-web-supervision-2.2.1.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
@@ -321,7 +321,6 @@ def test_fastapi_v2_routes_registered_without_retired_mcp():
         "/api/admin/members/{username}",
         "/api/admin/members/template",
         "/api/admin/members/import",
-        "/api/admin/org/access-policy",
         "/api/supervision/reports",
         "/api/supervision/dict",
         "/api/supervision/dict/template",
@@ -334,9 +333,10 @@ def test_fastapi_v2_routes_registered_without_retired_mcp():
         "/api/supervision/reports/{report_id}/withdraw",
         "/api/supervision/tasks/{task_id}/link-candidates",
         "/api/supervision/tasks/{task_id}/similar-recommend",
+        "/api/supervision/steps/batch-approve",
+        "/api/supervision/todos/batch-handle",
         "/api/supervision/cockpit/dataset",
         "/api/supervision/cockpit/qa",
-        "/api/admin/org/leader-policy",
         "/api/supervision/tasks/{task_id}/leader-reports",
         "/api/supervision/leader-reports/{report_id}/review",
         "/api/supervision/help/docs",
@@ -347,6 +347,12 @@ def test_fastapi_v2_routes_registered_without_retired_mcp():
     ):
         assert required in route_paths
         assert f"/services/supervision{required}" in route_paths
+    for retired in (
+        "/api/admin/org/principal",
+        "/api/admin/org/leader-policy",
+        "/api/admin/org/access-policy",
+    ):
+        assert retired not in route_paths
 
 
 def test_hygiene_qc_stderr_logging_and_shared_demo_login(capsys, monkeypatch):

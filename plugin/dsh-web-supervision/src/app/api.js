@@ -283,29 +283,45 @@ function isGatewayRouteMiss404(payload) {
     );
 }
 
-function shouldFallbackGateway(status, { isHtml = false, payload = null } = {}) {
+export function shouldFallbackGateway(
+    status,
+    { isHtml = false, payload = null, method = 'GET' } = {},
+) {
     if (isHtml) return true;
-    if (status === 401 || status === 502 || status === 503 || status === 504) {
-        return true;
-    }
+    const upperMethod = String(method || 'GET').toUpperCase();
+    const isWrite = upperMethod !== 'GET' && upperMethod !== 'HEAD';
+    const hasJsonObj = Boolean(payload && typeof payload === 'object');
+
     if (status === 404) {
         return isGatewayRouteMiss404(payload);
     }
-    if (status === 403) {
-        return !isSupervisionBusiness403(payload);
+    if (isWrite && hasJsonObj) {
+        return false;
+    }
+    if (hasJsonObj) {
+        if (status === 403) {
+            return !isSupervisionBusiness403(payload);
+        }
+        return false;
+    }
+    if (status === 401 || status === 403 || status === 502 || status === 503 || status === 504) {
+        return true;
     }
     return false;
 }
 
-function scoreFallbackCandidate(entry) {
+export function scoreFallbackCandidate(entry) {
     if (!entry) return 0;
     if (entry.networkError) return 5;
     const { status, isHtml, payload } = entry;
-    if (!isHtml && status === 403 && payload) return 50;
+    const hasJsonObj = Boolean(!isHtml && payload && typeof payload === 'object');
+    if (hasJsonObj && status >= 500) return 85;
+    if (!isHtml && status === 403 && isSupervisionBusiness403(payload)) return 75;
+    if (hasJsonObj && status >= 400 && status !== 404) return 65;
+    if (!isHtml && (status === 502 || status === 503 || status === 504)) return 45;
     if (status === 401) return 40;
-    if (!isHtml && (status === 502 || status === 503 || status === 504)) return 30;
-    if (status === 502 || status === 503 || status === 504) return 20;
-    if (!isHtml && status === 404) return 15;
+    if (status === 502 || status === 503 || status === 504) return 25;
+    if (status === 403 || status === 404) return 15;
     return 10;
 }
 
@@ -531,7 +547,14 @@ async function requestAcrossSupGateways(fullPath, options = {}, { expectBinary =
                 continue;
             }
 
-            if (!res.ok && shouldFallbackGateway(res.status, { isHtml, payload })) {
+            if (
+                !res.ok &&
+                shouldFallbackGateway(res.status, {
+                    isHtml,
+                    payload,
+                    method,
+                })
+            ) {
                 recordFailure({
                     base,
                     status: res.status,

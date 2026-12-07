@@ -7,10 +7,10 @@
 1. **三大标准挂载契约（零侵入底座）**：
    - **双模服务与路由**：支持 **模式 A（生产首选 · 全栈一体包 `.tgz`）** 在底座 `/ops` 经 7 项离线兼容性体检通过后一键部署 `dsh-app-supervision`（`32200~32299` 端口池 + 独立隔离库 `DSH_APP_DB_URL` + `:31081/services/platform/apps/supervision/*` 受信反代），以及 **模式 B（开发叠加 · `compose.yml`）** 经 `DSH_SEED_SERVICES` 自注册 `:31081/services/supervision/*`（配 `GET /healthz` 探针与北京时间实名业务审计日志）。
    - **身份、禁写防伪与名录**：不自建账号体系，复用底座统一会话与宿主代理 `Symbol.for('dsh.hostHubToken')`；所有业务写接口强制校验浏览器通道（`source == "browser"`）与同源 `Origin / Referer`（实例通道调用写接口一律 `403`）；**严禁直连底座表 SQL、严禁在代码/文档留存明文口令、严禁越界调 `/hub/api-ext/*`**，100% 经底座标准只读接口 `GET /api/idp/directory` 与 `/api/idp/user_groups` 消费实名账号（零强依赖底座 `orgs` 组织树，由督办内部维护 `sup_members` 成员归口配置表与 Excel 批量导入）。
-   - **业务应用标准装载**：`tools/toolbox/` 内**仅保留唯一现行最新版本全栈一体包 `dsh-web-supervision-2.2.0.tgz`**，经底座 `/ops` 授权并在实例启动期自动履约挂载侧栏（全角色「督办助手」图文指南/分角色速查卡/台账智能问数三合一内聚于本应用顶栏右侧抽屉，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
+   - **业务应用标准装载**：`tools/toolbox/` 内**仅保留唯一现行最新版本全栈一体包 `dsh-web-supervision-2.2.1.tgz`**，经底座 `/ops` 授权并在实例启动期自动履约挂载侧栏（全角色「督办助手」图文指南/分角色速查卡/台账智能问数三合一内聚于本应用顶栏右侧抽屉，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
 2. **跨仓边界与联调**：
    - 本仓会话可**只读查阅**底座仓 `../dsh-web-intranet/GLOSSARY.md`、`../dsh-web-intranet/docs/specs/platform.md`、`../dsh-web-intranet/docs/adr/` 与 `../dsh-web-intranet/docs/scenario-onboarding.md` 对齐契约，但**严禁在本仓会话中跨仓混入业务代码**；若需底座调整通用契约，先向维护者提出契约需求由底座仓先行落地。
-   - 凡改动 `plugin/` 或 `service/`，须同步运行 `python3 tools/pack_all_in_one.py` 重新生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.0.tgz`（递增版本号时同步删除旧 `.tgz`），并通过底座 7 项离线兼容性预检与 `python3 tools/verify.py fast --strict`。
+   - 凡改动 `plugin/` 或 `service/`，须同步运行 `python3 tools/pack_all_in_one.py` 重新生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.1.tgz`（递增版本号时同步删除旧 `.tgz`），并通过底座 7 项离线兼容性预检与 `python3 tools/verify.py fast --strict`。
 
 ## Workflow & 铁律（与底座仓完全同标）
 
@@ -26,7 +26,7 @@
 
 - 日常快检门禁（必跑）：`python3 tools/verify.py fast`（CI 开启 `--strict`）
 - 仓内文档与合规防漂移巡检：`python3 tools/repo-check.py`（加 `--strict` 严检 `.docx` 同步）
-- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.0.tgz`）
+- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.1.tgz`）
 - 本机叠加底座起栈（含 `mock-isc` / `mock-llm`）：
   `SCENARIO_DIR=$(pwd) docker compose --profile dev-mock -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build`
 - 停止释放资源（保留数据卷）：同上将 `up -d --build` 换为 `stop`，并 `docker ps -q --filter name=dsh-web | xargs -r docker stop`

@@ -367,7 +367,7 @@ export function ReportForm({
                             label="已线下向领导汇报"
                             testId="sup-report-offline-switch"
                         />
-                        <span>已线下汇报领导（勾选后跳过空话套话检测）</span>
+                        <span>已线下汇报领导</span>
                     </label>
 
                     {linkedTasks.length > 0 ? (

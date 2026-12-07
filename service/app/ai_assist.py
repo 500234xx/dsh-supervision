@@ -57,7 +57,7 @@ def _dept_aliases_for_id(org_depts: list[dict]) -> dict[int, set[str]]:
             aliases.setdefault(did, set()).add(nm)
             by_name[nm] = did
 
-    for abbr, full_nm in get_dept_abbrev_map().items():
+    for abbr, full_nm in get_dept_abbrev_map(org_depts=org_depts).items():
         if full_nm in by_name:
             aliases.setdefault(by_name[full_nm], set()).add(abbr)
     return aliases
@@ -70,27 +70,54 @@ _LEADING_ENUM_RE = re.compile(
 _EMPHASIS_SPLIT_RE = re.compile(
     r"(?:^|[。；！？\n])\s*(?:会议(?:强调|要求|指出)[，,：:]\s*)?([一二三四五六七八九十]+是)[，,、\s]*"
 )
-_SECTION_HEADING_RE = re.compile(r"^\s*[一二三四五六七八九十]+[、.．]\s*.{1,24}(?:方面|工作|事项|要求)\s*$")
+_SECTION_HEADING_RE = re.compile(
+    r"^\s*(?:[一二三四五六七八九十]+[、.．]|[（(][一二三四五六七八九十]+[)）])\s*(.+?)\s*$"
+)
 _NUMBERED_LINE_RE = re.compile(r"^\s*(?:\d+\s*[.、．]|[（(]\d+[)）])\s*(.+?)\s*$")
-_NON_BODY_HEAD_RE = re.compile(r"^\s*(?:出席|请假|列席|主持|抄送|主送|发至|[（(]此件不公开)")
+_DOC_HEADER_META_RE = re.compile(
+    r"^\s*(?:出席|请假|列席|主持|记录|参会(?:人员|部门|单位)?|会议(?:时间|地点))\s*[：:]?"
+)
+_DOC_FOOTER_STOP_RE = re.compile(
+    r"^\s*(?:抄送|主送|发至|分送|印发|[（(]?此件(?:不公开|公开发布|依申请公开))"
+)
 
 
 def _strip_enum_prefix(text_val: str) -> str:
     return _LEADING_ENUM_RE.sub("", str(text_val or "").strip()).strip()
 
 
+def _is_section_heading_line(line: str) -> bool:
+    m = _SECTION_HEADING_RE.match(line)
+    if not m:
+        return False
+    body = (m.group(1) or "").strip()
+    if not body or body[-1] in "。；！？":
+        return False
+    if len(body) < 12:
+        return True
+    return len(body) <= 32 and bool(
+        re.search(r"(?:方面|重点工作|工作|事项|要求|情况|安排|部署|任务)\s*$", body)
+    )
+
+
 def _parse_verbatim_doc_segments(source_text: str) -> list[dict]:
-    """从会议纪要原文中切分出带原始完整文字的条目片段（仅用于大模型抽取后的原文一字不落对齐与重点项判定）。"""
+    """从会议纪要原文中切分出带原始完整文字与所属章节小标题的条目片段（仅用于大模型抽取后的原文一字不落对齐与重点项判定）。"""
     if not source_text or not isinstance(source_text, str):
         return []
     segments: list[dict] = []
+    current_heading = ""
     for raw_line in source_text.splitlines():
         line = raw_line.strip()
         if not line:
             continue
-        if _NON_BODY_HEAD_RE.match(line):
-            break
-        if _SECTION_HEADING_RE.match(line):
+        if _DOC_HEADER_META_RE.match(line):
+            continue
+        if _DOC_FOOTER_STOP_RE.match(line):
+            if segments:
+                break
+            continue
+        if _is_section_heading_line(line):
+            current_heading = line
             continue
 
         emp_matches = list(_EMPHASIS_SPLIT_RE.finditer(line))
@@ -105,19 +132,37 @@ def _parse_verbatim_doc_segments(source_text: str) -> list[dict]:
                     elif not clause.endswith("。"):
                         clause = clause + "。"
                 if len(clause) >= 6:
-                    segments.append({"text": clause, "is_emphasis": True})
+                    segments.append(
+                        {
+                            "text": clause,
+                            "is_emphasis": True,
+                            "section_heading": current_heading,
+                        }
+                    )
             continue
 
         num_m = _NUMBERED_LINE_RE.match(line)
         if num_m:
             body = num_m.group(1).strip()
             if len(body) >= 6:
-                segments.append({"text": body, "is_emphasis": False})
+                segments.append(
+                    {
+                        "text": body,
+                        "is_emphasis": False,
+                        "section_heading": current_heading,
+                    }
+                )
             continue
 
         cn_top_m = re.match(r"^\s*[一二三四五六七八九十]+[、.．]\s*(.+?)\s*$", line)
         if cn_top_m and len(cn_top_m.group(1).strip()) >= 12:
-            segments.append({"text": cn_top_m.group(1).strip(), "is_emphasis": False})
+            segments.append(
+                {
+                    "text": cn_top_m.group(1).strip(),
+                    "is_emphasis": False,
+                    "section_heading": current_heading,
+                }
+            )
     return segments
 
 
@@ -128,15 +173,15 @@ def _cjk_chars_and_bigrams(s: str) -> tuple[set[str], set[str]]:
     return chars, bigrams
 
 
-def _snap_to_verbatim_segment(
+def _snap_to_verbatim_segment_with_heading(
     llm_title: str,
     doc_segments: list[dict],
     used_indices: set[int],
-) -> tuple[str, bool | None]:
-    """将大模型提取的事项与原文自然条目比对，若被缩写或截断则无损还原为 100% 一字不落原文。"""
+) -> tuple[str, bool | None, str]:
+    """将大模型提取的事项与原文自然条目比对，无损还原原文并返回 (text, is_emphasis, section_heading)。"""
     cleaned = _strip_enum_prefix(llm_title)
     if not cleaned or not doc_segments:
-        return cleaned or llm_title, None
+        return cleaned or llm_title, None, ""
 
     norm_clean = re.sub(r"\s+", "", cleaned).rstrip("。；")
     for idx, seg in enumerate(doc_segments):
@@ -145,11 +190,11 @@ def _snap_to_verbatim_segment(
         seg_norm = re.sub(r"\s+", "", seg["text"]).rstrip("。；")
         if norm_clean == seg_norm or (len(norm_clean) >= 8 and norm_clean in seg_norm):
             used_indices.add(idx)
-            return seg["text"], seg["is_emphasis"]
+            return seg["text"], seg["is_emphasis"], str(seg.get("section_heading") or "")
 
     q_chars, q_bi = _cjk_chars_and_bigrams(cleaned)
     if not q_chars:
-        return cleaned, None
+        return cleaned, None, ""
 
     best_idx = -1
     best_score = 0.0
@@ -168,8 +213,18 @@ def _snap_to_verbatim_segment(
 
     if best_idx >= 0:
         used_indices.add(best_idx)
-        return doc_segments[best_idx]["text"], doc_segments[best_idx]["is_emphasis"]
-    return cleaned, None
+        seg_hit = doc_segments[best_idx]
+        return seg_hit["text"], seg_hit["is_emphasis"], str(seg_hit.get("section_heading") or "")
+    return cleaned, None, ""
+
+
+def _snap_to_verbatim_segment(
+    llm_title: str,
+    doc_segments: list[dict],
+    used_indices: set[int],
+) -> tuple[str, bool | None]:
+    txt, emp, _ = _snap_to_verbatim_segment_with_heading(llm_title, doc_segments, used_indices)
+    return txt, emp
 
 
 def _filter_explicit_depts_in_text(
@@ -293,7 +348,12 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         if d.get("roles", {}).get("leader")
     }
 
-    def _build_cand_from_item(item: dict, locked_title: str, locked_emp: bool) -> dict:
+    def _build_cand_from_item(
+        item: dict,
+        locked_title: str,
+        locked_emp: bool,
+        section_heading: str = "",
+    ) -> dict:
         l1 = str(item.get("l1_name") or "").strip()
         l2 = str(item.get("l2_name") or "").strip()
         l3 = str(item.get("l3_name") or "").strip()
@@ -312,11 +372,12 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         coop_ids, bad_coop = resolve_dept_names(
             raw_coop if isinstance(raw_coop, list) else [raw_coop], enabled_depts
         )
+        explicit_ctx = f"{section_heading}\n{locked_title}" if section_heading else locked_title
         if is_doc:
-            resp_ids = _filter_explicit_depts_in_text(resp_ids, locked_title, aliases_by_id)
-            coop_ids = _filter_explicit_depts_in_text(coop_ids, locked_title, aliases_by_id)
-            bad_resp = [b for b in bad_resp if b in locked_title]
-            bad_coop = [b for b in bad_coop if b in locked_title]
+            resp_ids = _filter_explicit_depts_in_text(resp_ids, explicit_ctx, aliases_by_id)
+            coop_ids = _filter_explicit_depts_in_text(coop_ids, explicit_ctx, aliases_by_id)
+            bad_resp = [b for b in bad_resp if b in explicit_ctx]
+            bad_coop = [b for b in bad_coop if b in explicit_ctx]
         coop_ids = [d for d in coop_ids if d not in resp_ids]
 
         raw_ad = str(item.get("assign_date") or "").strip()[:10]
@@ -400,7 +461,14 @@ async def sup_import_ai_extract(import_id: int, request: Request):
             eff_item = dict(matched_it or {})
             if not eff_item.get("assign_date") and doc_assign_fallback:
                 eff_item["assign_date"] = doc_assign_fallback
-            cands.append(_build_cand_from_item(eff_item, seg["text"], bool(seg["is_emphasis"])))
+            cands.append(
+                _build_cand_from_item(
+                    eff_item,
+                    seg["text"],
+                    bool(seg["is_emphasis"]),
+                    str(seg.get("section_heading") or ""),
+                )
+            )
     else:
         used_seg_indices: set[int] = set()
         for item in valid_llm_items:
@@ -408,8 +476,11 @@ async def sup_import_ai_extract(import_id: int, request: Request):
             if not raw_title:
                 continue
             snapped_emp: bool | None = None
+            snapped_heading = ""
             if is_doc and doc_segments:
-                title, snapped_emp = _snap_to_verbatim_segment(raw_title, doc_segments, used_seg_indices)
+                title, snapped_emp, snapped_heading = _snap_to_verbatim_segment_with_heading(
+                    raw_title, doc_segments, used_seg_indices
+                )
             else:
                 title = _strip_enum_prefix(raw_title) or raw_title
             if not title:
@@ -420,7 +491,7 @@ async def sup_import_ai_extract(import_id: int, request: Request):
                 is_emphasis = bool(item.get("is_emphasis"))
             else:
                 is_emphasis = not is_doc or len(valid_llm_items) == 1
-            cands.append(_build_cand_from_item(item, title, is_emphasis))
+            cands.append(_build_cand_from_item(item, title, is_emphasis, snapped_heading))
 
         if cands and not any(c.get("is_emphasis") for c in cands) and len(cands) == 1:
             cands[0]["is_emphasis"] = True

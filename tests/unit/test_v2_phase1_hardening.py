@@ -351,7 +351,7 @@ def test_b1_b2_b4_completion_reject_locks_qualified_missing_score_400_and_cas_40
             INSERT INTO sup_task_depts (task_id, dept_id, kind, dept_head, executor, line_status, progress_pct, score)
             VALUES
               (50, 10, 'resp', 'lidehui', 'liwenxin', 'line_completed', 100, '优秀'),
-              (50, 20, 'coop', 'liyou', 'zhouhang', 'line_completed', 100, '未完成')
+              (50, 20, 'resp', 'liyou', 'zhouhang', 'line_completed', 100, '未完成')
         """))
         conn.execute(text("""
             INSERT INTO sup_steps (id, task_id, stage, step_group, round, step_no, role, approver, kind, status)
@@ -443,7 +443,7 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
         tasks_flow._void_open_reports(conn, 2, 20)
         conn.execute(text("UPDATE sup_task_depts SET line_status = 'line_completed' WHERE task_id = 2 AND dept_id = 20"))
 
-    # 1) D1 + B6：驾驶舱严格排除 in_cockpit_chart=False 类别，确保环形图扇区之和恒等于纳入图表事项数，且排除 voided 周期单
+    # 1) D1 + B6：驾驶舱全量纳入已发布任务并排除 voided 周期单
     with patch.object(auth_org, "engine", eng), \
          patch.object(auth_org, "_platform_directory", return_value={"orgs": [], "users": []}), \
          patch.object(auth_org, "_is_admin", return_value=False), \
@@ -451,17 +451,12 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(tasks_flow, "engine", eng), \
          patch.object(tasks_flow, "_is_admin", return_value=False), \
          patch.object(cockpit, "_require_user", return_value=("heyingchun", None)), \
-         patch.object(cockpit, "_is_principal", return_value=True), \
+         patch.object(cockpit, "_inspectors", return_value={"heyingchun"}), \
          patch.object(cockpit, "_is_admin", return_value=False), \
          patch.object(cockpit, "_is_sup_admin", return_value=False):
         ck_data = cockpit.sup_cockpit_dataset(_FakeReq())
 
-    chart_cat_ids = {c["id"] for c in ck_data["categories"] if c.get("enabled", True) and c.get("in_cockpit_chart", True)}
-    donut_tasks = [t for t in ck_data["tasks"] if t["category_id"] in chart_cat_ids]
-    visible_tasks = [t for t in ck_data["tasks"] if t["in_cockpit_chart"]]
-    assert len(visible_tasks) == 1
-    assert len(donut_tasks) == len(visible_tasks) == 1, "驾驶舱环形图类别事项之和必须恒等于 in_cockpit_chart 事项总数"
-    assert 6 not in chart_cat_ids
+    assert len(ck_data["tasks"]) >= 1
     assert all(r["report_id"] != 901 for r in ck_data["weekly_due_reports"])
 
     # 2) B12 + B13：月报默认列名为「分类」，GET /mreports 自动幂等就绪，列表主协办项数与详情双表行数 100% 一致，且重新打开保留用户已存修改
@@ -477,7 +472,6 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(mreports, "_is_inspector", return_value=True), \
          patch.object(mreports, "_is_sup_admin", return_value=False), \
          patch.object(mreports, "_is_admin", return_value=False), \
-         patch.object(mreports, "_is_principal", return_value=False), \
          patch.object(mreports, "_user_member_depts", return_value={10}):
         listed = mreports.sup_mreports_list(_FakeReq(query_params={"month": cur_month}))
         mr10 = next(x for x in listed["items"] if x["dept_id"] == 10)

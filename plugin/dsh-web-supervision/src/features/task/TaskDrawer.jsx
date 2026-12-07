@@ -23,17 +23,19 @@ function TaskStageBar({ detail }) {
         ? `${hi.display_name}${hi.action ? ` · ${hi.action}` : ''}`
         : detail.held_label || '';
 
+    const hasPendingChange = (detail.changes || []).some((c) => c.status === 'flow');
     const hasCompletionStep = (detail.steps || []).some(
         (s) => s.stage === 'completion' && (s.status === 'active' || s.status === 'pending'),
     );
+    const respLinesOnly = (detail.lines || []).filter((l) => l.kind === 'resp');
     const allLinesCompleted =
-        (detail.lines || []).length > 0 &&
-        (detail.lines || []).every((l) => l.line_status === 'line_completed' || l.line_status === 'archived');
+        respLinesOnly.length > 0 &&
+        respLinesOnly.every((l) => l.line_status === 'line_completed' || l.line_status === 'archived');
 
     let curIdx = 1; // 0..3
     if (detail.stage === 'archived') {
         curIdx = 4; // 全部完成
-    } else if (detail.stage === 'pending_accept') {
+    } else if (detail.stage === 'pending_accept' || hasPendingChange) {
         curIdx = 1;
     } else if (hasCompletionStep || allLinesCompleted) {
         curIdx = 3;
@@ -47,25 +49,25 @@ function TaskStageBar({ detail }) {
             doneSub: detail.created_by ? `${uName(detail.created_by)} 已下发` : '已完成发布',
         },
         {
-            title: '部门承接审批',
-            currentSub: holdText || '指派执行人与完成标准审核',
-            doneSub: '主配完成标准已生效',
-            pendingSub: '待进入承接',
+            title: '标准确认/变更',
+            currentSub: holdText || '指派执行人与标准/变更审批',
+            doneSub: '主办完成标准已生效',
+            pendingSub: '待进入确认',
         },
         {
-            title: '常态推进填报',
+            title: '常态推进',
             currentSub:
                 detail.progress_pct != null
                     ? `主办进度 ${Math.round(detail.progress_pct)}%${holdText ? ` · ${holdText}` : ''}`
                     : holdText || '生效随时可填报进展',
-            doneSub: '各支线已提报完成',
+            doneSub: '主办支线已提报完成',
             pendingSub: '生效后随时填报',
         },
         {
-            title: '销项评定归档',
+            title: '销项归档',
             currentSub: holdText || '四档销项打分评定中',
             doneSub: detail.score ? `已归档 · ${detail.score}` : '已办结归档',
-            pendingSub: '全支线完成后评定',
+            pendingSub: '主办完成后评定',
         },
     ];
 
@@ -151,8 +153,7 @@ export function TaskDrawer({ taskId, onClose }) {
 
     const canDirect = useMemo(() => {
         if (!me || !detail || detail.stage === 'archived') return false;
-        if (me.principal || me.inspector) return true;
-        if ((me.dept_leader_of || []).length > 0) return true;
+        if (me.inspector) return true;
         if ((detail.issue_leaders || []).includes(me.username)) return true;
         return (detail.lead_leaders || []).includes(me.username);
     }, [me, detail]);
@@ -165,7 +166,10 @@ export function TaskDrawer({ taskId, onClose }) {
             ...(me.dept_admin_of || []),
         ]);
         return (detail.lines || []).filter(
-            (ln) => ln.line_status === 'active' && (ln.executor === me.username || memberSet.has(ln.dept_id)),
+            (ln) =>
+                ln.kind === 'resp' &&
+                ln.line_status === 'active' &&
+                (ln.executor === me.username || memberSet.has(ln.dept_id)),
         );
     }, [me, detail]);
 
@@ -321,7 +325,7 @@ export function TaskDrawer({ taskId, onClose }) {
                             onCloseCreate={() => setDirectiveOpen(false)}
                             leaderReportOpen={leaderReportOpen}
                             onCloseLeaderReport={() => setLeaderReportOpen(false)}
-                            onReload={handleActionDone}
+                            onReload={() => handleCloseAfterAction()}
                         />
 
                         <ChangesAssessSection
@@ -332,7 +336,7 @@ export function TaskDrawer({ taskId, onClose }) {
                             assessModalOpen={assessOpen}
                             onCloseAssessModal={() => setAssessOpen(false)}
                             onPreviewAttachment={setPreviewAtt}
-                            onReload={handleActionDone}
+                            onReload={() => handleCloseAfterAction()}
                         />
 
                         <AttachmentsSection detail={detail} onPreview={setPreviewAtt} />
@@ -355,7 +359,7 @@ export function TaskDrawer({ taskId, onClose }) {
                     onClose={() => setEditOpen(false)}
                     onSaved={async () => {
                         setEditOpen(false);
-                        await handleActionDone();
+                        await handleCloseAfterAction();
                     }}
                 />
             ) : null}

@@ -15,7 +15,6 @@ from app.auth_org import (
     _identify,
     _is_admin,
     _is_inspector,
-    _is_principal,
     _is_sup_admin,
     _my_dept_roles,
     _my_leader_depts,
@@ -93,6 +92,8 @@ _MR_DEFAULT_WEEKLY_TEMPLATE = {
 
 _LINE_STATUS_ZH = {
     "pending_assign": "待指派",
+    "pending_ack": "待配合知晓",
+    "coop_acked": "已知晓配合",
     "pending_plan": "待确认完成标准",
     "pending_accept": "完成标准审核中",
     "branch_approved": "待终审",
@@ -984,7 +985,7 @@ def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
         | _my_leader_depts(name)
         | _my_supervisor_depts(name)
     )
-    see_all = _is_inspector(name) or _is_principal(name) or _is_sup_admin(name) or _is_admin(name)
+    see_all = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
     return see_all, my_depts
 
 

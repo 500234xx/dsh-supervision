@@ -176,7 +176,7 @@ def test_four_tier_round2_locks_qualified_branch_and_persists_step_score():
             INSERT INTO sup_task_depts (task_id, dept_id, kind, dept_head, executor, line_status, progress_pct, score)
             VALUES
               (100, 10, 'resp', 'lidehui', 'liwenxin', 'line_completed', 100, NULL),
-              (100, 20, 'coop', 'liyou', 'zhouhang', 'line_completed', 100, NULL)
+              (100, 20, 'resp', 'liyou', 'zhouhang', 'line_completed', 100, NULL)
         """))
         conn.execute(text("""
             INSERT INTO sup_steps (id, task_id, stage, step_group, round, step_no, role, approver, kind, status)
@@ -281,7 +281,6 @@ def test_coalesce_preserves_supervisor_head_on_reimport_and_clears_when_explicit
             actor="yikedeng",
             cat=cat,
             depts_by_id=depts_by_id,
-            principal_user="heyingchun",
             payload={"title": "跨部门监管测试", "dept_ids": [10], "issue_leaders": ["heyingchun"]},
         )
         assert err is None
@@ -297,7 +296,6 @@ def test_coalesce_preserves_supervisor_head_on_reimport_and_clears_when_explicit
             actor="yikedeng",
             cat=cat,
             depts_by_id=depts_by_id,
-            principal_user="heyingchun",
             payload={"title": "跨部门监管测试（重导更新标题）", "dept_ids": [10], "issue_leaders": ["heyingchun"]},
             existing_code=code,
         )

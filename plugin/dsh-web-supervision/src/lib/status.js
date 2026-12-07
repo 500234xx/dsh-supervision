@@ -6,8 +6,17 @@ export const STAGE_LABELS = {
     archived: '已归档',
 };
 
+export const FLOW_STAGE_LABELS = {
+    draft: '立项派单',
+    confirm_change: '标准确认/变更',
+    active: '常态推进',
+    archived: '销项归档',
+};
+
 export const LINE_STATUS_LABELS = {
     pending_assign: '待指派执行人',
+    pending_ack: '待配合知晓',
+    coop_acked: '已知晓',
     pending_plan: '待确认完成标准',
     pending_accept: '完成标准审核中',
     branch_approved: '待汇总终审',
@@ -18,6 +27,19 @@ export const LINE_STATUS_LABELS = {
     archived: '已归档',
 };
 
+export function resolveFlowStage(task) {
+    if (!task) return 'active';
+    const raw = String(task.flow_stage || '').trim();
+    if (raw && FLOW_STAGE_LABELS[raw]) return raw;
+    if (isTaskEffectivelyDone(task) || task.stage === 'archived' || task.has_completion_step) {
+        return 'archived';
+    }
+    if (task.stage === 'pending_accept' || task.has_pending_change) {
+        return 'confirm_change';
+    }
+    return 'active';
+}
+
 export const ROLE_LABELS = {
     executor: '具体执行人',
     dept_admin: '部门管理员',
@@ -25,7 +47,6 @@ export const ROLE_LABELS = {
     dept_head: '部门负责人',
     lead_leader: '牵头领导',
     issue_leader: '任务下达领导',
-    principal: '主要负责人',
     inspector: '督办专责',
 };
 
@@ -129,6 +150,21 @@ export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
 }
 
 export function resolveBranchStatusMeta(branch, taskStage) {
+    if (branch.kind === 'coop') {
+        if (taskStage === 'archived' || branch.line_status === 'archived') {
+            return { tone: 'done', label: '已知晓 · 已归档' };
+        }
+        if (branch.line_status === 'returned_inspector') {
+            return { tone: 'danger', label: '已退回专责' };
+        }
+        if (branch.line_status === 'coop_acked') {
+            return { tone: 'done', label: '已知晓' };
+        }
+        if (branch.line_status === 'pending_ack') {
+            return { tone: 'active', label: '待配合知晓' };
+        }
+        return { tone: 'idle', label: '待指派配合人' };
+    }
     if (taskStage === 'archived' || branch.line_status === 'archived') {
         return { tone: 'done', label: branch.score ? `已归档 · ${branch.score}` : '已归档' };
     }

@@ -1,5 +1,5 @@
-// 具体执行人（一线经办）专属单主场：顶部 2 格「待我办理（周期推送·填后清零） | 我的工作台账（合并推进中与已办结归档+多维筛选）」
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+// 具体执行人（一线经办）专属单主场：顶部 2 格「待我办理（周期推送·填后清零） | 我的工作台账（3阶段筛选+主办/配合只读+完结时间筛选）」
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     Button,
     Combobox,
@@ -13,40 +13,17 @@ import {
     Tag,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { supApi } from '../../app/api.js';
 import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
 import {
-    daysUntil,
     FREQ_LABELS,
-    isBranchEffectivelyDone,
     isTaskEffectivelyDone,
-    isTaskRespOverdue,
     resolveBranchStatusMeta,
+    resolveFlowStage,
     resolveTaskStatusMeta,
     todayIsoCn,
 } from '../../lib/status.js';
+import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { TodoGroup } from './TodoGroup.jsx';
-
-function isBranchRisk(branch, task, today) {
-    if (!task || isTaskEffectivelyDone(task)) return false;
-    if (branch) {
-        if (isBranchEffectivelyDone(branch, task)) return false;
-        if (branch.overdue === true) return true;
-        const dl = branch.deadline || task.deadline;
-        if (dl) {
-            const diff = daysUntil(dl, today);
-            if (diff != null && diff <= 7) return true;
-        }
-        if (branch.report_status === '延期' || branch.report_status === '滞后') return true;
-        return false;
-    }
-    if (isTaskRespOverdue(task)) return true;
-    if (task.deadline) {
-        const diff = daysUntil(task.deadline, today);
-        if (diff != null && diff <= 7) return true;
-    }
-    return task.status === '延期' || task.status === '滞后';
-}
 
 export function TodoView({ onNavigateMReport }) {
     const {
@@ -56,9 +33,10 @@ export function TodoView({ onNavigateMReport }) {
         todos,
         deptNames,
         loading,
-        refreshTick,
         ackingDirectiveId,
         ackDirective,
+        ackingCoopKey,
+        ackCoopBranch,
         openTask,
         openMReportEditor,
         setJumpMReportId,
@@ -67,23 +45,12 @@ export function TodoView({ onNavigateMReport }) {
 
     const [tab, setTab] = useState(null); // 'todo' | 'ledger'
     const [kw, setKw] = useState('');
-    const [ledgerStageFilter, setLedgerStageFilter] = useState('all'); // 'all' | 'active' | 'risk' | 'pending_accept' | 'archived'
+    const [ledgerStageFilter, setLedgerStageFilter] = useState('all'); // 'all' | 'confirm_change' | 'active' | 'archived'
     const [ledgerKindFilter, setLedgerKindFilter] = useState('all'); // 'all' | 'resp' | 'coop'
     const [ledgerCatFilter, setLedgerCatFilter] = useState('');
-    const [archivedApiTasks, setArchivedApiTasks] = useState([]);
-
-    const loadArchivedTasks = useCallback(async () => {
-        try {
-            const res = await supApi('/tasks?stage=archived');
-            setArchivedApiTasks(res.tasks || []);
-        } catch {
-            setArchivedApiTasks([]);
-        }
-    }, []);
-
-    useEffect(() => {
-        loadArchivedTasks();
-    }, [loadArchivedTasks, refreshTick]);
+    const [windowMode, setWindowMode] = useState('recent30');
+    const [finishFrom, setFinishFrom] = useState('');
+    const [finishTo, setFinishTo] = useState('');
 
     const groups = useMemo(() => {
         const decide = [];
@@ -109,12 +76,12 @@ export function TodoView({ onNavigateMReport }) {
         return { decide, periodFill, planOrOther, ack };
     }, [todos, kw]);
 
-    // 合并「我承办推进中 + 承接审核中 + 我已办结归档」为统一的员工个人工作事项台账
+    // 合并「我承办推进中 + 配合知晓 + 我已办结归档」为统一的员工个人工作事项台账
     const myLedgerList = useMemo(() => {
         const uname = me?.username;
         if (!uname) return [];
         const map = new Map();
-        for (const t of [...(tasks || []), ...(archivedApiTasks || [])]) {
+        for (const t of tasks || []) {
             if (!t || map.has(t.id)) continue;
             const myBranches = (t.branches_summary || []).filter((b) => b.executor === uname);
             const isExec = myBranches.length > 0 || t.executor === uname || (t.line_executors || []).includes(uname);
@@ -123,31 +90,25 @@ export function TodoView({ onNavigateMReport }) {
             map.set(t.id, { task: t, branch: primaryBranch });
         }
         return [...map.values()];
-    }, [me, tasks, archivedApiTasks]);
+    }, [me, tasks]);
 
     const ledgerCounts = useMemo(() => {
+        let confirmChange = 0;
         let active = 0;
-        let risk = 0;
-        let pendingAccept = 0;
         let archived = 0;
-        for (const { task: t, branch: b } of myLedgerList) {
-            if (t.stage === 'archived' || b?.line_status === 'archived') {
-                archived += 1;
-            } else if (t.stage === 'pending_accept') {
-                pendingAccept += 1;
-            } else {
-                active += 1;
-                if (isBranchRisk(b, t, today)) risk += 1;
-            }
+        for (const { task: t } of myLedgerList) {
+            const fs = resolveFlowStage(t);
+            if (fs === 'archived') archived += 1;
+            else if (fs === 'confirm_change') confirmChange += 1;
+            else active += 1;
         }
         return {
             all: myLedgerList.length,
+            confirmChange,
             active,
-            risk,
-            pendingAccept,
             archived,
         };
-    }, [myLedgerList, today]);
+    }, [myLedgerList]);
 
     const totalTodos = (todos || []).length;
 
@@ -170,12 +131,18 @@ export function TodoView({ onNavigateMReport }) {
 
     const filteredLedger = useMemo(() => {
         const q = kw.trim().toLowerCase();
+        const effWindow =
+            ledgerStageFilter === 'archived' && windowMode === 'recent30' && !finishFrom && !finishTo
+                ? 'all'
+                : windowMode;
         return myLedgerList.filter(({ task: t, branch: b }) => {
-            const isArch = t.stage === 'archived' || b?.line_status === 'archived';
-            if (ledgerStageFilter === 'active' && (isArch || t.stage !== 'active')) return false;
-            if (ledgerStageFilter === 'risk' && !isBranchRisk(b, t, today)) return false;
-            if (ledgerStageFilter === 'pending_accept' && t.stage !== 'pending_accept') return false;
-            if (ledgerStageFilter === 'archived' && !isArch) return false;
+            if (!matchesArchiveWindow(t, { windowMode: effWindow, finishFrom, finishTo }, today)) {
+                return false;
+            }
+            const fs = resolveFlowStage(t);
+            if (ledgerStageFilter === 'confirm_change' && fs !== 'confirm_change') return false;
+            if (ledgerStageFilter === 'active' && fs !== 'active') return false;
+            if (ledgerStageFilter === 'archived' && fs !== 'archived') return false;
 
             if (ledgerKindFilter === 'resp' && b && b.kind !== 'resp') return false;
             if (ledgerKindFilter === 'coop' && (!b || b.kind !== 'coop')) return false;
@@ -187,7 +154,7 @@ export function TodoView({ onNavigateMReport }) {
             }
             return true;
         });
-    }, [myLedgerList, ledgerStageFilter, ledgerKindFilter, ledgerCatFilter, kw, today]);
+    }, [myLedgerList, ledgerStageFilter, ledgerKindFilter, ledgerCatFilter, kw, windowMode, finishFrom, finishTo, today]);
 
     const handleItemClick = (item) => {
         if (item.kind === 'mr_urge' && item.mreport_id) {
@@ -236,8 +203,9 @@ export function TodoView({ onNavigateMReport }) {
         const dl = b?.deadline || t.deadline || '';
         const stMeta = b ? resolveBranchStatusMeta(b, t.stage, today) : resolveTaskStatusMeta(t, today);
         const hold = formatHoldSummary(t);
+        const isCoopBranch = b?.kind === 'coop';
         const isArch = t.stage === 'archived' || b?.line_status === 'archived';
-        const canFillNow = t.stage === 'active' && (!b || b.line_status === 'active');
+        const canFillNow = !isCoopBranch && t.stage === 'active' && (!b || b.line_status === 'active');
 
         return (
             <div
@@ -259,22 +227,22 @@ export function TodoView({ onNavigateMReport }) {
                         {deptLabel ? <span className="sup-meta-seg">{deptLabel}</span> : null}
                         {b ? (
                             <span className="sup-meta-seg">
-                                <Tag>{b.kind === 'coop' ? '配合' : '主办'}</Tag>
+                                <Tag>{isCoopBranch ? '配合 · 只读' : '主办'}</Tag>
                             </span>
                         ) : null}
-                        {b?.freq ? <span className="sup-meta-seg">{FREQ_LABELS[b.freq] || '按周'}反馈</span> : null}
-                        {dl ? <span className="sup-meta-seg q-mono">时限 {dl}</span> : null}
+                        {!isCoopBranch && b?.freq ? <span className="sup-meta-seg">{FREQ_LABELS[b.freq] || '按周'}反馈</span> : null}
+                        {!isCoopBranch && dl ? <span className="sup-meta-seg q-mono">时限 {dl}</span> : null}
                         <span className="sup-meta-seg">
                             <StatusDot tone={stMeta.tone} label={stMeta.label} />
-                            {b?.progress_pct != null ? (
+                            {!isCoopBranch && b?.progress_pct != null ? (
                                 <span className="q-mono" style={{ color: 'var(--q-brand-text)', fontWeight: 600 }}>
                                     {Math.round(b.progress_pct)}%
                                 </span>
                             ) : null}
                         </span>
-                        {hold && !isArch ? <span className="sup-meta-seg">{hold}</span> : null}
+                        {hold && !isArch && !isCoopBranch ? <span className="sup-meta-seg">{hold}</span> : null}
                     </div>
-                    {(b?.standard || b?.progress_note) ? (
+                    {!isCoopBranch && (b?.standard || b?.progress_note) ? (
                         <div className="sup-std-vs-prog sup-std-vs-prog--compact">
                             {b?.standard ? (
                                 <div className="sup-std-vs-prog__col">
@@ -319,7 +287,12 @@ export function TodoView({ onNavigateMReport }) {
     const hasFilteredTodos =
         groups.decide.length + groups.periodFill.length + groups.planOrOther.length + groups.ack.length > 0;
     const hasLedgerFilters = Boolean(
-        ledgerStageFilter !== 'all' || ledgerKindFilter !== 'all' || ledgerCatFilter || kw,
+        ledgerStageFilter !== 'all' ||
+            ledgerKindFilter !== 'all' ||
+            ledgerCatFilter ||
+            finishFrom ||
+            finishTo ||
+            kw,
     );
 
     return (
@@ -341,7 +314,7 @@ export function TodoView({ onNavigateMReport }) {
                 <SearchInput
                     value={kw}
                     onChange={setKw}
-                    placeholder="搜索编号（DB-YYYY-NNN）或事项…"
+                    placeholder="搜索事项内容…"
                     style={{ width: 260 }}
                     data-testid="sup-todo-search"
                 />
@@ -381,12 +354,14 @@ export function TodoView({ onNavigateMReport }) {
                             onItemClick={handleItemClick}
                         />
                         <TodoGroup
-                            title="待确认完成标准与承接处理"
+                            title="待确认完成标准、配合知晓与承接处理"
                             items={groups.planOrOther}
                             onItemClick={handleItemClick}
+                            onQuickCoopAck={ackCoopBranch}
+                            ackingCoopKey={ackingCoopKey}
                         />
                         <TodoGroup
-                            title="待我审核与签批"
+                            title="待我处理"
                             items={groups.decide}
                             onItemClick={handleItemClick}
                         />
@@ -406,12 +381,9 @@ export function TodoView({ onNavigateMReport }) {
                             <Segmented
                                 items={[
                                     { value: 'all', label: `全部 (${ledgerCounts.all})` },
-                                    { value: 'active', label: `推进中 (${ledgerCounts.active})` },
-                                    { value: 'risk', label: `临期 / 超期 (${ledgerCounts.risk})` },
-                                    ...(ledgerCounts.pendingAccept > 0
-                                        ? [{ value: 'pending_accept', label: `承接审核中 (${ledgerCounts.pendingAccept})` }]
-                                        : []),
-                                    { value: 'archived', label: `已办结归档 (${ledgerCounts.archived})` },
+                                    { value: 'confirm_change', label: `标准确认/变更 (${ledgerCounts.confirmChange})` },
+                                    { value: 'active', label: `常态推进 (${ledgerCounts.active})` },
+                                    { value: 'archived', label: `销项归档 (${ledgerCounts.archived})` },
                                 ]}
                                 value={ledgerStageFilter}
                                 onChange={setLedgerStageFilter}
@@ -444,6 +416,9 @@ export function TodoView({ onNavigateMReport }) {
                                         setLedgerStageFilter('all');
                                         setLedgerKindFilter('all');
                                         setLedgerCatFilter('');
+                                        setWindowMode('recent30');
+                                        setFinishFrom('');
+                                        setFinishTo('');
                                         setKw('');
                                     }}
                                 >
@@ -451,6 +426,19 @@ export function TodoView({ onNavigateMReport }) {
                                 </Button>
                             ) : null}
                         </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <FinishDateRangeFilter
+                            windowMode={ledgerStageFilter === 'archived' && !finishFrom && !finishTo ? 'all' : windowMode}
+                            onWindowModeChange={setWindowMode}
+                            finishFrom={finishFrom}
+                            onFinishFromChange={setFinishFrom}
+                            finishTo={finishTo}
+                            onFinishToChange={setFinishTo}
+                            showWindowToggle={ledgerStageFilter !== 'archived'}
+                            testId="sup-exec-finish-filter"
+                        />
                     </div>
 
                     {filteredLedger.length === 0 ? (

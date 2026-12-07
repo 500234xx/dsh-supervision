@@ -1,8 +1,7 @@
-"""重点工作督办 2.1 内部成员归口与角色初始化（零组织树强依赖）：
-- 直接通过督办内部「督办成员与归口配置表」接口（POST /api/admin/members/import）导入成员归口与角色；
-- 授予邓钧霖（dengjunlin）与易剋燈（yikedeng）督办管理员（sup_admin）；
-- 设置主要负责人张津铭（zhangjinming）、督办专责易剋燈（yikedeng），
-  并按业务归口配置全部 10 个部门/中心三权角色（分管领导：汤卫中 / 谢禄江 / 戴诚 / 郑元兵 / 郑颖 / 宋丽萍）。
+"""重点工作督办 2.2.1 内部成员部门中心与角色初始化（单入口授权名录 + 零组织树强依赖）：
+- 直接通过督办内部「督办成员与归口配置表」接口（POST /api/admin/members/import）导入成员部门中心与角色；
+- 授予邓钧霖（dengjunlin）与易剋燈（yikedeng）督办管理员（sup_admin），张津铭（zhangjinming）为分管领导角色；
+  并按部门中心配置全部 10 个部门/中心三权角色（分管领导：汤卫中 / 谢禄江 / 戴诚 / 郑元兵 / 郑颖 / 宋丽萍）。
 
 用法：python3 tools/demo-org-setup.py [ORIGIN]
 """
@@ -11,7 +10,6 @@ import os
 from _demo_common import login as _isc_login, require_env_pass, resolve_origin, resolve_supervision_api
 
 ORIGIN = resolve_origin()
-UNIT_NAME = os.environ.get("DSH_DEMO_UNIT_TAG", "国网重庆信通公司")
 
 DEPT_ROLES_BY_NAME = {
     "综合管理部": {"admin": "zhangju", "head": "moting", "leader": "tangweizhong"},
@@ -36,14 +34,14 @@ if __name__ == "__main__":
     )
     API = resolve_supervision_api(ORIGIN, sa)
     rows = [
-        {"username": "zhangjinming", "unit_tag": UNIT_NAME, "dept_tag": "", "roles": ["主要负责人"]},
-        {"username": "dengjunlin", "unit_tag": UNIT_NAME, "dept_tag": "数字平台架构中心", "roles": ["督办管理员", "承办人"]},
-        {"username": "yikedeng", "unit_tag": UNIT_NAME, "dept_tag": "综合管理部", "roles": ["督办管理员", "督办专责"]},
+        {"username": "zhangjinming", "dept_tag": "", "roles": ["分管领导"]},
+        {"username": "dengjunlin", "dept_tag": "数字平台架构中心", "roles": ["督办管理员", "分管领导", "承办人"]},
+        {"username": "yikedeng", "dept_tag": "综合管理部", "roles": ["督办管理员", "督办专责"]},
     ]
     for dept_name, rmap in DEPT_ROLES_BY_NAME.items():
-        rows.append({"username": rmap["head"], "unit_tag": UNIT_NAME, "dept_tag": dept_name, "roles": ["部门负责人"]})
-        rows.append({"username": rmap["admin"], "unit_tag": UNIT_NAME, "dept_tag": dept_name, "roles": ["部门管理员"]})
-        rows.append({"username": rmap["leader"], "unit_tag": UNIT_NAME, "dept_tag": dept_name, "roles": ["分管领导"]})
+        rows.append({"username": rmap["head"], "dept_tag": dept_name, "roles": ["部门负责人"]})
+        rows.append({"username": rmap["admin"], "dept_tag": dept_name, "roles": ["部门管理员"]})
+        rows.append({"username": rmap["leader"], "dept_tag": dept_name, "roles": ["分管领导"]})
 
     r = sa.post(f"{API}/admin/members/import", json={"rows": rows}, timeout=30)
     assert r.status_code == 200, f"members import failed: {r.status_code} {r.text}"

@@ -71,7 +71,7 @@ export function SimilarSearchModal({
                             setKw(v);
                             fetchCandidates(v);
                         }}
-                        placeholder="按 DB-YYYY-NNN 编号、事项名称或分类检索本部门可见任务…"
+                        placeholder="按事项名称或分类检索本部门可见任务…"
                         style={{ flex: 1 }}
                     />
                     <Button variant="secondary" busy={aiBusy} onClick={handleAiRecommend}>

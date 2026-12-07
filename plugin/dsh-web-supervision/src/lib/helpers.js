@@ -61,17 +61,14 @@ export function buildPersonOptions(users = [], depts = [], { respectScope = true
                     if (s) nameSet.add(s);
                 }
             }
-            const unitTag = String(u.unit_tag || u.company_name || '').trim();
             const deptTag = String(u.dept_tag || '').trim();
             const deptLabel =
                 deptTag ||
                 String(u.dept_path || '').split('/').pop() ||
-                unitTag ||
                 '';
             return {
                 username: u.username,
                 display_name: u.display_name || u.real_name || u.username,
-                unit_tag: unitTag,
                 dept_tag: deptTag,
                 dept_name: deptLabel,
                 dept_names: [...nameSet],
@@ -322,6 +319,33 @@ export async function confirmDiscardDirty(dirty, confirm, onConfirmed) {
     }
     onConfirmed?.();
     return true;
+}
+
+// 判定「待我处理」单条是否支持复选框勾选一键批量处理，并返回标准批处理描述符
+export function getTodoBatchSpec(td) {
+    if (!td) return null;
+    if (td.step_id && !td.score_required) {
+        return { key: `step:${td.step_id}`, kind: 'step', step_id: Number(td.step_id) };
+    }
+    if (td.kind === 'directive' && td.directive_id) {
+        return { key: `directive:${td.directive_id}`, kind: 'directive', directive_id: Number(td.directive_id) };
+    }
+    if (td.kind === 'coop_ack' && td.task_id && td.dept_id != null) {
+        return {
+            key: `coop_ack:${td.task_id}:${td.dept_id}`,
+            kind: 'coop_ack',
+            task_id: Number(td.task_id),
+            dept_id: Number(td.dept_id),
+        };
+    }
+    if (td.kind === 'leader_report_review' && td.leader_report_id) {
+        return {
+            key: `leader_report_review:${td.leader_report_id}`,
+            kind: 'leader_report_review',
+            leader_report_id: Number(td.leader_report_id),
+        };
+    }
+    return null;
 }
 
 export { fmtTime };

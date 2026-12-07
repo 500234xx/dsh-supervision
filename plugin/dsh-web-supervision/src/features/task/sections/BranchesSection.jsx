@@ -30,6 +30,26 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
     const stdText = String(branch.standard || '').trim();
     const progText = String(branch.progress_note || '').trim();
 
+    if (branch.kind === 'coop') {
+        return (
+            <div className="sup-branch-card" data-testid={`sup-branch-${branch.dept_id}`}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <Tag>配合</Tag>
+                        <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)' }}>{branch.dept_name}</span>
+                        <span className="q-cell-meta">
+                            配合人员：{branch.executor ? uName(branch.executor) : '待指派'}
+                        </span>
+                        {branch.dept_head ? (
+                            <span className="q-cell-meta">负责人：{uName(branch.dept_head)}</span>
+                        ) : null}
+                    </div>
+                    <StatusDot tone={stMeta.tone} label={stMeta.label} />
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="sup-branch-card" data-testid={`sup-branch-${branch.dept_id}`}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

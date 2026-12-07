@@ -324,6 +324,7 @@ def test_patch_task_preserves_extra_json_for_unassigned_and_assigned_executor():
                         "l1_name": "安全生产",
                         "l2_name": "电力保供",
                         "deadline": "2026-12-20",
+                        "issue_leaders": ["heyingchun"],
                         "dept_ids": [10],
                         "extra": {"risk_level": "二级"},
                     }
@@ -497,7 +498,10 @@ def test_abnormal_xlsx_synonyms_and_unknown_unit_guard():
         assert imp_st == "candidates"
 
         # 3) 消解未知单位（移除外部未知协办或改选合法协办部门）后再次确认发布，应成功入库 2 条任务
-        resolved_cands = [dict(cands[0]), {**cands[1], "unresolved_coop_depts": []}]
+        resolved_cands = [
+            {**dict(cands[0]), "issue_leaders": ["heyingchun"]},
+            {**cands[1], "issue_leaders": ["heyingchun"], "unresolved_coop_depts": []},
+        ]
         ok_confirm_res = asyncio.run(
             tasks_flow.sup_import_confirm(
                 import_id,

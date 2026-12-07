@@ -19,7 +19,8 @@ const res = buildSync({
     format: 'cjs',
     jsx: 'automatic',
     alias: {
-        '@dsh-web/ui': uiKitEntry,
+        '@dsh-web/ui': join(here, 'src/shared/ui-shim.jsx'),
+        '@dsh-web/ui-base': uiKitEntry,
     },
     loader: {
         '.css': 'text',

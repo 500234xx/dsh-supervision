@@ -550,6 +550,7 @@ def test_contract2_create_task_branch_configs_prefill_skips_assign():
                         "title": "新建跨部门网络安全演练专项",
                         "assign_date": "2026-11-26",
                         "deadline": "2026-12-30",
+                        "issue_leaders": ["boss_principal"],
                         "dept_ids": [10],
                         "coop_ids": [20],
                         "branch_configs": {
@@ -849,7 +850,7 @@ def test_contract4_cockpit_report_ledger_dynamic_rate_and_completed_branch_guard
         patch.object(cockpit, "today_cn", return_value=sim_today),
     ):
         # 全公司总览：1 条按时 + 1 条逾期未交 -> 按时率 50.0%
-        with _as_user("boss_principal"):
+        with _as_user("insp"):
             ds_all = cockpit.sup_cockpit_dataset(_FakeReq(query_params={"view_mode": "all"}))
             assert len(ds_all["report_ledger"]) == 2
             assert ds_all["metrics"]["on_time_rate"] == 50.0

@@ -1,14 +1,16 @@
-// 督办专责专属单主场（全景督办台）：顶部 6 格无框状态总览条直驱满宽表格 + 多选批量删除 + AttentionStrip 提醒
+// 督办专责专属单主场（全景督办台）：4 阶段状态总览条直驱满宽表格 + 完结区间筛选 + 暂存核对草稿箱 + 多选批量删除
 import React, { useMemo, useState } from 'react';
-import { AttentionStrip, Button, MetricStrip, Modal, useToast } from '@dsh-web/ui';
+import { AttentionStrip, Button, EmptyState, MetricStrip, Modal, Tag, fmtTime, useToast } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
 import { displayCode, taskMatchesDept } from '../../lib/helpers.js';
 import {
-    isTaskCoopLag,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
+    resolveFlowStage,
+    todayIsoCn,
 } from '../../lib/status.js';
+import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
@@ -16,7 +18,6 @@ import { LedgerTable } from './LedgerTable.jsx';
 function isRiskTask(task) {
     if (isTaskEffectivelyDone(task)) return false;
     if (isTaskRespOverdue(task)) return true;
-    if (isTaskCoopLag(task)) return true;
     return task.status === '延期' || task.status === '滞后';
 }
 
@@ -39,10 +40,15 @@ export function LedgerView() {
     } = useSupData();
     const toast = useToast();
 
-    const [statusTab, setStatusTab] = useState('all'); // 'all' | 'pending_accept' | 'active' | 'risk' | 'mine' | 'archived'
+    const today = todayIsoCn();
+    const [statusTab, setStatusTab] = useState('all'); // 'all' | 'draft' | 'confirm_change' | 'active' | 'archived' | 'overdue'
     const [catFilter, setCatFilter] = useState('all');
     const [kw, setKw] = useState('');
     const [deptId, setDeptId] = useState('');
+    const [windowMode, setWindowMode] = useState('recent30');
+    const [finishFrom, setFinishFrom] = useState('');
+    const [finishTo, setFinishTo] = useState('');
+    const [discardBusyId, setDiscardBusyId] = useState(null);
     const [attentionOpen, setAttentionOpen] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
@@ -77,69 +83,96 @@ export function LedgerView() {
     }, [tasks, catFilter, deptId, kw]);
 
     const statusCounts = useMemo(() => {
-        let pendingAccept = 0;
+        let confirmChange = 0;
         let active = 0;
-        let risk = 0;
-        let mine = 0;
         let archived = 0;
-        let included = 0;
-        let excluded = 0;
+        let overdue = 0;
         for (const t of deptScopedTasks) {
-            if (t.included === false) excluded += 1;
-            else included += 1;
-            if (isTaskEffectivelyDone(t)) archived += 1;
-            else if (t.stage === 'pending_accept') pendingAccept += 1;
-            else if (t.stage === 'active') active += 1;
-            if (isRiskTask(t)) risk += 1;
-            if (todoTaskIds.has(t.id) || t.held_info?.is_me) mine += 1;
+            const fs = resolveFlowStage(t);
+            if (fs === 'archived') archived += 1;
+            else if (fs === 'confirm_change') confirmChange += 1;
+            else active += 1;
+            if (isRiskTask(t)) overdue += 1;
         }
         return {
             all: deptScopedTasks.length,
-            included,
-            excluded,
-            pendingAccept,
+            draft: (pendingImports || []).length,
+            confirmChange,
             active,
-            risk,
-            mine,
             archived,
+            overdue,
         };
-    }, [deptScopedTasks, todoTaskIds]);
+    }, [deptScopedTasks, pendingImports]);
 
     const metricItems = useMemo(
         () => [
             {
                 key: 'all',
-                label: '全部',
+                label: '全部任务',
                 value: statusCounts.all,
-                sub: `已计入统计 ${statusCounts.included} · 未纳入督办 ${statusCounts.excluded}`,
+                sub: '全口径任务总数（默认展示在办+近30天完结）',
                 testId: 'sup-ledger-kpi-all',
             },
-            { key: 'pending_accept', label: '待承接', value: statusCounts.pendingAccept, testId: 'sup-ledger-kpi-pending' },
+            ...(isInspector || canBatchDelete
+                ? [
+                      {
+                          key: 'draft',
+                          label: '立项派单',
+                          value: statusCounts.draft,
+                          tone: statusCounts.draft > 0 ? 'warn' : undefined,
+                          sub: '暂存核对草稿箱（仅专责可见）',
+                          testId: 'sup-ledger-kpi-draft',
+                      },
+                  ]
+                : []),
+            {
+                key: 'confirm_change',
+                label: '标准确认/变更',
+                value: statusCounts.confirmChange,
+                testId: 'sup-ledger-kpi-pending',
+            },
             {
                 key: 'active',
-                label: '推进中',
+                label: '常态推进',
                 value: statusCounts.active,
                 tone: 'brand',
-                sub: '在办，不含已归档',
                 testId: 'sup-ledger-kpi-active',
             },
-            { key: 'risk', label: '超期 / 滞后', value: statusCounts.risk, tone: 'danger', testId: 'sup-ledger-kpi-risk' },
-            { key: 'mine', label: '待我处理', value: statusCounts.mine, tone: 'warn', testId: 'sup-ledger-kpi-mine' },
-            { key: 'archived', label: '已归档', value: statusCounts.archived, testId: 'sup-ledger-kpi-archived' },
+            {
+                key: 'archived',
+                label: '销项归档',
+                value: statusCounts.archived,
+                testId: 'sup-ledger-kpi-archived',
+            },
+            {
+                key: 'overdue',
+                label: '超期任务',
+                value: statusCounts.overdue,
+                tone: 'danger',
+                testId: 'sup-ledger-kpi-risk',
+            },
         ],
-        [statusCounts],
+        [statusCounts, isInspector, canBatchDelete],
     );
 
     const filteredRows = useMemo(() => {
+        if (statusTab === 'draft') return [];
+        const effWindow =
+            statusTab === 'archived' && windowMode === 'recent30' && !finishFrom && !finishTo
+                ? 'all'
+                : windowMode;
         return deptScopedTasks.filter((t) => {
-            if (statusTab === 'pending_accept') return t.stage === 'pending_accept';
-            if (statusTab === 'active') return t.stage === 'active';
-            if (statusTab === 'risk') return isRiskTask(t);
-            if (statusTab === 'mine') return todoTaskIds.has(t.id) || Boolean(t.held_info?.is_me);
-            if (statusTab === 'archived') return isTaskEffectivelyDone(t);
+            if (!matchesArchiveWindow(t, { windowMode: effWindow, finishFrom, finishTo }, today)) {
+                return false;
+            }
+            const fs = resolveFlowStage(t);
+            if (statusTab === 'confirm_change') return fs === 'confirm_change';
+            if (statusTab === 'active') return fs === 'active';
+            if (statusTab === 'archived') return fs === 'archived';
+            if (statusTab === 'overdue') return isRiskTask(t);
             return true;
         });
-    }, [deptScopedTasks, statusTab, todoTaskIds]);
+    }, [deptScopedTasks, statusTab, windowMode, finishFrom, finishTo, today]);
 
     const existingIdSet = useMemo(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
     const validSelectedIds = useMemo(() => {
@@ -221,11 +254,24 @@ export function LedgerView() {
         if (catFilter !== 'all') {
             params.set('category_id', String(catFilter));
         }
-        if (kw || deptId || statusTab !== 'all') {
+        if (kw || deptId || statusTab !== 'all' || finishFrom || finishTo || windowMode !== 'all') {
             params.set('ids', filteredRows.length > 0 ? filteredRows.map((r) => r.id).join(',') : 'none');
         }
         const qs = params.toString();
         window.open(buildSupDownloadUrl(`/export/tasks${qs ? `?${qs}` : ''}`), '_blank', 'noopener');
+    };
+
+    const handleDiscardDraft = async (impId) => {
+        setDiscardBusyId(impId);
+        try {
+            await supApi(`/imports/${impId}/discard`, { method: 'POST', body: {} });
+            toast?.('已作废该暂存核对批次');
+            await reload();
+        } catch (err) {
+            toast?.(err.message || '作废草稿失败', 'danger');
+        } finally {
+            setDiscardBusyId(null);
+        }
     };
 
     const resetFilters = () => {
@@ -233,6 +279,9 @@ export function LedgerView() {
         setCatFilter('all');
         setDeptId('');
         setStatusTab('all');
+        setWindowMode('recent30');
+        setFinishFrom('');
+        setFinishTo('');
     };
 
     return (
@@ -245,7 +294,7 @@ export function LedgerView() {
                 testId="sup-ledger-kpis"
             />
             <div className="q-subtle" data-testid="sup-ledger-caliber">
-                点击上方状态数字筛选事项，点击任意行进入派单、填报或签批；右上角可「导入纪要/台账」智能识文立项或「新建任务」。（已计入统计的事项同步汇总至驾驶舱；推进中不含已归档）
+                点击上方流程阶段筛选事项（立项派单草稿箱仅督办专责可见），点击任意行进入派单、填报或签批；右上角可「导入纪要/台账」或「新建任务」。
             </div>
 
             {isInspector && attentionSegments.length > 0 ? (
@@ -257,60 +306,139 @@ export function LedgerView() {
                 />
             ) : null}
 
-            <LedgerToolbar
-                kw={kw}
-                onKwChange={setKw}
-                catFilter={catFilter}
-                onCatChange={setCatFilter}
-                catOptions={catOptions}
-                deptId={deptId}
-                onDeptChange={setDeptId}
-                deptOptions={deptOptions}
-                filteredCount={filteredRows.length}
-                selectedCount={validSelectedIds.size}
-                canBatchDelete={canBatchDelete}
-                onClearSelection={() => setSelectedIds(new Set())}
-                onBatchDelete={() => setBatchDeleteOpen(true)}
-                onExport={handleExport}
-                onReset={resetFilters}
-            />
-
-            <LedgerTable
-                rows={filteredRows}
-                loading={loading}
-                error={loadError}
-                onRetry={reload}
-                isInspector={isInspector}
-                canBatchSelect={canBatchDelete}
-                selectedIds={validSelectedIds}
-                onToggleSelect={toggleSelectOne}
-                onToggleSelectAll={toggleSelectAll}
-                deptNames={deptNames}
-                todoTaskIds={todoTaskIds}
-                onOpenTask={openTask}
-                emptyAction={
-                    isInspector ? (
-                        <div style={{ display: 'flex', gap: 8 }}>
+            {statusTab === 'draft' ? (
+                <div className="sup-panel" data-testid="sup-ledger-draft-panel">
+                    <div className="sup-panel__head">
+                        <div className="sup-panel__title">立项派单 · 暂存核对草稿箱</div>
+                        {isInspector ? (
                             <Button
-                                variant="secondary"
                                 size="sm"
+                                variant="primary"
                                 icon="upload"
                                 onClick={() => openImport({ categoryId: catFilter !== 'all' ? Number(catFilter) : null })}
                             >
-                                导入纪要/台账
+                                导入新纪要/台账
                             </Button>
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                icon="plus"
-                                onClick={() => openCreate(catFilter !== 'all' ? Number(catFilter) : null)}
-                            >
-                                新建任务
-                            </Button>
+                        ) : null}
+                    </div>
+                    {(pendingImports || []).length === 0 ? (
+                        <EmptyState
+                            icon="inbox"
+                            title="暂无暂存核对草稿"
+                            desc="导入会议纪要或台账时点击「暂存核对」，草稿将自动归入此处供随时继续编辑与确认发布。"
+                        />
+                    ) : (
+                        <div className="sup-flat-list">
+                            {(pendingImports || []).map((imp) => (
+                                <div
+                                    key={imp.id}
+                                    className="sup-todo-row"
+                                    data-testid={`sup-draft-row-${imp.id}`}
+                                    onClick={() => openImport({ importId: imp.id })}
+                                >
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div className="q-cell-title">{imp.filename || `导入批次 #${imp.id}`}</div>
+                                        <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                            {imp.category_name ? <Tag>{imp.category_name}</Tag> : null}
+                                            <span>{`待核对 ${imp.candidate_count ?? (imp.candidates || []).length} 项`}</span>
+                                            {imp.created_at ? <span>{fmtTime(imp.created_at)}</span> : null}
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 8 }} onClick={(e) => e.stopPropagation()}>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            busy={discardBusyId === imp.id}
+                                            onClick={() => handleDiscardDraft(imp.id)}
+                                        >
+                                            作废
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            onClick={() => openImport({ importId: imp.id })}
+                                            data-testid={`sup-draft-resume-${imp.id}`}
+                                        >
+                                            继续核对 / 发布
+                                        </Button>
+                                    </div>
+                                </div>
+                            ))}
                         </div>
-                    ) : null
-                }
-            />
+                    )}
+                </div>
+            ) : (
+                <>
+                    <LedgerToolbar
+                        kw={kw}
+                        onKwChange={setKw}
+                        catFilter={catFilter}
+                        onCatChange={setCatFilter}
+                        catOptions={catOptions}
+                        deptId={deptId}
+                        onDeptChange={setDeptId}
+                        deptOptions={deptOptions}
+                        filteredCount={filteredRows.length}
+                        selectedCount={validSelectedIds.size}
+                        canBatchDelete={canBatchDelete}
+                        onClearSelection={() => setSelectedIds(new Set())}
+                        onBatchDelete={() => setBatchDeleteOpen(true)}
+                        onExport={handleExport}
+                        onReset={resetFilters}
+                    />
+
+                    <div className="sup-secondary-bar">
+                        <span className="q-subtle">{`当前视图共 ${filteredRows.length} 项督办事项`}</span>
+                        <FinishDateRangeFilter
+                            windowMode={statusTab === 'archived' && !finishFrom && !finishTo ? 'all' : windowMode}
+                            onWindowModeChange={setWindowMode}
+                            finishFrom={finishFrom}
+                            onFinishFromChange={setFinishFrom}
+                            finishTo={finishTo}
+                            onFinishToChange={setFinishTo}
+                            showWindowToggle={statusTab !== 'archived'}
+                            testId="sup-ledger-finish-filter"
+                        />
+                    </div>
+
+                    <LedgerTable
+                        rows={filteredRows}
+                        loading={loading}
+                        error={loadError}
+                        onRetry={reload}
+                        isInspector={isInspector}
+                        canBatchSelect={canBatchDelete}
+                        selectedIds={validSelectedIds}
+                        onToggleSelect={toggleSelectOne}
+                        onToggleSelectAll={toggleSelectAll}
+                        deptNames={deptNames}
+                        todoTaskIds={todoTaskIds}
+                        onOpenTask={openTask}
+                        emptyAction={
+                            isInspector ? (
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        icon="upload"
+                                        onClick={() => openImport({ categoryId: catFilter !== 'all' ? Number(catFilter) : null })}
+                                    >
+                                        导入纪要/台账
+                                    </Button>
+                                    <Button
+                                        variant="primary"
+                                        size="sm"
+                                        icon="plus"
+                                        onClick={() => openCreate(catFilter !== 'all' ? Number(catFilter) : null)}
+                                    >
+                                        新建任务
+                                    </Button>
+                                </div>
+                            ) : null
+                        }
+                    />
+                </>
+            )}
 
             <AttentionPanel
                 open={attentionOpen}

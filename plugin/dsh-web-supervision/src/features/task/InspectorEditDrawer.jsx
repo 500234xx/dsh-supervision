@@ -35,7 +35,7 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate,
                 ) : null}
             </div>
             <div className="sup-kv-grid">
-                <Field label="具体执行人">
+                <Field label={isResp ? '具体执行人' : '配合人员'}>
                     <PersonPicker
                         users={personList}
                         preferDeptName={deptName}
@@ -53,36 +53,41 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate,
                         />
                     </Field>
                 ) : null}
-                {catFields.lead_leader !== false ? (
-                    <Field label="本中心分管领导（牵头领导）">
+                {isResp && catFields.lead_leader !== false ? (
+                    <Field label="牵头领导（可选）">
                         <SerialLeaderPicker
                             users={personList}
                             value={spec.lead_leaders}
                             onChange={(v) => onUpdate(kind, spec.dept_id, { lead_leaders: v })}
+                            placeholder="选择牵头领导（可留空）…"
                         />
                     </Field>
                 ) : null}
-                <Field label="支线时限">
-                    <DatePickerCn
-                        value={spec.deadline}
-                        onChange={(v) => onUpdate(kind, spec.dept_id, { deadline: v })}
-                    />
-                </Field>
-                <Field label="反馈频率">
-                    <Combobox
-                        value={spec.freq}
-                        onChange={(v) => onUpdate(kind, spec.dept_id, { freq: v })}
-                        options={FREQ_OPTIONS}
-                    />
-                </Field>
+                {isResp ? (
+                    <>
+                        <Field label="支线时限">
+                            <DatePickerCn
+                                value={spec.deadline}
+                                onChange={(v) => onUpdate(kind, spec.dept_id, { deadline: v })}
+                            />
+                        </Field>
+                        <Field label="反馈频率">
+                            <Combobox
+                                value={spec.freq}
+                                onChange={(v) => onUpdate(kind, spec.dept_id, { freq: v })}
+                                options={FREQ_OPTIONS}
+                            />
+                        </Field>
+                    </>
+                ) : null}
             </div>
-            {catFields.standard !== false ? (
+            {isResp && catFields.standard !== false ? (
                 <Field label="完成标准">
                     <Textarea
                         rows={2}
                         value={spec.standard || ''}
                         onChange={(e) => onUpdate(kind, spec.dept_id, { standard: e.target.value })}
-                        placeholder={isResp ? '本部门量化完成标准…' : '本配合部门量化完成标准…'}
+                        placeholder="本部门量化完成标准…"
                     />
                 </Field>
             ) : null}
@@ -90,13 +95,20 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate,
     );
 }
 
-function mapLineSpec(ln, fallbackRoles = {}) {
+function mapLineSpec(ln, fallbackRoles = {}, { preserveExplicitEmpty = false } = {}) {
+    const hasExplicitLls = Array.isArray(ln.lead_leaders);
+    let lls = [];
+    if (hasExplicitLls && (ln.lead_leaders.length > 0 || preserveExplicitEmpty)) {
+        lls = [...ln.lead_leaders];
+    } else if (!preserveExplicitEmpty && fallbackRoles.leader) {
+        lls = [fallbackRoles.leader];
+    }
     return {
         dept_id: ln.dept_id,
         dept_admin: ln.dept_admin || fallbackRoles.admin || '',
         supervisor_head: ln.supervisor_head || '',
         dept_head: ln.dept_head || fallbackRoles.head || '',
-        lead_leaders: ln.lead_leaders?.length ? [...ln.lead_leaders] : (fallbackRoles.leader ? [fallbackRoles.leader] : []),
+        lead_leaders: lls,
         executor: ln.executor || '',
         standard: ln.standard || '',
         deadline: ln.deadline || '',
@@ -132,10 +144,10 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
     }, [depts]);
 
     const [respSpecs, setRespSpecs] = useState(() =>
-        (detail.resp_lines || []).map((ln) => mapLineSpec(ln, deptsById[ln.dept_id]?.roles)),
+        (detail.resp_lines || []).map((ln) => mapLineSpec(ln, deptsById[ln.dept_id]?.roles, { preserveExplicitEmpty: true })),
     );
     const [coopSpecs, setCoopSpecs] = useState(() =>
-        (detail.coop_lines || []).map((ln) => mapLineSpec(ln, deptsById[ln.dept_id]?.roles)),
+        (detail.coop_lines || []).map((ln) => mapLineSpec(ln, deptsById[ln.dept_id]?.roles, { preserveExplicitEmpty: true })),
     );
 
     const activeCat = useMemo(
@@ -235,6 +247,10 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
     const handleSave = async () => {
         if (!title.trim()) {
             toast?.('任务内容不能为空', 'danger');
+            return;
+        }
+        if (catFields.issue_leader !== false && (!issueLeaders || issueLeaders.length === 0)) {
+            toast?.('请选择任务下达领导', 'danger');
             return;
         }
         if (respSpecs.length === 0) {
@@ -410,7 +426,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                 ) : null}
 
                 {catFields.issue_leader !== false ? (
-                    <Field label="任务下达领导（按 ①→② 顺位串行终审）">
+                    <Field label="任务下达领导" required>
                         <SerialLeaderPicker
                             users={personList}
                             value={issueLeaders}
@@ -424,7 +440,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                 ) : null}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div className="q-section-title">主办部门列表与本中心分管领导配置</div>
+                    <div className="q-section-title">主办部门列表与可选牵头领导配置</div>
                     <Combobox
                         searchable
                         value=""
@@ -457,7 +473,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
 
                 {catFields.coop_depts !== false ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div className="q-section-title">配合部门列表与本中心分管领导配置</div>
+                        <div className="q-section-title">配合部门列表</div>
                         <Combobox
                             searchable
                             value=""

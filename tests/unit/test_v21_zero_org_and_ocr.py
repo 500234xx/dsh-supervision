@@ -256,10 +256,10 @@ def _make_v21_engine():
     return eng
 
 
-def test_brand_default_yudian_xiaoxin():
-    """默认品牌名升级为「渝电小信」且无旧品牌字样残留。"""
-    assert auth_org.PRODUCT_NAME == "渝电小信"
-    assert cockpit.PRODUCT_NAME == "渝电小信"
+def test_brand_default_supervision_no_platform_badge():
+    """督办场景默认产品名收敛为「重点工作督办」，不在督办场景界面出现平台底座品牌名。"""
+    assert auth_org.PRODUCT_NAME == "重点工作督办"
+    assert cockpit.PRODUCT_NAME == "重点工作督办"
 
 
 def test_zero_org_tree_members_excel_import_and_cockpit_unit_dept_aggregation():
@@ -293,16 +293,16 @@ def test_zero_org_tree_members_excel_import_and_cockpit_unit_dept_aggregation():
         assert tpl_resp.status_code == 200
         wb_tpl = load_workbook(io.BytesIO(tpl_resp.body))
         headers = [c.value for c in wb_tpl.worksheets[0][1]]
-        assert headers == ["账号", "姓名", "所属单位", "业务归口部门", "督办角色"]
+        assert headers == ["账号", "姓名", "部门中心", "督办角色"]
 
-        # 2) 批量导入「账号 | 姓名 | 所属单位 | 业务归口部门 | 督办角色」Excel
+        # 2) 批量导入「账号 | 姓名 | 部门中心 | 督办角色」Excel
         wb_imp = Workbook()
         ws = wb_imp.active
-        ws.append(["账号", "姓名", "所属单位", "业务归口部门", "督办角色"])
-        ws.append(["insp_sun", "孙专责", "国网重庆信通公司", "综合管理部", "督办专责"])
-        ws.append(["ldr_wang", "王分管", "国网重庆信通公司", "数字化专班", "分管领导"])
-        ws.append(["head_li", "李主任", "国网重庆信通公司", "数字化专班", "部门负责人"])
-        ws.append(["exec_zhao", "赵工", "国网重庆信通公司", "数字化专班", "承办人"])
+        ws.append(["账号", "姓名", "部门中心", "督办角色"])
+        ws.append(["insp_sun", "孙专责", "综合管理部", "督办专责"])
+        ws.append(["ldr_wang", "王分管", "数字化专班", "分管领导"])
+        ws.append(["head_li", "李主任", "数字化专班", "部门负责人"])
+        ws.append(["exec_zhao", "赵工", "数字化专班", "承办人"])
         buf = io.BytesIO()
         wb_imp.save(buf)
 
@@ -326,24 +326,23 @@ def test_zero_org_tree_members_excel_import_and_cockpit_unit_dept_aggregation():
                     method="PUT",
                     json_body={
                         "display_name": "陈管理",
-                        "unit_tag": "国网重庆信通公司",
                         "dept_tag": "综合管理部",
-                        "roles": ["principal", "sup_admin"],
+                        "roles": ["leader", "sup_admin"],
+                        "leader_dept_ids": [],
                     },
                 ),
             )
         )
         assert up_res["ok"] is True
-        assert "主要负责人" in up_res["member"]["roles_zh"]
+        assert "分管领导" in up_res["member"]["roles_zh"]
 
         # 4) 核验名录与成员表：未配归口人员（unassigned_zhou）标记为「待分配归口」且绝不崩溃
         snap = auth_org.admin_list_members(_FakeReq())
         by_u = {m["username"]: m for m in snap["members"]}
-        assert by_u["exec_zhao"]["unit_tag"] == "国网重庆信通公司"
         assert by_u["exec_zhao"]["dept_tag"] == "数字化专班"
         assert by_u["unassigned_zhou"]["dept_display"] == "待分配归口"
 
-        # 5) 核验驾驶舱聚合：按 unit_tag / dept_tag 精准汇总，且无归口任务自动归入「待分配归口」
+        # 5) 核验驾驶舱聚合：按部门中心精准汇总，且无归口任务自动归入「待分配归口」
         org = auth_org._org_map()
         spec_dept = next(d for d in org["departments"] if d["name"] == "数字化专班")
         with eng.begin() as conn:
@@ -365,15 +364,11 @@ def test_zero_org_tree_members_excel_import_and_cockpit_unit_dept_aggregation():
             )
 
         ds = cockpit.sup_cockpit_dataset(_FakeReq())
-        assert ds["product_name"] == "渝电小信"
+        assert ds["product_name"] == "重点工作督办"
         dept_sum = {r["dept_tag"]: r for r in ds["dept_summary"]}
         assert dept_sum["数字化专班"]["resp_total"] == 1
-        assert dept_sum["数字化专班"]["unit_tag"] == "国网重庆信通公司"
         assert dept_sum["待分配归口"]["resp_total"] == 1
-
-        unit_sum = {r["unit_tag"]: r for r in ds["unit_summary"]}
-        assert unit_sum["国网重庆信通公司"]["resp_total"] == 1
-        assert unit_sum["待分配归口"]["resp_total"] == 1
+        assert "unit_summary" not in ds
 
 
 def test_ofd_and_scanned_pdf_open_gateway_ocr_and_503_fail_loud(monkeypatch):

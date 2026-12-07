@@ -1,7 +1,7 @@
 """督办场景底座模型网关调用封装（严守 Fail-Loud 零兜底铁律）。
 
 规则：
-- 统一通过底座唯一模型网关 `${DSH_LLM_GATEWAY_URL}/chat/completions` 调用；
+- 统一通过底座唯一模型网关 `${DSH_LLM_BASE_URL | DSH_LLM_GATEWAY_URL | DSH_OPEN_API_URL/llm/v1}/chat/completions` 调用；
 - 默认注入 `"reasoning_effort": "minimal"` 消除推理模型冗余长思维链耗时（若上游模型返回 400 不支持该参数则自动无该参数重试一次）；
 - 严禁任何按行正则硬切、默认部门填充、假日期编造或固定模板拼凑式静默兜底；
 - 遇超时、网关不可达、HTTP 非 200 或结构化 JSON 解析失败时，直接抛出 `LLMServiceError`
@@ -25,28 +25,40 @@ class LLMServiceError(Exception):
 
 
 def _gateway_candidates() -> tuple[str, str, list[str]]:
-    gw_url = (
-        os.environ.get("DSH_LLM_GATEWAY_URL")
-        or os.environ.get("DSH_LLM_BASE_URL")
+    open_api = (os.environ.get("DSH_OPEN_API_URL") or "").strip().rstrip("/")
+    plat_url = (
+        os.environ.get("DSH_PLATFORM_URL")
+        or os.environ.get("DSH_PLATFORM_INTERNAL_URL")
         or ""
-    ).rstrip("/")
-    gw_key = (
-        os.environ.get("LITELLM_MASTER_KEY")
-        or os.environ.get("DSH_LLM_API_KEY")
-        or ""
+    ).strip().rstrip("/")
+    fallback_open_llm = (
+        f"{open_api}/llm/v1"
+        if open_api
+        else (f"{plat_url}/api/open/v1/llm/v1" if plat_url else "")
     )
+    gw_url = (
+        os.environ.get("DSH_LLM_BASE_URL")
+        or os.environ.get("DSH_LLM_GATEWAY_URL")
+        or fallback_open_llm
+    ).strip().rstrip("/")
+    gw_key = (
+        os.environ.get("DSH_LLM_API_KEY")
+        or os.environ.get("DSH_SERVICE_TOKEN")
+        or os.environ.get("LITELLM_MASTER_KEY")
+        or ""
+    ).strip()
     gw_model = (
         os.environ.get("DSH_PLATFORM_MODEL")
         or os.environ.get("DSH_DEFAULT_MODEL")
+        or os.environ.get("DSH_LLM_MODEL")
         or "dsh-default"
-    ).strip()
+    ).strip() or "dsh-default"
     if not gw_url or not gw_key:
         raise LLMServiceError(
-            "平台模型网关未配置（缺少 DSH_LLM_GATEWAY_URL/DSH_LLM_BASE_URL 或访问密钥），请联系管理员检查模型池配置。",
+            "平台模型网关未配置（缺少 DSH_OPEN_API_URL / DSH_LLM_BASE_URL 或 DSH_SERVICE_TOKEN 访问密钥），请联系管理员检查模型池配置。",
             status_code=503,
         )
-    models = list(dict.fromkeys([gw_model, "dsh-default"]))
-    return gw_url, gw_key, models
+    return gw_url, gw_key, [gw_model]
 
 
 def _is_reasoning_effort_unsupported(resp: httpx.Response) -> bool:

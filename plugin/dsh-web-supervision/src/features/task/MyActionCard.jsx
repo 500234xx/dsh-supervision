@@ -10,7 +10,8 @@ import { ScoreForm } from './actions/ScoreForm.jsx';
 import { AckForm } from './actions/AckForm.jsx';
 
 const ACTION_TITLES = {
-    assign: '指派本部门执行人',
+    assign: '指派本部门人员',
+    coop_ack: '配合事项知晓确认',
     returned_reassign: '错派退回 · 核实改派部门',
     plan: '确认完成标准',
     report: '填报工作进展',
@@ -24,6 +25,44 @@ const ACTION_TITLES = {
     review_leader_report: '审阅牵头领导阶段汇报',
     ack_directive: '签收领导最新要求',
 };
+
+function CoopAckForm({ taskId, action, onDone }) {
+    const toast = useToast();
+    const [busy, setBusy] = useState(false);
+
+    const handleAck = async () => {
+        setBusy(true);
+        try {
+            await supApi(`/tasks/${taskId}/branches/${action.dept_id}/coop-ack`, {
+                method: 'POST',
+                body: {},
+            });
+            toast?.('已确认知晓，配合任务已归入工作台账（只读）');
+            await onDone();
+        } catch (err) {
+            toast?.(err.message || '确认知晓失败', 'danger');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <span className="q-subtle">
+                您在本任务中担任配合部门执行人，点击「已知晓」后将自动移入个人工作台账（只读查阅），不阻塞主办部门推进。
+            </span>
+            <Button
+                variant="primary"
+                icon="check"
+                busy={busy}
+                onClick={handleAck}
+                data-testid="sup-coop-ack-btn"
+            >
+                已知晓
+            </Button>
+        </div>
+    );
+}
 
 function LeaderReportReviewForm({ action, onDone, onPreviewAttachment }) {
     const toast = useToast();
@@ -130,6 +169,7 @@ export function MyActionCard({
     const idx = Math.min(Number(activeIdx) || 0, actions.length - 1);
     const cur = actions[idx];
     const catFields = detail.category_config?.fields || {};
+    const finishAndClose = () => (onCloseAfterAction ? onCloseAfterAction(cur.dept_id) : onDone());
 
     return (
         <div className="sup-action-card" data-testid="sup-my-action-card">
@@ -189,8 +229,17 @@ export function MyActionCard({
                     depts={depts}
                     catFields={catFields}
                     personList={personList}
-                    onDone={onDone}
-                    onCloseAfterAction={onCloseAfterAction}
+                    onDone={finishAndClose}
+                    onCloseAfterAction={finishAndClose}
+                />
+            ) : null}
+
+            {cur.kind === 'coop_ack' ? (
+                <CoopAckForm
+                    key={`coop-ack-${cur.dept_id}`}
+                    taskId={detail.id}
+                    action={cur}
+                    onDone={finishAndClose}
                 />
             ) : null}
 
@@ -202,7 +251,7 @@ export function MyActionCard({
                     catFields={catFields}
                     initialLinks={detail.links || []}
                     onDone={onDone}
-                    onSubmitted={() => (onCloseAfterAction ? onCloseAfterAction(cur.dept_id) : onDone())}
+                    onSubmitted={finishAndClose}
                     onDirtyChange={onDirtyChange}
                 />
             ) : null}
@@ -219,7 +268,7 @@ export function MyActionCard({
                             .concat(detail.coop_lines || [])
                             .find((l) => Number(l.dept_id) === Number(cur.dept_id))?.prior || null
                     }
-                    onDone={onDone}
+                    onDone={finishAndClose}
                     onDirtyChange={onDirtyChange}
                 />
             ) : null}
@@ -244,7 +293,7 @@ export function MyActionCard({
                         (detail.lines || []).find((l) => Number(l.dept_id) === Number(cur.dept_id))?.standard || ''
                     }
                     canViewQc={Boolean(detail.can_view_qc)}
-                    onDone={onDone}
+                    onDone={finishAndClose}
                     onPreviewAttachment={onPreviewAttachment}
                 />
             ) : null}
@@ -253,7 +302,7 @@ export function MyActionCard({
                 <LeaderReportReviewForm
                     key={`lr-review-${cur.leader_report_id}`}
                     action={cur}
-                    onDone={onDone}
+                    onDone={finishAndClose}
                     onPreviewAttachment={onPreviewAttachment}
                 />
             ) : null}
@@ -263,12 +312,12 @@ export function MyActionCard({
                     key={`score-${cur.step_id}`}
                     action={cur}
                     lines={detail.lines || []}
-                    onDone={onDone}
+                    onDone={finishAndClose}
                 />
             ) : null}
 
             {cur.kind === 'ack_directive' ? (
-                <AckForm key={`ack-${cur.directive_id}`} action={cur} onDone={onDone} />
+                <AckForm key={`ack-${cur.directive_id}`} action={cur} onDone={finishAndClose} />
             ) : null}
         </div>
     );

@@ -11,14 +11,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
-    _get_leader_policy,
+    _has_leader_role,
     _inspectors,
     _is_admin,
     _is_inspector,
-    _is_principal,
     _is_sup_admin,
     _my_dept_roles,
-    _my_leader_depts,
     _org_map,
     _real_names_map,
     _require_browser,
@@ -42,7 +40,6 @@ from app.tasks_flow import (
     _attachments_by_entity,
     _branch_role_pairs,
     _finish_report_approval,
-    _has_task_leadership,
     _highest_completion_approvers,
     _linked_tasks_for_code,
     _save_attachments,
@@ -52,6 +49,7 @@ from app.tasks_flow import (
     _task_visible,
     build_deduped_steps,
     insert_step_rows,
+    line_leaders,
     recompute_task_aggregates,
 )
 
@@ -117,7 +115,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
                 " d.report_status, d.progress_pct, t.activated_at, t.created_at"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
-                " WHERE t.stage = 'active' AND d.line_status = 'active'"
+                " WHERE t.stage = 'active' AND d.kind = 'resp' AND d.line_status = 'active'"
                 " AND NOT EXISTS ("
                 "   SELECT 1 FROM sup_steps s"
                 "   WHERE s.task_id = t.id AND s.stage = 'completion'"
@@ -632,9 +630,12 @@ def _submit_single_report(
         recompute_task_aggregates(conn, task_row["id"])
         return "done", 0, ""
 
+    branch_leaders = line_leaders(line_row) if cat_fields.get("lead_leader", True) else []
     is_abnormal_escalation = status in ("延期", "滞后")
-    if is_abnormal_escalation:
-        # 延期/滞后风险升级呈报：经本中心负责人 → 本中心分管领导核实后，呈报任务下达领导（大领导）审阅批示
+    # 两级自适应流转：
+    # - 支线有牵头领导：正常「推进中」审至牵头领导即止；「延期/滞后」升级至任务下达领导；「已完成」本线审完进入全单四档评定；
+    # - 支线无牵头领导：所有周期填报（「推进中」「延期」「滞后」）均直接呈送任务下达领导一级审批终结（已完成仍由全单销项评定收口）。
+    if (not branch_leaders and status != "已完成") or is_abnormal_escalation:
         issue_leaders = _task_issue_leaders(cat_fields, task_row)
         raw_pairs = (
             _branch_role_pairs(cat_fields, line_row)
@@ -1088,6 +1089,8 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         ).mappings().first()
         if not task or not line:
             return JSONResponse({"error": "关联任务或部门支线不存在"}, status_code=404)
+        if line.get("kind") == "coop":
+            return JSONResponse({"error": "配合部门无需提交进度填报，仅需点击「已知晓」"}, status_code=400)
         if task["stage"] != "active":
             return JSONResponse({"error": "当前任务未处于在办阶段，无法提交填报"}, status_code=409)
         if line["line_status"] not in ("active", "rejected"):
@@ -1299,26 +1302,11 @@ def sup_reports(request: Request):
     if err:
         return err
     inspectors = _inspectors()
-    is_prin = _is_principal(name)
     is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = _my_dept_roles(name)
-    leader_policy = _get_leader_policy()
-    has_comp = bool(
-        (name in inspectors)
-        or is_prin
-        or is_adm
-        or (name in (leader_policy.get("global_view_leaders") or []))
-    )
-    my_leader_depts = set() if has_comp else _my_leader_depts(name)
-    my_member_depts = set() if has_comp else _user_member_depts(name)
-    has_tsk_ldr = (
-        False
-        if has_comp
-        else (
-            bool(my_leader_depts)
-            or (bool(leader_policy.get("allow_company_view")) and _has_task_leadership(name))
-        )
-    )
+    has_comp = bool((name in inspectors) or is_adm)
+    is_ldr_user = _has_leader_role(name)
+    my_member_depts = set() if (has_comp or is_ldr_user) else _user_member_depts(name)
     task_id = request.query_params.get("task_id")
     late = request.query_params.get("late")
 
@@ -1371,13 +1359,9 @@ def sup_reports(request: Request):
             dept_roles_of,
             {l["dept_id"] for l in t_lines},
             _task_people(fake_task, t_lines),
-            is_principal=is_prin,
             is_admin_view=is_adm,
-            leader_depts=my_leader_depts,
             member_depts=my_member_depts,
-            has_company_view=has_comp,
-            has_task_leadership=has_tsk_ldr,
-            leader_policy=leader_policy,
+            is_leader_user=is_ldr_user,
         ):
             continue
         disp = format_display_code(

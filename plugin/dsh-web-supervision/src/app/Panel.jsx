@@ -33,7 +33,6 @@ const PATROL_TITLES = {
 function ShellInner({ t }) {
     const {
         me,
-        scopeName,
         loading,
         loadError,
         scopeDenied,
@@ -57,8 +56,6 @@ function ShellInner({ t }) {
         openQa,
         closeQa,
         cockpitQaCtx,
-        leaderScopeMode,
-        setLeaderScopeMode,
     } = useSupData();
 
     const roleProfile = useRoles(me);
@@ -174,7 +171,6 @@ function ShellInner({ t }) {
                     ) : null}
 
                     <h1 className="sup-head__title">{headTitle}</h1>
-                    {scopeName ? <span className="sup-head__scope">{scopeName}</span> : null}
 
                     {!subView && roleProfile.patrolViews.length > 1 ? (
                         <Segmented
@@ -182,18 +178,6 @@ function ShellInner({ t }) {
                             value={activeMainView}
                             onChange={(v) => setPatrolView(v)}
                             testId="sup-patrol-switch"
-                        />
-                    ) : null}
-
-                    {!subView && roleProfile.showLeaderScopeSwitch && activeMainView === 'cockpit' ? (
-                        <Segmented
-                            items={[
-                                { value: 'mine', label: '我分管 / 牵头' },
-                                { value: 'all', label: '全公司总览' },
-                            ]}
-                            value={leaderScopeMode || 'mine'}
-                            onChange={setLeaderScopeMode}
-                            testId="sup-ck-leader-scope"
                         />
                     ) : null}
                 </div>

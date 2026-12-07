@@ -93,7 +93,8 @@ def _make_engine():
             " submitted_by TEXT, submitted_at TEXT)"
         ))
         conn.execute(text("CREATE TABLE sup_report_checks (id INTEGER PRIMARY KEY AUTOINCREMENT, report_id INTEGER, task_id INTEGER, has_issue BOOLEAN DEFAULT 0)"))
-        conn.execute(text("CREATE TABLE sup_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, stage TEXT, report_id INTEGER, dept_id INTEGER, step_group TEXT, round INTEGER, step_no INTEGER, role TEXT, approver TEXT, kind TEXT, status TEXT)"))
+        conn.execute(text("CREATE TABLE sup_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, stage TEXT, report_id INTEGER, dept_id INTEGER, step_group TEXT, round INTEGER, step_no INTEGER, role TEXT, approver TEXT, kind TEXT, status TEXT, acted_at TEXT)"))
+        conn.execute(text("CREATE TABLE sup_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, dept_id INTEGER, status TEXT, submitted_at TEXT, decided_at TEXT)"))
         conn.execute(text("CREATE TABLE sup_directives (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, author TEXT, role TEXT, text TEXT, created_at TEXT)"))
         conn.execute(text("CREATE TABLE sup_directive_targets (directive_id INTEGER, username TEXT, target_role TEXT, acked_at TEXT)"))
         conn.execute(text("CREATE TABLE sup_attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, task_code TEXT, entity_type TEXT, entity_id INTEGER, file_name TEXT, mime_type TEXT, file_size INTEGER, file_data TEXT, uploaded_by TEXT, created_at TEXT)"))
@@ -156,15 +157,15 @@ def test_p0_9_unified_done_overdue_coop_lag_across_backend_and_frontend():
         t1_ledger = next(t for t in ledger_res["tasks"] if t["id"] == 1)
         assert t1_ledger["done"] is False
         assert t1_ledger["overdue"] is True
-        assert t1_ledger["coop_lag"] is True
+        assert t1_ledger["coop_lag"] is False
         assert t1_ledger["overdue_resp_depts"] == ["技术发展部"]
-        assert t1_ledger["coop_lag_depts"] == ["安全监察部"]
+        assert t1_ledger["coop_lag_depts"] == []
 
         ck_res = cockpit.sup_cockpit_dataset(_FakeReq())
-        assert ck_res["excluded_count"] == 1
-        assert len(ck_res["tasks"]) == 1
-        t1_ck = ck_res["tasks"][0]
-        assert (t1_ck["done"], t1_ck["overdue"], t1_ck["coop_lag"]) == (False, True, True)
+        assert ck_res["excluded_count"] == 0
+        assert len(ck_res["tasks"]) == 2
+        t1_ck = next(t for t in ck_res["tasks"] if t["id"] == 1)
+        assert (t1_ck["done"], t1_ck["overdue"], t1_ck["coop_lag"]) == (False, True, False)
         assert ck_res["metrics"]["on_time_rate"] is None
         assert ck_res["health"]["on_time_rate"] is None
 
@@ -213,8 +214,8 @@ def test_p1_4_auth_org_db_errors_fail_loud_503():
             auth_org._load_sup_members_map,
             auth_org._sup_admins,
             auth_org._inspectors,
-            auth_org._get_leader_policy,
-            lambda: auth_org._is_principal("alice"),
+            auth_org._get_qc_policy,
+            lambda: auth_org._has_leader_role("alice"),
         ):
             with pytest.raises(HTTPException) as exc_info:
                 fn()
@@ -350,22 +351,17 @@ def test_p1_sup_tasks_no_n_plus_1_visibility_queries():
                 " VALUES (:i, 10, 'resp', 'emp1', '2026-12-31', 'weekly', 'active', '推进中')"
             ), {"i": i})
 
-    calls = {"leader_depts": 0, "member_depts": 0, "leader_policy": 0}
-    orig_ldr = tasks_flow._my_leader_depts
+    calls = {"leader_role": 0, "member_depts": 0}
+    orig_ldr = tasks_flow._has_leader_role
     orig_mem = tasks_flow._user_member_depts
-    orig_pol = tasks_flow._get_leader_policy
 
     def _wrap_ldr(u):
-        calls["leader_depts"] += 1
+        calls["leader_role"] += 1
         return orig_ldr(u)
 
     def _wrap_mem(u):
         calls["member_depts"] += 1
         return orig_mem(u)
-
-    def _wrap_pol(*a, **kw):
-        calls["leader_policy"] += 1
-        return orig_pol(*a, **kw)
 
     with (
         patch.object(auth_org, "engine", eng),
@@ -373,15 +369,13 @@ def test_p1_sup_tasks_no_n_plus_1_visibility_queries():
         patch.object(auth_org, "_platform_directory", return_value={"users": [], "orgs": [], "companies": []}),
         patch.object(auth_org, "_is_admin", return_value=False),
         patch.object(auth_org, "_identify", return_value=("emp1", "browser")),
-        patch.object(tasks_flow, "_my_leader_depts", side_effect=_wrap_ldr),
+        patch.object(tasks_flow, "_has_leader_role", side_effect=_wrap_ldr),
         patch.object(tasks_flow, "_user_member_depts", side_effect=_wrap_mem),
-        patch.object(tasks_flow, "_get_leader_policy", side_effect=_wrap_pol),
     ):
         res = tasks_flow.sup_tasks(_FakeReq())
         assert len(res["tasks"]) == 10
-        assert calls["leader_depts"] == 1
+        assert calls["leader_role"] == 1
         assert calls["member_depts"] == 1
-        assert calls["leader_policy"] == 1
 
 
 def test_p1_dynamic_dept_abbrev_and_category_group_classification(monkeypatch):

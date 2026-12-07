@@ -179,8 +179,9 @@ export function LedgerTable({
             {
                 key: 'actions',
                 title: '操作',
+                width: 92,
                 isActions: true,
-                alwaysShowActions: (row) => todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me),
+                alwaysShowActions: true,
                 render: (row) => {
                     const isMine = todoTaskIds.has(row.id) || Boolean(row.held_info?.is_me);
                     return (

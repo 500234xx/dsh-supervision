@@ -400,14 +400,29 @@ def test_default_leader_binding_and_explicit_override():
         assert cat_by_code["YDMB"]["config"]["fields"]["issue_leader"] is True
         assert cat_by_code["LDZS"]["config"]["fields"]["issue_leader"] is True
 
-        # 1) 未传 issue_leaders 时自动默认带入大领导 zhangjinming，且主办部门自动带出分管领导 tangweizhong
+        # 1) 未传 issue_leaders 时 Fail-Loud 返回 400「请选择任务下达领导」
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
+            r0 = asyncio.run(
+                tasks_flow.sup_create_task(
+                    _FakeReq(
+                        json_body={
+                            "category_id": cat_by_code["LDZS"]["id"],
+                            "title": "批示件：缺少任务下达领导校验",
+                            "resp_dept_ids": [10],
+                        }
+                    )
+                )
+            )
+            assert getattr(r0, "status_code", None) == 400
+            assert "请选择任务下达领导" in r0.body.decode("utf-8")
+
             r1 = asyncio.run(
                 tasks_flow.sup_create_task(
                     _FakeReq(
                         json_body={
                             "category_id": cat_by_code["LDZS"]["id"],
                             "title": "批示件：夯实数据血缘核查机制",
+                            "issue_leaders": ["zhangjinming"],
                             "resp_dept_ids": [10],
                         }
                     )
@@ -419,27 +434,45 @@ def test_default_leader_binding_and_explicit_override():
         assert det1["issue_leaders"] == ["zhangjinming"]
         assert det1["lead_leaders"] == ["tangweizhong"]
 
-        # 2) 专责在界面显式修改牵头领导或清空下达领导时 100% 尊重配置，绝不写死
+        # 2) 显式清空牵头领导 lead_leaders=[]（一级直达模式）100% 尊重配置，且默认牵头领导自动排除已选任务下达领导
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             r2 = asyncio.run(
                 tasks_flow.sup_create_task(
                     _FakeReq(
                         json_body={
                             "category_id": cat_by_code["ZYH"]["id"],
-                            "title": "部门内部专项：支持自定义任意牵头领导并清空下达领导",
+                            "title": "分管领导直管事项：显式不设牵头领导，审批直达下达领导结束",
+                            "issue_leaders": ["tangweizhong"],
                             "resp_dept_ids": [10],
-                            "lead_leaders": ["zhengying"],
+                            "lead_leaders": [],
                             "_lead_leaders_explicit": True,
-                            "issue_leaders": [],
-                            "_issue_leaders_explicit": True,
                         }
                     )
                 )
             )
         with patch.object(tasks_flow, "_require_user", return_value=("yikedeng", None)):
             det2 = tasks_flow.sup_task_detail(r2["id"], _FakeReq(method="GET"))
-        assert det2["lead_leaders"] == ["zhengying"]
-        assert det2["issue_leaders"] == []
+        assert det2["issue_leaders"] == ["tangweizhong"]
+        assert det2["lead_leaders"] == []
+
+        # 3) 当未传 _lead_leaders_explicit 且主办部门默认分管领导与已选任务下达领导重合时，默认建议自动排除重合人
+        with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
+            r3 = asyncio.run(
+                tasks_flow.sup_create_task(
+                    _FakeReq(
+                        json_body={
+                            "category_id": cat_by_code["ZYH"]["id"],
+                            "title": "自动排除与下达领导重合的默认分管领导",
+                            "issue_leaders": ["tangweizhong"],
+                            "resp_dept_ids": [10],
+                        }
+                    )
+                )
+            )
+        with patch.object(tasks_flow, "_require_user", return_value=("yikedeng", None)):
+            det3 = tasks_flow.sup_task_detail(r3["id"], _FakeReq(method="GET"))
+        assert det3["issue_leaders"] == ["tangweizhong"]
+        assert det3["lead_leaders"] == []
 
 
 def test_cross_dept_lead_endorsement_delay_escalation_and_leader_report_flow():
@@ -452,7 +485,7 @@ def test_cross_dept_lead_endorsement_delay_escalation_and_leader_report_flow():
                 if c["code"] == "ZYH"
             )
 
-        # 建单：1 主办(数据中心10 -> 汤卫中) + 1 配合(平台中心20 -> 谢禄江)，默认下达领导=张津铭
+        # 建单：双主办(数据中心10 -> 汤卫中 + 平台中心20 -> 谢禄江) 验证各自独立审批不串线，手动下达领导=张津铭
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             created = asyncio.run(
                 tasks_flow.sup_create_task(
@@ -460,8 +493,9 @@ def test_cross_dept_lead_endorsement_delay_escalation_and_leader_report_flow():
                         json_body={
                             "category_id": zyh_id,
                             "title": "跨中心推进营销2.0与数据中台贯通",
-                            "resp_dept_ids": [10],
-                            "coop_dept_ids": [20],
+                            "issue_leaders": ["zhangjinming"],
+                            "resp_dept_ids": [10, 20],
+                            "coop_dept_ids": [],
                             "branch_configs": {
                                 "10": {"executor": "caowenzhong"},
                                 "20": {"executor": "chenlu"},
@@ -633,26 +667,41 @@ def test_cockpit_leader_strict_isolation_and_configurable_policy():
         with patch.object(categories, "_require_user", return_value=("yikedeng", None)):
             zyh_id = categories.sup_categories(_FakeReq(method="GET"))["categories"][0]["id"]
 
-        # 建两张单：单1属数据中心(10 -> 汤卫中牵头)，单2属技术发展部(30 -> 戴诚牵头)
+        # 建两张单：单1属数据中心(10 -> 张津铭下达, 汤卫中牵头)，单2属技术发展部(30 -> 张津铭下达, 戴诚牵头)
+        # 再建单3属数据中心(10 -> 仅谢禄江下达，不设牵头领导)，验证「仅自己下达 ∪ 自己牵头」严格隔离，绝不按 dept_roles 泄漏！
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             t1 = asyncio.run(
                 tasks_flow.sup_create_task(
-                    _FakeReq(json_body={"category_id": zyh_id, "title": "数据中心专属事项", "resp_dept_ids": [10]})
+                    _FakeReq(json_body={"category_id": zyh_id, "title": "数据中心专属事项", "issue_leaders": ["zhangjinming"], "resp_dept_ids": [10]})
                 )
             )
             t2 = asyncio.run(
                 tasks_flow.sup_create_task(
-                    _FakeReq(json_body={"category_id": zyh_id, "title": "技发部专属事项", "resp_dept_ids": [30]})
+                    _FakeReq(json_body={"category_id": zyh_id, "title": "技发部专属事项", "issue_leaders": ["zhangjinming"], "resp_dept_ids": [30]})
+                )
+            )
+            t3 = asyncio.run(
+                tasks_flow.sup_create_task(
+                    _FakeReq(
+                        json_body={
+                            "category_id": zyh_id,
+                            "title": "谢禄江直管数据中心一级事项",
+                            "issue_leaders": ["xielujiang"],
+                            "resp_dept_ids": [10],
+                            "lead_leaders": [],
+                            "_lead_leaders_explicit": True,
+                        }
+                    )
                 )
             )
 
-        # 1) 默认策略下（allow_company_view=False）：
-        #    - 汤卫中在驾驶舱与任务列表中只看到单1（自己分管/牵头部门下的任务），看不到戴诚的单2！
-        #    - 大领导张津铭看到全部 2 张单，且返回 leaders 排行元数据！
+        # 1) 严格「本人下达 ∪ 本人牵头」隔离：
+        #    - 汤卫中仅作为单1牵头领导，看到单1，看不到单2，也看不到虽属自己行政分管数据中心10但由谢禄江直管下达(未指定汤卫中)的单3！
+        #    - 张津铭仅看到自己下达的单1与单2，看不到谢禄江下达的单3！
+        #    - 谢禄江仅看到自己下达的单3，看不到张津铭下达的单1与单2（哪怕单3在自己非行政分管的数据中心10）！
         with patch.object(cockpit, "_require_user", return_value=("tangweizhong", None)):
             ds_twz = cockpit.sup_cockpit_dataset(_FakeReq(method="GET", query_params={"view_mode": "all"}))
         assert [t["id"] for t in ds_twz["tasks"]] == [t1["id"]]
-        assert ds_twz["allow_leader_company_switch"] is False
 
         with patch.object(tasks_flow, "_require_user", return_value=("tangweizhong", None)):
             list_twz = tasks_flow.sup_tasks(_FakeReq(method="GET"))["tasks"]
@@ -661,22 +710,45 @@ def test_cockpit_leader_strict_isolation_and_configurable_policy():
         with patch.object(cockpit, "_require_user", return_value=("zhangjinming", None)):
             ds_zjm = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
         assert {t["id"] for t in ds_zjm["tasks"]} == {t1["id"], t2["id"]}
-        assert ds_zjm["scope_type"] == "company"
+        assert ds_zjm["scope_type"] == "leader"
         assert {"tangweizhong", "daicheng"} <= {l["username"] for l in ds_zjm["leaders"]}
 
-        # 2) 管理员通过 PUT /api/admin/org/leader-policy 开启 allow_company_view=True 后，分管领导可切换查看全公司总览
-        with patch.object(auth_org, "_require_admin", return_value=("dengjunlin", None)):
-            pol_res = auth_org.admin_set_leader_policy(
-                _FakeReq(method="PUT"),
-                {"allow_company_view": True, "global_view_leaders": ["zhengying"]},
-            )
-        assert pol_res["ok"] is True
-        assert pol_res["leader_policy"]["allow_company_view"] is True
+        with patch.object(cockpit, "_require_user", return_value=("xielujiang", None)):
+            ds_xlj = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+        assert [t["id"] for t in ds_xlj["tasks"]] == [t3["id"]]
+        # 无牵头领导(lead_leaders=[])的任务在「按牵头领导」排行自动归集到下达领导 xielujiang 名下
+        assert "xielujiang" in {l["username"] for l in ds_xlj["leaders"]}
 
+        # 督办管理员 dengjunlin / 督办专责 yikedeng 查看全公司
+        for role_u in ("dengjunlin", "yikedeng"):
+            with patch.object(cockpit, "_require_user", return_value=(role_u, None)):
+                ds_all = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+            assert {t1["id"], t2["id"], t3["id"]} <= {t["id"] for t in ds_all["tasks"]}
+            assert ds_all["scope_type"] == "company"
+
+        # 2) 跨中心多主办支线隔离：t4 含主办(10->汤卫中, 20->谢禄江)，汤卫中在驾驶舱仅计入支线10，绝不把谢禄江的支线20透出或计入统计
+        with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
+            t4 = asyncio.run(
+                tasks_flow.sup_create_task(
+                    _FakeReq(
+                        json_body={
+                            "category_id": zyh_id,
+                            "title": "双主办跨中心隔离校验任务",
+                            "issue_leaders": ["zhangjinming"],
+                            "resp_dept_ids": [10, 20],
+                            "branch_configs": {
+                                "10": {"lead_leaders": ["tangweizhong"], "executor": "caowenzhong"},
+                                "20": {"lead_leaders": ["xielujiang"], "executor": "chenlu"},
+                            },
+                        }
+                    )
+                )
+            )
         with patch.object(cockpit, "_require_user", return_value=("tangweizhong", None)):
-            ds_twz_all = cockpit.sup_cockpit_dataset(_FakeReq(method="GET", query_params={"view_mode": "all"}))
-        assert {t["id"] for t in ds_twz_all["tasks"]} == {t1["id"], t2["id"]}
-        assert ds_twz_all["allow_leader_company_switch"] is True
+            ds_twz2 = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+        t4_item = next(t for t in ds_twz2["tasks"] if t["id"] == t4["id"])
+        assert [ln["dept_id"] for ln in t4_item["resp_branches"]] == [10]
+        assert "平台中心" not in {d["dept_tag"] for d in ds_twz2["dept_summary"]}
 
 
 def test_repeated_minutes_import_deterministic_verbatim_lock():
@@ -737,3 +809,230 @@ def test_repeated_minutes_import_deterministic_verbatim_lock():
             assert [c["is_emphasis"] for c in cands] == [True, True, False]
             assert cands[2]["resp_dept_ids"] == [30]
             assert cands[2]["lead_leaders"] == ["daicheng"]
+
+
+def test_one_level_workflow_no_lead_leader_stops_at_issue_leader():
+    """验证无牵头领导（lead_leaders=[]）一级自适应流转：1.2立项、常态推进中、延期异常、变更与销项全流程均直接呈下达领导即止，不经过任何分管/牵头节点。"""
+    from sqlalchemy import text
+    from app import reports
+
+    eng = _make_v27_engine()
+    with _patch_all(eng), patch.object(reports, "engine", eng):
+        with patch.object(categories, "_require_user", return_value=("yikedeng", None)):
+            zyh_id = next(
+                c["id"]
+                for c in categories.sup_categories(_FakeReq(method="GET"))["categories"]
+                if c["code"] == "ZYH"
+            )
+
+        # 建单：下达领导=dengjunlin，主办=数据中心(10)，显式不设牵头领导 lead_leaders=[]
+        with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
+            created = asyncio.run(
+                tasks_flow.sup_create_task(
+                    _FakeReq(
+                        json_body={
+                            "category_id": zyh_id,
+                            "title": "分管领导直接下达且免设牵头领导一级闭环测试",
+                            "issue_leaders": ["dengjunlin"],
+                            "resp_dept_ids": [10],
+                            "lead_leaders": [],
+                            "_lead_leaders_explicit": True,
+                            "branch_configs": {"10": {"executor": "caowenzhong"}},
+                        }
+                    )
+                )
+            )
+        tid = created["id"]
+
+        # 1) 1.2 确认完成标准：支线初审(dept_head=duanli) -> 后置全单汇总把关(issue_leader=dengjunlin)，无 lead_leader
+        with patch.object(tasks_flow, "_require_browser", return_value=("caowenzhong", None)):
+            asyncio.run(
+                tasks_flow.sup_branch_plan(
+                    tid,
+                    10,
+                    _FakeReq(json_body={"standard": "完成一级直达验收测试", "deadline": "2026-12-25", "freq": "weekly"}),
+                )
+            )
+        with eng.connect() as conn:
+            acc_steps = conn.execute(
+                text("SELECT id, role, approver, status FROM sup_steps WHERE task_id = :t AND stage = 'accept' ORDER BY step_no"),
+                {"t": tid},
+            ).mappings().all()
+        assert [(s["role"], s["approver"]) for s in acc_steps] == [("dept_head", "duanli")]
+        with patch.object(tasks_flow, "_require_browser", return_value=("duanli", None)):
+            res_dh = asyncio.run(tasks_flow.sup_step_act(acc_steps[0]["id"], _FakeReq(json_body={"action": "approve", "comment": "同意"})))
+            assert res_dh["ok"] is True
+        with eng.connect() as conn:
+            sum_steps = conn.execute(
+                text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'accept' AND step_group = 'summary' ORDER BY step_no"),
+                {"t": tid},
+            ).mappings().all()
+            lead_acc_cnt = conn.execute(
+                text("SELECT COUNT(*) FROM sup_steps WHERE task_id = :t AND stage = 'accept' AND role = 'lead_leader'"),
+                {"t": tid},
+            ).scalar()
+        assert lead_acc_cnt == 0
+        assert [(s["role"], s["approver"]) for s in sum_steps] == [("issue_leader", "dengjunlin")]
+        for st_row in sum_steps:
+            with patch.object(tasks_flow, "_require_browser", return_value=(st_row["approver"], None)):
+                res = asyncio.run(tasks_flow.sup_step_act(st_row["id"], _FakeReq(json_body={"action": "approve", "comment": "同意"})))
+                assert res["ok"] is True
+
+        # 2) 常态「推进中」填报：因为 lead_leaders=[]，同样直接呈 dept_head(duanli) -> issue_leader(dengjunlin) 收口
+        with patch.object(reports, "_require_browser", return_value=("caowenzhong", None)):
+            rep1 = asyncio.run(
+                reports.sup_branch_report_submit(
+                    tid,
+                    10,
+                    _FakeReq(json_body={"report_status": "推进中", "progress_note": "本周完成方案设计与核心模块联调", "progress_pct": 55}),
+                )
+            )
+        assert rep1["ok"] is True
+        with eng.connect() as conn:
+            r1_steps = conn.execute(
+                text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'report' AND report_id = :r ORDER BY step_no"),
+                {"t": tid, "r": rep1["report_id"]},
+            ).mappings().all()
+        assert [(s["role"], s["approver"]) for s in r1_steps] == [("dept_head", "duanli"), ("issue_leader", "dengjunlin")]
+        for st_row in r1_steps:
+            with patch.object(tasks_flow, "_require_browser", return_value=(st_row["approver"], None)):
+                assert asyncio.run(tasks_flow.sup_step_act(st_row["id"], _FakeReq(json_body={"action": "approve", "comment": "已阅"})))["ok"] is True
+
+        # 3) 「延期」填报：同样 dept_head(duanli) -> issue_leader(dengjunlin) 一级止步
+        with patch.object(reports, "_require_browser", return_value=("caowenzhong", None)):
+            rep2 = asyncio.run(
+                reports.sup_branch_report_submit(
+                    tid,
+                    10,
+                    _FakeReq(json_body={"report_status": "延期", "progress_note": "等待外部接口配合申请延期三天", "progress_pct": 65, "delay_note": "外部联调排期顺延"}),
+                )
+            )
+        with eng.connect() as conn:
+            r2_steps = conn.execute(
+                text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'report' AND report_id = :r ORDER BY step_no"),
+                {"t": tid, "r": rep2["report_id"]},
+            ).mappings().all()
+        assert [(s["role"], s["approver"]) for s in r2_steps] == [("dept_head", "duanli"), ("issue_leader", "dengjunlin")]
+        for st_row in r2_steps:
+            with patch.object(tasks_flow, "_require_browser", return_value=(st_row["approver"], None)):
+                assert asyncio.run(tasks_flow.sup_step_act(st_row["id"], _FakeReq(json_body={"action": "approve", "comment": "同意延期"})))["ok"] is True
+
+        # 4) 变更申请：审批链仍为 dept_head(duanli) -> issue_leader(dengjunlin)
+        with patch.object(tasks_flow, "_require_browser", return_value=("caowenzhong", None)):
+            chg = asyncio.run(
+                tasks_flow.sup_change_create(
+                    tid,
+                    _FakeReq(json_body={"dept_id": 10, "new_deadline": "2026-12-28", "reason": "顺延联调窗口"}),
+                )
+            )
+        assert chg["ok"] is True
+        with eng.connect() as conn:
+            chg_steps = conn.execute(
+                text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'change' ORDER BY step_no"),
+                {"t": tid},
+            ).mappings().all()
+        assert [(s["role"], s["approver"]) for s in chg_steps] == [("dept_head", "duanli"), ("issue_leader", "dengjunlin")]
+        for st_row in chg_steps:
+            with patch.object(tasks_flow, "_require_browser", return_value=(st_row["approver"], None)):
+                assert asyncio.run(tasks_flow.sup_step_act(st_row["id"], _FakeReq(json_body={"action": "approve", "comment": "同意变更"})))["ok"] is True
+
+        # 5) 填报「已完成」触发销项评定：全单汇总终审直接到 issue_leader(dengjunlin) 四档打分归档，全程无 lead_leader
+        with patch.object(reports, "_require_browser", return_value=("caowenzhong", None)):
+            rep3 = asyncio.run(
+                reports.sup_branch_report_submit(
+                    tid,
+                    10,
+                    _FakeReq(json_body={"report_status": "已完成", "progress_note": "全部功能上线并完成验收签字", "progress_pct": 100}),
+                )
+            )
+        with eng.connect() as conn:
+            r3_steps = conn.execute(
+                text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'report' AND report_id = :r ORDER BY step_no"),
+                {"t": tid, "r": rep3["report_id"]},
+            ).mappings().all()
+        for st_row in r3_steps:
+            with patch.object(tasks_flow, "_require_browser", return_value=(st_row["approver"], None)):
+                assert asyncio.run(tasks_flow.sup_step_act(st_row["id"], _FakeReq(json_body={"action": "approve", "comment": "同意办结"})))["ok"] is True
+
+        with eng.connect() as conn:
+            comp_steps = conn.execute(
+                text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'completion' ORDER BY step_no"),
+                {"t": tid},
+            ).mappings().all()
+            any_lead = conn.execute(
+                text("SELECT COUNT(*) FROM sup_steps WHERE task_id = :t AND role = 'lead_leader'"),
+                {"t": tid},
+            ).scalar()
+        assert any_lead == 0
+        assert [(s["role"], s["approver"]) for s in comp_steps] == [("issue_leader", "dengjunlin")]
+        with patch.object(tasks_flow, "_require_browser", return_value=("dengjunlin", None)):
+            comp_res = asyncio.run(
+                tasks_flow.sup_step_act(comp_steps[0]["id"], _FakeReq(json_body={"action": "approve", "score": "优秀", "comment": "同意销项"}))
+            )
+        assert comp_res["ok"] is True
+        with patch.object(tasks_flow, "_require_user", return_value=("yikedeng", None)):
+            assert tasks_flow.sup_task_detail(tid, _FakeReq(method="GET"))["stage"] == "archived"
+
+
+def test_platform_directory_app_authorized_filter_and_multi_dept_leader_binding():
+    """验证底座目录按场景授权白名单过滤（排除 app_authorized=False 离职/无权限账号）与分管领导多部门中心 leader_dept_ids 同步。"""
+    from sqlalchemy import create_engine, text
+
+    eng = create_engine("sqlite:///:memory:")
+    with eng.begin() as conn:
+        conn.execute(text("CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT, isc_org_id TEXT, enabled BOOLEAN DEFAULT 1, sort_no INTEGER DEFAULT 1)"))
+        conn.execute(text("CREATE TABLE dept_roles (dept_id INTEGER, role TEXT, username TEXT, PRIMARY KEY (dept_id, role))"))
+        conn.execute(text("CREATE TABLE user_departments (username TEXT, dept_id INTEGER, PRIMARY KEY (username, dept_id))"))
+        conn.execute(text("CREATE TABLE platform_roles (role TEXT, username TEXT, PRIMARY KEY (role, username))"))
+        conn.execute(text("CREATE TABLE sup_settings (key TEXT PRIMARY KEY, value TEXT, updated_by TEXT, updated_at TEXT)"))
+        conn.execute(text("INSERT INTO departments (id, name, enabled, sort_no) VALUES (10, '数据中心', 1, 1), (20, '平台中心', 1, 2), (30, '技发部', 1, 3)"))
+
+    raw_dir = {
+        "orgs": [],
+        "users": [
+            {"username": "dengjunlin", "display_name": "邓钧霖", "role": "user", "app_authorized": True, "department_ids": []},
+            {"username": "yikedeng", "display_name": "易克灯", "role": "user", "app_authorized": True, "department_ids": []},
+            {"username": "ghost_other_app", "display_name": "其他应用人员", "role": "user", "app_authorized": False, "department_ids": []},
+        ],
+    }
+
+    auth_org._invalidate_dir_cache()
+    try:
+        with (
+            patch.object(auth_org, "engine", eng),
+            patch.object(auth_org, "_platform_directory", return_value=raw_dir),
+            patch.object(auth_org, "_is_admin", return_value=True),
+            patch.object(auth_org, "_require_admin", return_value=("yikedeng", None)),
+        ):
+            assert auth_org._is_user_app_authorized(raw_dir["users"][0]) is True
+            assert auth_org._is_user_app_authorized(raw_dir["users"][2]) is False
+
+            snap0 = auth_org.admin_list_members(_FakeReq(method="GET"))
+            usernames0 = {m["username"] for m in snap0["members"]}
+            assert {"dengjunlin", "yikedeng"} <= usernames0
+            assert "ghost_other_app" not in usernames0
+
+            # 为 dengjunlin 配置分管多部门 [10, 20]，再调整为 [20, 30]，验证旧部门 10 绑定自动清理
+            r_bind1 = asyncio.run(
+                auth_org.admin_upsert_member(
+                    "dengjunlin",
+                    _FakeReq(json_body={"roles": ["leader", "sup_admin"], "leader_dept_ids": [10, 20]}),
+                )
+            )
+            assert set(r_bind1["member"]["leader_dept_ids"]) == {10, 20}
+
+            r_bind2 = asyncio.run(
+                auth_org.admin_upsert_member(
+                    "dengjunlin",
+                    _FakeReq(json_body={"roles": ["leader", "sup_admin"], "leader_dept_ids": [20, 30]}),
+                )
+            )
+            assert set(r_bind2["member"]["leader_dept_ids"]) == {20, 30}
+            with eng.connect() as conn:
+                bound = {
+                    int(r[0])
+                    for r in conn.execute(text("SELECT dept_id FROM dept_roles WHERE role = 'leader' AND username = 'dengjunlin'")).fetchall()
+                }
+            assert bound == {20, 30}
+    finally:
+        auth_org._invalidate_dir_cache()

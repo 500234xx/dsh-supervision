@@ -101,9 +101,10 @@ export function CandidateList({
     const addDeptToCandidate = (idx, cand, kind, did) => {
         const bLeaders = { ...(cand.branch_leaders || {}) };
         const key = String(did);
+        const ilSet = new Set(cand.issue_leaders || []);
         if (!Object.prototype.hasOwnProperty.call(bLeaders, key)) {
             const defLdr = deptsById[did]?.roles?.leader;
-            bLeaders[key] = defLdr ? [defLdr] : [];
+            bLeaders[key] = defLdr && !ilSet.has(defLdr) ? [defLdr] : [];
         }
         if (kind === 'resp') {
             const curResp = (cand.resp_dept_ids || []).map(Number);
@@ -152,7 +153,31 @@ export function CandidateList({
     const updateCandDeptLeaders = (idx, cand, did, nextLdrs) => {
         const bLeaders = { ...(cand.branch_leaders || {}) };
         bLeaders[String(did)] = nextLdrs || [];
-        updateAt(idx, { branch_leaders: bLeaders });
+        const customDepts = { ...(cand._lead_custom_depts || {}), [String(did)]: true };
+        updateAt(idx, { branch_leaders: bLeaders, _lead_custom_depts: customDepts });
+    };
+
+    const updateCandIssueLeaders = (idx, cand, nextIlsRaw) => {
+        const nextIls = nextIlsRaw || [];
+        const ilSet = new Set(nextIls);
+        const bLeaders = { ...(cand.branch_leaders || {}) };
+        const customDepts = cand._lead_custom_depts || {};
+        for (const rawDid of cand.resp_dept_ids || []) {
+            const did = Number(rawDid);
+            const key = String(did);
+            const cur = (bLeaders[key] || []).filter((u) => !ilSet.has(u));
+            if (!customDepts[key] && cur.length === 0) {
+                const defLdr = deptsById[did]?.roles?.leader;
+                bLeaders[key] = defLdr && !ilSet.has(defLdr) ? [defLdr] : [];
+            } else {
+                bLeaders[key] = cur;
+            }
+        }
+        updateAt(idx, {
+            issue_leaders: nextIls,
+            _issue_custom: true,
+            branch_leaders: bLeaders,
+        });
     };
 
     return (
@@ -279,6 +304,17 @@ export function CandidateList({
                             />
                         </Field>
 
+                        <datalist id={l2ListId}>
+                            {l2Suggestions.map((s) => (
+                                <option key={s} value={s} />
+                            ))}
+                        </datalist>
+                        <datalist id={l3ListId}>
+                            {l3Suggestions.map((s) => (
+                                <option key={s} value={s} />
+                            ))}
+                        </datalist>
+
                         <div className="sup-kv-grid">
                             <Field label="Ⅰ级分类">
                                 <Input
@@ -295,11 +331,6 @@ export function CandidateList({
                                     onChange={(e) => updateAt(idx, { l2_name: e.target.value })}
                                     placeholder="选择或输入Ⅱ级分类"
                                 />
-                                <datalist id={l2ListId}>
-                                    {l2Suggestions.map((s) => (
-                                        <option key={s} value={s} />
-                                    ))}
-                                </datalist>
                             </Field>
                             <Field label="Ⅲ级分类">
                                 <Input
@@ -308,18 +339,40 @@ export function CandidateList({
                                     onChange={(e) => updateAt(idx, { l3_name: e.target.value })}
                                     placeholder="选择或输入Ⅲ级分类"
                                 />
-                                <datalist id={l3ListId}>
-                                    {l3Suggestions.map((s) => (
-                                        <option key={s} value={s} />
-                                    ))}
-                                </datalist>
                             </Field>
                         </div>
 
-                        <Field label="主办部门（选入后逐行一一对应本中心分管领导）" required>
+                        <div className="sup-kv-grid">
+                            {showIssueLeader ? (
+                                <Field label="任务下达领导" required>
+                                    <SerialLeaderPicker
+                                        users={personList}
+                                        value={cand.issue_leaders || []}
+                                        onChange={(v) => updateCandIssueLeaders(idx, cand, v)}
+                                        placeholder="手动选择任务下达领导"
+                                        testId={`sup-cand-issue-${idx}`}
+                                    />
+                                </Field>
+                            ) : null}
+                            <Field label="交办时间">
+                                <DatePickerCn
+                                    value={cand.assign_date || ''}
+                                    onChange={(v) => updateAt(idx, { assign_date: v })}
+                                />
+                            </Field>
+                            <Field label="完成时限">
+                                <DatePickerCn
+                                    value={cand.deadline || ''}
+                                    onChange={(v) => updateAt(idx, { deadline: v })}
+                                />
+                            </Field>
+                        </div>
+
+                        <Field label="主办部门（选入后自动建议牵头领导，可留空或修改）" required>
                             <DeptLeaderListPicker
                                 kindLabel="主办"
                                 selectedIds={cand.resp_dept_ids || []}
+                                excludeUsers={cand.issue_leaders || []}
                                 depts={enabledDepts}
                                 personList={personList}
                                 branchLeaders={cand.branch_leaders || {}}
@@ -350,19 +403,18 @@ export function CandidateList({
                             ) : null}
                         </Field>
 
-                        <Field label="配合部门（可选，选入后逐行一一对应本中心分管领导）">
+                        <Field label="配合部门（可选）">
                             <DeptLeaderListPicker
                                 kindLabel="配合"
                                 selectedIds={cand.coop_dept_ids || []}
                                 excludeIds={cand.resp_dept_ids || []}
                                 depts={enabledDepts}
                                 personList={personList}
-                                branchLeaders={cand.branch_leaders || {}}
-                                showLeader={showLeadLeader}
+                                branchLeaders={{}}
+                                showLeader={false}
                                 placeholder="可选添加配合部门…"
                                 onAddDept={(did) => addDeptToCandidate(idx, cand, 'coop', did)}
                                 onRemoveDept={(did) => removeDeptFromCandidate(idx, cand, 'coop', did)}
-                                onChangeLeaders={(did, v) => updateCandDeptLeaders(idx, cand, did, v)}
                                 testIdPrefix={`sup-cand-coop-${idx}`}
                             />
                             {badCoop.length > 0 ? (
@@ -384,32 +436,6 @@ export function CandidateList({
                                 </div>
                             ) : null}
                         </Field>
-
-                        <div className="sup-kv-grid">
-                            {showIssueLeader ? (
-                                <Field label="任务下达领导（默认主要负责人，可修改）">
-                                    <SerialLeaderPicker
-                                        users={personList}
-                                        value={cand.issue_leaders || []}
-                                        onChange={(v) => updateAt(idx, { issue_leaders: v, _issue_custom: true })}
-                                        placeholder="选择任务下达领导"
-                                        testId={`sup-cand-issue-${idx}`}
-                                    />
-                                </Field>
-                            ) : null}
-                            <Field label="交办时间">
-                                <DatePickerCn
-                                    value={cand.assign_date || ''}
-                                    onChange={(v) => updateAt(idx, { assign_date: v })}
-                                />
-                            </Field>
-                            <Field label="完成时限">
-                                <DatePickerCn
-                                    value={cand.deadline || ''}
-                                    onChange={(v) => updateAt(idx, { deadline: v })}
-                                />
-                            </Field>
-                        </div>
                     </div>
                 );
             })}

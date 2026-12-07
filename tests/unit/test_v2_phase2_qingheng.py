@@ -57,7 +57,7 @@ def _make_full_sqlite_engine():
         """))
         conn.execute(text("""
             CREATE TABLE dept_roles (
-                dept_id INTEGER, role TEXT, username TEXT
+                dept_id INTEGER, role TEXT, username TEXT, PRIMARY KEY (dept_id, role)
             )
         """))
         conn.execute(text("""
@@ -219,7 +219,7 @@ def test_task_detail_held_info_my_actions_and_bounce_prefill():
         """))
         conn.execute(text("""
             INSERT INTO sup_task_depts (task_id, dept_id, kind, dept_head, executor, standard, deadline, freq, line_status, progress_note, progress_pct, report_status)
-            VALUES (5, 20, 'coop', 'liyou', 'zhouhang', '清零率100%', '2026-12-10', 'weekly', 'active', '已完成86台终端核查', 86, '已完成')
+            VALUES (5, 20, 'resp', 'liyou', 'zhouhang', '清零率100%', '2026-12-10', 'weekly', 'active', '已完成86台终端核查', 86, '已完成')
         """))
         conn.execute(text("""
             INSERT INTO sup_reports (id, task_id, dept_id, period_kind, period_start, period_end, status, report_status, progress_note, progress_pct, submitted_by, submitted_at)
@@ -501,14 +501,13 @@ def test_decision_a2_seed_titles_deprefixed():
 def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_export_ids():
     eng = _make_full_sqlite_engine()
     with eng.begin() as conn:
-        conn.execute(text("INSERT INTO platform_roles (role, username) VALUES ('principal', 'heyingchun')"))
         conn.execute(text("""
             INSERT INTO sup_tasks (
                 id, category_id, seq, seq_no, code, assign_date, title,
                 issue_leaders, deadline, status, stage, included
             ) VALUES
               (31, 1, 31, 31, 'GBATCH000031', '2026-11-20', '批量签批与清空执行人测试A', '["temp_leader"]', '2026-12-20', '推进中', 'active', 1),
-              (32, 1, 32, 32, 'GBATCH000032', '2026-11-21', '批量签批与筛选导出测试B', '[]', '2026-12-25', '待承接', 'pending_accept', 1)
+              (32, 1, 32, 32, 'GBATCH000032', '2026-11-21', '批量签批与筛选导出测试B', '["heyingchun"]', '2026-12-25', '待承接', 'pending_accept', 1)
         """))
         conn.execute(text("""
             INSERT INTO sup_task_depts (
@@ -544,14 +543,15 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
         assert st502 == "active", "最终四档销项打分节点不得被无分值批量跳过"
         assert st503 == "active"
 
-    # 2) PUT /api/admin/org/principal 支持 {"username": None} 清空单位主要负责人
-    req_adm = _FakeReq()
+    # 2) PUT /api/admin/members/{username} 支持为分管领导配置多部门中心（leader_dept_ids）
+    req_adm = _FakeReq(json_body={"display_name": "何应春", "roles": ["leader"], "leader_dept_ids": [10]})
     with patch.object(auth_org, "engine", eng), \
-         patch.object(auth_org, "_require_admin", return_value=("dengjunlin", None)):
-        clr_res = auth_org.admin_set_principal(req_adm, {"username": None})
-    assert clr_res == {"ok": True, "principal": None}
-    with eng.begin() as conn:
-        assert conn.execute(text("SELECT COUNT(*) FROM platform_roles WHERE role = 'principal'")).scalar() == 0
+         patch.object(auth_org, "_require_admin", return_value=("dengjunlin", None)), \
+         patch.object(auth_org, "_platform_directory", return_value={"users": [], "orgs": [], "companies": []}):
+        mem_res = asyncio.run(auth_org.admin_upsert_member("heyingchun", req_adm))
+    assert mem_res["ok"] is True
+    assert "分管领导" in mem_res["member"]["roles_zh"]
+    assert 10 in (mem_res["member"].get("leader_dept_ids") or [])
 
     # 3) PATCH /api/supervision/tasks/{id} 清空支线 executor="" -> 数据库置 NULL 且 pending_plan 回退为 pending_assign
     fake_org = {"departments": [{"id": 10, "name": "技术发展部", "enabled": True}]}

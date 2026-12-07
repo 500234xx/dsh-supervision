@@ -142,7 +142,7 @@ export function MReportList({
                 key: 'actions',
                 title: '操作',
                 isActions: true,
-                alwaysShowActions: (row) => row.status !== 'submitted',
+                alwaysShowActions: true,
                 render: (row) => (
                     <div
                         className="q-actions"

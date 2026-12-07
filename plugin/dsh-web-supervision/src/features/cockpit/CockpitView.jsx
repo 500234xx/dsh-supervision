@@ -11,7 +11,7 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { taskMatchesDept, uName } from '../../lib/helpers.js';
-import { isTaskCoopLag, isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
+import { isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
 import { RankingPanel } from './RankingPanel.jsx';
 import { CycleDeptPanel } from './CycleDeptPanel.jsx';
 import { CategoryDonutPanel } from './CategoryDonutPanel.jsx';
@@ -30,8 +30,6 @@ export function CockpitView() {
         reload,
         openTask,
         setCockpitQaCtx,
-        leaderScopeMode,
-        setLeaderScopeMode,
     } = useSupData();
     const hostTheme = useHostTheme();
     const cacheKey = me?.username || '__anon__';
@@ -40,8 +38,8 @@ export function CockpitView() {
     const [loading, setLoading] = useState(() => !_cockpitCache.has(cacheKey));
     const [err, setErr] = useState(null);
 
-    const [roleMode, setRoleMode] = useState('resp'); // 'resp' | 'coop'
-    const [rankDim, setRankDim] = useState('leader'); // 'leader' | 'dept' | 'unit'
+    const roleMode = 'resp';
+    const [rankDim, setRankDim] = useState('dept'); // 'dept' | 'leader'
     const [drillLeader, setDrillLeader] = useState(null);
     const [drillDeptId, setDrillDeptId] = useState(null);
     const [dueDrawerState, setDueDrawerState] = useState(null); // null | 'approvals' | 'cycle'
@@ -58,15 +56,12 @@ export function CockpitView() {
             const data = await supApi('/cockpit/dataset');
             _cockpitCache.set(cacheKey, data);
             setDs(data);
-            if (!leaderScopeMode && data.default_leader_filter) {
-                setLeaderScopeMode(data.default_leader_filter === 'mine' ? 'mine' : 'all');
-            }
         } catch (e) {
             setErr(e.message || '加载驾驶舱数据失败');
         } finally {
             setLoading(false);
         }
-    }, [cacheKey, leaderScopeMode, setLeaderScopeMode]);
+    }, [cacheKey]);
 
     useEffect(() => {
         loadDataset({ silent: _cockpitCache.has(cacheKey) });
@@ -75,19 +70,14 @@ export function CockpitView() {
     const visibleCatIds = useMemo(() => {
         const set = new Set();
         for (const c of ds?.categories || []) {
-            if (c.enabled !== false && c.in_cockpit_chart !== false && !hiddenCatIds.has(c.id)) {
+            if (c.enabled !== false && !hiddenCatIds.has(c.id)) {
                 set.add(c.id);
             }
         }
         return set;
     }, [ds?.categories, hiddenCatIds]);
 
-    const effectiveViewMode =
-        ds?.scope_type === 'leader'
-            ? ds?.allow_leader_company_switch
-                ? leaderScopeMode || ds?.default_leader_filter || 'mine'
-                : 'mine'
-            : 'all';
+    const effectiveViewMode = ds?.scope_type === 'leader' ? 'mine' : 'all';
 
     const effectiveScopeDeptId =
         drillDeptId ||
@@ -145,43 +135,27 @@ export function CockpitView() {
         });
     }, [ds, scopedTaskIds, effectiveScopeDeptId]);
 
-    const dynamicHealth = useMemo(() => {
-        if (Array.isArray(ds?.report_ledger)) {
-            const subset = ds.report_ledger.filter((r) => {
-                if (!scopedTaskIds.has(r.task_id)) return false;
-                if (effectiveScopeDeptId != null && Number(r.dept_id) !== Number(effectiveScopeDeptId)) {
-                    return false;
-                }
-                return true;
-            });
-            const total = subset.length;
-            const onTime = subset.filter((r) => (r.on_time !== undefined ? Boolean(r.on_time) : !r.late)).length;
-            const rate = total > 0 ? Math.round((onTime * 1000) / total) / 10 : null;
-            return { total, rate };
-        }
-        const total = matchedCycleItems.length;
-        const onTime = matchedCycleItems.filter((r) => !r.late).length;
-        const rate = total > 0 ? Math.round((onTime * 1000) / total) / 10 : null;
-        return { total, rate };
-    }, [ds, scopedTaskIds, matchedCycleItems, effectiveScopeDeptId]);
+    const matchedWeeklyTasks = useMemo(() => {
+        const rawWeekly = ds?.weekly_tasks || [];
+        return rawWeekly.filter((wt) => {
+            if (!scopedTaskIds.has(wt.task_id)) return false;
+            const dIds = (wt.resp_dept_ids || wt.dept_ids || []).map(Number);
+            if (effectiveScopeDeptId != null && !dIds.includes(Number(effectiveScopeDeptId))) {
+                return false;
+            }
+            return true;
+        });
+    }, [ds?.weekly_tasks, scopedTaskIds, effectiveScopeDeptId]);
 
     const pendingTodos = todos || ds?.todos || [];
 
     const kpi = useMemo(() => {
-        const today = ds?.bounds?.today || '';
-        const monthEnd = ds?.bounds?.month_end || '';
         const total = baseScopedTasks.length;
         const doneCnt = baseScopedTasks.filter((t) => isTaskEffectivelyDone(t)).length;
         const active = total - doneCnt;
         const overdueTasks = baseScopedTasks.filter((t) => isTaskRespOverdue(t));
-        const coopLagTasks = baseScopedTasks.filter((t) => isTaskCoopLag(t));
-        const dueMonthTasks = baseScopedTasks.filter(
-            (t) => !isTaskEffectivelyDone(t) && t.deadline && today <= t.deadline && t.deadline <= monthEnd,
-        );
-        const dueTotal = matchedCycleItems.length;
-        const dueDone = matchedCycleItems.filter(
-            (r) => r.reported || r.submitted || r.status === 'flow' || r.status === 'done',
-        ).length;
+        const weekTaskTotal = matchedWeeklyTasks.length;
+        const weekTaskDone = matchedWeeklyTasks.filter((wt) => wt.done).length;
         return {
             pendingSign: pendingTodos.length,
             total,
@@ -189,17 +163,11 @@ export function CockpitView() {
             archived: doneCnt,
             overdue: overdueTasks.length,
             overdueTasks,
-            coopLag: coopLagTasks.length,
-            coopLagTasks,
-            dueMonth: dueMonthTasks.length,
-            dueMonthTasks,
-            dueTotal,
-            dueDone,
-            dueUndue: Math.max(0, dueTotal - dueDone),
-            schedTotal: dynamicHealth.total,
-            onTimeDisplay: dynamicHealth.rate == null ? '—' : `${dynamicHealth.rate}%`,
+            weekTaskTotal,
+            weekTaskDone,
+            weekTaskUndue: Math.max(0, weekTaskTotal - weekTaskDone),
         };
-    }, [baseScopedTasks, matchedCycleItems, pendingTodos.length, dynamicHealth, ds?.bounds]);
+    }, [baseScopedTasks, matchedWeeklyTasks, pendingTodos.length]);
 
     const dynamicTrend = useMemo(() => {
         const weeks = ds?.bounds?.weeks_12 || [];
@@ -226,111 +194,63 @@ export function CockpitView() {
         });
     };
 
-    // 最常使用的核心动作与风险指标置前，且每一个指标格均可点击滑出对应视图
+    // 统一收敛为 4 项核心指标（全部可点击弹出联动抽屉）
     const metricItems = useMemo(
         () => [
             {
                 key: 'pending_sign',
-                label: '待我签批 / 处理',
+                label: '待我处理',
                 value: kpi.pendingSign,
                 tone: kpi.pendingSign > 0 ? 'warn' : 'brand',
-                sub: kpi.pendingSign > 0 ? '点击集中签批办理' : '当前已全部清零',
+                sub: kpi.pendingSign > 0 ? '点击勾选批量处理' : '当前已全部清零',
                 filterable: false,
                 onClick: () => setDueDrawerState('approvals'),
                 testId: 'sup-kpi-pending-sign',
             },
             {
                 key: 'weekly_due',
-                label: '本周期应办 / 未办',
-                value: `${kpi.dueDone}/${kpi.dueTotal}`,
-                tone: kpi.dueUndue > 0 ? 'warn' : 'brand',
-                sub: kpi.dueUndue > 0 ? `未办 ${kpi.dueUndue} 项 · 点击查阅` : '已办 / 应办 · 全部完成',
+                label: '本周已办 / 应办',
+                value: `${kpi.weekTaskDone}/${kpi.weekTaskTotal}`,
+                tone: kpi.weekTaskUndue > 0 ? 'warn' : 'brand',
+                sub: kpi.weekTaskUndue > 0 ? `未办 ${kpi.weekTaskUndue} 项 · 按任务计` : '本周任务全部已办',
                 filterable: false,
                 onClick: () => setDueDrawerState('cycle'),
                 testId: 'sup-ck-weekly-due',
             },
             {
-                key: 'overdue',
-                label: '主办超期',
-                value: kpi.overdue,
-                tone: 'danger',
-                sub: '点击弹出红灯事项',
-                filterable: false,
-                onClick: () =>
-                    openDrill({
-                        title: '主办超期红灯事项',
-                        subtitle: `当前视野共 ${kpi.overdue} 项主办超期未完结事项`,
-                        tasks: kpi.overdueTasks,
-                        initialStatusTab: 'overdue',
-                    }),
-                testId: 'sup-kpi-overdue',
-            },
-            {
-                key: 'coop_lag',
-                label: '配合滞后',
-                value: kpi.coopLag,
-                tone: 'warn',
-                sub: '点击弹出协办滞后事项',
-                filterable: false,
-                onClick: () =>
-                    openDrill({
-                        title: '配合部门滞后事项',
-                        subtitle: `当前视野共 ${kpi.coopLag} 项配合滞后事项`,
-                        tasks: kpi.coopLagTasks,
-                        initialStatusTab: 'overdue',
-                    }),
-                testId: 'sup-kpi-coop-lag',
-            },
-            {
-                key: 'due_month',
-                label: '本月临期',
-                value: kpi.dueMonth,
-                sub: '点击查看本月到期在办',
-                filterable: false,
-                onClick: () =>
-                    openDrill({
-                        title: '本月临期在办事项',
-                        subtitle: `本月内即将到期且尚未办结共 ${kpi.dueMonth} 项`,
-                        tasks: kpi.dueMonthTasks,
-                    }),
-                testId: 'sup-kpi-due-month',
-            },
-            {
                 key: 'total',
-                label: '计入驾驶舱统计',
+                label: '全部任务',
                 value: kpi.total,
-                sub: [
-                    effectiveViewMode === 'mine' && ds?.scope_type === 'leader'
-                        ? '我分管 / 牵头视野'
-                        : ds?.scope_type === 'dept'
-                          ? '本部门视野'
-                          : '当前视野',
-                    `在办 ${kpi.active}（不含已归档）`,
-                    `已办结 ${kpi.archived}`,
-                    (ds?.excluded_count || 0) > 0
-                        ? `另 ${ds.excluded_count} 项未纳入督办`
-                        : '不含未纳入督办',
-                ].join(' · '),
+                sub: `在办 ${kpi.active} · 已办结 ${kpi.archived}（默认在办+近30天完结）`,
                 filterable: false,
                 onClick: () =>
                     openDrill({
-                        title: '计入驾驶舱统计的事项',
-                        subtitle: `已计入统计 ${kpi.total} 项（在办 ${kpi.active}，不含已归档 · 已办结 ${kpi.archived}）`,
+                        title: '全部任务',
+                        subtitle: `当前视野共 ${kpi.total} 项任务（默认展示在办与近 30 天完结）`,
                         tasks: baseScopedTasks,
+                        defaultWindowMode: 'recent30',
                     }),
                 testId: 'sup-kpi-total',
             },
             {
-                key: 'on_time',
-                label: '按时反馈率',
-                value: kpi.onTimeDisplay,
-                sub: kpi.schedTotal > 0 ? `考核 ${kpi.schedTotal} 期 · 点击查明细` : '点击查看周期履约',
+                key: 'overdue',
+                label: '超期任务',
+                value: kpi.overdue,
+                tone: 'danger',
+                sub: '点击查看超期未完结事项',
                 filterable: false,
-                onClick: () => setDueDrawerState('cycle'),
-                testId: 'sup-kpi-ontime',
+                onClick: () =>
+                    openDrill({
+                        title: '超期任务',
+                        subtitle: `当前视野共 ${kpi.overdue} 项主办超期未完结事项`,
+                        tasks: kpi.overdueTasks,
+                        initialStatusTab: 'overdue',
+                        defaultWindowMode: 'all',
+                    }),
+                testId: 'sup-kpi-overdue',
             },
         ],
-        [kpi, baseScopedTasks, ds?.excluded_count, ds?.scope_type, effectiveViewMode],
+        [kpi, baseScopedTasks],
     );
 
     const drilledLeaderName =
@@ -391,30 +311,10 @@ export function CockpitView() {
             return;
         }
 
-        if (mode === 'unit') {
-            const matched = baseScopedTasks.filter((tk) => {
-                const brs = roleMode === 'coop' ? tk.coop_branches || [] : tk.resp_branches || [];
-                if (brs.length === 0) {
-                    return roleMode === 'resp' && String(row.key) === '待分配归口';
-                }
-                return brs.some((b) => {
-                    const uk = b.unit_tag || (b.dept_name === '待分配归口' || Number(b.dept_id) === 0 ? '待分配归口' : '本单位');
-                    return uk === String(row.key);
-                });
-            });
-            openDrill({
-                title: `${row.name} · ${roleTxt}事项${segTxt}`,
-                subtitle: `所属单位关联事项共 ${matched.length} 项`,
-                tasks: matched,
-                initialStatusTab: segStatus,
-            });
-            return;
-        }
-
         const matched = baseScopedTasks.filter((tk) => taskMatchesDept(tk, Number(row.key), roleMode));
         openDrill({
             title: `${row.name} · ${roleTxt}事项${segTxt}`,
-            subtitle: `归口承办事项共 ${matched.length} 项`,
+            subtitle: `部门中心主办事项共 ${matched.length} 项`,
             tasks: matched,
             initialStatusTab: segStatus,
             focusDeptId: Number(row.key) > 0 ? Number(row.key) : null,
@@ -477,7 +377,7 @@ export function CockpitView() {
 
     const catToggleMenu = useMemo(() => {
         return (ds?.categories || [])
-            .filter((c) => c.enabled !== false && c.in_cockpit_chart !== false)
+            .filter((c) => c.enabled !== false)
             .map((c) => {
                 const visible = !hiddenCatIds.has(c.id);
                 return {
@@ -534,7 +434,7 @@ export function CockpitView() {
                         </Button>
                     ) : (
                         <span className="q-subtle" data-testid="sup-ck-caliber">
-                            点击下方任意指标数字、排行横条或图表分块即可滑出事项快览与集中签批抽屉；右上角可打开「督办助手」对话问数。（仅统计已纳入督办事项，在办不含已归档）
+                            点击下方任意指标数字、排行横条或图表分块即可滑出事项快览与待我处理抽屉；右上角可打开「督办助手」对话问数。（仅统计已纳入督办事项，在办不含已归档）
                         </span>
                     )}
                 </div>
@@ -572,8 +472,7 @@ export function CockpitView() {
                         setDrillLeader(null);
                         setDrillDeptId(null);
                     }}
-                    roleMode={roleMode}
-                    onRoleModeChange={setRoleMode}
+                    roleMode="resp"
                     drillLeader={drillLeader}
                     drilledLeaderName={drilledLeaderName}
                     onExitLeaderDrill={
@@ -597,6 +496,7 @@ export function CockpitView() {
                 />
 
                 <CycleDeptPanel
+                    weeklyTasks={matchedWeeklyTasks}
                     cycleItems={matchedCycleItems}
                     depts={ds?.departments || []}
                     onInspectDeptCycle={handleInspectDeptCycle}
@@ -630,6 +530,7 @@ export function CockpitView() {
                 open={Boolean(dueDrawerState)}
                 initialTab={dueDrawerState || 'approvals'}
                 todos={pendingTodos}
+                weeklyTasks={matchedWeeklyTasks}
                 cycleItems={matchedCycleItems}
                 cats={ds?.categories || []}
                 onClose={() => setDueDrawerState(null)}
@@ -643,6 +544,7 @@ export function CockpitView() {
                 subtitle={drillDrawer?.subtitle || ''}
                 tasks={drillDrawer?.tasks || []}
                 initialStatusTab={drillDrawer?.initialStatusTab || 'all'}
+                defaultWindowMode={drillDrawer?.defaultWindowMode || 'all'}
                 focusDeptId={drillDrawer?.focusDeptId ?? null}
                 me={me}
                 onClose={() => setDrillDrawer(null)}

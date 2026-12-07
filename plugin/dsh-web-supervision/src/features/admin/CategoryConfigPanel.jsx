@@ -3,6 +3,7 @@ import {
     Button,
     Combobox,
     Field,
+    HelpTip,
     Input,
     Modal,
     StatusDot,
@@ -13,6 +14,12 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { FREQ_OPTIONS } from '../../lib/status.js';
+import { EditableListTable } from '../../shared/EditableListTable.jsx';
+
+const MREPORT_GROUP_OPTIONS = [
+    { value: 'annual', label: '年度重点目标表' },
+    { value: 'meeting', label: '例会与批示临时工作' },
+];
 
 const FIELD_LABELS = [
     ['assign_date', '交办时间'],
@@ -50,6 +57,7 @@ export function CategoryConfigPanel() {
     const [newName, setNewName] = useState('');
     const [newCode, setNewCode] = useState('');
     const [newFreq, setNewFreq] = useState('weekly');
+    const [newMreportGroup, setNewMreportGroup] = useState('meeting');
     const [busyId, setBusyId] = useState(null);
 
     // 扩展字段弹窗状态
@@ -58,7 +66,7 @@ export function CategoryConfigPanel() {
     const [cfKey, setCfKey] = useState('');
     const [cfType, setCfType] = useState('text');
     const [cfRequired, setCfRequired] = useState(false);
-    const [cfOptionsStr, setCfOptionsStr] = useState('');
+    const [cfOptions, setCfOptions] = useState(['']);
 
     const patchCat = async (cat, patch) => {
         setBusyId(cat.id);
@@ -95,7 +103,7 @@ export function CategoryConfigPanel() {
         setCfKey('');
         setCfType('text');
         setCfRequired(false);
-        setCfOptionsStr('');
+        setCfOptions(['']);
     };
 
     const handleAddCustomField = async () => {
@@ -120,9 +128,8 @@ export function CategoryConfigPanel() {
         }
         let opts = undefined;
         if (cfType === 'select') {
-            opts = cfOptionsStr
-                .split(/[,，、;；\n]+/)
-                .map((s) => s.trim())
+            opts = (cfOptions || [])
+                .map((s) => String(s || '').trim())
                 .filter(Boolean);
             if (opts.length === 0) {
                 toast?.('下拉单选字段请至少填写一个候选项', 'danger');
@@ -171,6 +178,7 @@ export function CategoryConfigPanel() {
                     code: newCode.trim().toUpperCase(),
                     config: {
                         default_freq: newFreq,
+                        mreport_group: newMreportGroup,
                         cockpit_collapse: newFreq === 'monthly' || newFreq === 'quarterly',
                         in_cockpit_chart: true,
                         sources: ['upload', 'sheet', 'manual'],
@@ -179,6 +187,7 @@ export function CategoryConfigPanel() {
             });
             setNewName('');
             setNewCode('');
+            setNewMreportGroup('meeting');
             setCreateOpen(false);
             toast?.('已新增任务类别');
             await reload();
@@ -192,9 +201,9 @@ export function CategoryConfigPanel() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-cat-admin">
             <div className="sup-subhead">
-                <div>
+                <div className="sup-title-with-help">
                     <div className="q-section-title">任务类别与字段显隐矩阵</div>
-                    <div className="q-subtle">管理预置及扩展督办类别的启用状态、默认周期频率、驾驶舱环图开关、审批角色与自定义扩展字段</div>
+                    <HelpTip text="管理预置及扩展督办类别的启用状态、默认周期频率、周月报归集分组、字段显隐与自定义扩展字段；全部已发布任务均全量计入指挥驾驶舱。" />
                 </div>
                 <Button size="sm" variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>
                     新建任务类别
@@ -205,6 +214,13 @@ export function CategoryConfigPanel() {
                 {(cats || []).map((cat) => {
                     const fields = cat.config?.fields || {};
                     const freq = cat.config?.default_freq || 'weekly';
+                    const mgroup =
+                        cat.config?.mreport_group === 'annual' ||
+                        cat.code === 'NDMB' ||
+                        cat.code === 'L1388_235' ||
+                        cat.code === 'YDMB'
+                            ? 'annual'
+                            : 'meeting';
                     const customFields = cat.config?.custom_fields || [];
                     return (
                         <div key={cat.id} className="sup-branch-card">
@@ -237,15 +253,24 @@ export function CategoryConfigPanel() {
                                             options={FREQ_OPTIONS}
                                         />
                                     </div>
-                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--q-fs-body-sm)' }}>
-                                        <Switch
-                                            checked={cat.in_cockpit_chart !== false}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--q-fs-body-sm)' }}>
+                                        <span className="q-subtle">周月报归集</span>
+                                        <Combobox
+                                            inline
                                             disabled={busyId === cat.id}
-                                            onChange={(v) => patchCat(cat, { in_cockpit_chart: v })}
-                                            label="计入驾驶舱环图"
+                                            value={cat.config?.mreport_group || mgroup}
+                                            onChange={(v) =>
+                                                patchCat(cat, {
+                                                    config: {
+                                                        ...cat.config,
+                                                        mreport_group: v,
+                                                    },
+                                                })
+                                            }
+                                            options={MREPORT_GROUP_OPTIONS}
+                                            testId={`sup-cat-mgroup-${cat.code}`}
                                         />
-                                        <span>计入驾驶舱统计</span>
-                                    </label>
+                                    </div>
                                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--q-fs-body-sm)' }}>
                                         <Switch
                                             checked={cat.enabled !== false}
@@ -346,6 +371,17 @@ export function CategoryConfigPanel() {
                     <Field label="默认反馈频率">
                         <Combobox value={newFreq} onChange={setNewFreq} options={FREQ_OPTIONS} />
                     </Field>
+                    <Field
+                        label="周月报归集分组"
+                        helpTip="决定该类别任务在周月报五列附表中归入「年度重点目标表」还是文末「例会与批示临时工作」。"
+                    >
+                        <Combobox
+                            value={newMreportGroup}
+                            onChange={setNewMreportGroup}
+                            options={MREPORT_GROUP_OPTIONS}
+                            testId="sup-cat-create-mgroup"
+                        />
+                    </Field>
                 </div>
             </Modal>
 
@@ -390,12 +426,15 @@ export function CategoryConfigPanel() {
                         </Field>
                     </div>
                     {cfType === 'select' ? (
-                        <Field label="候选项（用逗号或顿号分隔）" required>
-                            <Input
-                                value={cfOptionsStr}
-                                onChange={(e) => setCfOptionsStr(e.target.value)}
-                                placeholder="如：Ⅰ级特保、Ⅱ级重点、Ⅲ级常态"
-                                data-testid="sup-cf-options"
+                        <Field label="下拉单选候选项" required>
+                            <EditableListTable
+                                items={cfOptions}
+                                onChange={setCfOptions}
+                                prefixHeader="项序"
+                                valueHeader="选项值"
+                                placeholder="如：Ⅰ级特保"
+                                addLabel="添加候选项"
+                                testId="sup-cf-options"
                             />
                         </Field>
                     ) : null}

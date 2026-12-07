@@ -275,6 +275,7 @@ def main() -> None:
             "resp_dept_ids": [depts["数字平台架构中心"]],
             "coop_dept_ids": [depts["数据资产运营中心"]],
             "lead_leaders": ["xielujiang"],
+            "issue_leaders": ["zhangjinming"],
             "included": True,
         },
     )
@@ -411,6 +412,7 @@ def main() -> None:
             "resp_dept_ids": [depts["数字平台架构中心"]],
             "coop_dept_ids": [depts["数据资产运营中心"]],
             "lead_leaders": ["xielujiang"],
+            "issue_leaders": ["zhangjinming"],
             "included": True,
         },
     )

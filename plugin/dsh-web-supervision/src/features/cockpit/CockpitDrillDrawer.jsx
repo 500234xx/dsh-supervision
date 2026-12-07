@@ -17,21 +17,30 @@ import { supApi } from '../../app/api.js';
 import { displayCode } from '../../lib/helpers.js';
 import {
     daysUntil,
-    isTaskCoopLag,
     isTaskDueSoon,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
+    resolveFlowStage,
     resolveTaskStatusMeta,
     todayIsoCn,
 } from '../../lib/status.js';
+import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 
 function computeRiskRank(task, today) {
     if (isTaskEffectivelyDone(task)) return 5;
     if (isTaskRespOverdue(task)) return 0;
-    if (isTaskCoopLag(task)) return 1;
     if (isTaskDueSoon(task, today)) return 2;
     if (task.stage === 'active') return 3;
     return 4;
+}
+
+function normalizeIncomingStage(rawTab) {
+    if (rawTab === 'done') return 'archived';
+    if (rawTab === 'normal') return 'active';
+    if (rawTab === 'overdue' || rawTab === 'confirm_change' || rawTab === 'active' || rawTab === 'archived') {
+        return rawTab;
+    }
+    return 'all';
 }
 
 export function CockpitDrillDrawer({
@@ -39,7 +48,8 @@ export function CockpitDrillDrawer({
     title = '督办事项明细',
     subtitle = '',
     tasks = [],
-    initialStatusTab = 'all', // 'all' | 'normal' | 'overdue' | 'done'
+    initialStatusTab = 'all', // 'all' | 'confirm_change' | 'active' | 'archived' | 'overdue'
+    defaultWindowMode = 'all', // 'recent30' | 'all'
     focusDeptId = null,
     me,
     onClose,
@@ -49,23 +59,29 @@ export function CockpitDrillDrawer({
     const toast = useToast();
     const today = todayIsoCn();
     const [kw, setKw] = useState('');
-    const [statusTab, setStatusTab] = useState(initialStatusTab || 'all');
+    const [statusTab, setStatusTab] = useState(() => normalizeIncomingStage(initialStatusTab));
+    const [windowMode, setWindowMode] = useState(defaultWindowMode);
+    const [finishFrom, setFinishFrom] = useState('');
+    const [finishTo, setFinishTo] = useState('');
     const [cmdTask, setCmdTask] = useState(null);
     const [cmdText, setCmdText] = useState('');
     const [cmdBusy, setCmdBusy] = useState(false);
 
     React.useEffect(() => {
         if (open) {
-            setStatusTab(initialStatusTab || 'all');
+            setStatusTab(normalizeIncomingStage(initialStatusTab));
+            setWindowMode(defaultWindowMode);
+            setFinishFrom('');
+            setFinishTo('');
             setKw('');
         }
-    }, [open, initialStatusTab, title]);
+    }, [open, initialStatusTab, defaultWindowMode, title]);
 
     const canDirectTask = (tk) => {
         if (isTaskEffectivelyDone(tk)) return false;
         const u = me?.username;
         if (!u) return false;
-        if (me?.principal || me?.inspector || (me?.dept_leader_of || []).length > 0) return true;
+        if (me?.inspector) return true;
         if ((tk.issue_leaders || []).includes(u)) return true;
         if ((tk.resp_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
         if ((tk.coop_branches || []).some((b) => (b.lead_leaders || []).includes(u))) return true;
@@ -73,27 +89,35 @@ export function CockpitDrillDrawer({
     };
 
     const counts = useMemo(() => {
-        let done = 0;
+        let confirmChange = 0;
+        let active = 0;
+        let archived = 0;
         let overdue = 0;
-        let normal = 0;
         for (const t of tasks || []) {
-            const isDone = isTaskEffectivelyDone(t);
-            const isOver = !isDone && (isTaskRespOverdue(t) || isTaskCoopLag(t));
-            if (isDone) done += 1;
-            else if (isOver) overdue += 1;
-            else normal += 1;
+            const fs = resolveFlowStage(t);
+            if (fs === 'archived') archived += 1;
+            else if (fs === 'confirm_change') confirmChange += 1;
+            else active += 1;
+            if (!isTaskEffectivelyDone(t) && isTaskRespOverdue(t)) overdue += 1;
         }
-        return { all: (tasks || []).length, normal, overdue, done };
+        return { all: (tasks || []).length, confirmChange, active, archived, overdue };
     }, [tasks]);
 
     const filteredRows = useMemo(() => {
         const q = kw.trim().toLowerCase();
+        const effWindow =
+            statusTab === 'archived' && windowMode === 'recent30' && !finishFrom && !finishTo
+                ? 'all'
+                : windowMode;
         const out = (tasks || []).filter((t) => {
-            const isDone = isTaskEffectivelyDone(t);
-            const isOver = !isDone && (isTaskRespOverdue(t) || isTaskCoopLag(t));
-            if (statusTab === 'done' && !isDone) return false;
-            if (statusTab === 'overdue' && !isOver) return false;
-            if (statusTab === 'normal' && (isDone || isOver)) return false;
+            if (!matchesArchiveWindow(t, { windowMode: effWindow, finishFrom, finishTo }, today)) {
+                return false;
+            }
+            const fs = resolveFlowStage(t);
+            if (statusTab === 'confirm_change' && fs !== 'confirm_change') return false;
+            if (statusTab === 'active' && fs !== 'active') return false;
+            if (statusTab === 'archived' && fs !== 'archived') return false;
+            if (statusTab === 'overdue' && (isTaskEffectivelyDone(t) || !isTaskRespOverdue(t))) return false;
 
             if (q) {
                 const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.lead_leader_label || ''} ${t.resp_dept_label || ''} ${t.coop_dept_label || ''}`.toLowerCase();
@@ -107,7 +131,7 @@ export function CockpitDrillDrawer({
             if (ra !== rb) return ra - rb;
             return String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
         });
-    }, [tasks, statusTab, kw, today]);
+    }, [tasks, statusTab, kw, windowMode, finishFrom, finishTo, today]);
 
     const submitDirective = async () => {
         if (!cmdTask || !cmdText.trim()) return;
@@ -143,9 +167,10 @@ export function CockpitDrillDrawer({
                         <Segmented
                             items={[
                                 { value: 'all', label: `全部 (${counts.all})` },
-                                { value: 'normal', label: `推进中 (${counts.normal})` },
-                                { value: 'overdue', label: `超期滞后 (${counts.overdue})` },
-                                { value: 'done', label: `已完成 (${counts.done})` },
+                                { value: 'confirm_change', label: `标准确认/变更 (${counts.confirmChange})` },
+                                { value: 'active', label: `常态推进 (${counts.active})` },
+                                { value: 'archived', label: `销项归档 (${counts.archived})` },
+                                { value: 'overdue', label: `超期任务 (${counts.overdue})` },
                             ]}
                             value={statusTab}
                             onChange={setStatusTab}
@@ -154,9 +179,21 @@ export function CockpitDrillDrawer({
                         <SearchInput
                             value={kw}
                             onChange={setKw}
-                            placeholder="搜索编号或事项内容…"
+                            placeholder="搜索事项内容…"
                             style={{ width: 220 }}
                             data-testid="sup-ck-drill-search"
+                        />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <FinishDateRangeFilter
+                            windowMode={statusTab === 'archived' && !finishFrom && !finishTo ? 'all' : windowMode}
+                            onWindowModeChange={setWindowMode}
+                            finishFrom={finishFrom}
+                            onFinishFromChange={setFinishFrom}
+                            finishTo={finishTo}
+                            onFinishToChange={setFinishTo}
+                            showWindowToggle={statusTab !== 'archived'}
+                            testId="sup-ck-drill-finish-filter"
                         />
                     </div>
 

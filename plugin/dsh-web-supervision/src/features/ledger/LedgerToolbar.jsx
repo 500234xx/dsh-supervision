@@ -27,7 +27,7 @@ export function LedgerToolbar({
                 <SearchInput
                     value={kw}
                     onChange={onKwChange}
-                    placeholder="搜索事项、DB-YYYY-NNN 编号或分类…"
+                    placeholder="搜索事项内容或分类…"
                     style={{ width: 260 }}
                     data-testid="sup-ledger-search"
                 />

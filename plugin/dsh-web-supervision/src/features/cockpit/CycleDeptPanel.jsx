@@ -1,32 +1,20 @@
-// 驾驶舱高频面板：本周期各部门应办 / 已办 / 未办实时督导榜（点击任一部门或未办角标即刻弹出对应事项抽屉）
+// 驾驶舱高频面板：本周各部门应办 / 已办 / 未办实时督导榜（按任务维度统计）
 import React, { useMemo } from 'react';
 import { EmptyState, StatusDot, Tag } from '@dsh-web/ui';
 
 export function CycleDeptPanel({
+    weeklyTasks = [],
     cycleItems = [],
     depts = [],
     onInspectDeptCycle,
 }) {
     const rows = useMemo(() => {
         const map = new Map();
-        for (const d of depts || []) {
-            map.set(Number(d.id), {
-                deptId: Number(d.id),
-                deptName: d.name,
-                total: 0,
-                done: 0,
-                undue: 0,
-                late: 0,
-                taskIds: new Set(),
-                undueTaskIds: new Set(),
-            });
-        }
-        for (const item of cycleItems || []) {
-            const did = Number(item.dept_id);
+        const ensureDept = (did, fallbackName) => {
             if (!map.has(did)) {
                 map.set(did, {
                     deptId: did,
-                    deptName: item.dept_name || (did === 0 ? '待分配归口' : `#${did}`),
+                    deptName: fallbackName || (did === 0 ? '待分配归口' : `#${did}`),
                     total: 0,
                     done: 0,
                     undue: 0,
@@ -35,21 +23,65 @@ export function CycleDeptPanel({
                     undueTaskIds: new Set(),
                 });
             }
-            const rec = map.get(did);
-            rec.total += 1;
-            rec.taskIds.add(item.task_id);
-            if (item.reported || item.submitted) {
-                rec.done += 1;
-            } else {
-                rec.undue += 1;
-                rec.undueTaskIds.add(item.task_id);
-                if (item.late) rec.late += 1;
+            return map.get(did);
+        };
+        for (const d of depts || []) {
+            ensureDept(Number(d.id), d.name);
+        }
+
+        if ((weeklyTasks || []).length > 0) {
+            for (const wt of weeklyTasks) {
+                const byDept = new Map();
+                for (const ord of wt.orders || []) {
+                    const did = Number(ord.dept_id || 0);
+                    if (did === 0) continue;
+                    if (!byDept.has(did)) {
+                        byDept.set(did, { name: ord.dept_name, allDone: true });
+                    }
+                    if (!ord.done) {
+                        byDept.get(did).allDone = false;
+                    }
+                }
+                if (byDept.size === 0) {
+                    for (const didRaw of wt.resp_dept_ids || []) {
+                        const did = Number(didRaw);
+                        byDept.set(did, { name: null, allDone: Boolean(wt.done) });
+                    }
+                }
+                for (const [did, st] of byDept.entries()) {
+                    const rec = ensureDept(did, st.name);
+                    if (!rec.taskIds.has(wt.task_id)) {
+                        rec.taskIds.add(wt.task_id);
+                        rec.total += 1;
+                        if (st.allDone) rec.done += 1;
+                        else {
+                            rec.undue += 1;
+                            rec.undueTaskIds.add(wt.task_id);
+                        }
+                    }
+                }
+            }
+        } else {
+            for (const item of cycleItems || []) {
+                const did = Number(item.dept_id);
+                const rec = ensureDept(did, item.dept_name);
+                if (!rec.taskIds.has(item.task_id)) {
+                    rec.total += 1;
+                    rec.taskIds.add(item.task_id);
+                    if (item.reported || item.submitted) {
+                        rec.done += 1;
+                    } else {
+                        rec.undue += 1;
+                        rec.undueTaskIds.add(item.task_id);
+                        if (item.late) rec.late += 1;
+                    }
+                }
             }
         }
         return [...map.values()]
             .filter((r) => r.total > 0)
             .sort((a, b) => b.undue - a.undue || b.total - a.total);
-    }, [cycleItems, depts]);
+    }, [weeklyTasks, cycleItems, depts]);
 
     const summary = useMemo(() => {
         let total = 0;
@@ -67,7 +99,7 @@ export function CycleDeptPanel({
         <div className="sup-panel" data-testid="sup-ck-cycle-dept">
             <div className="sup-panel__head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="sup-panel__title">本周期应办 / 未办督导榜</span>
+                    <span className="sup-panel__title">本周应办 / 未办督导榜</span>
                     {summary.undue > 0 ? (
                         <Tag>{`未办 ${summary.undue}`}</Tag>
                     ) : summary.total > 0 ? (
@@ -82,7 +114,7 @@ export function CycleDeptPanel({
                     <StatusDot tone="active" label={`已办 ${summary.done}`} />
                     <StatusDot tone={summary.undue > 0 ? 'warn' : 'done'} label={`未办 ${summary.undue}`} />
                 </div>
-                <span className="q-subtle">{`本周期应办共 ${summary.total} 项次`}</span>
+                <span className="q-subtle">{`本周应办共 ${summary.total} 项任务`}</span>
             </div>
 
             {rows.length === 0 ? (

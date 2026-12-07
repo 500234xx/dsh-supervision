@@ -19,7 +19,6 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { extractUnresolvedDepts, formatBytes } from '../../lib/helpers.js';
-import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CandidateList } from './CandidateList.jsx';
 
 const LIB_IMPORT_EXTS = ['.doc', '.docx', '.pdf', '.ofd', '.txt', '.md', '.xlsx', '.xlsm'];
@@ -113,7 +112,7 @@ export function ImportDrawer({
     fromScenarioIntent = false,
     onClose,
 }) {
-    const { cats, depts, defaultIssueLeaders, dictItems, personList, reload } = useSupData();
+    const { cats, depts, dictItems, personList, reload } = useSupData();
     const toast = useToast();
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
@@ -122,8 +121,6 @@ export function ImportDrawer({
     const [importId, setImportId] = useState(initialImportId || null);
     const [importMeta, setImportMeta] = useState(null);
     const [candidates, setCandidates] = useState([]);
-    const [issueLeaders, setIssueLeaders] = useState(() => defaultIssueLeaders || []);
-    const [issueCustom, setIssueCustom] = useState(false);
     const [forceExpandIdx, setForceExpandIdx] = useState(null);
 
     const [inputMode, setInputMode] = useState(() =>
@@ -159,28 +156,20 @@ export function ImportDrawer({
         return m;
     }, [depts]);
 
-    useEffect(() => {
-        if (!issueCustom && Array.isArray(defaultIssueLeaders) && defaultIssueLeaders.length > 0 && issueLeaders.length === 0) {
-            setIssueLeaders([...defaultIssueLeaders]);
-        }
-    }, [defaultIssueLeaders, issueCustom, issueLeaders.length]);
-
     const hydrateCandidates = useCallback(
-        (rawList, batchIls) =>
+        (rawList) =>
             (rawList || []).map((c) => {
                 const next = { ...c };
+                const ilSet = new Set(next.issue_leaders || []);
                 const bLeaders = { ...(next.branch_leaders || {}) };
-                for (const did of [...(next.resp_dept_ids || []), ...(next.coop_dept_ids || [])]) {
+                for (const did of next.resp_dept_ids || []) {
                     const key = String(did);
                     if (!Object.prototype.hasOwnProperty.call(bLeaders, key)) {
                         const ldr = deptsById[Number(did)]?.roles?.leader;
-                        bLeaders[key] = ldr ? [ldr] : [];
+                        bLeaders[key] = ldr && !ilSet.has(ldr) ? [ldr] : [];
                     }
                 }
                 next.branch_leaders = bLeaders;
-                if (!next.code && !next._issue_custom && (!next.issue_leaders || next.issue_leaders.length === 0)) {
-                    next.issue_leaders = [...(batchIls || [])];
-                }
                 return next;
             }),
         [deptsById],
@@ -209,10 +198,7 @@ export function ImportDrawer({
             setExtractErr(null);
             try {
                 const res = await supApi(`/imports/${idToUse}/ai-extract`, { method: 'POST', body: {} });
-                const nextCands = hydrateCandidates(
-                    res.candidates || [],
-                    issueLeaders.length > 0 ? issueLeaders : defaultIssueLeaders || [],
-                );
+                const nextCands = hydrateCandidates(res.candidates || []);
                 setCandidates(nextCands);
                 setForceExpandIdx(null);
                 setDirty(true);
@@ -223,7 +209,7 @@ export function ImportDrawer({
                 setExtractBusy(false);
             }
         },
-        [defaultIssueLeaders, hydrateCandidates, importId, issueLeaders, toast],
+        [hydrateCandidates, importId, toast],
     );
 
     useEffect(() => {
@@ -233,10 +219,7 @@ export function ImportDrawer({
                 setImportId(d.id);
                 setCategoryId(String(d.category_id));
                 setImportMeta(d);
-                const cands = hydrateCandidates(
-                    d.candidates || [],
-                    issueLeaders.length > 0 ? issueLeaders : defaultIssueLeaders || [],
-                );
+                const cands = hydrateCandidates(d.candidates || []);
                 setCandidates(cands);
                 if (cands.length === 0 && d.status === 'pending') {
                     runAiExtract(d.id);
@@ -245,7 +228,7 @@ export function ImportDrawer({
             .catch((err) => {
                 toast?.(err.message || '加载导入批次失败', 'danger');
             });
-    }, [initialImportId, runAiExtract, toast]);
+    }, [initialImportId, runAiExtract, toast, hydrateCandidates]);
 
     const handleUpload = async (files) => {
         const file = files?.[0];
@@ -265,10 +248,7 @@ export function ImportDrawer({
             const res = await supApi('/imports', { method: 'POST', body: fd });
             setImportId(res.id);
             setImportMeta(res);
-            const initCands = hydrateCandidates(
-                res.candidates || [],
-                issueLeaders.length > 0 ? issueLeaders : defaultIssueLeaders || [],
-            );
+            const initCands = hydrateCandidates(res.candidates || []);
             setCandidates(initCands);
             if (initCands.length > 0) {
                 toast?.(`已识别 ${initCands.length} 条台账记录，请核对后确认发布`);
@@ -351,8 +331,9 @@ export function ImportDrawer({
                 body: { candidates },
             });
             setDirty(false);
-            toast?.('已暂存核对草稿');
+            toast?.('已暂存核对草稿（可在全景台账「立项派单」继续编辑或发布）');
             await reload();
+            onClose();
         } catch (err) {
             toast?.(err.message || '暂存草稿失败', 'danger');
         } finally {
@@ -385,6 +366,7 @@ export function ImportDrawer({
             toast?.('候选清单为空，无法发布', 'danger');
             return;
         }
+        const activeCatCfg = (enabledCats.find((c) => String(c.id) === String(categoryId)) || {}).config?.fields || {};
         for (let i = 0; i < candidates.length; i += 1) {
             const c = candidates[i] || {};
             if (!String(c.title || '').trim()) {
@@ -397,6 +379,13 @@ export function ImportDrawer({
             const { badAll } = extractUnresolvedDepts(c);
             if (badAll.length > 0) {
                 const msg = `事项 #${i + 1} 仍含未识别的未知单位（${badAll.join('、')}），请先在行内改选合法归口部门或移除未知单位后再确认发布`;
+                setForceExpandIdx(i);
+                setConfirmErr(msg);
+                toast?.(msg, 'danger');
+                return;
+            }
+            if (activeCatCfg.issue_leader !== false && (!Array.isArray(c.issue_leaders) || c.issue_leaders.length === 0)) {
+                const msg = `事项 #${i + 1} 请选择任务下达领导，已为您展开该项`;
                 setForceExpandIdx(i);
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
@@ -419,8 +408,6 @@ export function ImportDrawer({
                 method: 'POST',
                 body: {
                     candidates,
-                    issue_leaders: issueLeaders,
-                    _issue_leaders_explicit: Boolean(issueCustom || issueLeaders.length > 0),
                 },
             });
             setDirty(false);
@@ -574,37 +561,15 @@ export function ImportDrawer({
                     </InlineNotice>
                 ) : null}
 
-                <div className="sup-kv-grid">
-                    <Field label="导入目标任务类别" required>
-                        <Combobox
-                            disabled={Boolean(importId)}
-                            value={categoryId}
-                            onChange={setCategoryId}
-                            options={enabledCats.map((c) => ({ value: String(c.id), label: c.name }))}
-                            testId="sup-import-cat"
-                        />
-                    </Field>
-                    {showIssueLeader ? (
-                        <Field label="批次默认任务下达领导（默认主要负责人，可修改）">
-                            <SerialLeaderPicker
-                                users={personList}
-                                value={issueLeaders}
-                                onChange={(v) => {
-                                    setIssueCustom(true);
-                                    setIssueLeaders(v);
-                                    setCandidates((prev) =>
-                                        prev.map((c) =>
-                                            c._issue_custom ? c : { ...c, issue_leaders: [...v] },
-                                        ),
-                                    );
-                                    setDirty(true);
-                                }}
-                                placeholder="选择任务下达领导"
-                                testId="sup-import-issue-leaders"
-                            />
-                        </Field>
-                    ) : null}
-                </div>
+                <Field label="导入目标任务类别" required>
+                    <Combobox
+                        disabled={Boolean(importId)}
+                        value={categoryId}
+                        onChange={setCategoryId}
+                        options={enabledCats.map((c) => ({ value: String(c.id), label: c.name }))}
+                        testId="sup-import-cat"
+                    />
+                </Field>
 
                 {!importId ? (
                     <>

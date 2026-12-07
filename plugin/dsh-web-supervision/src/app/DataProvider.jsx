@@ -15,9 +15,7 @@ export function DataProvider({ children }) {
     const [todos, setTodos] = useState([]);
     const [stats, setStats] = useState(null);
     const [depts, setDepts] = useState([]);
-    const [defaultIssueLeaders, setDefaultIssueLeaders] = useState([]);
     const [dirUsers, setDirUsers] = useState([]);
-    const [scopeName, setScopeName] = useState('');
     const [attention, setAttention] = useState([]);
     const [pendingImports, setPendingImports] = useState([]);
 
@@ -39,7 +37,6 @@ export function DataProvider({ children }) {
     const [jumpMReportId, setJumpMReportId] = useState(null);
     const [qaOpen, setQaOpen] = useState(false);
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
-    const [leaderScopeMode, setLeaderScopeMode] = useState(null); // 'mine' | 'all' | null
 
     // 监听工作台跨场景动作意图（智能会议纪要 -> 纪要智能识文立项），读取后立即清理 sessionStorage 防重复触发
     const consumeMinutesIntent = useCallback((rawIntent) => {
@@ -162,19 +159,11 @@ export function DataProvider({ children }) {
             if (rStats.status === 'fulfilled') setStats(rStats.value || null);
             if (rDepts.status === 'fulfilled') {
                 setDepts(rDepts.value.departments || []);
-                const defIls =
-                    rDepts.value.default_issue_leaders ||
-                    meVal?.default_issue_leaders ||
-                    (rDepts.value.principal ? [rDepts.value.principal] : []);
-                setDefaultIssueLeaders(Array.isArray(defIls) ? defIls : []);
-            } else if (Array.isArray(meVal?.default_issue_leaders)) {
-                setDefaultIssueLeaders(meVal.default_issue_leaders);
             }
             if (rDir.status === 'fulfilled') {
                 const uList = rDir.value.users || [];
                 setDirectoryUsers(uList);
                 setDirUsers(uList);
-                setScopeName(rDir.value.product_name || meVal?.product_name || '');
             }
 
             if (rCats.status === 'rejected' || rTasks.status === 'rejected') {
@@ -229,6 +218,7 @@ export function DataProvider({ children }) {
     );
 
     const [ackingDirectiveId, setAckingDirectiveId] = useState(null);
+    const [ackingCoopKey, setAckingCoopKey] = useState(null);
 
     const ackDirective = useCallback(
         async (directiveId, { onAfter } = {}) => {
@@ -248,7 +238,7 @@ export function DataProvider({ children }) {
         [reload, toast],
     );
 
-    const dismissBranchTodo = useCallback((taskId, deptId, kinds = ['branch_plan', 'branch_assign']) => {
+    const dismissBranchTodo = useCallback((taskId, deptId, kinds = ['branch_plan', 'branch_assign', 'coop_ack']) => {
         setTodos((prev) => {
             const next = (prev || []).filter(
                 (td) =>
@@ -265,6 +255,29 @@ export function DataProvider({ children }) {
         });
     }, []);
 
+    const ackCoopBranch = useCallback(
+        async (taskId, deptId, { onAfter } = {}) => {
+            if (!taskId || deptId == null) return;
+            const key = `${taskId}-${deptId}`;
+            setAckingCoopKey(key);
+            try {
+                await supApi(`/tasks/${taskId}/branches/${deptId}/coop-ack`, {
+                    method: 'POST',
+                    body: {},
+                });
+                toast?.('已确认知晓配合事项');
+                dismissBranchTodo(taskId, deptId, ['coop_ack']);
+                await reload();
+                if (onAfter) await onAfter();
+            } catch (err) {
+                toast?.(err.message || '操作失败', 'danger');
+            } finally {
+                setAckingCoopKey(null);
+            }
+        },
+        [dismissBranchTodo, reload, toast],
+    );
+
     const value = useMemo(
         () => ({
             me,
@@ -274,11 +287,9 @@ export function DataProvider({ children }) {
             todos,
             stats,
             depts,
-            defaultIssueLeaders,
             deptNames,
             dirUsers,
             personList,
-            scopeName,
             attention,
             pendingImports,
             loading,
@@ -291,6 +302,8 @@ export function DataProvider({ children }) {
             dismissBranchTodo,
             ackingDirectiveId,
             ackDirective,
+            ackingCoopKey,
+            ackCoopBranch,
             activeTaskId,
             openTask: (taskOrId) => {
                 const id = typeof taskOrId === 'object' ? taskOrId?.id || taskOrId?.task_id : taskOrId;
@@ -318,8 +331,6 @@ export function DataProvider({ children }) {
             closeQa: () => setQaOpen(false),
             cockpitQaCtx,
             setCockpitQaCtx,
-            leaderScopeMode,
-            setLeaderScopeMode,
         }),
         [
             me,
@@ -329,11 +340,9 @@ export function DataProvider({ children }) {
             todos,
             stats,
             depts,
-            defaultIssueLeaders,
             deptNames,
             dirUsers,
             personList,
-            scopeName,
             attention,
             pendingImports,
             loading,
@@ -346,6 +355,8 @@ export function DataProvider({ children }) {
             dismissBranchTodo,
             ackingDirectiveId,
             ackDirective,
+            ackingCoopKey,
+            ackCoopBranch,
             activeTaskId,
             createState,
             importState,
@@ -354,7 +365,6 @@ export function DataProvider({ children }) {
             jumpMReportId,
             qaOpen,
             cockpitQaCtx,
-            leaderScopeMode,
         ],
     );
 

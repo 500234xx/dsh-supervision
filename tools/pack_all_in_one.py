@@ -111,7 +111,7 @@ def build_all_in_one(*, skip_build: bool = False) -> Path:
 if __name__ == "__main__":
     import argparse
 
-    ap = argparse.ArgumentParser(description="构建重点工作督办 2.2.0 全栈一体包")
+    ap = argparse.ArgumentParser(description="构建重点工作督办 2.2.1 全栈一体包")
     ap.add_argument("--skip-build", action="store_true", help="直接使用已入库的 lib/client.js 打包（供独立单仓 CI 使用）")
     ns = ap.parse_args()
     build_all_in_one(skip_build=ns.skip_build)

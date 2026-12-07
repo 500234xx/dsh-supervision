@@ -7,6 +7,7 @@ export function DeptLeaderListPicker({
     kindLabel = '主办',
     selectedIds = [],
     excludeIds = [],
+    excludeUsers = [],
     depts = [],
     personList = [],
     branchLeaders = {},
@@ -30,6 +31,10 @@ export function DeptLeaderListPicker({
 
     const selectedSet = useMemo(() => new Set((selectedIds || []).map(Number)), [selectedIds]);
     const excludeSet = useMemo(() => new Set((excludeIds || []).map(Number)), [excludeIds]);
+    const excludeUserSet = useMemo(
+        () => new Set((excludeUsers || []).map((u) => String(u || '').trim()).filter(Boolean)),
+        [excludeUsers],
+    );
 
     const addOptions = useMemo(
         () =>
@@ -37,6 +42,14 @@ export function DeptLeaderListPicker({
                 .filter((d) => !selectedSet.has(Number(d.id)) && !excludeSet.has(Number(d.id)))
                 .map((d) => ({ value: String(d.id), label: d.name })),
         [enabledDepts, selectedSet, excludeSet],
+    );
+
+    const pickerUsers = useMemo(
+        () =>
+            excludeUserSet.size > 0
+                ? (personList || []).filter((u) => !excludeUserSet.has(u.username))
+                : personList || [],
+        [personList, excludeUserSet],
     );
 
     const getDeptLeaders = (did) => {
@@ -48,7 +61,7 @@ export function DeptLeaderListPicker({
             return branchLeaders[Number(did)] || [];
         }
         const defLdr = deptsById[Number(did)]?.roles?.leader;
-        return defLdr ? [defLdr] : [];
+        return defLdr && !excludeUserSet.has(defLdr) ? [defLdr] : [];
     };
 
     return (
@@ -87,25 +100,27 @@ export function DeptLeaderListPicker({
                                 </div>
                                 {showLeader ? (
                                     <div className="sup-dept-leader-row__ldr">
-                                        <span className="q-subtle" style={{ flexShrink: 0 }}>分管领导：</span>
+                                        <span className="q-subtle sup-dept-leader-row__ldr-lbl">牵头领导（可选）：</span>
                                         <div style={{ flex: 1, minWidth: 160 }}>
                                             <SerialLeaderPicker
-                                                users={personList}
+                                                users={pickerUsers}
                                                 value={leaders}
                                                 onChange={(nextLdrs) => onChangeLeaders?.(did, nextLdrs)}
-                                                placeholder="默认本部门分管领导"
+                                                placeholder="选择牵头领导（可留空）…"
                                                 testId={`${testIdPrefix}-ldr-${did}`}
                                             />
                                         </div>
                                     </div>
                                 ) : null}
-                                <IconButton
-                                    icon="x"
-                                    size="sm"
-                                    label={`移除${deptName}`}
-                                    onClick={() => onRemoveDept?.(did)}
-                                    data-testid={`${testIdPrefix}-rm-${did}`}
-                                />
+                                <div className="sup-dept-leader-row__rm">
+                                    <IconButton
+                                        icon="x"
+                                        size="sm"
+                                        label={`移除${deptName}`}
+                                        onClick={() => onRemoveDept?.(did)}
+                                        data-testid={`${testIdPrefix}-rm-${did}`}
+                                    />
+                                </div>
                             </div>
                         );
                     })}

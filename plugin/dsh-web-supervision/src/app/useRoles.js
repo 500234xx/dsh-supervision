@@ -28,10 +28,9 @@ function computeRoleProfile(me) {
     }
 
     const isAnyAdmin = Boolean(me.platform_admin || me.sup_admin);
-    const isPrincipal = Boolean(me.principal);
     const isInspector = Boolean(me.inspector);
     const isLeader = Boolean(
-        me.principal || me.task_leader || (me.dept_leader_of || []).length > 0,
+        me.is_leader || me.task_leader || (me.dept_leader_of || []).length > 0,
     );
     const isDeptHead = Boolean((me.dept_head_of || []).length > 0);
     const isDeptAdmin = Boolean((me.dept_admin_of || []).length > 0);
@@ -77,10 +76,7 @@ function computeRoleProfile(me) {
     }
 
     const hasCompanyView = Boolean(
-        me.company_view || me.principal || isInspector || isAnyAdmin,
-    );
-    const showLeaderScopeSwitch = Boolean(
-        isLeader && !hasCompanyView && me.allow_leader_company_switch,
+        me.company_view || isInspector || isAnyAdmin,
     );
 
     let defaultHelpCard = 'executor';
@@ -94,7 +90,6 @@ function computeRoleProfile(me) {
 
     return {
         isInspector,
-        isPrincipal,
         isLeader,
         isDeptHead,
         isDeptAdmin,
@@ -102,7 +97,7 @@ function computeRoleProfile(me) {
         isDeptManager,
         isAnyAdmin,
         pureAdmin,
-        showLeaderScopeSwitch,
+        hasCompanyView,
         homeView,
         homeTitle,
         patrolViews,

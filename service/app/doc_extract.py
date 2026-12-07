@@ -100,8 +100,8 @@ def _resolve_open_api_url() -> tuple[str, bool]:
 def _open_gateway_headers() -> dict[str, str]:
     token = (
         os.environ.get("DSH_OPEN_API_KEY")
-        or os.environ.get("DSH_SUPERVISION_API_TOKEN")
         or os.environ.get("DSH_SERVICE_TOKEN")
+        or os.environ.get("DSH_SUPERVISION_API_TOKEN")
         or ""
     ).strip()
     return {"Authorization": f"Bearer {token}"} if token else {}

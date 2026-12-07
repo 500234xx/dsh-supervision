@@ -211,13 +211,13 @@ def test_item3_and_4_cockpit_invariants_and_qa_filters():
     ck_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx").read_text(encoding="utf-8")
     dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/DueApprovalDrawer.jsx").read_text(encoding="utf-8")
 
-    # 1) 顶部指标条按筛选子集实时重算（首格待我签批 + report_ledger 动态按时反馈率 + visibleCatIds 去重）
+    # 1) 顶部指标条按筛选子集实时重算（统一 4 指标 + task-level 本周已办/应办 + visibleCatIds 去重）
     assert "!visibleCatIds.has(tk.category_id)" in ck_jsx
-    assert "计入驾驶舱统计" in ck_jsx
-    assert "未纳入督办" in ck_jsx
-    assert "待我签批" in ck_jsx
-    assert "report_ledger" in ck_jsx
-    assert "batch-approve" in dock_jsx or "steps" in dock_jsx
+    assert "待我处理" in ck_jsx
+    assert "本周已办 / 应办" in ck_jsx
+    assert "全部任务" in ck_jsx
+    assert "超期任务" in ck_jsx
+    assert "批量处理" in dock_jsx and "sup-weekly-batch-approve" in dock_jsx
 
     # 2) 驾驶舱内嵌问答严格遵循 view_mode + role_mode + filter
     sample_slice = {
@@ -356,8 +356,10 @@ def test_urge_single_rejects_department_with_zero_items():
     assert "reportCanUrge" in list_jsx
     assert "listSeq" in view_jsx
     ledger = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/ledger/LedgerView.jsx").read_text(encoding="utf-8")
-    assert "未纳入督办" in ledger
-    assert "已计入统计" in ledger
+    assert "立项派单" in ledger
+    assert "标准确认/变更" in ledger
+    assert "常态推进" in ledger
+    assert "销项归档" in ledger
 
 
 def test_item7_and_8_labels_roles_single_view_and_catalog_endpoints():

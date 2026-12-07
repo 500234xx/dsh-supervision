@@ -171,6 +171,8 @@ def _make_v26_engine():
                 score TEXT,
                 status TEXT DEFAULT 'active',
                 line_status TEXT DEFAULT 'pending_assign',
+                acked_at TEXT,
+                acked_by TEXT,
                 plan_submitted_at TEXT
             );
             CREATE TABLE sup_steps (
@@ -524,6 +526,7 @@ def test_v26_misroute_return_transfer_and_plan_draft_submit_flow():
                         "title": "推进大模型推理集群网络专线调优",
                         "assign_date": "2026-12-02",
                         "resp_dept_ids": [10],
+                        "issue_leaders": ["gm_liu"],
                         "lead_leaders": ["vp_chen"],
                         "included": False,  # 即使传 False 也统一强制纳入督办统计 True
                         "remark": "旧备注参数应被忽略清零",
@@ -674,7 +677,8 @@ def test_v26_frontend_ui_contracts():
     assert "sup-cand-compact" in cand_src
     assert "sup-cand-del-" in cand_src
     assert "DeptLeaderListPicker" in cand_src
-    assert "sup-import-issue-leaders" in imp_src
+    assert "sup-import-issue-leaders" not in imp_src
+    assert "sup-cand-issue-" in cand_src
     assert "sup-import-lead-leaders" not in imp_src
     assert "DeptLeaderListPicker" in crt_src
     assert "isInspector && catFields.l1_l2_l3 !== false" in ov_src
@@ -682,5 +686,5 @@ def test_v26_frontend_ui_contracts():
     assert "sup-section-card" in ov_src
     assert "退回督办专责" in asg_src and "转发其他部门" in asg_src
     assert "sup-plan-save" in pln_src and "sup-plan-submit" in pln_src
-    assert "t.stage !== 'active'" in todo_src
+    assert "resolveFlowStage" in todo_src
     assert "normalized" in date_src

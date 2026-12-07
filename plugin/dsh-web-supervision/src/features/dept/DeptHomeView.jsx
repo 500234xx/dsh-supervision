@@ -1,4 +1,4 @@
-// 部门负责人 / 部门管理员专属单主场：6 格部门总览条（含本周期应办/未办补报） + 代填报直达 + 周月报入口
+// 部门负责人 / 部门管理员专属单主场：统一 4 格总览条（待我处理 | 本周已办/应办(按任务计) | 全部任务(3阶段+主配+完结筛选) | 超期任务）+ 周月报直达
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -18,16 +18,16 @@ import { supApi } from '../../app/api.js';
 import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
 import {
     daysUntil,
-    FREQ_LABELS,
-    getActiveCoopLagDepts,
     isBranchEffectivelyDone,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
     MREPORT_STATUS_META,
     resolveBranchStatusMeta,
+    resolveFlowStage,
     resolveTaskStatusMeta,
     todayIsoCn,
 } from '../../lib/status.js';
+import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { TodoGroup } from '../todo/TodoGroup.jsx';
 
 export function DeptHomeView() {
@@ -36,11 +36,12 @@ export function DeptHomeView() {
         tasks,
         todos,
         depts,
-        deptNames,
         loading,
         refreshTick,
         ackingDirectiveId,
         ackDirective,
+        ackingCoopKey,
+        ackCoopBranch,
         openTask,
         openMReportEditor,
     } = useSupData();
@@ -52,8 +53,7 @@ export function DeptHomeView() {
         () =>
             Boolean((me?.dept_admin_of || []).length > 0) &&
             (me?.dept_head_of || []).length === 0 &&
-            (me?.dept_leader_of || []).length === 0 &&
-            !me?.principal,
+            (me?.dept_leader_of || []).length === 0,
         [me],
     );
 
@@ -71,12 +71,17 @@ export function DeptHomeView() {
     }, [me]);
 
     const [selectedDeptId, setSelectedDeptId] = useState('');
-    const [tab, setTab] = useState(null); // 'todo' | 'cycle' | 'resp' | 'coop' | 'risk'
+    const [tab, setTab] = useState(null); // 'todo' | 'cycle' | 'all' | 'risk'
     const [cycleSubFilter, setCycleSubFilter] = useState('all'); // 'all' | 'undue' | 'done'
+    const [stageFilter, setStageFilter] = useState('all'); // 'all' | 'confirm_change' | 'active' | 'archived'
+    const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'resp' | 'coop'
+    const [windowMode, setWindowMode] = useState('recent30');
+    const [finishFrom, setFinishFrom] = useState('');
+    const [finishTo, setFinishTo] = useState('');
     const [kw, setKw] = useState('');
     const [execFilter, setExecFilter] = useState('');
     const [deptMReport, setDeptMReport] = useState(null);
-    const [cycleItems, setCycleItems] = useState([]);
+    const [weeklyTasks, setWeeklyTasks] = useState([]);
 
     const activeDeptSet = useMemo(() => {
         if (selectedDeptId) return new Set([Number(selectedDeptId)]);
@@ -99,9 +104,9 @@ export function DeptHomeView() {
             setDeptMReport(null);
         }
         if (ckRes.status === 'fulfilled') {
-            setCycleItems(ckRes.value?.due_reps || ckRes.value?.due_this_week || []);
+            setWeeklyTasks(ckRes.value?.weekly_tasks || []);
         } else {
-            setCycleItems([]);
+            setWeeklyTasks([]);
         }
     }, [primaryDeptId, curMonth]);
 
@@ -117,40 +122,53 @@ export function DeptHomeView() {
         });
     }, [todos, selectedDeptId]);
 
-    const scopedCycleItems = useMemo(() => {
-        return (cycleItems || []).filter((c) => activeDeptSet.has(Number(c.dept_id)));
-    }, [cycleItems, activeDeptSet]);
+    const scopedWeeklyTasks = useMemo(() => {
+        return (weeklyTasks || [])
+            .map((wt) => {
+                const deptOrders = (wt.orders || []).filter(
+                    (o) => Number(o.dept_id || 0) === 0 || activeDeptSet.has(Number(o.dept_id)),
+                );
+                const matchesRespDept = (wt.resp_dept_ids || []).some((did) =>
+                    activeDeptSet.has(Number(did)),
+                );
+                if (!matchesRespDept && deptOrders.length === 0) return null;
+                const effOrders = deptOrders.length > 0 ? deptOrders : wt.orders || [];
+                const isDone = effOrders.length > 0 ? effOrders.every((o) => o.done) : Boolean(wt.done);
+                return {
+                    ...wt,
+                    scoped_orders: effOrders,
+                    scoped_done: isDone,
+                };
+            })
+            .filter(Boolean);
+    }, [weeklyTasks, activeDeptSet]);
 
     const cycleStats = useMemo(() => {
         let done = 0;
         let undue = 0;
-        for (const c of scopedCycleItems) {
-            if (c.reported || c.submitted) done += 1;
+        for (const wt of scopedWeeklyTasks) {
+            if (wt.scoped_done) done += 1;
             else undue += 1;
         }
-        return { total: scopedCycleItems.length, done, undue };
-    }, [scopedCycleItems]);
+        return { total: scopedWeeklyTasks.length, done, undue };
+    }, [scopedWeeklyTasks]);
 
-    const respTasks = useMemo(
+    const allDeptTasks = useMemo(
         () =>
-            (tasks || []).filter((t) =>
-                (t.dept_ids || []).some((did) => activeDeptSet.has(Number(did))),
-            ),
-        [tasks, activeDeptSet],
-    );
-
-    const coopTasks = useMemo(
-        () =>
-            (tasks || []).filter((t) =>
-                (t.coop_ids || []).some((did) => activeDeptSet.has(Number(did))),
-            ),
+            (tasks || []).filter((t) => {
+                const inResp = (t.dept_ids || []).some((did) => activeDeptSet.has(Number(did)));
+                const inCoop = (t.coop_ids || []).some((did) => activeDeptSet.has(Number(did)));
+                return inResp || inCoop;
+            }),
         [tasks, activeDeptSet],
     );
 
     const riskTasks = useMemo(() => {
-        return (tasks || []).filter((t) => {
+        return allDeptTasks.filter((t) => {
             if (isTaskEffectivelyDone(t)) return false;
-            const myBrs = (t.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
+            const myBrs = (t.branches_summary || []).filter(
+                (b) => b.kind === 'resp' && activeDeptSet.has(Number(b.dept_id)),
+            );
             if (myBrs.length === 0) return false;
             const branchRisk = myBrs.some((b) => {
                 if (isBranchEffectivelyDone(b, t)) return false;
@@ -159,19 +177,16 @@ export function DeptHomeView() {
                 return false;
             });
             if (branchRisk) return true;
-            if (myBrs.some((b) => b.kind === 'resp') && isTaskRespOverdue(t)) return true;
-            const lagNames = new Set(getActiveCoopLagDepts(t));
-            if (myBrs.some((b) => b.kind === 'coop' && lagNames.has(deptNames[b.dept_id]))) return true;
-            return false;
+            return isTaskRespOverdue(t);
         });
-    }, [tasks, activeDeptSet, today, deptNames]);
+    }, [allDeptTasks, activeDeptSet]);
 
-    const effectiveTab = tab || (deptTodos.length > 0 ? 'todo' : cycleStats.undue > 0 ? 'cycle' : 'resp');
+    const effectiveTab = tab || (deptTodos.length > 0 ? 'todo' : cycleStats.undue > 0 ? 'cycle' : 'all');
 
     const executorOptions = useMemo(() => {
         const seen = new Set();
         let hasUnassigned = false;
-        for (const t of [...respTasks, ...coopTasks]) {
+        for (const t of allDeptTasks) {
             for (const b of t.branches_summary || []) {
                 if (!activeDeptSet.has(Number(b.dept_id))) continue;
                 if (b.executor) seen.add(b.executor);
@@ -183,14 +198,38 @@ export function DeptHomeView() {
             .sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'));
         if (hasUnassigned) opts.unshift({ value: '__unassigned__', label: '待指派执行人' });
         return opts;
-    }, [respTasks, coopTasks, activeDeptSet]);
-
-    const currentSourceTasks =
-        effectiveTab === 'coop' ? coopTasks : effectiveTab === 'risk' ? riskTasks : respTasks;
+    }, [allDeptTasks, activeDeptSet]);
 
     const filteredTaskRows = useMemo(() => {
         const q = kw.trim().toLowerCase();
-        return currentSourceTasks.filter((t) => {
+        const source = effectiveTab === 'risk' ? riskTasks : allDeptTasks;
+        const effWindow =
+            effectiveTab === 'all' &&
+            stageFilter === 'archived' &&
+            windowMode === 'recent30' &&
+            !finishFrom &&
+            !finishTo
+                ? 'all'
+                : effectiveTab === 'risk'
+                  ? 'all'
+                  : windowMode;
+        return source.filter((t) => {
+            if (!matchesArchiveWindow(t, { windowMode: effWindow, finishFrom, finishTo }, today)) {
+                return false;
+            }
+            if (effectiveTab === 'all') {
+                const fs = resolveFlowStage(t);
+                if (stageFilter === 'confirm_change' && fs !== 'confirm_change') return false;
+                if (stageFilter === 'active' && fs !== 'active') return false;
+                if (stageFilter === 'archived' && fs !== 'archived') return false;
+
+                if (kindFilter === 'resp' && !(t.dept_ids || []).some((did) => activeDeptSet.has(Number(did)))) {
+                    return false;
+                }
+                if (kindFilter === 'coop' && !(t.coop_ids || []).some((did) => activeDeptSet.has(Number(did)))) {
+                    return false;
+                }
+            }
             if (execFilter) {
                 const myBrs = (t.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
                 const hit = myBrs.some((b) => (b.executor || '__unassigned__') === execFilter);
@@ -202,24 +241,33 @@ export function DeptHomeView() {
             }
             return true;
         });
-    }, [currentSourceTasks, execFilter, kw, activeDeptSet]);
+    }, [
+        effectiveTab,
+        allDeptTasks,
+        riskTasks,
+        stageFilter,
+        kindFilter,
+        windowMode,
+        finishFrom,
+        finishTo,
+        execFilter,
+        kw,
+        activeDeptSet,
+        today,
+    ]);
 
-    const filteredCycleRows = useMemo(() => {
+    const filteredWeeklyRows = useMemo(() => {
         const q = kw.trim().toLowerCase();
-        return scopedCycleItems.filter((c) => {
-            const isDone = Boolean(c.reported || c.submitted);
-            if (cycleSubFilter === 'undue' && isDone) return false;
-            if (cycleSubFilter === 'done' && !isDone) return false;
-            if (execFilter) {
-                if ((c.executor || '__unassigned__') !== execFilter) return false;
-            }
+        return scopedWeeklyTasks.filter((wt) => {
+            if (cycleSubFilter === 'undue' && wt.scoped_done) return false;
+            if (cycleSubFilter === 'done' && !wt.scoped_done) return false;
             if (q) {
-                const hay = `${c.display_code || ''} ${c.code || ''} ${c.title || ''} ${c.executor_name || ''}`.toLowerCase();
+                const hay = `${wt.display_code || ''} ${wt.code || ''} ${wt.title || ''} ${wt.category_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
         });
-    }, [scopedCycleItems, cycleSubFilter, execFilter, kw]);
+    }, [scopedWeeklyTasks, cycleSubFilter, kw]);
 
     const filteredTodos = useMemo(() => {
         const q = kw.trim().toLowerCase();
@@ -255,87 +303,58 @@ export function DeptHomeView() {
 
     const [curY, curM] = curMonth.split('-').map(Number);
 
+    const openDeptMReport = async () => {
+        if (deptMReport?.id) {
+            openMReportEditor(deptMReport.id);
+            return;
+        }
+        try {
+            const res = await supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`);
+            const hit = (res.items || []).find((it) => Number(it.dept_id) === Number(primaryDeptId)) || res.items?.[0];
+            if (hit?.id) openMReportEditor(hit.id);
+            else toast?.('暂未找到本部门汇报记录', 'danger');
+        } catch (err) {
+            toast?.(err.message || '打开部门汇报失败', 'danger');
+        }
+    };
+
+    // 与指挥驾驶舱严格统一的 4 项核心指标
     const metricItems = useMemo(
         () => [
             {
                 key: 'todo',
-                label: isPureDeptAdmin ? '待我指派 / 签收' : '待我指派 / 审核',
+                label: '待我处理',
                 value: deptTodos.length,
                 tone: deptTodos.length > 0 ? 'warn' : undefined,
-                sub: isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 签批审核',
+                sub: isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 处理审批',
                 testId: 'sup-dept-kpi-todo',
             },
             {
                 key: 'cycle',
-                label: '本周期应办 / 未办',
+                label: '本周已办 / 应办',
                 value: `${cycleStats.done}/${cycleStats.total}`,
                 tone: cycleStats.undue > 0 ? 'warn' : 'brand',
-                sub: cycleStats.undue > 0 ? `未办 ${cycleStats.undue} 项 · 支持代填报` : '本期已全部填报',
+                sub: cycleStats.undue > 0 ? `未办 ${cycleStats.undue} 项 · 按任务计` : '本周任务全部已办',
                 testId: 'sup-dept-kpi-cycle',
             },
             {
-                key: 'resp',
-                label: '本部门主办',
-                value: respTasks.length,
+                key: 'all',
+                label: '全部任务',
+                value: allDeptTasks.length,
                 tone: 'brand',
-                sub: '牵头承担事项明细',
-                testId: 'sup-dept-kpi-resp',
-            },
-            {
-                key: 'coop',
-                label: '配合协同',
-                value: coopTasks.length,
-                sub: '协办配合事项明细',
-                testId: 'sup-dept-kpi-coop',
+                sub: '本部门主办与配合全量总数（默认在办+近30天完结）',
+                testId: 'sup-dept-kpi-all',
             },
             {
                 key: 'risk',
-                label: '超期 / 滞后预警',
+                label: '超期任务',
                 value: riskTasks.length,
                 tone: 'danger',
-                sub: '在办异常提醒',
+                sub: '主办超期预警事项',
                 testId: 'sup-dept-kpi-risk',
             },
-            {
-                key: 'mreport',
-                label: '本期周 / 月报',
-                value: mrStatusMeta.label,
-                tone: deptMReport?.status === 'rejected' ? 'danger' : deptMReport?.status === 'submitted' ? undefined : 'brand',
-                sub: `${curY}年${curM}月 · 点击编写`,
-                filterable: false,
-                onClick: async () => {
-                    if (deptMReport?.id) {
-                        openMReportEditor(deptMReport.id);
-                        return;
-                    }
-                    try {
-                        const res = await supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`);
-                        const hit = (res.items || []).find((it) => Number(it.dept_id) === Number(primaryDeptId)) || res.items?.[0];
-                        if (hit?.id) openMReportEditor(hit.id);
-                        else toast?.('暂未找到本部门汇报记录', 'danger');
-                    } catch (err) {
-                        toast?.(err.message || '打开部门汇报失败', 'danger');
-                    }
-                },
-                testId: 'sup-dept-kpi-mreport',
-            },
         ],
-        [
-            isPureDeptAdmin,
-            deptTodos.length,
-            cycleStats,
-            respTasks.length,
-            coopTasks.length,
-            riskTasks.length,
-            mrStatusMeta.label,
-            deptMReport,
-            curY,
-            curM,
-            curMonth,
-            primaryDeptId,
-            openMReportEditor,
-            toast,
-        ],
+        [isPureDeptAdmin, deptTodos.length, cycleStats, allDeptTasks.length, riskTasks.length],
     );
 
     const columns = useMemo(
@@ -435,8 +454,9 @@ export function DeptHomeView() {
             {
                 key: 'actions',
                 title: '操作',
+                width: 112,
                 isActions: true,
-                alwaysShowActions: (row) => Boolean(row.held_info?.is_me || row.stage === 'active'),
+                alwaysShowActions: true,
                 render: (row) => {
                     const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
                     const b = myBrs[0];
@@ -486,33 +506,58 @@ export function DeptHomeView() {
             <MetricStrip
                 items={metricItems}
                 activeKey={effectiveTab}
-                onSelect={(k) => setTab(k || (deptTodos.length > 0 ? 'todo' : 'resp'))}
+                onSelect={(k) => setTab(k || (deptTodos.length > 0 ? 'todo' : 'all'))}
                 className="sup-metrics-compact"
                 testId="sup-dept-kpis"
             />
 
-            <div className="sup-toolbar">
+            <div className="sup-toolbar" style={{ justifyContent: 'space-between' }}>
                 <div className="sup-toolbar__filters">
                     <SearchInput
                         value={kw}
                         onChange={setKw}
-                        placeholder="搜索编号（DB-YYYY-NNN）或事项内容…"
-                        style={{ width: 260 }}
+                        placeholder="搜索事项内容…"
+                        style={{ width: 240 }}
                         data-testid="sup-dept-search"
                     />
                     {effectiveTab === 'cycle' ? (
                         <Segmented
                             items={[
                                 { value: 'all', label: `全部应办 (${cycleStats.total})` },
-                                { value: 'undue', label: `本期未办 (${cycleStats.undue})` },
-                                { value: 'done', label: `本期已办 (${cycleStats.done})` },
+                                { value: 'undue', label: `本周未办 (${cycleStats.undue})` },
+                                { value: 'done', label: `本周已办 (${cycleStats.done})` },
                             ]}
                             value={cycleSubFilter}
                             onChange={setCycleSubFilter}
                             testId="sup-dept-cycle-seg"
                         />
                     ) : null}
-                    {effectiveTab !== 'todo' ? (
+                    {effectiveTab === 'all' ? (
+                        <>
+                            <Segmented
+                                items={[
+                                    { value: 'all', label: '全部阶段' },
+                                    { value: 'confirm_change', label: '标准确认/变更' },
+                                    { value: 'active', label: '常态推进' },
+                                    { value: 'archived', label: '销项归档' },
+                                ]}
+                                value={stageFilter}
+                                onChange={setStageFilter}
+                                testId="sup-dept-stage-seg"
+                            />
+                            <Segmented
+                                items={[
+                                    { value: 'all', label: '全部角色' },
+                                    { value: 'resp', label: '主办' },
+                                    { value: 'coop', label: '配合' },
+                                ]}
+                                value={kindFilter}
+                                onChange={setKindFilter}
+                                testId="sup-dept-kind-seg"
+                            />
+                        </>
+                    ) : null}
+                    {effectiveTab !== 'todo' && effectiveTab !== 'cycle' ? (
                         <Combobox
                             inline
                             allowClear
@@ -523,13 +568,18 @@ export function DeptHomeView() {
                             testId="sup-dept-exec-filter"
                         />
                     ) : null}
-                    {(kw || execFilter || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
+                    {(kw || execFilter || stageFilter !== 'all' || kindFilter !== 'all' || finishFrom || finishTo || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
                         <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => {
                                 setKw('');
                                 setExecFilter('');
+                                setStageFilter('all');
+                                setKindFilter('all');
+                                setWindowMode('recent30');
+                                setFinishFrom('');
+                                setFinishTo('');
                                 setCycleSubFilter('all');
                             }}
                         >
@@ -537,22 +587,46 @@ export function DeptHomeView() {
                         </Button>
                     ) : null}
                 </div>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="fileText"
+                    onClick={openDeptMReport}
+                    data-testid="sup-dept-kpi-mreport"
+                >
+                    {`${curY}年${curM}月周/月报 · ${mrStatusMeta.label}`}
+                </Button>
             </div>
+
+            {effectiveTab === 'all' ? (
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <FinishDateRangeFilter
+                        windowMode={stageFilter === 'archived' && !finishFrom && !finishTo ? 'all' : windowMode}
+                        onWindowModeChange={setWindowMode}
+                        finishFrom={finishFrom}
+                        onFinishFromChange={setFinishFrom}
+                        finishTo={finishTo}
+                        onFinishToChange={setFinishTo}
+                        showWindowToggle={stageFilter !== 'archived'}
+                        testId="sup-dept-finish-filter"
+                    />
+                </div>
+            ) : null}
 
             {effectiveTab === 'todo' ? (
                 filteredTodos.length === 0 ? (
                     <EmptyState
                         icon="checkCircle"
                         title="本部门待指派与待处理事项已全部清零"
-                        desc="可切换上方「本周期应办/未办」跟进执行人填报进度（执行人出差时可直接代填报），或点击右上角「指挥驾驶舱」查看部门总览图表。"
+                        desc="可切换上方「本周已办 / 应办」跟进各任务工单进度（执行人出差时部门管理员与负责人均可代填报）。"
                         action={
                             cycleStats.undue > 0 ? (
                                 <Button size="sm" variant="primary" onClick={() => setTab('cycle')}>
-                                    {`查看本周期未办（${cycleStats.undue} 项）`}
+                                    {`查看本周未办（${cycleStats.undue} 项）`}
                                 </Button>
-                            ) : respTasks.length > 0 ? (
-                                <Button size="sm" variant="secondary" onClick={() => setTab('resp')}>
-                                    查看本部门主办事项
+                            ) : allDeptTasks.length > 0 ? (
+                                <Button size="sm" variant="secondary" onClick={() => setTab('all')}>
+                                    查看全部任务
                                 </Button>
                             ) : null
                         }
@@ -561,7 +635,7 @@ export function DeptHomeView() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                         <TodoGroup title="待指派具体执行人" items={todoGroups.assign} onItemClick={handleTodoClick} />
                         {!isPureDeptAdmin ? (
-                            <TodoGroup title="待我审核与签批" items={todoGroups.approve} onItemClick={handleTodoClick} />
+                            <TodoGroup title="待我处理" items={todoGroups.approve} onItemClick={handleTodoClick} />
                         ) : null}
                         <TodoGroup
                             title="其他待办与要求"
@@ -569,63 +643,49 @@ export function DeptHomeView() {
                             onItemClick={handleTodoClick}
                             onQuickAck={ackDirective}
                             ackingId={ackingDirectiveId}
+                            onQuickCoopAck={ackCoopBranch}
+                            ackingCoopKey={ackingCoopKey}
                         />
                     </div>
                 )
             ) : effectiveTab === 'cycle' ? (
-                filteredCycleRows.length === 0 ? (
+                filteredWeeklyRows.length === 0 ? (
                     <EmptyState
                         icon="checkCircle"
-                        title={cycleSubFilter === 'undue' ? '本部门本周期所有应办事项均已完成填报' : '当前筛选下暂无周期应办记录'}
-                        desc="任务生效后按周/月/季自动纳入本周期应办统计；如执行人出差在外，部门管理员与负责人均可直接点击代填报。"
+                        title={cycleSubFilter === 'undue' ? '本部门本周所有应办任务均已办结' : '当前筛选下暂无本周应办任务'}
+                        desc="按周任务每周计入，按月/按季任务在月末/季末自动计入，执行人主动填报时同步计入本周应办。"
                     />
                 ) : (
                     <div className="sup-todo-list" data-testid="sup-dept-cycle-list">
-                        {filteredCycleRows.map((c) => {
-                            const isDone = Boolean(c.reported || c.submitted);
-                            const tone = isDone ? (c.status === 'flow' ? 'active' : 'done') : c.late ? 'danger' : 'warn';
-                            const stLabel = isDone
-                                ? c.no_progress
-                                    ? '已报无进展'
-                                    : c.status === 'flow'
-                                      ? '已报 · 签批中'
-                                      : '本期已审结'
-                                : c.late
-                                  ? '逾期未办'
-                                  : '本期未办';
+                        {filteredWeeklyRows.map((wt) => {
+                            const isDone = Boolean(wt.scoped_done);
+                            const doneCnt = (wt.scoped_orders || []).filter((o) => o.done).length;
+                            const totalCnt = (wt.scoped_orders || []).length;
                             return (
                                 <div
-                                    key={`${c.task_id}-${c.dept_id}-${c.report_id || 'cur'}`}
+                                    key={`dept-wt-${wt.task_id}`}
                                     className="sup-todo-row"
-                                    onClick={() => openTask(c.task_id)}
+                                    onClick={() => openTask(wt.task_id)}
                                 >
-                                    <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                        <div className="q-cell-title">{c.title}</div>
+                                    <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                        <div className="q-cell-title">{wt.title}</div>
                                         <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                                            <span className="sup-meta-seg q-mono">{c.display_code || c.code}</span>
+                                            <span className="sup-meta-seg q-mono">{wt.display_code || wt.code}</span>
+                                            {wt.category_name ? <span className="sup-meta-seg">{wt.category_name}</span> : null}
                                             <span className="sup-meta-seg">
-                                                <Tag>{c.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
-                                                <span>执行人：{c.executor_name || '待指派'}</span>
-                                            </span>
-                                            <span className="sup-meta-seg">{FREQ_LABELS[c.period_kind] || '按周'}（至 {c.period_end}）</span>
-                                            <span className="sup-meta-seg">
-                                                <StatusDot tone={tone} label={stLabel} />
+                                                <StatusDot
+                                                    tone={isDone ? 'done' : 'warn'}
+                                                    label={isDone ? `本周已办（${doneCnt}/${totalCnt}）` : `本周待办（${doneCnt}/${totalCnt}）`}
+                                                />
                                             </span>
                                         </div>
-                                        {(c.standard || c.progress_note) ? (
-                                            <div className="sup-std-vs-prog sup-std-vs-prog--compact">
-                                                {c.standard ? (
-                                                    <div className="sup-std-vs-prog__col">
-                                                        <span className="sup-std-vs-prog__label">标准：</span>
-                                                        <span>{c.standard}</span>
-                                                    </div>
-                                                ) : null}
-                                                {c.progress_note ? (
-                                                    <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
-                                                        <span className="sup-std-vs-prog__label">最新进展：</span>
-                                                        <span>{c.progress_note}</span>
-                                                    </div>
-                                                ) : null}
+                                        {(wt.scoped_orders || []).length > 0 ? (
+                                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                                {wt.scoped_orders.map((ord, oIdx) => (
+                                                    <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'done' : 'warn'}>
+                                                        {`${ord.order_type}${ord.executor_name ? `·${ord.executor_name}` : ''}：${ord.status_label}`}
+                                                    </Tag>
+                                                ))}
                                             </div>
                                         ) : null}
                                     </div>
@@ -633,8 +693,8 @@ export function DeptHomeView() {
                                         <Button
                                             size="sm"
                                             variant={isDone ? 'secondary' : 'primary'}
-                                            onClick={() => openTask(c.task_id)}
-                                            data-testid={`sup-dept-cycle-act-${c.task_id}`}
+                                            onClick={() => openTask(wt.task_id)}
+                                            data-testid={`sup-dept-cycle-act-${wt.task_id}`}
                                         >
                                             {isDone ? '查看详情' : '代填报 / 督办'}
                                         </Button>

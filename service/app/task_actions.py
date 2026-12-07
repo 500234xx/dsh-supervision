@@ -15,18 +15,38 @@ def evaluate_branch_state(
     task_stage: str,
     today_iso: str | None = None,
 ) -> dict:
-    """单一权威支线状态判定（已办结 / 超期）：仅以状态机 stage/line_status 与时限为准。"""
+    """单一权威支线状态判定（已办结 / 超期）：配合支线仅指派与已知晓，绝不产生超期或阻塞。"""
     today_s = today_iso or today_cn().isoformat()
     raw_status = str(branch.get("line_status") or "")
+    is_coop = str(branch.get("kind") or "resp") == "coop"
     eff_status = "archived" if task_stage == "archived" else raw_status
-    done = task_stage == "archived" or raw_status in ("line_completed", "archived")
-    dl = str(branch.get("deadline") or "").strip()
-    overdue = bool((not done) and dl and _safe_date(dl) and dl < today_s)
+    if is_coop:
+        done = task_stage == "archived" or raw_status in ("coop_acked", "line_completed", "archived")
+        overdue = False
+    else:
+        done = task_stage == "archived" or raw_status in ("line_completed", "archived")
+        dl = str(branch.get("deadline") or "").strip()
+        overdue = bool((not done) and dl and _safe_date(dl) and dl < today_s)
     return {
         "done": done,
         "overdue": overdue,
         "line_status": eff_status,
     }
+
+
+def compute_flow_stage(
+    task,
+    *,
+    has_pending_change: bool = False,
+    has_active_completion: bool = False,
+) -> str:
+    """四阶段流转口径计算：draft(立项派单) / plan_change(标准确认·变更) / active(常态推进) / closing(销项归档)。"""
+    stage = str((task or {}).get("stage") or "")
+    if stage == "archived" or has_active_completion:
+        return "closing"
+    if stage == "pending_accept" or has_pending_change:
+        return "plan_change"
+    return "active"
 
 
 def evaluate_task_state(
@@ -36,7 +56,7 @@ def evaluate_task_state(
     dept_names: dict[int, str] | None = None,
     today_iso: str | None = None,
 ) -> dict:
-    """单一权威任务状态判定（已办结 / 主办超期 / 协办滞后），供驾驶舱、排行榜、问数、台账、导出同源复用。"""
+    """单一权威任务状态判定（已办结 / 主办超期）：严格仅按主办支线判定，配合支线零阻塞。"""
     today_s = today_iso or today_cn().isoformat()
     stage = str(task.get("stage") or "")
     done = stage == "archived"
@@ -53,13 +73,12 @@ def evaluate_task_state(
             "coop_lag_depts": [],
         }
 
-    if t_lines:
+    resp_lines = [l for l in t_lines if str(l.get("kind") or "resp") == "resp"]
+    if resp_lines:
         overdue_resp: list[str] = []
-        coop_lag_depts: list[str] = []
         has_uncompleted_resp = False
-        for line in t_lines:
+        for line in resp_lines:
             st = evaluate_branch_state(line, task_stage=stage, today_iso=today_s)
-            kind = str(line.get("kind") or "resp")
             did = line.get("dept_id")
             dnm = (
                 (dmap.get(did) if did is not None else None)
@@ -67,14 +86,10 @@ def evaluate_task_state(
                 or line.get("dept_tag")
                 or (f"#{did}" if did is not None else "")
             )
-            if kind == "resp":
-                if not st["done"]:
-                    has_uncompleted_resp = True
-                    if st["overdue"] and dnm and dnm not in overdue_resp:
-                        overdue_resp.append(dnm)
-            else:
-                if not st["done"] and st["overdue"] and dnm and dnm not in coop_lag_depts:
-                    coop_lag_depts.append(dnm)
+            if not st["done"]:
+                has_uncompleted_resp = True
+                if st["overdue"] and dnm and dnm not in overdue_resp:
+                    overdue_resp.append(dnm)
         overdue = bool(
             len(overdue_resp) > 0
             or (has_uncompleted_resp and t_dl and _safe_date(t_dl) and t_dl < today_s)
@@ -82,13 +97,12 @@ def evaluate_task_state(
         return {
             "done": False,
             "overdue": overdue,
-            "coop_lag": bool(coop_lag_depts),
+            "coop_lag": False,
             "overdue_resp_depts": overdue_resp,
-            "coop_lag_depts": coop_lag_depts,
+            "coop_lag_depts": [],
         }
 
     overdue_resp = _jload_list(task.get("overdue_resp_depts"))
-    coop_lag_depts = _jload_list(task.get("coop_lag_depts"))
     overdue = bool(
         len(overdue_resp) > 0
         or (t_dl and _safe_date(t_dl) and t_dl < today_s)
@@ -96,9 +110,9 @@ def evaluate_task_state(
     return {
         "done": False,
         "overdue": overdue,
-        "coop_lag": bool(coop_lag_depts),
+        "coop_lag": False,
         "overdue_resp_depts": overdue_resp,
-        "coop_lag_depts": coop_lag_depts,
+        "coop_lag_depts": [],
     }
 
 ROLE_LABELS: dict[str, str] = {
@@ -179,7 +193,7 @@ def compute_held_detail(
             else "待四档评定" if stg == "completion"
             else "变更审批中" if stg == "change"
             else "考核审批中" if stg == "assess"
-            else "风险升级呈报中" if stg == "report" and role_code == "issue_leader"
+            else "待下达领导审批" if stg == "report" and role_code == "issue_leader"
             else "填报审核中"
         )
         act_lbl = STEP_ACTION_LABELS.get((stg, sg), lbl)
@@ -221,7 +235,8 @@ def compute_held_detail(
             )
 
     if task["stage"] == "pending_accept":
-        returned_lines = [l for l in lines if l["line_status"] == "returned_inspector"]
+        resp_lines = [l for l in lines if str(l.get("kind") or "resp") == "resp"]
+        returned_lines = [l for l in resp_lines if l["line_status"] == "returned_inspector"]
         if returned_lines:
             insp_holders = list(dict.fromkeys(
                 ([task.get("created_by")] if task.get("created_by") else [])
@@ -245,7 +260,7 @@ def compute_held_detail(
         assign_holders: list[str] = []
         assign_roles: list[str] = []
         plan_holders: list[str] = []
-        for l in lines:
+        for l in resp_lines:
             if l["line_status"] == "pending_assign":
                 if l.get("dept_head"):
                     u, r_code = l["dept_head"], "dept_head"
@@ -303,7 +318,7 @@ def compute_held_detail(
                     "is_me": bool(caller and caller in plan_holders),
                 },
             )
-        lbl = "待汇总终审" if (lines and all(l["line_status"] == "branch_approved" for l in lines)) else "待承接"
+        lbl = "待汇总终审" if (resp_lines and all(l["line_status"] == "branch_approved" for l in resp_lines)) else "待承接"
         return (
             None,
             lbl,
@@ -323,7 +338,7 @@ def compute_held_detail(
         holders: list[str] = []
         for rp in open_reps:
             ln = line_map.get(rp["dept_id"])
-            if ln and ln["line_status"] != "active":
+            if ln and (ln.get("kind") == "coop" or ln["line_status"] != "active"):
                 continue
             u = (ln["executor"] if ln else None) or task.get("executor")
             if u and u not in holders:
@@ -560,9 +575,60 @@ def build_my_actions(
             **extra,
         }
 
-    # 1. 承接阶段：错派退回专责重派（returned_reassign）、指派执行人（assign）与确认完成标准（plan）
+    # 0.5 配合支线极简闭环（不区分主任务 pending_accept / active，只要未归档且未知晓即允许指派或点已知晓）
+    if task["stage"] != "archived":
+        for dl in dept_lines:
+            if dl.get("kind") != "coop":
+                continue
+            did = dl["dept_id"]
+            if dl["line_status"] == "returned_inspector" and is_inspector:
+                actions.append(
+                    _base_item(
+                        "returned_reassign",
+                        dept_id=did,
+                        dept_name=dl["dept_name"],
+                        branch_kind="coop",
+                        bounced_comment=dl.get("bounced_comment") or "",
+                        bounced_by=dl.get("bounced_by") or "",
+                        bounced_at=dl.get("bounced_at") or "",
+                    )
+                )
+            elif dl["line_status"] == "pending_assign" and (
+                caller in (dl.get("dept_head"), dl.get("dept_admin")) or did in dept_roles_me
+            ):
+                actions.append(
+                    _base_item(
+                        "assign",
+                        dept_id=did,
+                        dept_name=dl["dept_name"],
+                        branch_kind="coop",
+                        prefill_executor=dl.get("executor") or "",
+                        prefill_dept_head=dl.get("dept_head") or "",
+                    )
+                )
+            elif dl["line_status"] == "pending_ack" and (
+                dl.get("executor") == caller
+                or caller in (dl.get("dept_head"), dl.get("dept_admin"))
+                or did in dept_roles_me
+            ):
+                ex_u = str(dl.get("executor") or "")
+                actions.append(
+                    _base_item(
+                        "coop_ack",
+                        dept_id=did,
+                        dept_name=dl["dept_name"],
+                        branch_kind="coop",
+                        is_proxy=bool(ex_u and ex_u != caller),
+                        executor=ex_u,
+                        executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
+                    )
+                )
+
+    # 1. 主办支线承接阶段：错派退回专责重派（returned_reassign）、指派执行人（assign）与确认完成标准（plan）
     if task["stage"] == "pending_accept":
         for dl in dept_lines:
+            if dl.get("kind") == "coop":
+                continue
             did = dl["dept_id"]
             if dl["line_status"] == "returned_inspector" and is_inspector:
                 actions.append(
@@ -613,11 +679,11 @@ def build_my_actions(
                     )
                 )
 
-    # 2. 推进阶段：常态随时填报（report）与流转中撤回重填（withdraw_report，含部门管理员/负责人代办补位）
+    # 2. 推进阶段：仅主办支线走常态随时填报（report）与流转中撤回重填（withdraw_report）
     if task["stage"] == "active":
         today_d = today_cn()
         for dl in dept_lines:
-            if dl["line_status"] != "active":
+            if dl.get("kind") == "coop" or dl["line_status"] != "active":
                 continue
             flow_rep = dl.get("flow_report") or next(
                 (rp for rp in (dl.get("open_reports") or []) if rp.get("status") == "flow"),

@@ -22,7 +22,7 @@ import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from '../task/CustomFieldsGrid.jsx';
 
 export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport }) {
-    const { cats, depts, defaultIssueLeaders, dictItems, personList, reload } = useSupData();
+    const { cats, depts, dictItems, personList, reload } = useSupData();
     const toast = useToast();
     const confirm = useConfirm();
 
@@ -49,15 +49,8 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const [coopIds, setCoopIds] = useState([]);
     const [branchConfigs, setBranchConfigs] = useState({});
     const [showAdvancedPrefill, setShowAdvancedPrefill] = useState(false);
-    const [issueLeaders, setIssueLeaders] = useState(() => defaultIssueLeaders || []);
-    const [issueCustom, setIssueCustom] = useState(false);
+    const [issueLeaders, setIssueLeaders] = useState([]);
     const [extra, setExtra] = useState({});
-
-    useEffect(() => {
-        if (!issueCustom && Array.isArray(defaultIssueLeaders) && defaultIssueLeaders.length > 0 && issueLeaders.length === 0) {
-            setIssueLeaders([...defaultIssueLeaders]);
-        }
-    }, [defaultIssueLeaders, issueCustom, issueLeaders.length]);
 
     const activeCat = useMemo(
         () => enabledCats.find((c) => String(c.id) === String(categoryId)) || enabledCats[0] || {},
@@ -74,17 +67,19 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
         return m;
     }, [enabledDepts]);
 
-    const getDefaultLeaders = (did) => {
+    const getDefaultLeaders = (did, curIssueLeaders = issueLeaders) => {
         const ldr = deptsById[did]?.roles?.leader;
-        return ldr ? [ldr] : [];
+        const ilSet = new Set(curIssueLeaders || []);
+        return ldr && !ilSet.has(ldr) ? [ldr] : [];
     };
 
-    const ensureBranchCfg = (prevMap, did) => {
+    const ensureBranchCfg = (prevMap, did, curIssueLeaders = issueLeaders) => {
         if (prevMap[did]) return prevMap;
         return {
             ...prevMap,
             [did]: {
-                lead_leaders: getDefaultLeaders(did),
+                lead_leaders: getDefaultLeaders(did, curIssueLeaders),
+                lead_custom: false,
                 executor: '',
                 deadline: '',
                 freq: defaultFreq,
@@ -100,6 +95,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
             [did]: {
                 ...(prev[did] || {
                     lead_leaders: getDefaultLeaders(did),
+                    lead_custom: false,
                     executor: '',
                     deadline: '',
                     freq: defaultFreq,
@@ -108,6 +104,31 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 ...patch,
             },
         }));
+    };
+
+    const handleIssueLeadersChange = (nextIlsRaw) => {
+        const nextIls = nextIlsRaw || [];
+        const ilSet = new Set(nextIls);
+        setIssueLeaders(nextIls);
+        setDirty(true);
+        setBranchConfigs((prev) => {
+            const next = { ...prev };
+            for (const did of respIds) {
+                const curCfg = next[did];
+                if (!curCfg) continue;
+                const filtered = (curCfg.lead_leaders || []).filter((u) => !ilSet.has(u));
+                if (!curCfg.lead_custom && filtered.length === 0) {
+                    const ldr = deptsById[did]?.roles?.leader;
+                    next[did] = {
+                        ...curCfg,
+                        lead_leaders: ldr && !ilSet.has(ldr) ? [ldr] : [],
+                    };
+                } else if (filtered.length !== (curCfg.lead_leaders || []).length) {
+                    next[did] = { ...curCfg, lead_leaders: filtered };
+                }
+            }
+            return next;
+        });
     };
 
     const branchLeadersMap = useMemo(() => {
@@ -166,6 +187,10 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
             toast?.('请填写任务内容', 'danger');
             return;
         }
+        if (catFields.issue_leader !== false && (!issueLeaders || issueLeaders.length === 0)) {
+            toast?.('请选择任务下达领导', 'danger');
+            return;
+        }
         if (respIds.length === 0) {
             toast?.('请至少选择一个主办部门', 'danger');
             return;
@@ -179,8 +204,19 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
 
         const branchConfigsPayload = {};
         const branchLeadersPayload = {};
-        const buildSpec = (did) => {
+        const buildSpec = (did, isResp) => {
             const cfg = branchConfigs[did] || {};
+            if (!isResp) {
+                branchLeadersPayload[String(did)] = [];
+                branchConfigsPayload[String(did)] = {
+                    lead_leaders: [],
+                    executor: cfg.executor || '',
+                };
+                return {
+                    dept_id: did,
+                    ...(cfg.executor ? { executor: cfg.executor } : {}),
+                };
+            }
             const leadList =
                 catFields.lead_leader !== false
                     ? (cfg.lead_leaders !== undefined ? cfg.lead_leaders : getDefaultLeaders(did))
@@ -205,8 +241,8 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
             };
         };
 
-        const respSpecs = respIds.map((did) => buildSpec(did));
-        const coopSpecs = coopIds.map((did) => buildSpec(did));
+        const respSpecs = respIds.map((did) => buildSpec(did, true));
+        const coopSpecs = coopIds.map((did) => buildSpec(did, false));
 
         setBusy(true);
         try {
@@ -322,53 +358,55 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 </div>
 
                 {catFields.l1_l2_l3 !== false ? (
-                    <div className="sup-kv-grid">
-                        <Field label="Ⅰ级分类">
-                            <Input
-                                list="sup-create-l1-list"
-                                value={l1}
-                                onChange={(e) => {
-                                    setL1(e.target.value);
-                                    setDirty(true);
-                                }}
-                                placeholder="选择或输入Ⅰ级分类"
-                                data-testid="sup-create-l1"
-                            />
-                            <datalist id="sup-create-l1-list">
-                                {l1Suggestions.map((s) => <option key={s} value={s} />)}
-                            </datalist>
-                        </Field>
-                        <Field label="Ⅱ级分类">
-                            <Input
-                                list="sup-create-l2-list"
-                                value={l2}
-                                onChange={(e) => {
-                                    setL2(e.target.value);
-                                    setDirty(true);
-                                }}
-                                placeholder="选择或输入Ⅱ级分类"
-                                data-testid="sup-create-l2"
-                            />
-                            <datalist id="sup-create-l2-list">
-                                {l2Suggestions.map((s) => <option key={s} value={s} />)}
-                            </datalist>
-                        </Field>
-                        <Field label="Ⅲ级分类（可选）">
-                            <Input
-                                list="sup-create-l3-list"
-                                value={l3}
-                                onChange={(e) => {
-                                    setL3(e.target.value);
-                                    setDirty(true);
-                                }}
-                                placeholder="选择或输入Ⅲ级分类"
-                                data-testid="sup-create-l3"
-                            />
-                            <datalist id="sup-create-l3-list">
-                                {l3Suggestions.map((s) => <option key={s} value={s} />)}
-                            </datalist>
-                        </Field>
-                    </div>
+                    <>
+                        <datalist id="sup-create-l1-list">
+                            {l1Suggestions.map((s) => <option key={s} value={s} />)}
+                        </datalist>
+                        <datalist id="sup-create-l2-list">
+                            {l2Suggestions.map((s) => <option key={s} value={s} />)}
+                        </datalist>
+                        <datalist id="sup-create-l3-list">
+                            {l3Suggestions.map((s) => <option key={s} value={s} />)}
+                        </datalist>
+                        <div className="sup-kv-grid">
+                            <Field label="Ⅰ级分类">
+                                <Input
+                                    list="sup-create-l1-list"
+                                    value={l1}
+                                    onChange={(e) => {
+                                        setL1(e.target.value);
+                                        setDirty(true);
+                                    }}
+                                    placeholder="选择或输入Ⅰ级分类"
+                                    data-testid="sup-create-l1"
+                                />
+                            </Field>
+                            <Field label="Ⅱ级分类">
+                                <Input
+                                    list="sup-create-l2-list"
+                                    value={l2}
+                                    onChange={(e) => {
+                                        setL2(e.target.value);
+                                        setDirty(true);
+                                    }}
+                                    placeholder="选择或输入Ⅱ级分类"
+                                    data-testid="sup-create-l2"
+                                />
+                            </Field>
+                            <Field label="Ⅲ级分类（可选）">
+                                <Input
+                                    list="sup-create-l3-list"
+                                    value={l3}
+                                    onChange={(e) => {
+                                        setL3(e.target.value);
+                                        setDirty(true);
+                                    }}
+                                    placeholder="选择或输入Ⅲ级分类"
+                                    data-testid="sup-create-l3"
+                                />
+                            </Field>
+                        </div>
+                    </>
                 ) : null}
 
                 <Field label="任务内容" required>
@@ -384,10 +422,23 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                     />
                 </Field>
 
-                <Field label="主办部门（选入后逐行一一对应本中心分管领导）" required>
+                {catFields.issue_leader !== false ? (
+                    <Field label="任务下达领导" required>
+                        <SerialLeaderPicker
+                            users={personList}
+                            value={issueLeaders}
+                            onChange={handleIssueLeadersChange}
+                            placeholder="手动选择任务下达领导"
+                            testId="sup-create-issue-leaders"
+                        />
+                    </Field>
+                ) : null}
+
+                <Field label="主办部门（选入后自动建议牵头领导，可留空或修改）" required>
                     <DeptLeaderListPicker
                         kindLabel="主办"
                         selectedIds={respIds}
+                        excludeUsers={issueLeaders}
                         depts={enabledDepts}
                         personList={personList}
                         branchLeaders={branchLeadersMap}
@@ -395,42 +446,25 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                         placeholder="点击下拉添加主办部门…"
                         onAddDept={addRespDept}
                         onRemoveDept={removeRespDept}
-                        onChangeLeaders={(did, v) => updateBranchCfg(did, { lead_leaders: v })}
+                        onChangeLeaders={(did, v) => updateBranchCfg(did, { lead_leaders: v, lead_custom: true })}
                         testIdPrefix="sup-create-resp"
                     />
                 </Field>
 
                 {catFields.coop_depts !== false ? (
-                    <Field label="配合部门（可选，选入后逐行一一对应本中心分管领导）">
+                    <Field label="配合部门（可选，仅下达配合人员知晓协同）">
                         <DeptLeaderListPicker
                             kindLabel="配合"
                             selectedIds={coopIds}
                             excludeIds={respIds}
                             depts={enabledDepts}
                             personList={personList}
-                            branchLeaders={branchLeadersMap}
-                            showLeader={catFields.lead_leader !== false}
+                            branchLeaders={{}}
+                            showLeader={false}
                             placeholder="可选添加配合部门…"
                             onAddDept={addCoopDept}
                             onRemoveDept={removeCoopDept}
-                            onChangeLeaders={(did, v) => updateBranchCfg(did, { lead_leaders: v })}
                             testIdPrefix="sup-create-coop"
-                        />
-                    </Field>
-                ) : null}
-
-                {catFields.issue_leader !== false ? (
-                    <Field label="任务下达领导（默认单位主要负责人，可修改）">
-                        <SerialLeaderPicker
-                            users={personList}
-                            value={issueLeaders}
-                            onChange={(v) => {
-                                setIssueCustom(true);
-                                setIssueLeaders(v);
-                                setDirty(true);
-                            }}
-                            placeholder="选择任务下达领导"
-                            testId="sup-create-issue-leaders"
                         />
                     </Field>
                 ) : null}
@@ -454,6 +488,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                             ? selectedBranches.map(({ did, tag }) => {
                                   const dName = deptsById[did]?.name || `#${did}`;
                                   const cfg = branchConfigs[did] || {};
+                                  const isCoopBranch = tag === '配合';
                                   return (
                                       <div key={`${tag}-${did}`} className="sup-branch-card">
                                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -461,7 +496,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                               <span style={{ fontWeight: 600 }}>{dName}</span>
                                           </div>
                                           <div className="sup-kv-grid">
-                                              <Field label="具体执行人（可选预填）">
+                                              <Field label={isCoopBranch ? '配合人员（可选预填）' : '具体执行人（可选预填）'}>
                                                   <PersonPicker
                                                       users={personList}
                                                       preferDeptName={dName}
@@ -471,22 +506,26 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                       testId={`sup-create-exec-${did}`}
                                                   />
                                               </Field>
-                                              <Field label="支线完成时限（可选）">
-                                                  <DatePickerCn
-                                                      value={cfg.deadline || ''}
-                                                      onChange={(v) => updateBranchCfg(did, { deadline: v })}
-                                                      testId={`sup-create-dl-${did}`}
-                                                  />
-                                              </Field>
-                                              <Field label="反馈频率">
-                                                  <Combobox
-                                                      value={cfg.freq || defaultFreq}
-                                                      onChange={(v) => updateBranchCfg(did, { freq: v })}
-                                                      options={FREQ_OPTIONS}
-                                                  />
-                                              </Field>
+                                              {!isCoopBranch ? (
+                                                  <>
+                                                      <Field label="支线完成时限（可选）">
+                                                          <DatePickerCn
+                                                              value={cfg.deadline || ''}
+                                                              onChange={(v) => updateBranchCfg(did, { deadline: v })}
+                                                              testId={`sup-create-dl-${did}`}
+                                                          />
+                                                      </Field>
+                                                      <Field label="反馈频率">
+                                                          <Combobox
+                                                              value={cfg.freq || defaultFreq}
+                                                              onChange={(v) => updateBranchCfg(did, { freq: v })}
+                                                              options={FREQ_OPTIONS}
+                                                          />
+                                                      </Field>
+                                                  </>
+                                              ) : null}
                                           </div>
-                                          {catFields.standard !== false ? (
+                                          {!isCoopBranch && catFields.standard !== false ? (
                                               <Field label="本支线完成标准（可选预填）">
                                                   <Textarea
                                                       rows={2}

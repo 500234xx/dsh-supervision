@@ -12,7 +12,9 @@ function describeTodoMeta(item) {
     else if (item.branch_kind === 'coop') parts.push({ tag: '配合' });
 
     if (item.kind === 'branch_assign') {
-        parts.push({ text: '承接指派执行人' });
+        parts.push({ text: item.branch_kind === 'coop' ? '指派配合人员' : '承接指派执行人' });
+    } else if (item.kind === 'coop_ack') {
+        parts.push({ text: '配合事项待知晓' });
     } else if (item.kind === 'branch_plan') {
         parts.push({ text: item.deadline ? `确认完成标准 · 时限 ${item.deadline}` : '确认完成标准' });
     } else if (item.kind === 'branch_returned') {
@@ -45,6 +47,7 @@ function actionLabelFor(item) {
     if (item.kind === 'completion_approve' && item.score_required) return '评定';
     if (item.kind && item.kind.endsWith('_approve')) return '签批';
     if (item.kind === 'branch_assign') return '指派';
+    if (item.kind === 'coop_ack') return '已知晓';
     if (item.kind === 'branch_plan') return '确认完成标准';
     if (item.kind === 'branch_returned') return '改派部门';
     if (item.kind === 'report_fill') return '填报进展';
@@ -53,7 +56,15 @@ function actionLabelFor(item) {
     return '处理';
 }
 
-export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
+export function TodoGroup({
+    title,
+    items,
+    onItemClick,
+    onQuickAck,
+    ackingId,
+    onQuickCoopAck,
+    ackingCoopKey,
+}) {
     if (!items || items.length === 0) return null;
 
     return (
@@ -129,6 +140,25 @@ export function TodoGroup({ title, items, onItemClick, onQuickAck, ackingId }) {
                                             onClick={() => onQuickAck(item.directive_id)}
                                         >
                                             知晓
+                                        </Button>
+                                    </div>
+                                ) : item.kind === 'coop_ack' && onQuickCoopAck ? (
+                                    <div style={{ display: 'flex', gap: 8 }}>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onItemClick(item)}
+                                        >
+                                            查看
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            busy={ackingCoopKey === `${item.task_id}-${item.dept_id}`}
+                                            data-testid={`sup-coop-ack-quick-${item.task_id}-${item.dept_id}`}
+                                            onClick={() => onQuickCoopAck(item.task_id, item.dept_id)}
+                                        >
+                                            已知晓
                                         </Button>
                                     </div>
                                 ) : (

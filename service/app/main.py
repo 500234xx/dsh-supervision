@@ -1,6 +1,6 @@
-"""重点工作督办 2.1 场景后端入口：路由装配与启动生命周期。
+"""重点工作督办 2.2 场景后端入口：路由装配与启动生命周期。
 
-本服务与平台底座（「渝电小信」deploy/platform）平级独立运行：
+本服务与平台底座（deploy/platform）平级独立运行：
 - 浏览器经 Hub/Platform 反代共享统一会话；
 - 实例内侧栏徽标（SideBadge）经只读代理持 JUPYTERHUB_API_TOKEN 自证；
 - 智能抽取、相似推荐、填报质检、驾驶舱问答与月报起草直连模型网关，严格执行 Fail-Loud；
@@ -25,16 +25,14 @@ from app.auth_org import (
     _DIR_CACHE,
     _browser_user,
     admin_create_dept,
-    admin_delete_member,
     admin_directory,
+    admin_get_dept_aliases,
     admin_list_members,
     admin_members_import,
     admin_members_template,
-    admin_set_access_policy,
+    admin_put_dept_aliases,
     admin_set_dept_roles,
     admin_set_inspectors,
-    admin_set_leader_policy,
-    admin_set_principal,
     admin_set_qc_policy,
     admin_set_sup_admins,
     admin_set_user_dept,
@@ -100,6 +98,7 @@ from app.tasks_flow import (
     sup_attachment_serve,
     sup_batch_delete_tasks,
     sup_branch_assign,
+    sup_branch_coop_ack,
     sup_branch_plan,
     sup_branch_return_inspector,
     sup_branch_transfer_dept,
@@ -127,6 +126,7 @@ from app.tasks_flow import (
     sup_task_detail,
     sup_tasks,
     sup_todos,
+    sup_todos_batch_handle,
     sup_update_task,
 )
 
@@ -147,16 +147,14 @@ def _register_routes() -> None:
         ("/api/admin/members/import", admin_members_import, ["POST"]),
         ("/api/admin/members", admin_list_members, ["GET"]),
         ("/api/admin/members/{username}", admin_upsert_member, ["PUT"]),
-        ("/api/admin/members/{username}", admin_delete_member, ["DELETE"]),
-        ("/api/admin/org/access-policy", admin_set_access_policy, ["PUT"]),
         ("/api/admin/org/admins", admin_set_sup_admins, ["PUT"]),
         ("/api/admin/departments", admin_create_dept, ["POST"]),
         ("/api/admin/departments/{dept_id}", admin_update_dept, ["PATCH"]),
         ("/api/admin/users/{username}/department", admin_set_user_dept, ["PUT"]),
         ("/api/admin/departments/{dept_id}/roles", admin_set_dept_roles, ["PUT"]),
-        ("/api/admin/org/principal", admin_set_principal, ["PUT"]),
-        ("/api/admin/org/leader-policy", admin_set_leader_policy, ["PUT"]),
         ("/api/admin/org/qc-policy", admin_set_qc_policy, ["PUT"]),
+        ("/api/admin/org/dept-aliases", admin_get_dept_aliases, ["GET"]),
+        ("/api/admin/org/dept-aliases", admin_put_dept_aliases, ["PUT"]),
         ("/api/admin/org/inspectors", admin_set_inspectors, ["PUT"]),
         # 5 大预置任务类别 + 自定义类别 + 一二级分类标准词库（静态路由先于参数路由）
         ("/api/supervision/categories", sup_categories, ["GET"]),
@@ -178,6 +176,7 @@ def _register_routes() -> None:
         ("/api/supervision/tasks/{task_id}", sup_update_task, ["PATCH"]),
         ("/api/supervision/tasks/{task_id}", sup_delete_task, ["DELETE"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/assign", sup_branch_assign, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/coop-ack", sup_branch_coop_ack, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/return-inspector", sup_branch_return_inspector, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/transfer-dept", sup_branch_transfer_dept, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/plan", sup_branch_plan, ["POST"]),
@@ -198,6 +197,7 @@ def _register_routes() -> None:
         ("/api/supervision/steps/batch-approve", sup_step_batch_approve, ["POST"]),
         ("/api/supervision/steps/{step_id}", sup_step_act, ["POST"]),
         ("/api/supervision/todos", sup_todos, ["GET"]),
+        ("/api/supervision/todos/batch-handle", sup_todos_batch_handle, ["POST"]),
         # 两级高交互驾驶舱与导出
         ("/api/supervision/cockpit/dataset", sup_cockpit_dataset, ["GET"]),
         ("/api/supervision/cockpit/qa", sup_cockpit_qa, ["POST"]),

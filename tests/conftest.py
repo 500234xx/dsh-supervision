@@ -86,7 +86,7 @@ def stack(request):
             "DSH_INSTANCE_CPU_LIMIT": "1.5",
             "DSH_INSTANCE_MEM_LIMIT": "3g",
             "DSH_SPAWN_HTTP_TIMEOUT": "600",
-            "DSH_PRODUCT_NAME": os.environ.get("DSH_PRODUCT_NAME", "渝电小信"),
+            "DSH_PRODUCT_NAME": os.environ.get("DSH_PRODUCT_NAME", "重点工作督办"),
             "DSH_LLM_GATEWAY_URL": "http://model-gateway:4000/v1",
             "DSH_PLATFORM_API_TOKEN": "e2e-platform-token",
             "DSH_PLATFORM_SECRET": "e2e-platform-secret",

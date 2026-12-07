@@ -1,4 +1,4 @@
-"""重点工作督办 2.2.0 全栈一体包发布脚本：先执行底座 7 项离线兼容性预检，再将 dsh-web-supervision-*.tgz 发布至底座能力目录，
+"""重点工作督办 2.2.1 全栈一体包发布脚本：先执行底座 7 项离线兼容性预检，再将 dsh-web-supervision-*.tgz 发布至底座能力目录，
 并按人员授权（assigned）授予信通分公司代表账号可用（默认启用），保留外部测试账号（waibuce / zhoumin）403 隔离边界。
 
 用法：python3 tools/demo-toolbox-publish.py [ORIGIN] [tgz目录]

@@ -10,12 +10,19 @@
 
 import asyncio
 import datetime
+import sys
+from pathlib import Path
 from unittest.mock import patch
 
 from sqlalchemy import text
 
-from app import auth_org, categories, cockpit, db, reports, tasks_flow
-from tests.unit.test_v27_leader_hierarchy import _FakeReq, _make_v27_engine, _patch_all
+REPO_ROOT = Path(__file__).resolve().parents[2]
+for p in (str(REPO_ROOT / "service"), str(REPO_ROOT)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from app import auth_org, categories, cockpit, db, reports, tasks_flow  # noqa: E402
+from tests.unit.test_v27_leader_hierarchy import _FakeReq, _make_v27_engine, _patch_all  # noqa: E402
 
 
 def _upgrade_v28_cols(eng):
@@ -57,6 +64,7 @@ def test_per_center_1to1_leaders_independent_approval_and_cycle_push():
                         json_body={
                             "category_id": zyh_id,
                             "title": "双中心协同攻坚电网模型治理",
+                            "issue_leaders": ["zhangjinming"],
                             "resp_dept_ids": [10, 20],
                             "branch_leaders": {
                                 "10": ["tangweizhong"],
@@ -200,12 +208,12 @@ def test_dept_admin_non_approval_parity_qc_policy_and_batch_delete():
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             t1 = asyncio.run(
                 tasks_flow.sup_create_task(
-                    _FakeReq(json_body={"category_id": zyh_id, "title": "测试部门管理员代办任务", "resp_dept_ids": [10]})
+                    _FakeReq(json_body={"category_id": zyh_id, "title": "测试部门管理员代办任务", "issue_leaders": ["zhangjinming"], "resp_dept_ids": [10]})
                 )
             )["id"]
             t2 = asyncio.run(
                 tasks_flow.sup_create_task(
-                    _FakeReq(json_body={"category_id": zyh_id, "title": "待清理的历史测试任务", "resp_dept_ids": [20]})
+                    _FakeReq(json_body={"category_id": zyh_id, "title": "待清理的历史测试任务", "issue_leaders": ["zhangjinming"], "resp_dept_ids": [20]})
                 )
             )["id"]
 

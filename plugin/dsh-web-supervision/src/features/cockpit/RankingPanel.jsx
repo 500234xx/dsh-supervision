@@ -1,4 +1,4 @@
-// 履约排行面板：大领导支持「按牵头领导 | 按承办部门」双维问责排行与逐级下钻（牵头领导 → 承办部门 → 执行人），内聚「主办履约 | 配合协同」物理分账
+// 履约排行面板：默认按部门中心履约排行，支持切换「按部门中心 | 按牵头领导」与逐级下钻（牵头领导 → 部门中心 → 执行人）
 import React, { useMemo } from 'react';
 import { Button, EmptyState, Segmented, StatusDot } from '@dsh-web/ui';
 import { uName } from '../../lib/helpers.js';
@@ -40,16 +40,7 @@ export function RankingPanel({
             ? 'exec'
             : canSwitchDim && rankDim === 'leader' && !drillLeader
               ? 'leader'
-              : canSwitchDim && rankDim === 'unit' && !drillLeader
-                ? 'unit'
-                : 'dept';
-
-    const hasUnitTags = useMemo(() => {
-        if ((depts || []).some((d) => Boolean(d.unit_tag))) return true;
-        return (tasks || []).some((t) =>
-            [...(t.resp_branches || []), ...(t.coop_branches || [])].some((b) => Boolean(b.unit_tag)),
-        );
-    }, [depts, tasks]);
+              : 'dept';
 
     const rows = useMemo(() => {
         if (effectiveMode === 'exec') {
@@ -93,9 +84,28 @@ export function RankingPanel({
                 const tOver = roleMode === 'coop'
                     ? (t.coop_branches || []).some((b) => !isBranchDone(b, tDone) && b.overdue)
                     : isTaskRespOverdue(t, today);
-                const lls = roleMode === 'coop'
-                    ? (t.coop_lead_leaders || [])
-                    : (t.lead_leaders?.length ? t.lead_leaders : ['__unassigned__']);
+                const brs = roleMode === 'coop' ? (t.coop_branches || []) : (t.resp_branches || []);
+                const effSet = new Set();
+                if (roleMode === 'coop') {
+                    for (const u of t.coop_lead_leaders || []) {
+                        if (u) effSet.add(u);
+                    }
+                } else {
+                    for (const b of brs) {
+                        const bls = (b.effective_leaders && b.effective_leaders.length > 0)
+                            ? b.effective_leaders
+                            : (b.lead_leaders && b.lead_leaders.length > 0 ? b.lead_leaders : (t.issue_leaders || []));
+                        for (const u of bls) {
+                            if (u) effSet.add(u);
+                        }
+                    }
+                    if (effSet.size === 0) {
+                        for (const u of (t.effective_leaders?.length ? t.effective_leaders : (t.lead_leaders?.length ? t.lead_leaders : (t.issue_leaders || [])))) {
+                            if (u) effSet.add(u);
+                        }
+                    }
+                }
+                const lls = effSet.size > 0 ? [...effSet] : ['__unassigned__'];
                 for (const u of lls) {
                     if (!byLdr.has(u)) {
                         byLdr.set(u, {
@@ -119,49 +129,11 @@ export function RankingPanel({
                 .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
         }
 
-        if (effectiveMode === 'unit') {
-            const byUnit = new Map();
-            for (const t of tasks) {
-                const tDone = isTaskEffectivelyDone(t);
-                const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
-                if (brs.length === 0) {
-                    if (roleMode !== 'resp') continue;
-                    const uk = '待分配归口';
-                    if (!byUnit.has(uk)) byUnit.set(uk, { key: uk, name: uk, done: 0, normal: 0, overdue: 0, total: 0 });
-                    const rec = byUnit.get(uk);
-                    rec.total += 1;
-                    if (tDone) rec.done += 1;
-                    else if (isTaskRespOverdue(t, today)) rec.overdue += 1;
-                    else rec.normal += 1;
-                    continue;
-                }
-                const seenUnits = new Set();
-                let unitOver = false;
-                for (const b of brs) {
-                    const uk = b.unit_tag || (b.dept_name === '待分配归口' || Number(b.dept_id) === 0 ? '待分配归口' : '本单位');
-                    seenUnits.add(uk);
-                    if (!isBranchDone(b, tDone) && b.overdue) unitOver = true;
-                }
-                for (const uk of seenUnits) {
-                    if (!byUnit.has(uk)) byUnit.set(uk, { key: uk, name: uk, done: 0, normal: 0, overdue: 0, total: 0 });
-                    const rec = byUnit.get(uk);
-                    rec.total += 1;
-                    if (tDone) rec.done += 1;
-                    else if (unitOver) rec.overdue += 1;
-                    else rec.normal += 1;
-                }
-            }
-            return [...byUnit.values()]
-                .filter((r) => r.total > 0)
-                .sort((a, b) => (a.key === '待分配归口' ? 1 : 0) - (b.key === '待分配归口' ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
-        }
-
         const byDept = new Map();
         for (const d of depts) {
             byDept.set(d.id, {
                 key: d.id,
                 name: d.name,
-                unit_tag: d.unit_tag || '',
                 done: 0,
                 normal: 0,
                 overdue: 0,
@@ -175,7 +147,7 @@ export function RankingPanel({
             if (respBrs.length === 0 && coopBrs.length === 0) {
                 if (roleMode !== 'resp' || drillLeader || restrictToDepts) continue;
                 if (!byDept.has(0)) {
-                    byDept.set(0, { key: 0, name: '待分配归口', unit_tag: '', done: 0, normal: 0, overdue: 0, total: 0 });
+                    byDept.set(0, { key: 0, name: '待分配归口', done: 0, normal: 0, overdue: 0, total: 0 });
                 }
                 const rec0 = byDept.get(0);
                 rec0.total += 1;
@@ -186,7 +158,10 @@ export function RankingPanel({
             }
             const brs = roleMode === 'coop' ? coopBrs : respBrs;
             for (const b of brs) {
-                if (drillLeader && !(b.lead_leaders || []).includes(drillLeader)) {
+                const effBrsLdrs = b.effective_leaders?.length
+                    ? b.effective_leaders
+                    : (b.lead_leaders?.length ? b.lead_leaders : (t.issue_leaders || []));
+                if (drillLeader && !effBrsLdrs.includes(drillLeader)) {
                     continue;
                 }
                 const did = Number(b.dept_id || 0);
@@ -195,7 +170,6 @@ export function RankingPanel({
                     byDept.set(did, {
                         key: did,
                         name: b.dept_name || '待分配归口',
-                        unit_tag: b.unit_tag || '',
                         done: 0,
                         normal: 0,
                         overdue: 0,
@@ -254,9 +228,8 @@ export function RankingPanel({
                     ) : canSwitchDim && onRankDimChange ? (
                         <Segmented
                             items={[
+                                { value: 'dept', label: '按部门中心' },
                                 { value: 'leader', label: '按牵头领导' },
-                                { value: 'dept', label: '按归口部门' },
-                                ...(hasUnitTags ? [{ value: 'unit', label: '按所属单位' }] : []),
                             ]}
                             value={rankDim}
                             onChange={onRankDimChange}
@@ -264,7 +237,7 @@ export function RankingPanel({
                         />
                     ) : (
                         <span className="sup-panel__title">
-                            {scopeDeptId ? '归口部门执行人承接分布' : '归口部门履约排行'}
+                            {scopeDeptId ? '部门中心执行人承接分布' : '部门中心履约排行'}
                         </span>
                     )}
                 </div>
@@ -349,7 +322,7 @@ export function RankingPanel({
                             >
                                 <span
                                     className="sup-rank-row__name"
-                                    title={r.unit_tag && r.unit_tag !== r.name ? `${r.unit_tag} · ${r.name}` : r.name}
+                                    title={r.name}
                                 >
                                     {r.name}
                                 </span>
