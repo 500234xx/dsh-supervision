@@ -35,6 +35,7 @@ from app.db import (
     _jload_list,
     _now_iso,
     engine,
+    http_get,
     signer,
 )
 
@@ -204,7 +205,7 @@ def _ensure_dept_extra_cols(conn) -> set[str]:
 def _user_for_token(token: str) -> str | None:
     """用调用方的令牌问 hub 它是谁的；无效返回 None。"""
     try:
-        r = httpx.get(
+        r = http_get(
             f"{HUB_API}/user",
             headers={"Authorization": f"token {token}"},
             timeout=10,
@@ -385,7 +386,7 @@ def _identify(request: Request):
 
 
 def _hub_get(path: str) -> httpx.Response:
-    return httpx.get(
+    return http_get(
         f"{HUB_API}{path}",
         headers={"Authorization": f"token {SERVICE_TOKEN}"},
         timeout=10,
@@ -425,7 +426,7 @@ def _platform_directory(force: bool = False) -> dict | None:
             return None
     app_slug = (os.environ.get("DSH_APP_NAME") or "dsh-web-supervision").strip() or "dsh-web-supervision"
     try:
-        r = httpx.get(
+        r = http_get(
             f"{PLATFORM_INTERNAL_URL}/api/idp/directory",
             params={"app": app_slug, "authorized_only": "1"},
             headers={"Authorization": f"token {SERVICE_TOKEN}"},
@@ -535,7 +536,7 @@ def _is_admin(username: str) -> bool:
         return cached[1]
     u = urllib.parse.quote(username, safe="")
     try:
-        r = httpx.get(
+        r = http_get(
             f"{PLATFORM_INTERNAL_URL}/api/idp/user_groups/{u}",
             headers={"Authorization": f"token {SERVICE_TOKEN}"},
             timeout=5,

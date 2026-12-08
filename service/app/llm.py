@@ -14,6 +14,8 @@ import re
 
 import httpx
 
+from app.db import http_post
+
 
 class LLMServiceError(Exception):
     """大模型调用或结构化输出解析异常（Fail-Loud）。"""
@@ -133,14 +135,14 @@ def call_gateway_text(
             else base_json
         )
         try:
-            r = httpx.post(
+            r = http_post(
                 f"{gw_url}/chat/completions",
                 headers={"authorization": f"Bearer {gw_key}"},
                 json=req_json,
                 timeout=eff_timeout,
             )
             if reasoning_effort and _is_reasoning_effort_unsupported(r):
-                r = httpx.post(
+                r = http_post(
                     f"{gw_url}/chat/completions",
                     headers={"authorization": f"Bearer {gw_key}"},
                     json=base_json,

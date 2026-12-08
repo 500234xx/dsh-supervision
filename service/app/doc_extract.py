@@ -19,7 +19,7 @@ import re
 
 import httpx
 
-from app.db import PLATFORM_INTERNAL_URL
+from app.db import PLATFORM_INTERNAL_URL, http_post
 
 _DOC_EXTS = {".doc", ".docx", ".pdf", ".ofd", ".txt", ".md"}
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
@@ -140,7 +140,7 @@ def _extract_via_open_gateway(filename: str, data: bytes, *, open_url: str | Non
         "content_base64": base64.b64encode(data).decode("ascii"),
         "include_chunks": False,
     }
-    resp = httpx.post(
+    resp = http_post(
         f"{target_url}/doc/extract",
         headers=headers,
         json=payload,
@@ -202,7 +202,7 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
     convert_timeout = _env_timeout("DSH_DOC_CONVERT_TIMEOUT", 120.0)
     ocr_timeout = _env_timeout("DSH_VISION_OCR_TIMEOUT", 90.0)
 
-    conv_resp = httpx.post(
+    conv_resp = http_post(
         f"{target_url}/doc/convert",
         headers=headers,
         json={
@@ -213,7 +213,7 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
         timeout=convert_timeout,
     )
     if conv_resp.status_code == 422:
-        conv_resp = httpx.post(
+        conv_resp = http_post(
             f"{target_url}/doc/convert",
             headers=headers,
             json={
@@ -239,7 +239,7 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
 
     page_texts: list[str] = []
     for idx, page_b64 in enumerate(png_pages, start=1):
-        ocr_resp = httpx.post(
+        ocr_resp = http_post(
             f"{target_url}/vision/ocr",
             headers=headers,
             json={
@@ -250,7 +250,7 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
             timeout=ocr_timeout,
         )
         if ocr_resp.status_code == 422:
-            ocr_resp = httpx.post(
+            ocr_resp = http_post(
                 f"{target_url}/vision/ocr",
                 headers=headers,
                 json={"image_base64": page_b64},

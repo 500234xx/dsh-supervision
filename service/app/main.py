@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.ai_assist import (
     sup_branch_report_ai_draft,
@@ -65,7 +66,14 @@ from app.cockpit import (
     sup_export_tasks,
     sup_stats,
 )
-from app.db import CN_TZ, SERVICE_PATH, _AuthDenied, today_cn
+from app.db import (
+    CN_TZ,
+    SERVICE_PATH,
+    _AuthDenied,
+    _env_int,
+    close_shared_http_client,
+    today_cn,
+)
 from app.help_kb import sup_help_asset, sup_help_docs, sup_help_qa
 from app.mreports import (
     sup_mreport_detail,
@@ -374,9 +382,14 @@ async def _lifespan(_app: FastAPI):
     finally:
         if sch is not None:
             sch.shutdown(wait=False)
+        close_shared_http_client()
 
 
 app = FastAPI(title="dsh-web supervision", lifespan=_lifespan)
+app.add_middleware(
+    GZipMiddleware,
+    minimum_size=_env_int("DSH_SUP_GZIP_MIN_SIZE", 1024, minimum=1),
+)
 
 _AUDIT_SKIP_PATHS = frozenset(
     {

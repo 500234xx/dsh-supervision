@@ -4,6 +4,7 @@ import {
     Button,
     CollapseBox,
     Combobox,
+    copyToClipboard,
     DocumentSurface,
     Drawer,
     EmptyState,
@@ -964,12 +965,13 @@ export function MReportEditor({ reportId, me, onClose, onSavedList, onOpenTask }
         const text = Object.entries(sections)
             .map(([k, v]) => `【${k}】\n${v}`)
             .join('\n\n');
-        if (navigator.clipboard?.writeText) {
-            navigator.clipboard
-                .writeText(text)
-                .then(() => toast?.('已复制本地草稿全文至剪贴板'))
-                .catch(() => {});
-        }
+        copyToClipboard(text).then((ok) => {
+            if (ok) {
+                toast?.('已复制本地草稿全文至剪贴板');
+            } else {
+                toast?.('当前浏览器暂不支持自动复制，请手动全选复制', 'danger');
+            }
+        });
     };
 
     const stMeta = detail

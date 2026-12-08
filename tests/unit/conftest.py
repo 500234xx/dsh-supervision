@@ -193,7 +193,32 @@ def _ensure_fastapi():
                 return fn
             return _dec
 
+        def middleware(self, _kind: str):
+            def _dec(fn):
+                return fn
+            return _dec
+
+        def add_middleware(self, _middleware_cls, **_kw):
+            return None
+
+    class HTTPException(Exception):
+        def __init__(self, status_code: int = 500, detail=None):
+            self.status_code = status_code
+            self.detail = detail
+            super().__init__(str(detail))
+
+    starlette_mod = types.ModuleType("starlette")
+    starlette_mw = types.ModuleType("starlette.middleware")
+    starlette_gzip = types.ModuleType("starlette.middleware.gzip")
+
+    class GZipMiddleware:
+        def __init__(self, app, minimum_size: int = 1024, **_kw):
+            self.app = app
+            self.minimum_size = minimum_size
+
+    starlette_gzip.GZipMiddleware = GZipMiddleware
     mod.FastAPI = FastAPI
+    mod.HTTPException = HTTPException
     mod.Request = Request
     mod.Response = Response
     resp_mod.Response = Response
@@ -201,6 +226,9 @@ def _ensure_fastapi():
     resp_mod.RedirectResponse = RedirectResponse
     sys.modules["fastapi"] = mod
     sys.modules["fastapi.responses"] = resp_mod
+    sys.modules.setdefault("starlette", starlette_mod)
+    sys.modules.setdefault("starlette.middleware", starlette_mw)
+    sys.modules.setdefault("starlette.middleware.gzip", starlette_gzip)
 
 
 _DEAD_TEST_URL_PREFIXES = (
@@ -235,6 +263,18 @@ def _fast_fail_dead_test_sentinels() -> None:
 
     httpx.get = _wrapped_get
     httpx.post = _wrapped_post
+
+    client_cls = getattr(httpx, "Client", None)
+    if client_cls is not None and hasattr(client_cls, "request"):
+        orig_client_request = client_cls.request
+
+        def _wrapped_client_request(self, method, url, *args, **kwargs):
+            u = str(url)
+            if any(u.startswith(p) or u == p.rstrip("/") for p in _DEAD_TEST_URL_PREFIXES):
+                raise exc_cls(f"offline unit-test dead sentinel: {u}")
+            return orig_client_request(self, method, url, *args, **kwargs)
+
+        client_cls.request = _wrapped_client_request
 
 
 _ensure_itsdangerous()

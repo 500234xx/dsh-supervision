@@ -1,13 +1,28 @@
-"""督办场景共享配置、数据库引擎、固定任务编号生成器与 FastAPI 实例。"""
+"""督办场景共享配置、数据库引擎、固定任务编号生成器与共享 HTTP 连接池。"""
+
+from __future__ import annotations
 
 import datetime
 import json
 import os
 import secrets
+import threading
 from zoneinfo import ZoneInfo
 
+import httpx
 from itsdangerous import URLSafeTimedSerializer
 from sqlalchemy import create_engine, text
+
+
+def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        val = int(raw)
+    except ValueError:
+        return default
+    return max(minimum, val)
 
 
 CN_TZ = ZoneInfo("Asia/Shanghai")
@@ -54,10 +69,10 @@ signer = URLSafeTimedSerializer(
     salt="dsh-platform",
 )
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    connect_args=(
+_is_sqlite = DATABASE_URL.startswith("sqlite")
+_engine_kwargs: dict = {
+    "pool_pre_ping": True,
+    "connect_args": (
         {
             "options": "-c lock_timeout=10s"
                        " -c idle_in_transaction_session_timeout=30s"
@@ -65,7 +80,77 @@ engine = create_engine(
         if DATABASE_URL.startswith("postgresql")
         else {}
     ),
-)
+}
+if not _is_sqlite:
+    _engine_kwargs.update(
+        {
+            "pool_size": _env_int("DSH_SUP_DB_POOL_SIZE", 10, minimum=1),
+            "max_overflow": _env_int("DSH_SUP_DB_MAX_OVERFLOW", 20, minimum=0),
+            "pool_recycle": _env_int("DSH_SUP_DB_POOL_RECYCLE", 1800, minimum=1),
+            "pool_timeout": _env_int("DSH_SUP_DB_POOL_TIMEOUT", 30, minimum=1),
+        }
+    )
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
+
+_REAL_HTTPX_GET = getattr(httpx, "get", None)
+_REAL_HTTPX_POST = getattr(httpx, "post", None)
+_REAL_HTTPX_CLIENT = getattr(httpx, "Client", None)
+_HTTP_CLIENT_LOCK = threading.Lock()
+_SHARED_HTTP_CLIENT: httpx.Client | None = None
+
+
+def _get_shared_http_client() -> httpx.Client:
+    global _SHARED_HTTP_CLIENT
+    client = _SHARED_HTTP_CLIENT
+    if client is not None and not client.is_closed:
+        return client
+    with _HTTP_CLIENT_LOCK:
+        if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+            max_connections = _env_int("DSH_SUP_HTTP_MAX_CONNECTIONS", 80, minimum=1)
+            max_keepalive = min(
+                max_connections,
+                _env_int("DSH_SUP_HTTP_MAX_KEEPALIVE", 30, minimum=1),
+            )
+            _SHARED_HTTP_CLIENT = _REAL_HTTPX_CLIENT(
+                limits=httpx.Limits(
+                    max_connections=max_connections,
+                    max_keepalive_connections=max_keepalive,
+                )
+            )
+        return _SHARED_HTTP_CLIENT
+
+
+def close_shared_http_client() -> None:
+    """应用关闭时释放共享 httpx 连接池。"""
+    global _SHARED_HTTP_CLIENT
+    with _HTTP_CLIENT_LOCK:
+        client = _SHARED_HTTP_CLIENT
+        _SHARED_HTTP_CLIENT = None
+    if client is not None and not client.is_closed:
+        client.close()
+
+
+def http_get(url: str, **kwargs) -> httpx.Response:
+    """共享连接池 GET；若单测 monkeypatch 了 httpx.get/Client 或处于无 Client 协议桩环境，则自动透传。"""
+    if (
+        _REAL_HTTPX_CLIENT is None
+        or getattr(httpx, "get", None) is not _REAL_HTTPX_GET
+        or getattr(httpx, "Client", None) is not _REAL_HTTPX_CLIENT
+    ):
+        return httpx.get(url, **kwargs)
+    return _get_shared_http_client().get(url, **kwargs)
+
+
+def http_post(url: str, **kwargs) -> httpx.Response:
+    """共享连接池 POST；若单测 monkeypatch 了 httpx.post/Client 或处于无 Client 协议桩环境，则自动透传。"""
+    if (
+        _REAL_HTTPX_CLIENT is None
+        or getattr(httpx, "post", None) is not _REAL_HTTPX_POST
+        or getattr(httpx, "Client", None) is not _REAL_HTTPX_CLIENT
+    ):
+        return httpx.post(url, **kwargs)
+    return _get_shared_http_client().post(url, **kwargs)
 
 HUB_ADMIN_ROLE = "platform-admin"
 

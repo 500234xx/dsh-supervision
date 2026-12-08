@@ -463,3 +463,46 @@ def test_responsive_1280_layout_and_nowrap_action_guards():
     assert "sup-metrics-cockpit" in ck_jsx
     assert "sup-toolbar__actions" in toolbar_jsx
 
+
+def test_http_pool_env_config_monkeypatch_passthrough_and_gzip(monkeypatch):
+    """验证共享 httpx.Client 连接池、环境变量解析、单测 monkeypatch 透传与 GZipMiddleware 挂载。"""
+    import httpx
+    from starlette.middleware.gzip import GZipMiddleware
+
+    from app import db, main
+
+    monkeypatch.setenv("DSH_SUP_DB_POOL_SIZE", "16")
+    assert db._env_int("DSH_SUP_DB_POOL_SIZE", 10, minimum=1) == 16
+    monkeypatch.setenv("DSH_SUP_DB_POOL_SIZE", "not-a-number")
+    assert db._env_int("DSH_SUP_DB_POOL_SIZE", 10, minimum=1) == 10
+    monkeypatch.setenv("DSH_SUP_DB_MAX_OVERFLOW", "-5")
+    assert db._env_int("DSH_SUP_DB_MAX_OVERFLOW", 20, minimum=0) == 0
+
+    calls = []
+
+    def _fake_get(url, **kwargs):
+        calls.append(("GET", url, kwargs))
+        return httpx.Response(200, json={"ok": True})
+
+    def _fake_post(url, **kwargs):
+        calls.append(("POST", url, kwargs))
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(httpx, "get", _fake_get)
+    monkeypatch.setattr(httpx, "post", _fake_post)
+    assert db.http_get("http://example.invalid/ping", timeout=3).status_code == 200
+    assert db.http_post("http://example.invalid/ping", json={"a": 1}, timeout=4).status_code == 200
+    assert [c[0] for c in calls] == ["GET", "POST"]
+    monkeypatch.undo()
+
+    if db._REAL_HTTPX_CLIENT is not None:
+        db.close_shared_http_client()
+        c1 = db._get_shared_http_client()
+        c2 = db._get_shared_http_client()
+        assert c1 is c2 and not c1.is_closed
+        db.close_shared_http_client()
+        assert c1.is_closed
+        assert db._SHARED_HTTP_CLIENT is None
+
+    if hasattr(main.app, "user_middleware"):
+        assert any(m.cls is GZipMiddleware for m in main.app.user_middleware)
