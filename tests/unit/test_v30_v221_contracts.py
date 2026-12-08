@@ -1029,16 +1029,3 @@ def test_llm_gateway_no_hardcoded_max_tokens_or_read_timeout_by_default():
     assert "max_tokens" not in captured["json"]
     assert isinstance(captured["timeout"], httpx.Timeout)
     assert captured["timeout"].read is None
-
-
-def test_import_excel_auto_batching_for_large_sheets():
-    from app import ai_assist
-
-    small = [{"sheet": "Sheet1", "headers": ["序号", "任务"], "rows": [[i, f"任务{i}"] for i in range(10)]}]
-    assert len(ai_assist._split_sheet_batches(small, 25)) == 1
-
-    large = [{"sheet": "年度任务", "headers": ["序号", "任务"], "rows": [[i, f"任务{i}"] for i in range(60)]}]
-    batches = ai_assist._split_sheet_batches(large, 25)
-    assert len(batches) == 3
-    assert [len(b[0]["rows"]) for b in batches] == [25, 25, 10]
-    assert all(b[0]["headers"] == ["序号", "任务"] and b[0]["sheet"] == "年度任务" for b in batches)

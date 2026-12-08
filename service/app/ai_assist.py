@@ -8,7 +8,6 @@
 
 import asyncio
 import json
-import os
 import re
 
 import sqlalchemy as sa
@@ -244,46 +243,6 @@ def _filter_explicit_depts_in_text(
     return kept
 
 
-def _import_batch_size() -> int:
-    """长台账/长纪要自动分批条数（由环境变量 DSH_IMPORT_BATCH_SIZE 可配，默认 25；设为 0 则单次全量发送）。"""
-    raw = (os.environ.get("DSH_IMPORT_BATCH_SIZE") or "").strip()
-    if raw:
-        try:
-            return max(0, int(raw))
-        except ValueError:
-            pass
-    return 25
-
-
-def _split_sheet_batches(sheets: list[dict], batch_size: int) -> list[list[dict]]:
-    """当 Excel 总行数超过 batch_size 时，保留表头按批切分，避免触及上游模型输出上限；小表原样单批。"""
-    if not isinstance(sheets, list) or batch_size <= 0:
-        return [sheets]
-    total_rows = sum(
-        len(sh.get("rows") or []) for sh in sheets if isinstance(sh, dict)
-    )
-    if total_rows <= batch_size:
-        return [sheets]
-    batches: list[list[dict]] = []
-    for sh in sheets:
-        if not isinstance(sh, dict):
-            continue
-        rows = sh.get("rows") or []
-        if not rows:
-            continue
-        for start in range(0, len(rows), batch_size):
-            batches.append(
-                [
-                    {
-                        "sheet": sh.get("sheet") or "",
-                        "headers": sh.get("headers") or [],
-                        "rows": rows[start : start + batch_size],
-                    }
-                ]
-            )
-    return batches or [sheets]
-
-
 async def sup_import_ai_extract(import_id: int, request: Request):
     """1.1 AI 智能提取候选任务（100% 原文一字不落 + 三级词库自动归类 + 重点/分项折叠标记 + Fail-Loud 零兜底）。"""
     actor, err = _require_inspector(request)
@@ -347,56 +306,33 @@ async def sup_import_ai_extract(import_id: int, request: Request):
         f"4. 【责任部门与配合部门】：resp_dept_names（责任/牵头/主办部门）和 coop_dept_names（配合/协办部门）均为字符串数组。仅当该条事项原文明确点名某具体部门{alias_clause}时才填入对应的标准部门全称；若原文仅写「相关部门、中心」「相关中心」而未点名具体部门，必须返回空数组 []，严禁猜测填充！\n"
         "5. 【交办时间与完成时限】：assign_date 仅提取原文明确记载的会议召开日或文件印发日（YYYY-MM-DD），deadline 仅提取该事项原文明确写出的具体截止日（YYYY-MM-DD，若原文仅写「本月」「本月底前」可结合会议召开月份换算为当月最后一天 YYYY-MM-DD，未提及任何时间则必须返回 \"\"）；\n"
         "6. 【输出格式】：严格只返回合法 JSON 数组（字符串内若含英文双引号如 \"1388\" 请正确转义为 \\\"），格式为：\n"
-        '[{"index":0,"code":"若原表自带任务编号则保留否则留空","title":"原文一字不落完整内容（若输入已提供 verbatim_items 可留空或保留，后端按 index 自动锁定原文）","is_emphasis":true,"l1_name":"Ⅰ级分类","l2_name":"Ⅱ级分类","l3_name":"Ⅲ级分类","resp_dept_names":[],"coop_dept_names":[],"assign_date":"","deadline":""}]'
+        '[{"index":0,"code":"若原表自带任务编号则保留否则留空","title":"原文一字不落完整内容","is_emphasis":true,"l1_name":"Ⅰ级分类","l2_name":"Ⅱ级分类","l3_name":"Ⅲ级分类","resp_dept_names":[],"coop_dept_names":[],"assign_date":"","deadline":""}]'
     )
-    batch_size = _import_batch_size()
-    base_payload = {
+    user_payload = {
         "target_category": cat["name"] if cat else "",
         "standard_l1_l2_l3_dict": dict_hierarchy,
         "valid_departments": dept_hint_list,
         "source_kind": "document_full_text" if is_doc else "normalized_excel_sheets",
+        "source_content": full_source_content,
+        **(
+            {
+                "verbatim_items": [
+                    {"index": idx, "text": seg["text"], "is_emphasis": seg["is_emphasis"]}
+                    for idx, seg in enumerate(doc_segments)
+                ]
+            }
+            if use_deterministic_doc_items
+            else {}
+        ),
     }
 
-    payload_batches: list[dict] = []
-    if use_deterministic_doc_items:
-        all_verbatim = [
-            {"index": idx, "text": seg["text"], "is_emphasis": seg["is_emphasis"]}
-            for idx, seg in enumerate(doc_segments)
-        ]
-        if batch_size > 0 and len(all_verbatim) > batch_size:
-            for start in range(0, len(all_verbatim), batch_size):
-                payload_batches.append(
-                    {
-                        **base_payload,
-                        "source_content": full_source_content,
-                        "verbatim_items": all_verbatim[start : start + batch_size],
-                    }
-                )
-        else:
-            payload_batches.append(
-                {
-                    **base_payload,
-                    "source_content": full_source_content,
-                    "verbatim_items": all_verbatim,
-                }
-            )
-    elif not is_doc and isinstance(full_source_content, list):
-        for sheet_chunk in _split_sheet_batches(full_source_content, batch_size):
-            payload_batches.append({**base_payload, "source_content": sheet_chunk})
-    else:
-        payload_batches.append({**base_payload, "source_content": full_source_content})
-
-    parsed_list: list = []
     try:
-        for batch_payload in payload_batches:
-            batch_res = await asyncio.to_thread(
-                call_gateway_json,
-                system_prompt,
-                json.dumps(batch_payload, ensure_ascii=False),
-                expect_type=list,
-            )
-            if isinstance(batch_res, list):
-                parsed_list.extend(batch_res)
+        parsed_list = await asyncio.to_thread(
+            call_gateway_json,
+            system_prompt,
+            json.dumps(user_payload, ensure_ascii=False),
+            expect_type=list,
+        )
     except LLMServiceError as exc:
         return JSONResponse(
             {"error": exc.message, "retryable": True}, status_code=exc.status_code
