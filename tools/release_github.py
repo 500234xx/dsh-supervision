@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -233,19 +234,16 @@ def main(argv: list[str] | None = None) -> int:
         notes_file.write_text(notes, encoding="utf-8")
 
         view_res = _run(["gh", "release", "view", tag_name], check=False, capture=True)
-        asset_strs = [str(p) for p in all_assets]
         if view_res.returncode == 0:
             edit_cmd = ["gh", "release", "edit", tag_name, "--title", title, "--notes-file", str(notes_file)]
             edit_cmd.append("--prerelease" if is_prerelease else "--latest")
             _run(edit_cmd)
-            _run(["gh", "release", "upload", tag_name, *asset_strs, "--clobber"])
         else:
             create_cmd = [
                 "gh",
                 "release",
                 "create",
                 tag_name,
-                *asset_strs,
                 "--verify-tag",
                 "--title",
                 title,
@@ -254,6 +252,21 @@ def main(argv: list[str] | None = None) -> int:
             ]
             create_cmd.append("--prerelease" if is_prerelease else "--latest")
             _run(create_cmd)
+            time.sleep(2)
+
+        for asset in all_assets:
+            for attempt in range(1, 4):
+                res = _run(
+                    ["gh", "release", "upload", tag_name, str(asset), "--clobber"],
+                    check=False,
+                    capture=True,
+                )
+                if res.returncode == 0:
+                    print(f"[release] 已上传附件: {asset.name}")
+                    break
+                if attempt == 3:
+                    raise RuntimeError(f"上传附件 {asset.name} 失败: {res.stderr.strip() or res.stdout.strip()}")
+                time.sleep(2 * attempt)
 
     url = _run(["gh", "release", "view", tag_name, "--json", "url", "-q", ".url"], capture=True).stdout.strip()
     print(f"[release] 发布完成: {url}")
