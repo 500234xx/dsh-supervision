@@ -1,15 +1,15 @@
 # 重点工作督办（v2.4.0）业务场景全景与实际落地详述
 
 > **适用读者**：项目统筹汇报人、平台底座集成研发人员、督办管理员、督办专责及业务审阅人员。
-> **文档定位**：结合当前已合入 `main` 分支的 `dsh-web-supervision@2.4.0` 代码实现与全链路实测成果，系统介绍本场景的**真实业务定位、组织治理逻辑、一/两级自适应流转与只读监督视野、阶段里程碑与防躺平熔断、周月报经办人素材征集/主任审签/跨期兑现核查与《公司级综合总报告》统稿全貌**。详尽操作步骤见 [系统功能与操作说明书](manual.md) 与 [分角色快速上手指南](督办分角色快速上手指南.md)，底层行为契约见 [场景规格](specs/supervision.md)。
+> **文档定位**：结合当前已合入 `main` 分支的 `dsh-web-supervision@2.4.0` 代码实现与全链路实测成果，系统介绍本场景的**真实业务定位、组织治理逻辑、一/两级自适应流转与同层多领导并行会签、下达领导 6 类本周应办与可授全公司只读监督视野、阶段里程碑与防躺平熔断、周月报经办人素材征集/主任审签/跨期兑现核查与《公司级综合总报告》统稿全貌**。详尽操作步骤见 [系统功能与操作说明书](manual.md) 与 [分角色快速上手指南](督办分角色快速上手指南.md)，底层行为契约见 [场景规格](specs/supervision.md)。
 
 ---
 
 ## 一、场景定位与解决的核心问题
 
-**「重点工作督办」**（`dsh-web-supervision@2.4.0`）是运行于内网多用户智能体平台底座（`dsh-web-intranet` V3）之上的独立全栈 GUI **业务应用**，面向企业级周月例会部署、年度重点目标、“1388”“235”落地举措、月度目标及领导指示批示等重点工作，提供从**纪要/年度分解表智能拆单立项 → 部门承接、阶段里程碑与完成标准审批 → 周期常态推进、防躺平熔断与 AI 质检 → 无损草稿变更重发与四档销项锁分 → 领导驾驶舱监督、弹性时间窗上会通报导出与双周期公文周月报（素材征集/主任审签/母版套打/跨期计划兑现核查/公司级综合总报告统稿）**的全生命周期闭环管控。
+**「重点工作督办」**（`dsh-web-supervision@2.4.0`）是运行于内网多用户智能体平台底座（`dsh-web-intranet` V3）之上的独立全栈 GUI **业务应用**，面向企业级周月例会部署、年度重点目标、“1388”“235”落地举措、月度目标及领导指示批示等重点工作，提供从**纪要/年度分解表智能拆单立项 → 部门承接、阶段里程碑与同层并行会签标准审批 → 周期常态推进、退回全链路知晓、防躺平熔断与 AI 质检 → 无损草稿变更重发与四档销项锁分 → 领导驾驶舱监督、弹性时间窗上会通报导出与双周期公文周月报（素材征集/主任审签/母版套打/跨期计划兑现核查/公司级综合总报告统稿）**的全生命周期闭环管控。
 
-针对传统台账督办和公文汇总中的实际痛点，当前 `2.4.0` 现行版本形成了以下 6 项核心落地能力：
+针对传统台账督办和公文汇总中的实际痛点，当前 `2.4.0` 现行版本形成了以下核心落地能力：
 
 | 业务痛点 | 当前 `2.4.0` 实际落地解法 |
 |---|---|
@@ -167,11 +167,11 @@ flowchart TB
   - 自闭环帮助：`help_kb.py`（配 12 张同源实机图 `service/app/help_assets/`）
 - **前端模块化（`plugin/dsh-web-supervision/src/` · 青衡 2.0 零原生控件与企业级动效）**：
   - 宿主与基座：`app/`（`Panel.jsx` 平滑切场舞台、`DataProvider.jsx`、`useRoles.js`、`api.js`）
-  - 业务域组件：`features/cockpit/`、`features/ledger/`、`features/dept/`、`features/todo/`、`features/task/`、`features/create-import/`、`features/mreport/`（含 `MReportMergeDrawer.jsx`、`MReportSnapshotDrawer.jsx`）、`features/admin/` 及 `shared/`（`ui-shim.jsx` 内聚 `CheckControl` 无障碍复选、`SuggestInput` Portal 浮层联想、`NumberStepper` 数值步进器、`CollapseBox` `0fr->1fr` 零抖动渐进展开，配结构化表格 `EditableListTable.jsx`、部门与领导选择器、中文日期与区间筛选、`<DocumentSurface />` 适配）
+  - 业务域组件：`features/cockpit/`、`features/ledger/`、`features/dept/`、`features/todo/`、`features/task/`、`features/create-import/`、`features/mreport/`（含 `MReportMergeDrawer.jsx`、`MReportSnapshotDrawer.jsx`）、`features/admin/` 及 `shared/`（`ui-shim.jsx` 内聚 `CheckControl` 无障碍复选、`SuggestInput` Portal 浮层联想、`NumberStepper` 数值步进器、`CollapseBox` `0fr->1fr` 零抖动渐进展开，配结构化表格 `EditableListTable.jsx`、并排无序号部门与领导选择器、中文日期与区间筛选、`<DocumentSurface />` 适配）
   - **零原生系统控件与微交互质感**：彻底清零原生 `<datalist>`、`<input type="file|checkbox|number">` 与 `window.confirm`（公文母版、线下 Word 回填与 4 列成员 Excel 导入统一采用 `FileDropzone` 拖拽上传卡片/弹窗，简称映射采用带引导空态的 `DataTable`，所有二次确认采用 `useConfirm`）；配置面板全面采用结构化可编辑表格与 `?` `HelpTip` 气泡，依托 `sup.css` 非对称缓动令牌实现错落渐显、进度条生长动画、自动保存状态胶囊呼吸反馈、聚焦拓宽 `SearchInput`、骨架屏加载态及 `prefers-reduced-motion` 无障碍减动效适配。
-- **独立数据库表体系（`sup_alembic_version` · 迁移 `0001`–`0032`）**：
+- **独立数据库表体系（`sup_alembic_version` · 迁移 `0001`–`0033`）**：
   - 组织与规则配置：`departments`、`user_departments`、`dept_roles`、`platform_roles`、`sup_members`（含 `company_readonly_view`）、`sup_settings`、`sup_l1_l2_dict`、`sup_categories`
-  - 督办核心业务链：`sup_tasks`、`sup_task_depts`（含 `completed_date`、`coop_note`、`milestones`、`saved_draft`、`mreport_sync_hint`）、`sup_steps`、`sup_reports`（含 `completed_date`）、`sup_report_checks`、`sup_leader_reports`、`sup_attachments`、`sup_task_links`、`sup_similar`、`sup_changes`、`sup_directives`、`sup_directive_targets`、`sup_assessments`、`sup_branch_events`、`sup_imports`（含 `raw_xlsx_b64`）
+  - 督办核心业务链：`sup_tasks`、`sup_task_depts`（含 `completed_date`、`coop_note`、`milestones`、`saved_draft`、`mreport_sync_hint`）、`sup_steps`、`sup_reports`（含 `completed_date`）、`sup_report_checks`、`sup_leader_reports`、`sup_attachments`、`sup_task_links`（含 `relation_type` 有向关联）、`sup_task_notices`（退回全链路知晓）、`sup_similar`、`sup_changes`、`sup_directives`、`sup_directive_targets`、`sup_assessments`、`sup_branch_events`、`sup_imports`（含 `raw_xlsx_b64`）
   - 周月报公文引擎：`sup_mreport_templates`（含 `docx_filename` / `docx_data` / `markers`）、`sup_mreport_issues`（含 `merged_stale` / `submit_deadline` / `stats_from` / `stats_to` / `master_sections`）、`sup_mreports`、`sup_mreport_inputs`、`sup_mreport_snapshots`
 
 ### 6.2 仓内唯一事实文档索引

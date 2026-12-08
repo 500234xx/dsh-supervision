@@ -60,8 +60,8 @@ from app.tasks_flow import (
     _task_visible,
     build_deduped_steps,
     insert_step_rows,
-    line_leaders,
     recompute_task_aggregates,
+    should_escalate_report_to_issue_leader,
 )
 
 
@@ -749,12 +749,10 @@ def _submit_single_report(
         recompute_task_aggregates(conn, task_row["id"])
         return "done", 0, ""
 
-    branch_leaders = line_leaders(line_row) if cat_fields.get("lead_leader", True) else []
-    is_abnormal_escalation = status in ("延期", "滞后")
-    # 两级自适应流转：
-    # - 支线有牵头领导：正常「推进中」审至牵头领导即止；「延期/滞后」升级至任务下达领导；「已完成」本线审完进入全单四档评定；
+    # 两级自适应流转 + 最后周期升级推送任务下达领导（与专责直改链路重建同源共用）：
+    # - 支线有牵头领导：中间周期正常「推进中」审至牵头领导即止；「延期/滞后」或进入最后周期（完成时限落在本周或已超期）升级推送任务下达领导把关；「已完成」本线审完进入全单四档评定；
     # - 支线无牵头领导：所有周期填报（「推进中」「延期」「滞后」）均直接呈送任务下达领导一级审批终结（已完成仍由全单销项评定收口）。
-    if (not branch_leaders and status != "已完成") or is_abnormal_escalation:
+    if should_escalate_report_to_issue_leader(cat_fields, task_row, line_row, status):
         issue_leaders = _task_issue_leaders(cat_fields, task_row)
         raw_pairs = (
             _branch_role_pairs(cat_fields, line_row)
@@ -1002,6 +1000,8 @@ def _sync_linked_reports_in_tx(
         else set()
     )
     for lk in linked_list:
+        if (lk.get("relation") or "equal") != "equal":
+            continue
         ot = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": lk["task_id"]}
         ).mappings().first()

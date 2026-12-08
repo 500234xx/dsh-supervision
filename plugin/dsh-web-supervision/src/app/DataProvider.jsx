@@ -229,6 +229,7 @@ export function DataProvider({ children }) {
 
     const [ackingDirectiveId, setAckingDirectiveId] = useState(null);
     const [ackingCoopKey, setAckingCoopKey] = useState(null);
+    const [ackingNoticeId, setAckingNoticeId] = useState(null);
 
     const ackDirective = useCallback(
         async (directiveId, { onAfter } = {}) => {
@@ -288,6 +289,33 @@ export function DataProvider({ children }) {
         [dismissBranchTodo, reload, toast],
     );
 
+    const ackNotice = useCallback(
+        async (noticeId, { onAfter } = {}) => {
+            if (!noticeId) return;
+            setAckingNoticeId(noticeId);
+            try {
+                await supApi(`/notices/${noticeId}/ack`, { method: 'POST', body: {} });
+                toast?.('已确认知晓退回提醒');
+                setTodos((prev) => {
+                    const next = (prev || []).filter(
+                        (td) => !(td.kind === 'return_notice' && Number(td.notice_id) === Number(noticeId)),
+                    );
+                    if (typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: next.length } }));
+                    }
+                    return next;
+                });
+                await reload();
+                if (onAfter) await onAfter();
+            } catch (err) {
+                toast?.(err.message || '操作失败', 'danger');
+            } finally {
+                setAckingNoticeId(null);
+            }
+        },
+        [reload, toast],
+    );
+
     const value = useMemo(
         () => ({
             me,
@@ -314,6 +342,8 @@ export function DataProvider({ children }) {
             ackDirective,
             ackingCoopKey,
             ackCoopBranch,
+            ackingNoticeId,
+            ackNotice,
             activeTaskId,
             openTask: (taskOrId) => {
                 const id = typeof taskOrId === 'object' ? taskOrId?.id || taskOrId?.task_id : taskOrId;
@@ -375,6 +405,8 @@ export function DataProvider({ children }) {
             ackDirective,
             ackingCoopKey,
             ackCoopBranch,
+            ackingNoticeId,
+            ackNotice,
             activeTaskId,
             createState,
             importState,

@@ -75,11 +75,19 @@ export function ScoreForm({ action, lines = [], onDone }) {
                     comment: comment.trim(),
                 };
             }
-            await supApi(`/steps/${action.step_id}`, {
+            const res = await supApi(`/steps/${action.step_id}`, {
                 method: 'POST',
                 body: payload,
             });
-            toast?.(decision === 'approve' ? (hasIncomplete ? '已单独退回未达标部门继续整改' : '已完成销项评定并归档') : '已退回重报');
+            const msg =
+                decision === 'reject'
+                    ? '已退回重报'
+                    : res?.next === 'step'
+                      ? '已提交评定意见，等待其他会签领导确认'
+                      : res?.bounced || hasIncomplete
+                        ? '已单独退回未达标部门继续整改'
+                        : '已完成销项评定并归档';
+            toast?.(msg);
             await onDone();
         } catch (err) {
             toast?.(err.message || '评定提交失败', 'danger');
@@ -137,7 +145,7 @@ export function ScoreForm({ action, lines = [], onDone }) {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {endorsements.length > 0 ? (
-                <InlineNotice tone="default" title="牵头领导完结把关汇报意见" testId="sup-score-endorsements">
+                <InlineNotice tone="default" title="前序 / 同层领导把关意见" testId="sup-score-endorsements">
                     {endorsements.map((ed, i) => (
                         <div key={`${ed.approver}-${i}`}>
                             <strong>{ed.approver_name}</strong>：{ed.comment}

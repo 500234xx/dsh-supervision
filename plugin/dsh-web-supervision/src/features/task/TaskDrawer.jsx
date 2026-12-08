@@ -18,10 +18,6 @@ import { AttachmentPreviewModal } from './AttachmentPreviewModal.jsx';
 
 function TaskStageBar({ detail }) {
     if (!detail) return null;
-    const hi = detail.held_info || {};
-    const holdText = hi.display_name
-        ? `${hi.display_name}${hi.action ? ` · ${hi.action}` : ''}`
-        : detail.held_label || '';
 
     const hasPendingChange = (detail.changes || []).some((c) => c.status === 'flow');
     const hasCompletionStep = (detail.steps || []).some(
@@ -46,28 +42,28 @@ function TaskStageBar({ detail }) {
     const steps = [
         {
             title: '立项派单',
-            doneSub: detail.created_by ? `${uName(detail.created_by)} 已下发` : '已完成发布',
+            doneSub: detail.created_by ? `${uName(detail.created_by)} 下发` : '已下发',
         },
         {
             title: '标准确认/变更',
-            currentSub: holdText || '指派执行人与标准/变更审批',
-            doneSub: '主办完成标准已生效',
-            pendingSub: '待进入确认',
+            currentSub: hasPendingChange ? '变更审批中' : '标准确认中',
+            doneSub: '标准已生效',
+            pendingSub: '待确认',
         },
         {
             title: '常态推进',
             currentSub:
                 detail.progress_pct != null
-                    ? `主办进度 ${Math.round(detail.progress_pct)}%${holdText ? ` · ${holdText}` : ''}`
-                    : holdText || '生效随时可填报进展',
-            doneSub: '主办支线已提报完成',
-            pendingSub: '生效后随时填报',
+                    ? `进度 ${Math.round(detail.progress_pct)}%`
+                    : '推进填报中',
+            doneSub: '已报完成',
+            pendingSub: '生效后推进',
         },
         {
             title: '销项归档',
-            currentSub: holdText || '四档销项打分评定中',
-            doneSub: detail.score ? `已归档 · ${detail.score}` : '已办结归档',
-            pendingSub: '主办完成后评定',
+            currentSub: '待销项评定',
+            doneSub: detail.score ? `已归档 · ${detail.score}` : '已归档',
+            pendingSub: '完成后评定',
         },
     ];
 

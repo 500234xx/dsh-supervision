@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Button, CollapseBox, Field, InlineNotice, Switch, Tabs, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
+import { useSupData } from '../../app/DataProvider.jsx';
 import { AssignForm } from './actions/AssignForm.jsx';
 import { PlanForm } from './actions/PlanForm.jsx';
 import { ReportForm } from './actions/ReportForm.jsx';
@@ -24,6 +25,7 @@ const ACTION_TITLES = {
     approve_assess: '签批任务考核',
     review_leader_report: '审阅牵头领导阶段汇报',
     ack_directive: '签收领导最新要求',
+    ack_return_notice: '退回知晓',
 };
 
 function parseMreportSyncHint(raw) {
@@ -38,6 +40,28 @@ function parseMreportSyncHint(raw) {
         }
     }
     return null;
+}
+
+function ReturnNoticeAckForm({ action, onDone }) {
+    const { ackingNoticeId, ackNotice } = useSupData();
+    const busy = ackingNoticeId === action.notice_id;
+
+    return (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <span className="q-subtle">
+                {`${action.ref_stage_label || '任务退回'}（${action.notice_actor_name || ''}退回），请及时关注整改并确认知晓。`}
+            </span>
+            <Button
+                variant="primary"
+                icon="check"
+                busy={busy}
+                onClick={() => ackNotice(action.notice_id, { onAfter: onDone })}
+                data-testid={`sup-return-notice-ack-${action.notice_id}`}
+            >
+                已知晓
+            </Button>
+        </div>
+    );
 }
 
 function CoopAckForm({ taskId, action, onDone }) {
@@ -216,7 +240,16 @@ export function MyActionCard({
             )}
 
             {cur.bounced_comment ? (
-                <InlineNotice tone="danger" title={cur.kind === 'returned_reassign' ? '部门退回原因' : '退回修改意见'}>
+                <InlineNotice
+                    tone="danger"
+                    title={
+                        cur.kind === 'returned_reassign'
+                            ? '部门退回原因'
+                            : cur.kind === 'ack_return_notice'
+                              ? '退回意见'
+                              : '退回修改意见'
+                    }
+                >
                     {cur.bounced_by_name ? `${cur.bounced_by_name}：` : ''}
                     {cur.bounced_comment}
                 </InlineNotice>
@@ -350,6 +383,10 @@ export function MyActionCard({
 
             {cur.kind === 'ack_directive' ? (
                 <AckForm key={`ack-${cur.directive_id}`} action={cur} onDone={finishAndClose} />
+            ) : null}
+
+            {cur.kind === 'ack_return_notice' ? (
+                <ReturnNoticeAckForm key={`notice-${cur.notice_id}`} action={cur} onDone={finishAndClose} />
             ) : null}
         </div>
     );

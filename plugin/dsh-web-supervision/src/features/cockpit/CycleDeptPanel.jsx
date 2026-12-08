@@ -4,7 +4,6 @@ import { Button, EmptyState, StatusDot, Tag } from '@dsh-web/ui';
 
 export function CycleDeptPanel({
     weeklyTasks = [],
-    cycleItems = [],
     depts = [],
     onInspectDeptCycle,
 }) {
@@ -29,51 +28,33 @@ export function CycleDeptPanel({
             ensureDept(Number(d.id), d.name);
         }
 
-        if ((weeklyTasks || []).length > 0) {
-            for (const wt of weeklyTasks) {
-                const byDept = new Map();
-                for (const ord of wt.orders || []) {
-                    const did = Number(ord.dept_id || 0);
-                    if (did === 0) continue;
-                    if (!byDept.has(did)) {
-                        byDept.set(did, { name: ord.dept_name, allDone: true });
-                    }
-                    if (!ord.done) {
-                        byDept.get(did).allDone = false;
-                    }
+        for (const wt of weeklyTasks || []) {
+            const byDept = new Map();
+            for (const ord of wt.orders || []) {
+                const did = Number(ord.dept_id || 0);
+                if (did === 0) continue;
+                if (!byDept.has(did)) {
+                    byDept.set(did, { name: ord.dept_name, allDone: true });
                 }
-                if (byDept.size === 0) {
-                    for (const didRaw of wt.resp_dept_ids || []) {
-                        const did = Number(didRaw);
-                        byDept.set(did, { name: null, allDone: Boolean(wt.done) });
-                    }
-                }
-                for (const [did, st] of byDept.entries()) {
-                    const rec = ensureDept(did, st.name);
-                    if (!rec.taskIds.has(wt.task_id)) {
-                        rec.taskIds.add(wt.task_id);
-                        rec.total += 1;
-                        if (st.allDone) rec.done += 1;
-                        else {
-                            rec.undue += 1;
-                            rec.undueTaskIds.add(wt.task_id);
-                        }
-                    }
+                if (!ord.done) {
+                    byDept.get(did).allDone = false;
                 }
             }
-        } else {
-            for (const item of cycleItems || []) {
-                const did = Number(item.dept_id);
-                const rec = ensureDept(did, item.dept_name);
-                if (!rec.taskIds.has(item.task_id)) {
+            if (byDept.size === 0) {
+                for (const didRaw of wt.resp_dept_ids || []) {
+                    const did = Number(didRaw);
+                    byDept.set(did, { name: null, allDone: Boolean(wt.done) });
+                }
+            }
+            for (const [did, st] of byDept.entries()) {
+                const rec = ensureDept(did, st.name);
+                if (!rec.taskIds.has(wt.task_id)) {
+                    rec.taskIds.add(wt.task_id);
                     rec.total += 1;
-                    rec.taskIds.add(item.task_id);
-                    if (item.reported || item.submitted) {
-                        rec.done += 1;
-                    } else {
+                    if (st.allDone) rec.done += 1;
+                    else {
                         rec.undue += 1;
-                        rec.undueTaskIds.add(item.task_id);
-                        if (item.late) rec.late += 1;
+                        rec.undueTaskIds.add(wt.task_id);
                     }
                 }
             }
@@ -81,7 +62,7 @@ export function CycleDeptPanel({
         return [...map.values()]
             .filter((r) => r.total > 0)
             .sort((a, b) => b.undue - a.undue || b.total - a.total);
-    }, [weeklyTasks, cycleItems, depts]);
+    }, [weeklyTasks, depts]);
 
     const summary = useMemo(() => {
         let total = 0;

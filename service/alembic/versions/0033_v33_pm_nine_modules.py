@@ -1,12 +1,12 @@
-"""0032: 督办 2.4.0 九大业务治理模块（只读监督视野、配合随手记、里程碑、无损草稿、周月报回写联动提醒、期次统计窗/截稿/总报告与经办人素材征集表）。"""
+"""0033: 督办 2.4.0 九大业务治理模块（只读监督视野、配合随手记、里程碑、无损草稿、周月报回写联动提醒、期次统计窗/截稿/总报告与经办人素材征集表）。"""
 
 from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0032"
-down_revision = "0031"
+revision = "0033"
+down_revision = "0032"
 branch_labels = None
 depends_on = None
 

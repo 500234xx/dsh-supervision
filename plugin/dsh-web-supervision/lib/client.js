@@ -2966,7 +2966,7 @@ function CollapseBox({
 }
 
 // src/sup.css
-var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\u3001\u96F6\u5957\u5A03\u6846\uFF09 */\n\n.sup-shell,\n.q-portal-root {\n  --sup-ease-out: cubic-bezier(0.22, 1, 0.36, 1);\n  --sup-ease-spring: cubic-bezier(0.16, 1, 0.3, 1);\n  --sup-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);\n  --sup-dur-micro: var(--q-dur-1);\n  --sup-dur-fast: 160ms;\n  --sup-dur-base: 220ms;\n  --sup-dur-bar: 280ms;\n}\n\n.sup-shell {\n  min-height: 100%;\n  width: 100%;\n  max-width: 100%;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n/* 1. \u5438\u9876\u5355\u4E3B\u573A\u9876\u680F\uFF08\u9752\u8861 2.0 \u5FAE\u73AF\u5883\u5149 + \u6BDB\u73BB\u7483 + 1px \u5FAE\u5149\u63CF\u8FB9\uFF09 */\n.sup-head {\n  position: sticky;\n  top: 0;\n  z-index: 30;\n  width: 100%;\n  max-width: 100%;\n  min-width: 0;\n  background: var(--q-glow-ambient), var(--q-glass-bg);\n  backdrop-filter: var(--q-glass-blur);\n  -webkit-backdrop-filter: var(--q-glass-blur);\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 12px 28px;\n  border-bottom: 1px solid var(--q-border-luminous);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: center;\n  gap: 10px 12px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-head__right {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-head__right > * {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  color: var(--q-text-1);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 64px;\n  max-width: 1440px;\n  width: 100%;\n  min-width: 0;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: 100%;\n}\n\n@media (max-width: 1360px) {\n  .sup-head {\n    padding: 10px 20px;\n  }\n  .sup-body {\n    padding: 16px 20px 56px;\n  }\n  .sup-shell[data-drawer-open="true"] .q-table th,\n  .sup-shell[data-drawer-open="true"] .q-table td {\n    padding: 8px 10px;\n  }\n  .sup-shell[data-drawer-open="true"] .q-cell-title {\n    display: -webkit-box;\n    -webkit-line-clamp: 2;\n    -webkit-box-orient: vertical;\n    overflow: hidden;\n  }\n  .sup-shell[data-drawer-open="true"] .q-cell-meta {\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    max-width: 100%;\n  }\n  .sup-shell[data-drawer-open="true"] .q-table [data-pri="3"] {\n    display: none;\n  }\n  .sup-shell[data-drawer-open="true"] .sup-todo-row {\n    padding: 9px 8px;\n    gap: 10px;\n  }\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 12px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1 1 360px;\n  min-width: 0;\n  max-width: 100%;\n}\n\n.sup-toolbar__actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex-shrink: 0;\n  max-width: 100%;\n}\n\n.sup-toolbar__actions > * {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n/* 2. \u65E0\u6846\u6307\u6807\u6761\u589E\u5F3A\uFF08\u652F\u6301 6~7 \u683C\u81EA\u9002\u5E94\u30011280x800 \u5747\u8861\u6298\u884C\u3001\u4E3B\u8272\u5F3A\u8C03\u4E0E\u9009\u4E2D\u4E0B\u5212\u7EBF\uFF09 */\n.sup-metrics-compact {\n  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));\n  border-bottom: 1px solid var(--q-line);\n  padding-bottom: 14px;\n}\n\n.sup-metrics-compact .q-metric {\n  min-width: 0;\n  padding: 6px 16px;\n}\n\n.sup-metrics-compact .q-metric:first-child {\n  padding-left: 0;\n}\n\n.sup-metrics-cockpit-wrap {\n  container-type: inline-size;\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-metrics-cockpit {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}\n\n@media (max-width: 1120px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(2n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n@container (max-width: 760px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(2n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n/* \u5168\u5C40\u64CD\u4F5C\u6309\u94AE\u4E0E\u8868\u683C\u64CD\u4F5C\u5217\u9632\u5355\u5B57\u6362\u884C\u95E8\u7981 */\n.sup-shell .q-btn,\n.sup-shell .q-btn > span,\n.q-portal-root .q-btn,\n.q-portal-root .q-btn > span {\n  white-space: nowrap;\n  flex-shrink: 0;\n  word-break: keep-all;\n}\n\n.sup-shell .q-col-actions,\n.sup-shell .q-col-actions > div,\n.sup-todo-row > div:last-child {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n/* \u8868\u683C\u5217\u7EA7\u7CBE\u786E\u5BF9\u9F50\u62A4\u680F\uFF1A\u540C\u6E90\u590D\u7528 @dsh-web/ui v7 (.q-col-check/.q-col-num/.q-col-center/.q-actions)\uFF0C\u4FDD\u6301 th/td \u539F\u751F table-cell */\n.sup-check-cell {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0;\n  vertical-align: middle;\n}\n\n.sup-cell-center {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  vertical-align: middle;\n}\n\n.sup-shell .q-table th.sup-col-date,\n.sup-shell .q-table td.sup-col-date {\n  min-width: 112px;\n  white-space: nowrap;\n  font-variant-numeric: tabular-nums;\n}\n\n.sup-shell .q-table th.sup-col-status,\n.sup-shell .q-table td.sup-col-status {\n  min-width: 168px;\n}\n\n.sup-shell .q-table td.sup-col-status .q-status {\n  white-space: normal;\n}\n\n.sup-status-line {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px 8px;\n  flex-wrap: wrap;\n  white-space: normal;\n}\n\n/* \u5355\u5143\u683C\u6B21\u7EA7\u5143\u4FE1\u606F\u5206\u6BB5\uFF1A\u6298\u884C\u65F6\u7EDD\u4E0D\u5728\u884C\u5C3E\u6B8B\u7559\u5B64\u7ACB\u4E2D\u5706\u70B9 */\n.sup-meta-seg {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n}\n\n.sup-meta-seg + .sup-meta-seg::before {\n  content: "\xB7";\n  margin-right: 2px;\n  color: var(--q-text-3);\n  flex-shrink: 0;\n}\n\n/* \u5F52\u53E3\u90E8\u95E8\u4E09\u89D2\u8272\u914D\u7F6E\u77E9\u9635\u4E0E\u9762\u677F\u5185\u5D4C\u8868\u5BF9\u9F50\u62A4\u680F */\n[data-testid="sup-admin-dept-table"] .q-table {\n  table-layout: fixed;\n  min-width: 780px;\n}\n\n[data-testid="sup-admin-dept-table"] .q-combo {\n  display: block;\n  width: 100%;\n  min-width: 0;\n}\n\n[data-testid="sup-admin-dept-table"] .q-combo__trigger {\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-panel .q-table th,\n.sup-panel .q-table th.q-col-actions,\n.sup-panel .q-table td.q-col-actions {\n  background: var(--q-surface-1);\n}\n\n.sup-panel .q-row:hover td,\n.sup-panel .q-row:hover td.q-col-actions {\n  background: var(--q-surface-2);\n}\n\n/* \u7EDF\u4E00\u8868\u5355\u5B57\u6BB5\u4E0E\u7F51\u683C\u57FA\u51C6\u7EBF\uFF1A\u6D88\u9664 @dsh-web/ui :last-child margin-bottom \u5DEE\u5F02\u4E0E\u8DE8\u884C\u9519\u4F4D */\n.q-field.sup-field {\n  margin-bottom: 0;\n  align-content: start;\n}\n\n.q-field.sup-field .q-field__label {\n  min-height: 20px;\n  line-height: 20px;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.q-field.sup-field .q-input:not(textarea),\n.q-field.sup-field .q-combo__trigger,\n.q-field.sup-field .sup-date-picker__input {\n  box-sizing: border-box;\n  height: 34px;\n  min-height: 34px;\n}\n\n.sup-secondary-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  flex-wrap: wrap;\n}\n\n.q-metric[data-tone="brand"]:not([data-zero="true"]) .q-metric__value {\n  color: var(--q-brand-text);\n}\n\n.q-metric[aria-pressed="true"] {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-md);\n}\n\n.q-metric[aria-pressed="true"]:first-child {\n  padding-left: 16px;\n}\n\n/* 3. \u9A7E\u9A76\u8231\u4E2D\u90E8\u53EF\u89C6\u5316\u7F51\u683C\u4E0E\u90E8\u95E8\u5C65\u7EA6\u6392\u884C\u6761 */\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n  transition: border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-panel:hover {\n  border-color: var(--q-border-luminous);\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-rank-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-rank-row {\n  display: grid;\n  grid-template-columns: minmax(116px, 140px) minmax(0, 1fr) 84px 56px;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 8px;\n  border-radius: var(--q-r-md);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-row--plain {\n  grid-template-columns: minmax(116px, 140px) minmax(0, 1fr) 84px;\n}\n\n.sup-rank-row--cycle {\n  grid-template-columns: minmax(116px, 140px) minmax(0, 1fr) 48px 64px;\n}\n\n.sup-rank-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 4px;\n  font-size: var(--q-fs-caption);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.sup-rank-row:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-rank-row[data-selected="true"] {\n  background: var(--q-brand-subtle);\n}\n\n.sup-rank-row[data-dimmed="true"] {\n  opacity: 0.45;\n}\n\n.sup-rank-row__name {\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  color: var(--q-text-1);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-rank-track {\n  display: flex;\n  align-items: center;\n  height: 12px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-rank-seg--done {\n  height: 100%;\n  background: var(--q-brand);\n}\n\n.sup-rank-seg--normal {\n  height: 100%;\n  background: var(--q-chart-2);\n}\n\n.sup-rank-seg--overdue {\n  height: 100%;\n  background: var(--q-danger);\n}\n\n.sup-rank-row__right {\n  display: inline-flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n/* 4. \u901A\u7528\u5217\u8868\u4E0E\u8BE6\u60C5\u5361\u7247 */\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 14px 16px;\n  align-items: start;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card .sup-branch-card {\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cand-compact {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  padding: 10px 14px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-cand-compact:hover {\n  background: var(--q-surface-2);\n  border-color: var(--q-line-strong);\n}\n\n.sup-cand-compact__text {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.55;\n  color: var(--q-text-1);\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n/* 5. \u4EFB\u52A1\u8BE6\u60C5\u62BD\u5C49\u5934\u90E8\u9632\u6324\u538B\u4E0E 4 \u9636\u6BB5\u6D41\u8F6C\u8FDB\u5EA6\u6761 */\n[data-testid="sup-task-drawer"] .q-drawer__head {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__tools {\n  position: static;\n  align-self: flex-end;\n  order: -1;\n  margin-bottom: 2px;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__title {\n  padding-right: 0;\n}\n\n.sup-stage-bar {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 8px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n}\n\n@media (max-width: 680px) {\n  .sup-stage-bar {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}\n\n.sup-stage-step {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 8px 10px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-bg);\n  border-left: 3px solid var(--q-line-strong);\n  min-width: 0;\n}\n\n.sup-stage-step[data-state="done"] {\n  border-left-color: var(--q-brand);\n}\n\n.sup-stage-step[data-state="current"] {\n  border-left-color: var(--q-brand);\n  background: var(--q-brand-subtle);\n}\n\n.sup-stage-step__head {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  font-weight: 600;\n  color: var(--q-text-2);\n}\n\n.sup-stage-step[data-state="done"] .sup-stage-step__head {\n  color: var(--q-text-1);\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__head {\n  color: var(--q-brand-text);\n}\n\n.sup-stage-step__sub {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__sub {\n  color: var(--q-text-1);\n  font-weight: 500;\n}\n\n/* 6. \u667A\u80FD\u95EE\u6570\u62BD\u5C49\u5BF9\u8BDD\u6D41\u4E0E\u4E8B\u9879\u7A7F\u900F\u6309\u94AE */\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip,\n.q-portal-root .q-btn.sup-qa-chip {\n  height: auto;\n  min-height: 28px;\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 4px 11px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled),\n.q-portal-root .q-btn.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-turn {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 14px;\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n}\n\n.sup-qa-turn__q {\n  align-self: flex-end;\n  max-width: 90%;\n  padding: 7px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  word-break: break-word;\n}\n\n.sup-qa-code-link {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 6px;\n  margin: 0 2px;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.sup-qa-code-link:hover {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  border-color: var(--q-brand);\n}\n\n/* 7. \u7EAF\u4E2D\u6587\u65E5\u671F\u3001\u6708\u4EFD\u4E0E\u5468\u6B21\u9009\u62E9\u5668 */\n.sup-date-picker {\n  position: relative;\n  width: 100%;\n}\n\n.sup-date-picker__box {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n.sup-date-picker__input {\n  box-sizing: border-box;\n  height: 34px;\n  min-height: 34px;\n  padding-right: 56px;\n  font-family: var(--q-font-mono);\n}\n\n.sup-date-picker__clear,\n.sup-date-picker__btn {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n\n.sup-date-picker__clear {\n  right: 30px;\n}\n\n.sup-date-picker__btn {\n  right: 6px;\n}\n\n.sup-date-picker__clear:hover,\n.sup-date-picker__btn:hover {\n  color: var(--q-text-1);\n  background: var(--q-surface-2);\n}\n\n.sup-date-picker__error {\n  margin-top: 4px;\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-danger);\n}\n\n.sup-cn-cal-pop {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cn-cal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-cn-cal__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-cn-cal__weekdays {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  text-align: center;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding: 2px 0;\n}\n\n.sup-cn-cal__days {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 2px;\n}\n\n.sup-cn-cal__day {\n  height: 30px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  cursor: pointer;\n}\n\n.sup-cn-cal__day:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__day[data-muted="true"] {\n  color: var(--q-text-3);\n  opacity: 0.55;\n}\n\n.sup-cn-cal__day[data-today="true"] {\n  color: var(--q-brand-text);\n  font-weight: 600;\n  background: var(--q-brand-subtle);\n}\n\n.sup-cn-cal__day[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__months {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 6px;\n}\n\n.sup-cn-cal__month {\n  height: 32px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  cursor: pointer;\n}\n\n.sup-cn-cal__month:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__month[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding-top: 6px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-period-stepper {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n}\n\n.sup-period-stepper__trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n.sup-period-stepper__trigger:hover:not(:disabled) {\n  background: var(--q-surface-2);\n}\n\n.sup-period-stepper__trigger[data-open="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n}\n\n/* 8. \u4E32\u884C\u9886\u5BFC\u987A\u4F4D\u80F6\u56CA\u6761 */\n.sup-serial-chain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-serial-chain__arrow {\n  color: var(--q-text-3);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n}\n\n.sup-serial-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 500;\n}\n\n.sup-serial-chip__rank {\n  font-weight: 600;\n}\n\n.sup-serial-chip__moves {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n  margin-left: 2px;\n}\n\n.sup-serial-chip__btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-brand-text);\n  cursor: pointer;\n}\n\n.sup-serial-chip__btn:hover:not(:disabled) {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-serial-chip__btn:disabled {\n  opacity: 0.32;\n  cursor: not-allowed;\n}\n\n/* 9. \u9A7E\u9A76\u8231\u672C\u6708\u5230\u671F\u65E5\u5386\u683C */\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n\n/* 10. \u5BFC\u5165\u672A\u77E5\u5355\u4F4D\u544A\u8B66\u80F6\u56CA */\n.sup-unknown-tags {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 6px;\n}\n\n.q-tag.sup-unknown-tag {\n  background: var(--q-danger-subtle);\n  color: var(--q-danger);\n  border: 1px solid var(--q-danger);\n  font-weight: 500;\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm {\n  color: var(--q-danger);\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm:hover {\n  background: var(--q-danger);\n  color: var(--q-text-on-brand);\n}\n\n/* 11. 1:1 \u56FD\u4F01\u516C\u6587\u5468\u6708\u62A5\u62AC\u5934\u4E0E\u6A2A\u7248\u4E94\u5217\u5408\u5E76\u9644\u8868\uFF08\u6DF1\u6D45\u8272\u5B8C\u5168\u81EA\u9002\u5E94\uFF09 */\n.sup-doc-header {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  padding: 18px 16px 14px;\n  border-bottom: 1px solid var(--q-line-strong);\n  text-align: center;\n}\n\n.sup-doc-header__title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  color: var(--q-text-1);\n}\n\n.sup-doc-header__sub {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  color: var(--q-text-2);\n}\n\n.sup-doc-header__dept {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 500;\n  color: var(--q-text-1);\n}\n\n.sup-official-sheet {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-official-sheet__caption {\n  text-align: center;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 700;\n  color: var(--q-text-1);\n  padding-top: 4px;\n}\n\n.sup-official-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border-radius: var(--q-r-sm);\n}\n\n.sup-official-table {\n  width: 100%;\n  min-width: 680px;\n  table-layout: fixed;\n  border-collapse: collapse;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.6;\n}\n\n.sup-official-table th,\n.sup-official-table td {\n  border: 1px solid var(--q-line-strong);\n  padding: 8px 10px;\n  vertical-align: middle;\n  word-break: break-word;\n}\n\n.sup-official-table thead th {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n  font-weight: 600;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.sup-official-task-cell {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-official-task-cell > span {\n  flex: 1;\n  min-width: 0;\n  padding-top: 2px;\n}\n\n.sup-official-table__center {\n  text-align: center;\n  font-weight: 500;\n}\n\n/* 12. \u7763\u529E\u52A9\u624B\uFF08\u56FE\u6587\u529F\u80FD\u4F7F\u7528\u6307\u5357 + \u5206\u89D2\u8272\u901F\u67E5\u5361 + \u5B9E\u673A\u622A\u56FE\u706F\u7BB1\uFF09 */\n.sup-help-mode-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n.sup-help-welcome {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-welcome__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-related-bar {\n  display: flex;\n  gap: 6px;\n  flex-wrap: wrap;\n  align-items: center;\n  padding-top: 8px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-help-cards-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n.sup-help-pills {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-help-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-help-pill:hover {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-help-pill[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: var(--q-brand);\n  font-weight: 600;\n}\n\n.sup-help-pill__tag {\n  font-size: var(--q-fs-caption);\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-bg);\n  color: var(--q-brand-text);\n}\n\n.sup-help-role-card {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-help-role-card__hero {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-brand-subtle);\n}\n\n.sup-help-role-card__head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-help-role-card__title {\n  margin: 0 0 4px;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-role-card__meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 16px;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-role-card__summary {\n  font-size: var(--q-fs-body);\n  line-height: 1.65;\n  color: var(--q-text-1);\n}\n\n.sup-help-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-section__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-steps {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-help-step {\n  display: flex;\n  align-items: flex-start;\n  gap: 12px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-step__num {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 24px;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n.sup-help-step__body {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-help-step__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-step__desc {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-rules {\n  margin: 0;\n  padding: 12px 16px 12px 32px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-shot-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));\n  gap: 12px;\n}\n\n.sup-help-shot {\n  margin: 4px 0;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.sup-help-shot__btn {\n  display: block;\n  width: 100%;\n  padding: 0;\n  margin: 0;\n  border: 0;\n  background: var(--q-surface-2);\n  cursor: zoom-in;\n  overflow: hidden;\n}\n\n.sup-help-shot__img {\n  display: block;\n  width: 100%;\n  height: auto;\n  max-height: 360px;\n  object-fit: contain;\n  background: var(--q-surface-2);\n}\n\n.sup-help-shot__cap {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-shot__hint {\n  flex-shrink: 0;\n  color: var(--q-brand-text);\n  font-weight: 500;\n}\n\n.sup-help-faq-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-faq-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 14px 16px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-faq-card__q {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-faq-card__a {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.7;\n  color: var(--q-text-2);\n}\n\n[data-testid="sup-help-shot-modal"].q-modal--l {\n  max-width: min(1160px, 94vw);\n}\n\n.sup-help-lightbox {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--q-surface-2);\n  border-radius: var(--q-r-md);\n  border: 1px solid var(--q-line);\n  overflow: auto;\n  max-height: 76vh;\n}\n\n.sup-help-lightbox__img {\n  display: block;\n  width: 100%;\n  height: auto;\n}\n\n/* 10. \u627F\u529E\u90E8\u95E8\u884C\u5217\u8868 1 \u5BF9 1 \u5206\u7BA1\u9886\u5BFC\u7ED1\u5B9A\u3001\u7F29\u7565\u6846\u53F3\u5916\u4FA7\u5FEB\u6377\u5220\u9664\u3001\u6807\u51C6 vs \u8FDB\u5C55\u5BF9\u6BD4\u5757\u4E0E\u9A7E\u9A76\u8231\u4E09\u5217\u5F3A\u4EA4\u4E92\u9762\u677F */\n.sup-dept-leader-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-dept-leader-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-dept-leader-row__dept {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 176px;\n  min-height: 34px;\n}\n\n.sup-dept-leader-row__ldr {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  flex: 1;\n  min-width: 220px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-dept-leader-row__ldr-lbl {\n  height: 34px;\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sup-dept-leader-row__rm {\n  height: 34px;\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sup-cand-compact-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-cand-compact-wrap .sup-cand-compact {\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-std-vs-prog {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 10px;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n}\n\n.sup-std-vs-prog--compact {\n  padding: 8px 10px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-std-vs-prog__col {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-std-vs-prog__col--prog {\n  padding-left: 10px;\n  border-left: 2px solid var(--q-brand);\n}\n\n.sup-std-vs-prog__label {\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  color: var(--q-text-3);\n}\n\n.sup-std-vs-prog__col--prog .sup-std-vs-prog__label {\n  color: var(--q-brand-text);\n}\n\n.sup-std-vs-prog__body {\n  font-size: var(--q-fs-body);\n  line-height: 1.6;\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n\n.sup-ck-grid-3 {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1200px) {\n  .sup-ck-grid-3 {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-pill-btn,\n.sup-shell .q-btn.sup-pill-btn {\n  display: inline-flex;\n  align-items: center;\n  height: auto;\n  min-height: 22px;\n  padding: 2px 8px;\n  border-radius: var(--q-r-pill);\n  border: 1px solid var(--q-line-strong);\n  background: var(--q-bg);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-pill-btn:hover,\n.sup-shell .q-btn.sup-pill-btn:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-brand);\n  color: var(--q-brand-text);\n}\n\n.sup-pill-btn--warn,\n.sup-shell .q-btn.sup-pill-btn--warn {\n  background: var(--q-warning-subtle);\n  border-color: var(--q-warning);\n  color: var(--q-warning);\n}\n\n.sup-pill-btn--danger,\n.sup-shell .q-btn.sup-pill-btn--danger {\n  background: var(--q-danger-subtle);\n  border-color: var(--q-danger);\n  color: var(--q-danger);\n}\n\n.sup-rank-seg--done,\n.sup-rank-seg--normal,\n.sup-rank-seg--overdue {\n  cursor: pointer;\n  transition: opacity var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-seg--done:hover,\n.sup-rank-seg--normal:hover,\n.sup-rank-seg--overdue:hover {\n  opacity: 0.8;\n}\n\n.sup-field-req {\n  color: var(--q-danger);\n  font-weight: 700;\n  margin-left: 2px;\n}\n\n.sup-title-with-help {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.sup-edit-table-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-shell table.sup-edit-table,\n.q-modal__body table.sup-edit-table,\n.q-drawer__body table.sup-edit-table {\n  width: 100%;\n  margin: 0;\n  table-layout: fixed;\n  border-collapse: separate;\n  border-spacing: 0;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  overflow: hidden;\n  background: var(--q-bg);\n}\n\n.sup-shell table.sup-edit-table th,\n.sup-shell table.sup-edit-table td,\n.q-modal__body table.sup-edit-table th,\n.q-modal__body table.sup-edit-table td,\n.q-drawer__body table.sup-edit-table th,\n.q-drawer__body table.sup-edit-table td {\n  border: 0;\n  border-bottom: 1px solid var(--q-line);\n  padding: 8px 12px;\n  font-size: var(--q-fs-body-sm);\n  vertical-align: middle;\n  text-align: left;\n  box-sizing: border-box;\n}\n\n.sup-shell table.sup-edit-table th,\n.q-modal__body table.sup-edit-table th,\n.q-drawer__body table.sup-edit-table th {\n  background: var(--q-surface-1);\n  color: var(--q-text-3);\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.sup-shell table.sup-edit-table tr:last-child td,\n.q-modal__body table.sup-edit-table tr:last-child td,\n.q-drawer__body table.sup-edit-table tr:last-child td {\n  border-bottom: none;\n}\n\n.sup-shell table.sup-edit-table .sup-col-prefix,\n.q-modal__body table.sup-edit-table .sup-col-prefix,\n.q-drawer__body table.sup-edit-table .sup-col-prefix {\n  width: 76px;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.sup-shell table.sup-edit-table .sup-col-act,\n.q-modal__body table.sup-edit-table .sup-col-act,\n.q-drawer__body table.sup-edit-table .sup-col-act {\n  width: 116px;\n  text-align: right;\n  white-space: nowrap;\n}\n\n.sup-shell table.sup-edit-table .sup-col-act--center,\n.q-modal__body table.sup-edit-table .sup-col-act--center,\n.q-drawer__body table.sup-edit-table .sup-col-act--center {\n  width: 72px;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.sup-alias-chips {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n}\n\n.sup-alias-add {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n/* 13. \u5468\u6708\u62A5\u5B8C\u6210\u5EA6\u5FAE\u8FDB\u5EA6\u6761\u3001\u5408\u5E76\u9884\u89C8\u53CA\u671F\u6B21\u5FEB\u7167\u5361\u7247\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF09 */\n.sup-mr-prog-cell {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 170px;\n}\n\n.sup-mr-mini-track {\n  display: block;\n  width: 100%;\n  max-width: 210px;\n  height: 5px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-mr-mini-fill {\n  display: block;\n  height: 100%;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  transition: width var(--q-dur-2) var(--q-ease);\n}\n\n.sup-mr-completion-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px 16px;\n  flex-wrap: wrap;\n  padding: 10px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-mr-completion-strip__bar {\n  flex: 1 1 160px;\n  max-width: 260px;\n  height: 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-mr-snap-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-mr-snap-card {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 14px;\n  flex-wrap: wrap;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-mr-snap-card:hover {\n  border-color: var(--q-line-strong);\n}\n\n.sup-mr-tpl-docx-box {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n/* 14. \u9752\u8861 2.0 \u4F01\u4E1A\u7EA7\u5FAE\u4EA4\u4E92\u52A8\u6548\u3001\u96F6\u539F\u751F\u63A7\u4EF6\u590D\u5408\u7EC4\u4EF6\u4E0E\u65E0\u969C\u788D\u964D\u7EA7 */\n@keyframes sup-view-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes sup-stagger-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes sup-toast-in {\n  from {\n    opacity: 0;\n    transform: translateY(8px) scale(0.96);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes sup-bar-grow {\n  from {\n    transform: scaleX(0);\n  }\n  to {\n    transform: scaleX(1);\n  }\n}\n\n@keyframes sup-pulse-ring {\n  0%,\n  100% {\n    opacity: 1;\n  }\n  50% {\n    opacity: 0.48;\n  }\n}\n\n@keyframes sup-reval-slide {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(260%);\n  }\n}\n\n.sup-reval-track {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  overflow: hidden;\n  pointer-events: none;\n}\n\n.sup-reval-bar {\n  width: 38%;\n  height: 100%;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  animation: sup-reval-slide 1.15s var(--sup-ease-out) infinite;\n}\n\n.sup-view-stage {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  min-width: 0;\n  width: 100%;\n  animation: sup-view-in 180ms var(--sup-ease-out) both;\n}\n\n.sup-stagger-item {\n  animation: sup-stagger-in var(--sup-dur-base) var(--sup-ease-out) both;\n  animation-delay: calc(min(var(--sup-i, 0), 7) * 22ms);\n}\n\n.q-portal-root .q-toast {\n  animation: sup-toast-in var(--sup-dur-fast) var(--sup-ease-spring) both;\n}\n\n.sup-rank-track > div,\n.sup-mr-mini-fill {\n  transform-origin: left center;\n  animation: sup-bar-grow var(--sup-dur-bar) var(--sup-ease-out) both;\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__head svg {\n  animation: sup-pulse-ring 1.8s var(--sup-ease-out) infinite;\n}\n\n/* \u96F6 JS \u6E10\u8FDB\u6298\u53E0\u5BB9\u5668\uFF080fr -> 1fr + \u5173\u95ED\u540E\u9690\u85CF\u7126\u70B9\uFF09 */\n.sup-collapse {\n  display: grid;\n  grid-template-rows: 0fr;\n  opacity: 0;\n  visibility: hidden;\n  pointer-events: none;\n  transition:\n    grid-template-rows var(--sup-dur-base) var(--sup-ease-spring),\n    opacity var(--sup-dur-fast) var(--sup-ease-out),\n    visibility 0s linear var(--sup-dur-base);\n}\n\n.sup-collapse[data-open="true"] {\n  grid-template-rows: 1fr;\n  opacity: 1;\n  visibility: visible;\n  pointer-events: auto;\n  transition:\n    grid-template-rows var(--sup-dur-base) var(--sup-ease-spring),\n    opacity var(--sup-dur-fast) var(--sup-ease-out),\n    visibility 0s linear 0s;\n}\n\n.sup-collapse__inner {\n  min-height: 0;\n  overflow: hidden;\n}\n\n.sup-chevron-rot {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  transition: transform var(--sup-dur-fast) var(--sup-ease-spring);\n}\n\n.sup-chevron-rot[data-expanded="true"] {\n  transform: rotate(90deg);\n}\n\n/* CheckControl\uFF1A\u65E0\u969C\u788D\u81EA\u5B9A\u4E49\u590D\u9009\u6846\u63A7\u4EF6 */\n.sup-check-ctrl {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  padding: 2px 0;\n  border: 0;\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  line-height: 20px;\n  cursor: pointer;\n  user-select: none;\n  text-align: left;\n}\n\n.sup-check-ctrl:focus-visible .sup-check-ctrl__box {\n  box-shadow: var(--q-focus);\n  border-color: var(--q-brand);\n}\n\n.sup-check-ctrl:disabled {\n  opacity: 0.46;\n  cursor: not-allowed;\n}\n\n.sup-check-ctrl__box {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  flex-shrink: 0;\n  border-radius: var(--q-r-sm);\n  border: 1.5px solid var(--q-line-strong);\n  background: var(--q-bg);\n  color: var(--q-text-on-brand);\n  transition:\n    background var(--sup-dur-micro) var(--sup-ease-out),\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    transform var(--sup-dur-micro) var(--sup-ease-spring);\n}\n\n.sup-check-ctrl:hover:not(:disabled) .sup-check-ctrl__box {\n  border-color: var(--q-brand);\n}\n\n.sup-check-ctrl:active:not(:disabled) .sup-check-ctrl__box {\n  transform: scale(0.92);\n}\n\n.sup-check-ctrl[data-checked="true"] .sup-check-ctrl__box,\n.sup-check-ctrl[data-indeterminate="true"] .sup-check-ctrl__box {\n  background: var(--q-brand);\n  border-color: var(--q-brand);\n}\n\n.sup-check-ctrl__label {\n  min-width: 0;\n  line-height: 1.45;\n}\n\n/* SuggestInput\uFF1A\u5E26\u81EA\u7531\u8F93\u5165\u4E0E\u6D6E\u5C42\u5EFA\u8BAE\u5217\u8868\u7684\u81EA\u52A8\u8865\u5168\u6846 */\n.sup-suggest {\n  position: relative;\n  display: flex;\n  align-items: center;\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-suggest--with-tools .sup-suggest__input {\n  padding-right: 54px;\n}\n\n.sup-suggest__tools {\n  position: absolute;\n  right: 4px;\n  top: 50%;\n  transform: translateY(-50%);\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n.sup-suggest__btn.q-icon-btn--sm {\n  width: 24px;\n  height: 24px;\n}\n\n.sup-suggest__pop .q-combo__option[data-highlight="true"] {\n  background: var(--q-surface-2);\n}\n\n/* NumberStepper\uFF1A\u6B65\u8FDB\u6570\u503C\u8F93\u5165\u5668 */\n.sup-num-stepper {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  width: 100%;\n  max-width: 156px;\n}\n\n.sup-num-stepper__input {\n  text-align: center;\n  min-width: 56px;\n}\n\n.sup-num-stepper__btn {\n  flex-shrink: 0;\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n}\n\n.sup-num-stepper__btn:hover:not(:disabled) {\n  border-color: var(--q-line-strong);\n  background: var(--q-surface-2);\n}\n\n/* \u641C\u7D22\u6846\u805A\u7126\u5E73\u6ED1\u4F38\u5C55\uFF08\u4FEE\u590D\u5185\u8054\u56FA\u5B9A\u5BBD\u5EA6\u963B\u65AD\u9752\u8861 focus-within \u52A8\u753B\uFF09 */\n.q-search-wrap.sup-search {\n  width: 240px;\n  max-width: 100%;\n  transition: width var(--sup-dur-base) var(--sup-ease-out);\n}\n\n.q-search-wrap.sup-search:focus-within {\n  width: 296px;\n}\n\n.q-search-wrap.sup-search--full {\n  width: 100%;\n}\n\n.q-search-wrap.sup-search--full:focus-within {\n  width: 100%;\n}\n\n@media (max-width: 720px) {\n  .q-search-wrap.sup-search,\n  .q-search-wrap.sup-search:focus-within {\n    width: 100%;\n  }\n}\n\n/* \u6279\u91CF\u591A\u9009\u64CD\u4F5C\u80F6\u56CA\u3001\u4E2A\u4EBA\u8D44\u6599\u5E93\u6587\u4EF6\u884C\u3001\u81EA\u52A8\u4FDD\u5B58\u72B6\u6001\u5FBD\u7AE0\u4E0E\u4EA4\u4E92\u5361\u7247\u666F\u6DF1 */\n.sup-batch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 3px 6px 3px 10px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand-subtle);\n  border: 1px solid var(--q-border-luminous);\n  animation: sup-stagger-in var(--sup-dur-fast) var(--sup-ease-spring) both;\n}\n\n.sup-lib-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  max-height: 360px;\n  overflow-y: auto;\n}\n\n.sup-lib-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  width: 100%;\n  padding: 10px 12px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  text-align: left;\n  cursor: pointer;\n  transition:\n    background var(--sup-dur-micro) var(--sup-ease-out),\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    transform var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-lib-row:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-brand);\n  transform: translateY(-1px);\n}\n\n.sup-lib-row:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-lib-row__main {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  flex: 1;\n}\n\n.sup-lib-row__title {\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  color: var(--q-text-1);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-lib-row__sub {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-autosave-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 2px 9px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n  animation: sup-stagger-in var(--sup-dur-fast) var(--sup-ease-out) both;\n}\n\n.sup-autosave-pill[data-state="saved"] {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-border-luminous);\n  color: var(--q-brand-text);\n}\n\n.sup-autosave-pill__dot {\n  width: 6px;\n  height: 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  animation: sup-pulse-ring 1.1s var(--sup-ease-out) infinite;\n}\n\n.sup-switch-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  cursor: pointer;\n  font-size: var(--q-fs-body-sm);\n  color: var(--q-text-1);\n  user-select: none;\n}\n\n.sup-card-interactive {\n  transition:\n    transform var(--sup-dur-micro) var(--sup-ease-out),\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    box-shadow var(--sup-dur-fast) var(--sup-ease-out),\n    background var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-card-interactive:hover {\n  transform: translateY(-1px);\n  border-color: var(--q-border-luminous);\n  box-shadow: var(--q-shadow-card);\n}\n\n.sup-card-interactive:active {\n  transform: scale(0.995);\n}\n\n.sup-panel,\n.sup-section-card {\n  box-shadow: var(--q-luminous-inset);\n}\n\n.sup-shell .q-dropzone,\n.q-portal-root .q-dropzone {\n  border: 1px solid var(--q-line-strong);\n  transition:\n    border-color var(--sup-dur-fast) var(--sup-ease-out),\n    background var(--sup-dur-fast) var(--sup-ease-out),\n    box-shadow var(--sup-dur-fast) var(--sup-ease-out);\n}\n\n.sup-shell .q-dropzone:hover,\n.sup-shell .q-dropzone[data-drag="true"],\n.q-portal-root .q-dropzone:hover,\n.q-portal-root .q-dropzone[data-drag="true"] {\n  border-color: var(--q-brand);\n  background: var(--q-brand-subtle);\n  box-shadow: var(--q-focus);\n}\n\n.sup-shell .q-dropzone[data-drag="true"] svg,\n.q-portal-root .q-dropzone[data-drag="true"] svg {\n  transform: translateY(-2px);\n  transition: transform var(--sup-dur-micro) var(--sup-ease-spring);\n}\n\n.sup-shell .q-textarea,\n.q-portal-root .q-textarea {\n  scrollbar-width: thin;\n  transition:\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    box-shadow var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-cn-cal__day,\n.sup-cn-cal__month,\n.sup-cal-cell {\n  transition:\n    background var(--sup-dur-micro) var(--sup-ease-out),\n    color var(--sup-dur-micro) var(--sup-ease-out),\n    transform var(--sup-dur-micro) var(--sup-ease-spring);\n}\n\n.sup-cn-cal__day:active,\n.sup-cn-cal__month:active,\n.sup-cal-cell:active {\n  transform: scale(0.94);\n}\n\n.sup-cal-cell:hover {\n  background: var(--q-surface-3);\n  transform: translateY(-1px);\n}\n\n.sup-cal-cell[data-today="true"] {\n  border: 1px solid var(--q-border-luminous);\n}\n\n/* 15. v2.4.0 \u9636\u6BB5\u91CC\u7A0B\u7891\u3001\u591A\u652F\u7EBF\u7D27\u51D1\u77E9\u9635\u3001\u622A\u7A3F\u5012\u8BA1\u65F6\u6761\u3001\u7D20\u6750\u5F81\u96C6\u5361\u7247\u4E0E\u8DE8\u671F\u5151\u73B0\u6838\u67E5\u5361\u7247 */\n.sup-milestone-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-width: 0;\n}\n\n.sup-milestone-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  padding: 8px 10px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  transition:\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    background var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-milestone-row:hover {\n  border-color: var(--q-line-strong);\n}\n\n.sup-milestone-badge {\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.sup-branch-matrix {\n  width: 100%;\n  min-width: 0;\n  overflow-x: auto;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n}\n\n.sup-branch-matrix .q-table {\n  min-width: 640px;\n}\n\n.sup-deadline-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 14px;\n  flex-wrap: wrap;\n  padding: 9px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-border-luminous);\n  box-shadow: var(--q-luminous-inset);\n}\n\n.sup-input-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  transition:\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    background var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-input-card:hover {\n  border-color: var(--q-line-strong);\n}\n\n.sup-fulfill-card {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px 16px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  transition: border-color var(--sup-dur-fast) var(--sup-ease-out);\n}\n\n.sup-fulfill-card:hover {\n  border-color: var(--q-border-luminous);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .sup-view-stage,\n  .sup-stagger-item,\n  .q-portal-root .q-toast,\n  .sup-rank-track > div,\n  .sup-mr-mini-fill,\n  .sup-reval-bar,\n  .sup-autosave-pill__dot,\n  .sup-stage-step[data-state="current"] .sup-stage-step__head svg {\n    animation: none;\n  }\n  .sup-collapse,\n  .sup-collapse[data-open="true"] {\n    transition: none;\n  }\n  .sup-card-interactive:hover,\n  .sup-lib-row:hover:not(:disabled),\n  .sup-cal-cell:hover {\n    transform: none;\n  }\n}\n';
+var sup_default = '/* \u7763\u529E\u4E1A\u52A1\u5E03\u5C40\u4E0E\u8BED\u4E49\u6837\u5F0F\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF0C\u96F6\u786C\u7F16\u7801\u8272\u503C\u3001\u96F6\u865A\u7EBF\u3001\u96F6\u5957\u5A03\u6846\uFF09 */\n\n.sup-shell,\n.q-portal-root {\n  --sup-ease-out: cubic-bezier(0.22, 1, 0.36, 1);\n  --sup-ease-spring: cubic-bezier(0.16, 1, 0.3, 1);\n  --sup-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);\n  --sup-dur-micro: var(--q-dur-1);\n  --sup-dur-fast: 160ms;\n  --sup-dur-base: 220ms;\n  --sup-dur-bar: 280ms;\n}\n\n.sup-shell {\n  min-height: 100%;\n  width: 100%;\n  max-width: 100%;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n/* 1. \u5438\u9876\u5355\u4E3B\u573A\u9876\u680F\uFF08\u9752\u8861 2.0 \u5FAE\u73AF\u5883\u5149 + \u6BDB\u73BB\u7483 + 1px \u5FAE\u5149\u63CF\u8FB9\uFF09 */\n.sup-head {\n  position: sticky;\n  top: 0;\n  z-index: 30;\n  width: 100%;\n  max-width: 100%;\n  min-width: 0;\n  background: var(--q-glow-ambient), var(--q-glass-bg);\n  backdrop-filter: var(--q-glass-blur);\n  -webkit-backdrop-filter: var(--q-glass-blur);\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 12px 28px;\n  border-bottom: 1px solid var(--q-border-luminous);\n  flex-wrap: wrap;\n}\n\n.sup-head__left {\n  display: flex;\n  align-items: center;\n  gap: 10px 12px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-head__right {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-head__right > * {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-head__title {\n  margin: 0;\n  font-size: var(--q-fs-title-lg);\n  line-height: var(--q-lh-title-lg);\n  font-weight: 600;\n  color: var(--q-text-1);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n.sup-body {\n  flex: 1;\n  padding: 20px 28px 64px;\n  max-width: 1440px;\n  width: 100%;\n  min-width: 0;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-body--full {\n  max-width: 100%;\n}\n\n@media (max-width: 1360px) {\n  .sup-head {\n    padding: 10px 20px;\n  }\n  .sup-body {\n    padding: 16px 20px 56px;\n  }\n  .sup-shell[data-drawer-open="true"] .q-table th,\n  .sup-shell[data-drawer-open="true"] .q-table td {\n    padding: 8px 10px;\n  }\n  .sup-shell[data-drawer-open="true"] .q-cell-title {\n    display: -webkit-box;\n    -webkit-line-clamp: 2;\n    -webkit-box-orient: vertical;\n    overflow: hidden;\n  }\n  .sup-shell[data-drawer-open="true"] .q-cell-meta {\n    white-space: nowrap;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    max-width: 100%;\n  }\n  .sup-shell[data-drawer-open="true"] .q-table [data-pri="3"] {\n    display: none;\n  }\n  .sup-shell[data-drawer-open="true"] .sup-todo-row {\n    padding: 9px 8px;\n    gap: 10px;\n  }\n}\n\n.sup-subhead {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 12px;\n  min-width: 0;\n  max-width: 100%;\n  flex-wrap: wrap;\n}\n\n.sup-toolbar__filters {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex: 1 1 360px;\n  min-width: 0;\n  max-width: 100%;\n}\n\n.sup-toolbar__actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  flex-shrink: 0;\n  max-width: 100%;\n}\n\n.sup-toolbar__actions > * {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n/* 2. \u65E0\u6846\u6307\u6807\u6761\u589E\u5F3A\uFF08\u652F\u6301 6~7 \u683C\u81EA\u9002\u5E94\u30011280x800 \u5747\u8861\u6298\u884C\u3001\u4E3B\u8272\u5F3A\u8C03\u4E0E\u9009\u4E2D\u4E0B\u5212\u7EBF\uFF09 */\n.sup-metrics-compact {\n  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));\n  border-bottom: 1px solid var(--q-line);\n  padding-bottom: 14px;\n}\n\n.sup-metrics-compact .q-metric {\n  min-width: 0;\n  padding: 6px 16px;\n}\n\n.sup-metrics-compact .q-metric:first-child {\n  padding-left: 0;\n}\n\n.sup-metrics-cockpit-wrap {\n  container-type: inline-size;\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-metrics-cockpit {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}\n\n@media (max-width: 1120px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(2n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n@container (max-width: 760px) {\n  .sup-metrics-cockpit {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .sup-metrics-cockpit .q-metric:nth-child(2n + 1) {\n    border-left: 0;\n    padding-left: 0;\n  }\n}\n\n/* \u5168\u5C40\u64CD\u4F5C\u6309\u94AE\u4E0E\u8868\u683C\u64CD\u4F5C\u5217\u9632\u5355\u5B57\u6362\u884C\u95E8\u7981 */\n.sup-shell .q-btn,\n.sup-shell .q-btn > span,\n.q-portal-root .q-btn,\n.q-portal-root .q-btn > span {\n  white-space: nowrap;\n  flex-shrink: 0;\n  word-break: keep-all;\n}\n\n.sup-shell .q-col-actions,\n.sup-shell .q-col-actions > div,\n.sup-todo-row > div:last-child {\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n/* \u8868\u683C\u5217\u7EA7\u7CBE\u786E\u5BF9\u9F50\u62A4\u680F\uFF1A\u540C\u6E90\u590D\u7528 @dsh-web/ui v7 (.q-col-check/.q-col-num/.q-col-center/.q-actions)\uFF0C\u4FDD\u6301 th/td \u539F\u751F table-cell */\n.sup-check-cell {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0;\n  vertical-align: middle;\n}\n\n.sup-cell-center {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  vertical-align: middle;\n}\n\n.sup-shell .q-table th.sup-col-date,\n.sup-shell .q-table td.sup-col-date {\n  min-width: 112px;\n  white-space: nowrap;\n  font-variant-numeric: tabular-nums;\n}\n\n.sup-shell .q-table th.sup-col-status,\n.sup-shell .q-table td.sup-col-status {\n  min-width: 168px;\n}\n\n.sup-shell .q-table td.sup-col-status .q-status {\n  white-space: normal;\n}\n\n.sup-status-line {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px 8px;\n  flex-wrap: wrap;\n  white-space: normal;\n}\n\n/* \u5355\u5143\u683C\u6B21\u7EA7\u5143\u4FE1\u606F\u5206\u6BB5\uFF1A\u6298\u884C\u65F6\u7EDD\u4E0D\u5728\u884C\u5C3E\u6B8B\u7559\u5B64\u7ACB\u4E2D\u5706\u70B9 */\n.sup-meta-seg {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n}\n\n.sup-meta-seg + .sup-meta-seg::before {\n  content: "\xB7";\n  margin-right: 2px;\n  color: var(--q-text-3);\n  flex-shrink: 0;\n}\n\n/* \u5F52\u53E3\u90E8\u95E8\u4E09\u89D2\u8272\u914D\u7F6E\u77E9\u9635\u4E0E\u9762\u677F\u5185\u5D4C\u8868\u5BF9\u9F50\u62A4\u680F */\n[data-testid="sup-admin-dept-table"] .q-table {\n  table-layout: fixed;\n  min-width: 780px;\n}\n\n[data-testid="sup-admin-dept-table"] .q-combo {\n  display: block;\n  width: 100%;\n  min-width: 0;\n}\n\n[data-testid="sup-admin-dept-table"] .q-combo__trigger {\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-panel .q-table th,\n.sup-panel .q-table th.q-col-actions,\n.sup-panel .q-table td.q-col-actions {\n  background: var(--q-surface-1);\n}\n\n.sup-panel .q-row:hover td,\n.sup-panel .q-row:hover td.q-col-actions {\n  background: var(--q-surface-2);\n}\n\n/* \u7EDF\u4E00\u8868\u5355\u5B57\u6BB5\u4E0E\u7F51\u683C\u57FA\u51C6\u7EBF\uFF1A\u6D88\u9664 @dsh-web/ui :last-child margin-bottom \u5DEE\u5F02\u4E0E\u8DE8\u884C\u9519\u4F4D */\n.q-field.sup-field {\n  margin-bottom: 0;\n  align-content: start;\n}\n\n.q-field.sup-field .q-field__label {\n  min-height: 20px;\n  line-height: 20px;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.q-field.sup-field .q-input:not(textarea),\n.q-field.sup-field .q-combo__trigger,\n.q-field.sup-field .sup-date-picker__input {\n  box-sizing: border-box;\n  height: 34px;\n  min-height: 34px;\n}\n\n.sup-secondary-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  flex-wrap: wrap;\n}\n\n.q-metric[data-tone="brand"]:not([data-zero="true"]) .q-metric__value {\n  color: var(--q-brand-text);\n}\n\n.q-metric[aria-pressed="true"] {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-md);\n}\n\n.q-metric[aria-pressed="true"]:first-child {\n  padding-left: 16px;\n}\n\n/* 3. \u9A7E\u9A76\u8231\u4E2D\u90E8\u53EF\u89C6\u5316\u7F51\u683C\u4E0E\u90E8\u95E8\u5C65\u7EA6\u6392\u884C\u6761 */\n.sup-cockpit {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n}\n\n.sup-ck-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1120px) {\n  .sup-ck-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-panel {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-lg);\n  padding: 14px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n  transition: border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-panel:hover {\n  border-color: var(--q-border-luminous);\n}\n\n.sup-panel__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-panel__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-rank-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-rank-row {\n  display: grid;\n  grid-template-columns: minmax(116px, 140px) minmax(0, 1fr) 84px 56px;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 8px;\n  border-radius: var(--q-r-md);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-row--plain {\n  grid-template-columns: minmax(116px, 140px) minmax(0, 1fr) 84px;\n}\n\n.sup-rank-row--cycle {\n  grid-template-columns: minmax(116px, 140px) minmax(0, 1fr) 48px 64px;\n}\n\n.sup-rank-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 4px;\n  font-size: var(--q-fs-caption);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.sup-rank-row:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-rank-row[data-selected="true"] {\n  background: var(--q-brand-subtle);\n}\n\n.sup-rank-row[data-dimmed="true"] {\n  opacity: 0.45;\n}\n\n.sup-rank-row__name {\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  color: var(--q-text-1);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-rank-track {\n  display: flex;\n  align-items: center;\n  height: 12px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-rank-seg--done {\n  height: 100%;\n  background: var(--q-brand);\n}\n\n.sup-rank-seg--normal {\n  height: 100%;\n  background: var(--q-chart-2);\n}\n\n.sup-rank-seg--overdue {\n  height: 100%;\n  background: var(--q-danger);\n}\n\n.sup-rank-row__right {\n  display: inline-flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n/* 4. \u901A\u7528\u5217\u8868\u4E0E\u8BE6\u60C5\u5361\u7247 */\n.sup-todo-list,\n.sup-flat-list {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-todo-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 8px;\n  border-bottom: 1px solid var(--q-line);\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-todo-row:hover {\n  background: var(--q-surface-1);\n}\n\n.sup-kv-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));\n  gap: 14px 16px;\n  align-items: start;\n}\n\n.sup-kv__label {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  margin-bottom: 2px;\n}\n\n.sup-kv__val {\n  font-size: var(--q-fs-body);\n  color: var(--q-text-1);\n  word-break: break-word;\n}\n\n.sup-action-card {\n  background: var(--q-brand-subtle);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-lg);\n  padding: 16px 18px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.sup-section-card .sup-branch-card {\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-branch-card {\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n  padding: 12px 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cand-compact {\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  padding: 10px 14px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-cand-compact:hover {\n  background: var(--q-surface-2);\n  border-color: var(--q-line-strong);\n}\n\n.sup-cand-compact__text {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.55;\n  color: var(--q-text-1);\n  word-break: break-word;\n  white-space: pre-wrap;\n}\n\n/* 5. \u4EFB\u52A1\u8BE6\u60C5\u62BD\u5C49\u5934\u90E8\u9632\u6324\u538B\u4E0E 4 \u9636\u6BB5\u6D41\u8F6C\u8FDB\u5EA6\u6761 */\n[data-testid="sup-task-drawer"] .q-drawer__head {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__tools {\n  position: static;\n  align-self: flex-end;\n  order: -1;\n  margin-bottom: 2px;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n}\n\n[data-testid="sup-task-drawer"] .q-drawer__title {\n  padding-right: 0;\n}\n\n.sup-stage-bar {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 8px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n}\n\n@media (max-width: 680px) {\n  .sup-stage-bar {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}\n\n.sup-stage-step {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 8px 10px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-bg);\n  border-left: 3px solid var(--q-line-strong);\n  min-width: 0;\n}\n\n.sup-stage-step[data-state="done"] {\n  border-left-color: var(--q-brand);\n}\n\n.sup-stage-step[data-state="current"] {\n  border-left-color: var(--q-brand);\n  background: var(--q-brand-subtle);\n}\n\n.sup-stage-step__head {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  font-weight: 600;\n  color: var(--q-text-2);\n}\n\n.sup-stage-step[data-state="done"] .sup-stage-step__head {\n  color: var(--q-text-1);\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__head {\n  color: var(--q-brand-text);\n}\n\n.sup-stage-step__sub {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__sub {\n  color: var(--q-text-1);\n  font-weight: 500;\n}\n\n/* 6. \u667A\u80FD\u95EE\u6570\u62BD\u5C49\u5BF9\u8BDD\u6D41\u4E0E\u4E8B\u9879\u7A7F\u900F\u6309\u94AE */\n.sup-qa-win__presets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-qa-chip,\n.q-portal-root .q-btn.sup-qa-chip {\n  height: auto;\n  min-height: 28px;\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  border-radius: var(--q-r-pill);\n  padding: 4px 11px;\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-qa-chip:hover:not(:disabled),\n.q-portal-root .q-btn.sup-qa-chip:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: transparent;\n}\n\n.sup-qa-chip:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-qa-turn {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 14px;\n  background: var(--q-surface-1);\n  border-radius: var(--q-r-md);\n}\n\n.sup-qa-turn__q {\n  align-self: flex-end;\n  max-width: 90%;\n  padding: 7px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  word-break: break-word;\n}\n\n.sup-qa-code-link {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 6px;\n  margin: 0 2px;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.sup-qa-code-link:hover {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  border-color: var(--q-brand);\n}\n\n/* 7. \u7EAF\u4E2D\u6587\u65E5\u671F\u3001\u6708\u4EFD\u4E0E\u5468\u6B21\u9009\u62E9\u5668 */\n.sup-date-picker {\n  position: relative;\n  width: 100%;\n}\n\n.sup-date-picker__box {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n.sup-date-picker__input {\n  box-sizing: border-box;\n  height: 34px;\n  min-height: 34px;\n  padding-right: 56px;\n  font-family: var(--q-font-mono);\n}\n\n.sup-date-picker__clear,\n.sup-date-picker__btn {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-3);\n  cursor: pointer;\n}\n\n.sup-date-picker__clear {\n  right: 30px;\n}\n\n.sup-date-picker__btn {\n  right: 6px;\n}\n\n.sup-date-picker__clear:hover,\n.sup-date-picker__btn:hover {\n  color: var(--q-text-1);\n  background: var(--q-surface-2);\n}\n\n.sup-date-picker__error {\n  margin-top: 4px;\n  font-size: var(--q-fs-caption);\n  line-height: 18px;\n  color: var(--q-danger);\n}\n\n.sup-cn-cal-pop {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-cn-cal__head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-cn-cal__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-cn-cal__weekdays {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  text-align: center;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  padding: 2px 0;\n}\n\n.sup-cn-cal__days {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 2px;\n}\n\n.sup-cn-cal__day {\n  height: 30px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  cursor: pointer;\n}\n\n.sup-cn-cal__day:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__day[data-muted="true"] {\n  color: var(--q-text-3);\n  opacity: 0.55;\n}\n\n.sup-cn-cal__day[data-today="true"] {\n  color: var(--q-brand-text);\n  font-weight: 600;\n  background: var(--q-brand-subtle);\n}\n\n.sup-cn-cal__day[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__months {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 6px;\n}\n\n.sup-cn-cal__month {\n  height: 32px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  cursor: pointer;\n}\n\n.sup-cn-cal__month:hover {\n  background: var(--q-surface-2);\n}\n\n.sup-cn-cal__month[data-selected="true"] {\n  background: var(--q-brand);\n  color: var(--q-text-on-brand);\n  font-weight: 600;\n}\n\n.sup-cn-cal__foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding-top: 6px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-period-stepper {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n}\n\n.sup-period-stepper__trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n.sup-period-stepper__trigger:hover:not(:disabled) {\n  background: var(--q-surface-2);\n}\n\n.sup-period-stepper__trigger[data-open="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n}\n\n/* 8. \u591A\u4F4D\u9886\u5BFC\u5E76\u6392\u6807\u7B7E\u6761 */\n.sup-serial-chain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-serial-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-size: var(--q-fs-caption);\n  font-weight: 500;\n}\n\n.sup-serial-chip__btn,\n.sup-serial-chip__btn.q-icon-btn--sm {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  min-width: 18px;\n  min-height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: var(--q-r-sm);\n  background: transparent;\n  color: var(--q-brand-text);\n  cursor: pointer;\n}\n\n.sup-serial-chip__btn:hover:not(:disabled) {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-serial-chip__btn:disabled {\n  opacity: 0.32;\n  cursor: not-allowed;\n}\n\n/* 9. \u9A7E\u9A76\u8231\u672C\u6708\u5230\u671F\u65E5\u5386\u683C */\n.sup-cal-grid {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n}\n\n.sup-cal-cell {\n  min-height: 30px;\n  padding: 4px 6px;\n  border-radius: var(--q-r-sm);\n  background: var(--q-surface-2);\n  border: none;\n  color: var(--q-text-2);\n  font-size: var(--q-fs-caption);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: space-between;\n  cursor: pointer;\n}\n\n.sup-cal-cell[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-weight: 600;\n}\n\n.sup-nav-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  position: absolute;\n  top: -2px;\n  right: -3px;\n}\n\n/* 10. \u5BFC\u5165\u672A\u77E5\u5355\u4F4D\u544A\u8B66\u80F6\u56CA */\n.sup-unknown-tags {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 6px;\n}\n\n.q-tag.sup-unknown-tag {\n  background: var(--q-danger-subtle);\n  color: var(--q-danger);\n  border: 1px solid var(--q-danger);\n  font-weight: 500;\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm {\n  color: var(--q-danger);\n}\n\n.q-tag.sup-unknown-tag .q-tag__rm:hover {\n  background: var(--q-danger);\n  color: var(--q-text-on-brand);\n}\n\n/* 11. 1:1 \u56FD\u4F01\u516C\u6587\u5468\u6708\u62A5\u62AC\u5934\u4E0E\u6A2A\u7248\u4E94\u5217\u5408\u5E76\u9644\u8868\uFF08\u6DF1\u6D45\u8272\u5B8C\u5168\u81EA\u9002\u5E94\uFF09 */\n.sup-doc-header {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 4px;\n  padding: 18px 16px 14px;\n  border-bottom: 1px solid var(--q-line-strong);\n  text-align: center;\n}\n\n.sup-doc-header__title {\n  margin: 0;\n  font-size: var(--q-fs-headline);\n  line-height: 28px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n  color: var(--q-text-1);\n}\n\n.sup-doc-header__sub {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  color: var(--q-text-2);\n}\n\n.sup-doc-header__dept {\n  font-size: var(--q-fs-title-sm);\n  line-height: 22px;\n  font-weight: 500;\n  color: var(--q-text-1);\n}\n\n.sup-official-sheet {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-official-sheet__caption {\n  text-align: center;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 700;\n  color: var(--q-text-1);\n  padding-top: 4px;\n}\n\n.sup-official-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border-radius: var(--q-r-sm);\n}\n\n.sup-official-table {\n  width: 100%;\n  min-width: 680px;\n  table-layout: fixed;\n  border-collapse: collapse;\n  background: var(--q-bg);\n  color: var(--q-text-1);\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.6;\n}\n\n.sup-official-table th,\n.sup-official-table td {\n  border: 1px solid var(--q-line-strong);\n  padding: 8px 10px;\n  vertical-align: middle;\n  word-break: break-word;\n}\n\n.sup-official-table thead th {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n  font-weight: 600;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.sup-official-task-cell {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.sup-official-task-cell > span {\n  flex: 1;\n  min-width: 0;\n  padding-top: 2px;\n}\n\n.sup-official-table__center {\n  text-align: center;\n  font-weight: 500;\n}\n\n/* 12. \u7763\u529E\u52A9\u624B\uFF08\u56FE\u6587\u529F\u80FD\u4F7F\u7528\u6307\u5357 + \u5206\u89D2\u8272\u901F\u67E5\u5361 + \u5B9E\u673A\u622A\u56FE\u706F\u7BB1\uFF09 */\n.sup-help-mode-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n.sup-help-welcome {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-welcome__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-related-bar {\n  display: flex;\n  gap: 6px;\n  flex-wrap: wrap;\n  align-items: center;\n  padding-top: 8px;\n  border-top: 1px solid var(--q-line);\n}\n\n.sup-help-cards-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n.sup-help-pills {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.sup-help-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-1);\n  color: var(--q-text-2);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-help-pill:hover {\n  background: var(--q-surface-2);\n  color: var(--q-text-1);\n}\n\n.sup-help-pill[data-active="true"] {\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  border-color: var(--q-brand);\n  font-weight: 600;\n}\n\n.sup-help-pill__tag {\n  font-size: var(--q-fs-caption);\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-bg);\n  color: var(--q-brand-text);\n}\n\n.sup-help-role-card {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.sup-help-role-card__hero {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 16px 18px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-brand-subtle);\n}\n\n.sup-help-role-card__head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n\n.sup-help-role-card__title {\n  margin: 0 0 4px;\n  font-size: var(--q-fs-title);\n  line-height: 24px;\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-role-card__meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 16px;\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-role-card__summary {\n  font-size: var(--q-fs-body);\n  line-height: 1.65;\n  color: var(--q-text-1);\n}\n\n.sup-help-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-section__title {\n  font-size: var(--q-fs-title-sm);\n  line-height: var(--q-lh-title-sm);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-steps {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-help-step {\n  display: flex;\n  align-items: flex-start;\n  gap: 12px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-step__num {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 24px;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand-subtle);\n  color: var(--q-brand-text);\n  font-family: var(--q-font-mono);\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n.sup-help-step__body {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-help-step__title {\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-step__desc {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-rules {\n  margin: 0;\n  padding: 12px 16px 12px 32px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.65;\n  color: var(--q-text-2);\n}\n\n.sup-help-shot-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));\n  gap: 12px;\n}\n\n.sup-help-shot {\n  margin: 4px 0;\n  border: 1px solid var(--q-line-strong);\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  overflow: hidden;\n  display: flex;\n  flex-direction: column;\n}\n\n.sup-help-shot__btn {\n  display: block;\n  width: 100%;\n  padding: 0;\n  margin: 0;\n  border: 0;\n  background: var(--q-surface-2);\n  cursor: zoom-in;\n  overflow: hidden;\n}\n\n.sup-help-shot__img {\n  display: block;\n  width: 100%;\n  height: auto;\n  max-height: 360px;\n  object-fit: contain;\n  background: var(--q-surface-2);\n}\n\n.sup-help-shot__cap {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n}\n\n.sup-help-shot__hint {\n  flex-shrink: 0;\n  color: var(--q-brand-text);\n  font-weight: 500;\n}\n\n.sup-help-faq-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-help-faq-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 14px 16px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-help-faq-card__q {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: var(--q-fs-body);\n  font-weight: 600;\n  color: var(--q-text-1);\n}\n\n.sup-help-faq-card__a {\n  font-size: var(--q-fs-body-sm);\n  line-height: 1.7;\n  color: var(--q-text-2);\n}\n\n[data-testid="sup-help-shot-modal"].q-modal--l {\n  max-width: min(1160px, 94vw);\n}\n\n.sup-help-lightbox {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--q-surface-2);\n  border-radius: var(--q-r-md);\n  border: 1px solid var(--q-line);\n  overflow: auto;\n  max-height: 76vh;\n}\n\n.sup-help-lightbox__img {\n  display: block;\n  width: 100%;\n  height: auto;\n}\n\n/* 10. \u627F\u529E\u90E8\u95E8\u884C\u5217\u8868 1 \u5BF9 1 \u5206\u7BA1\u9886\u5BFC\u7ED1\u5B9A\u3001\u7F29\u7565\u6846\u53F3\u5916\u4FA7\u5FEB\u6377\u5220\u9664\u3001\u6807\u51C6 vs \u8FDB\u5C55\u5BF9\u6BD4\u5757\u4E0E\u9A7E\u9A76\u8231\u4E09\u5217\u5F3A\u4EA4\u4E92\u9762\u677F */\n.sup-dept-leader-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.sup-dept-leader-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-bg);\n  border: 1px solid var(--q-line);\n}\n\n.sup-dept-leader-row__dept {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 176px;\n  min-height: 34px;\n}\n\n.sup-dept-leader-row__ldr {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  flex: 1;\n  min-width: 220px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-dept-leader-row__ldr-lbl {\n  height: 34px;\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sup-dept-leader-row__rm {\n  height: 34px;\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n}\n\n.sup-cand-compact-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.sup-cand-compact-wrap .sup-cand-compact {\n  flex: 1;\n  min-width: 0;\n}\n\n.sup-std-vs-prog {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 10px;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n}\n\n.sup-std-vs-prog--compact {\n  padding: 8px 10px;\n  font-size: var(--q-fs-body-sm);\n}\n\n.sup-std-vs-prog__col {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.sup-std-vs-prog__col--prog {\n  padding-left: 10px;\n  border-left: 2px solid var(--q-brand);\n}\n\n.sup-std-vs-prog__label {\n  font-size: var(--q-fs-caption);\n  font-weight: 600;\n  color: var(--q-text-3);\n}\n\n.sup-std-vs-prog__col--prog .sup-std-vs-prog__label {\n  color: var(--q-brand-text);\n}\n\n.sup-std-vs-prog__body {\n  font-size: var(--q-fs-body);\n  line-height: 1.6;\n  color: var(--q-text-1);\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n\n.sup-ck-grid-3 {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 16px;\n}\n\n@media (max-width: 1200px) {\n  .sup-ck-grid-3 {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.sup-pill-btn,\n.sup-shell .q-btn.sup-pill-btn {\n  display: inline-flex;\n  align-items: center;\n  height: auto;\n  min-height: 22px;\n  padding: 2px 8px;\n  border-radius: var(--q-r-pill);\n  border: 1px solid var(--q-line-strong);\n  background: var(--q-bg);\n  color: var(--q-text-2);\n  font: 500 var(--q-fs-caption)/18px var(--q-font);\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n  transition: background var(--q-dur-fast) var(--q-ease), border-color var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-pill-btn:hover,\n.sup-shell .q-btn.sup-pill-btn:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-brand);\n  color: var(--q-brand-text);\n}\n\n.sup-pill-btn--warn,\n.sup-shell .q-btn.sup-pill-btn--warn {\n  background: var(--q-warning-subtle);\n  border-color: var(--q-warning);\n  color: var(--q-warning);\n}\n\n.sup-pill-btn--danger,\n.sup-shell .q-btn.sup-pill-btn--danger {\n  background: var(--q-danger-subtle);\n  border-color: var(--q-danger);\n  color: var(--q-danger);\n}\n\n.sup-rank-seg--done,\n.sup-rank-seg--normal,\n.sup-rank-seg--overdue {\n  cursor: pointer;\n  transition: opacity var(--q-dur-fast) var(--q-ease);\n}\n\n.sup-rank-seg--done:hover,\n.sup-rank-seg--normal:hover,\n.sup-rank-seg--overdue:hover {\n  opacity: 0.8;\n}\n\n.sup-field-req {\n  color: var(--q-danger);\n  font-weight: 700;\n  margin-left: 2px;\n}\n\n.sup-title-with-help {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.sup-edit-table-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.sup-shell table.sup-edit-table,\n.q-modal__body table.sup-edit-table,\n.q-drawer__body table.sup-edit-table {\n  width: 100%;\n  margin: 0;\n  table-layout: fixed;\n  border-collapse: separate;\n  border-spacing: 0;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  overflow: hidden;\n  background: var(--q-bg);\n}\n\n.sup-shell table.sup-edit-table th,\n.sup-shell table.sup-edit-table td,\n.q-modal__body table.sup-edit-table th,\n.q-modal__body table.sup-edit-table td,\n.q-drawer__body table.sup-edit-table th,\n.q-drawer__body table.sup-edit-table td {\n  border: 0;\n  border-bottom: 1px solid var(--q-line);\n  padding: 8px 12px;\n  font-size: var(--q-fs-body-sm);\n  vertical-align: middle;\n  text-align: left;\n  box-sizing: border-box;\n}\n\n.sup-shell table.sup-edit-table th,\n.q-modal__body table.sup-edit-table th,\n.q-drawer__body table.sup-edit-table th {\n  background: var(--q-surface-1);\n  color: var(--q-text-3);\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.sup-shell table.sup-edit-table tr:last-child td,\n.q-modal__body table.sup-edit-table tr:last-child td,\n.q-drawer__body table.sup-edit-table tr:last-child td {\n  border-bottom: none;\n}\n\n.sup-shell table.sup-edit-table .sup-col-prefix,\n.q-modal__body table.sup-edit-table .sup-col-prefix,\n.q-drawer__body table.sup-edit-table .sup-col-prefix {\n  width: 76px;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.sup-shell table.sup-edit-table .sup-col-act,\n.q-modal__body table.sup-edit-table .sup-col-act,\n.q-drawer__body table.sup-edit-table .sup-col-act {\n  width: 116px;\n  text-align: right;\n  white-space: nowrap;\n}\n\n.sup-shell table.sup-edit-table .sup-col-act--center,\n.q-modal__body table.sup-edit-table .sup-col-act--center,\n.q-drawer__body table.sup-edit-table .sup-col-act--center {\n  width: 72px;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.sup-alias-chips {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n}\n\n.sup-alias-add {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n/* 13. \u5468\u6708\u62A5\u5B8C\u6210\u5EA6\u5FAE\u8FDB\u5EA6\u6761\u3001\u5408\u5E76\u9884\u89C8\u53CA\u671F\u6B21\u5FEB\u7167\u5361\u7247\uFF08100% \u6D88\u8D39\u9752\u8861 @dsh-web/ui \u4EE4\u724C\uFF09 */\n.sup-mr-prog-cell {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 170px;\n}\n\n.sup-mr-mini-track {\n  display: block;\n  width: 100%;\n  max-width: 210px;\n  height: 5px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-mr-mini-fill {\n  display: block;\n  height: 100%;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  transition: width var(--q-dur-2) var(--q-ease);\n}\n\n.sup-mr-completion-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px 16px;\n  flex-wrap: wrap;\n  padding: 10px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-mr-completion-strip__bar {\n  flex: 1 1 160px;\n  max-width: 260px;\n  height: 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-3);\n  overflow: hidden;\n}\n\n.sup-mr-snap-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.sup-mr-snap-card {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 14px;\n  flex-wrap: wrap;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n.sup-mr-snap-card:hover {\n  border-color: var(--q-line-strong);\n}\n\n.sup-mr-tpl-docx-box {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n}\n\n/* 14. \u9752\u8861 2.0 \u4F01\u4E1A\u7EA7\u5FAE\u4EA4\u4E92\u52A8\u6548\u3001\u96F6\u539F\u751F\u63A7\u4EF6\u590D\u5408\u7EC4\u4EF6\u4E0E\u65E0\u969C\u788D\u964D\u7EA7 */\n@keyframes sup-view-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes sup-stagger-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes sup-toast-in {\n  from {\n    opacity: 0;\n    transform: translateY(8px) scale(0.96);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes sup-bar-grow {\n  from {\n    transform: scaleX(0);\n  }\n  to {\n    transform: scaleX(1);\n  }\n}\n\n@keyframes sup-pulse-ring {\n  0%,\n  100% {\n    opacity: 1;\n  }\n  50% {\n    opacity: 0.48;\n  }\n}\n\n@keyframes sup-reval-slide {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(260%);\n  }\n}\n\n.sup-reval-track {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  overflow: hidden;\n  pointer-events: none;\n}\n\n.sup-reval-bar {\n  width: 38%;\n  height: 100%;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  animation: sup-reval-slide 1.15s var(--sup-ease-out) infinite;\n}\n\n.sup-view-stage {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  min-width: 0;\n  width: 100%;\n  animation: sup-view-in 180ms var(--sup-ease-out) both;\n}\n\n.sup-stagger-item {\n  animation: sup-stagger-in var(--sup-dur-base) var(--sup-ease-out) both;\n  animation-delay: calc(min(var(--sup-i, 0), 7) * 22ms);\n}\n\n.q-portal-root .q-toast {\n  animation: sup-toast-in var(--sup-dur-fast) var(--sup-ease-spring) both;\n}\n\n.sup-rank-track > div,\n.sup-mr-mini-fill {\n  transform-origin: left center;\n  animation: sup-bar-grow var(--sup-dur-bar) var(--sup-ease-out) both;\n}\n\n.sup-stage-step[data-state="current"] .sup-stage-step__head svg {\n  animation: sup-pulse-ring 1.8s var(--sup-ease-out) infinite;\n}\n\n/* \u96F6 JS \u6E10\u8FDB\u6298\u53E0\u5BB9\u5668\uFF080fr -> 1fr + \u5173\u95ED\u540E\u9690\u85CF\u7126\u70B9\uFF09 */\n.sup-collapse {\n  display: grid;\n  grid-template-rows: 0fr;\n  opacity: 0;\n  visibility: hidden;\n  pointer-events: none;\n  transition:\n    grid-template-rows var(--sup-dur-base) var(--sup-ease-spring),\n    opacity var(--sup-dur-fast) var(--sup-ease-out),\n    visibility 0s linear var(--sup-dur-base);\n}\n\n.sup-collapse[data-open="true"] {\n  grid-template-rows: 1fr;\n  opacity: 1;\n  visibility: visible;\n  pointer-events: auto;\n  transition:\n    grid-template-rows var(--sup-dur-base) var(--sup-ease-spring),\n    opacity var(--sup-dur-fast) var(--sup-ease-out),\n    visibility 0s linear 0s;\n}\n\n.sup-collapse__inner {\n  min-height: 0;\n  overflow: hidden;\n}\n\n.sup-chevron-rot {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  transition: transform var(--sup-dur-fast) var(--sup-ease-spring);\n}\n\n.sup-chevron-rot[data-expanded="true"] {\n  transform: rotate(90deg);\n}\n\n/* CheckControl\uFF1A\u65E0\u969C\u788D\u81EA\u5B9A\u4E49\u590D\u9009\u6846\u63A7\u4EF6 */\n.sup-check-ctrl {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  padding: 2px 0;\n  border: 0;\n  background: transparent;\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  font-size: var(--q-fs-body-sm);\n  line-height: 20px;\n  cursor: pointer;\n  user-select: none;\n  text-align: left;\n}\n\n.sup-check-ctrl:focus-visible .sup-check-ctrl__box {\n  box-shadow: var(--q-focus);\n  border-color: var(--q-brand);\n}\n\n.sup-check-ctrl:disabled {\n  opacity: 0.46;\n  cursor: not-allowed;\n}\n\n.sup-check-ctrl__box {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n  flex-shrink: 0;\n  border-radius: var(--q-r-sm);\n  border: 1.5px solid var(--q-line-strong);\n  background: var(--q-bg);\n  color: var(--q-text-on-brand);\n  transition:\n    background var(--sup-dur-micro) var(--sup-ease-out),\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    transform var(--sup-dur-micro) var(--sup-ease-spring);\n}\n\n.sup-check-ctrl:hover:not(:disabled) .sup-check-ctrl__box {\n  border-color: var(--q-brand);\n}\n\n.sup-check-ctrl:active:not(:disabled) .sup-check-ctrl__box {\n  transform: scale(0.92);\n}\n\n.sup-check-ctrl[data-checked="true"] .sup-check-ctrl__box,\n.sup-check-ctrl[data-indeterminate="true"] .sup-check-ctrl__box {\n  background: var(--q-brand);\n  border-color: var(--q-brand);\n}\n\n.sup-check-ctrl__label {\n  min-width: 0;\n  line-height: 1.45;\n}\n\n/* SuggestInput\uFF1A\u5E26\u81EA\u7531\u8F93\u5165\u4E0E\u6D6E\u5C42\u5EFA\u8BAE\u5217\u8868\u7684\u81EA\u52A8\u8865\u5168\u6846 */\n.sup-suggest {\n  position: relative;\n  display: flex;\n  align-items: center;\n  width: 100%;\n  min-width: 0;\n}\n\n.sup-suggest--with-tools .sup-suggest__input {\n  padding-right: 54px;\n}\n\n.sup-suggest__tools {\n  position: absolute;\n  right: 4px;\n  top: 50%;\n  transform: translateY(-50%);\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n.sup-suggest__btn.q-icon-btn--sm {\n  width: 24px;\n  height: 24px;\n}\n\n.sup-suggest__pop .q-combo__option[data-highlight="true"] {\n  background: var(--q-surface-2);\n}\n\n/* NumberStepper\uFF1A\u6B65\u8FDB\u6570\u503C\u8F93\u5165\u5668 */\n.sup-num-stepper {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  width: 100%;\n  max-width: 156px;\n}\n\n.sup-num-stepper__input {\n  text-align: center;\n  min-width: 56px;\n}\n\n.sup-num-stepper__btn {\n  flex-shrink: 0;\n  border: 1px solid var(--q-line);\n  background: var(--q-surface-1);\n}\n\n.sup-num-stepper__btn:hover:not(:disabled) {\n  border-color: var(--q-line-strong);\n  background: var(--q-surface-2);\n}\n\n/* \u641C\u7D22\u6846\u805A\u7126\u5E73\u6ED1\u4F38\u5C55\uFF08\u4FEE\u590D\u5185\u8054\u56FA\u5B9A\u5BBD\u5EA6\u963B\u65AD\u9752\u8861 focus-within \u52A8\u753B\uFF09 */\n.q-search-wrap.sup-search {\n  width: 240px;\n  max-width: 100%;\n  transition: width var(--sup-dur-base) var(--sup-ease-out);\n}\n\n.q-search-wrap.sup-search:focus-within {\n  width: 296px;\n}\n\n.q-search-wrap.sup-search--full {\n  width: 100%;\n}\n\n.q-search-wrap.sup-search--full:focus-within {\n  width: 100%;\n}\n\n@media (max-width: 720px) {\n  .q-search-wrap.sup-search,\n  .q-search-wrap.sup-search:focus-within {\n    width: 100%;\n  }\n}\n\n/* \u6279\u91CF\u591A\u9009\u64CD\u4F5C\u80F6\u56CA\u3001\u4E2A\u4EBA\u8D44\u6599\u5E93\u6587\u4EF6\u884C\u3001\u81EA\u52A8\u4FDD\u5B58\u72B6\u6001\u5FBD\u7AE0\u4E0E\u4EA4\u4E92\u5361\u7247\u666F\u6DF1 */\n.sup-batch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 3px 6px 3px 10px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand-subtle);\n  border: 1px solid var(--q-border-luminous);\n  animation: sup-stagger-in var(--sup-dur-fast) var(--sup-ease-spring) both;\n}\n\n.sup-lib-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  max-height: 360px;\n  overflow-y: auto;\n}\n\n.sup-lib-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  width: 100%;\n  padding: 10px 12px;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  color: var(--q-text-1);\n  font-family: var(--q-font-sans);\n  text-align: left;\n  cursor: pointer;\n  transition:\n    background var(--sup-dur-micro) var(--sup-ease-out),\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    transform var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-lib-row:hover:not(:disabled) {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-brand);\n  transform: translateY(-1px);\n}\n\n.sup-lib-row:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.sup-lib-row__main {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  flex: 1;\n}\n\n.sup-lib-row__title {\n  font-size: var(--q-fs-body-sm);\n  font-weight: 500;\n  color: var(--q-text-1);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-lib-row__sub {\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-3);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.sup-autosave-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 2px 9px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-surface-2);\n  border: 1px solid var(--q-line);\n  font-size: var(--q-fs-caption);\n  color: var(--q-text-2);\n  animation: sup-stagger-in var(--sup-dur-fast) var(--sup-ease-out) both;\n}\n\n.sup-autosave-pill[data-state="saved"] {\n  background: var(--q-brand-subtle);\n  border-color: var(--q-border-luminous);\n  color: var(--q-brand-text);\n}\n\n.sup-autosave-pill__dot {\n  width: 6px;\n  height: 6px;\n  border-radius: var(--q-r-pill);\n  background: var(--q-brand);\n  animation: sup-pulse-ring 1.1s var(--sup-ease-out) infinite;\n}\n\n.sup-switch-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  cursor: pointer;\n  font-size: var(--q-fs-body-sm);\n  color: var(--q-text-1);\n  user-select: none;\n}\n\n.sup-card-interactive {\n  transition:\n    transform var(--sup-dur-micro) var(--sup-ease-out),\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    box-shadow var(--sup-dur-fast) var(--sup-ease-out),\n    background var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-card-interactive:hover {\n  transform: translateY(-1px);\n  border-color: var(--q-border-luminous);\n  box-shadow: var(--q-shadow-card);\n}\n\n.sup-card-interactive:active {\n  transform: scale(0.995);\n}\n\n.sup-panel,\n.sup-section-card {\n  box-shadow: var(--q-luminous-inset);\n}\n\n.sup-shell .q-dropzone,\n.q-portal-root .q-dropzone {\n  border: 1px solid var(--q-line-strong);\n  transition:\n    border-color var(--sup-dur-fast) var(--sup-ease-out),\n    background var(--sup-dur-fast) var(--sup-ease-out),\n    box-shadow var(--sup-dur-fast) var(--sup-ease-out);\n}\n\n.sup-shell .q-dropzone:hover,\n.sup-shell .q-dropzone[data-drag="true"],\n.q-portal-root .q-dropzone:hover,\n.q-portal-root .q-dropzone[data-drag="true"] {\n  border-color: var(--q-brand);\n  background: var(--q-brand-subtle);\n  box-shadow: var(--q-focus);\n}\n\n.sup-shell .q-dropzone[data-drag="true"] svg,\n.q-portal-root .q-dropzone[data-drag="true"] svg {\n  transform: translateY(-2px);\n  transition: transform var(--sup-dur-micro) var(--sup-ease-spring);\n}\n\n.sup-shell .q-textarea,\n.q-portal-root .q-textarea {\n  scrollbar-width: thin;\n  transition:\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    box-shadow var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-cn-cal__day,\n.sup-cn-cal__month,\n.sup-cal-cell {\n  transition:\n    background var(--sup-dur-micro) var(--sup-ease-out),\n    color var(--sup-dur-micro) var(--sup-ease-out),\n    transform var(--sup-dur-micro) var(--sup-ease-spring);\n}\n\n.sup-cn-cal__day:active,\n.sup-cn-cal__month:active,\n.sup-cal-cell:active {\n  transform: scale(0.94);\n}\n\n.sup-cal-cell:hover {\n  background: var(--q-surface-3);\n  transform: translateY(-1px);\n}\n\n.sup-cal-cell[data-today="true"] {\n  border: 1px solid var(--q-border-luminous);\n}\n\n/* 15. v2.4.0 \u9636\u6BB5\u91CC\u7A0B\u7891\u3001\u591A\u652F\u7EBF\u7D27\u51D1\u77E9\u9635\u3001\u622A\u7A3F\u5012\u8BA1\u65F6\u6761\u3001\u7D20\u6750\u5F81\u96C6\u5361\u7247\u4E0E\u8DE8\u671F\u5151\u73B0\u6838\u67E5\u5361\u7247 */\n.sup-milestone-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-width: 0;\n}\n\n.sup-milestone-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n  padding: 8px 10px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  transition:\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    background var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-milestone-row:hover {\n  border-color: var(--q-line-strong);\n}\n\n.sup-milestone-badge {\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.sup-branch-matrix {\n  width: 100%;\n  min-width: 0;\n  overflow-x: auto;\n  border: 1px solid var(--q-line);\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n}\n\n.sup-branch-matrix .q-table {\n  min-width: 640px;\n}\n\n.sup-deadline-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 14px;\n  flex-wrap: wrap;\n  padding: 9px 14px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-border-luminous);\n  box-shadow: var(--q-luminous-inset);\n}\n\n.sup-input-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 12px;\n  border-radius: var(--q-r-md);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  transition:\n    border-color var(--sup-dur-micro) var(--sup-ease-out),\n    background var(--sup-dur-micro) var(--sup-ease-out);\n}\n\n.sup-input-card:hover {\n  border-color: var(--q-line-strong);\n}\n\n.sup-fulfill-card {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px 16px;\n  border-radius: var(--q-r-lg);\n  background: var(--q-surface-1);\n  border: 1px solid var(--q-line);\n  transition: border-color var(--sup-dur-fast) var(--sup-ease-out);\n}\n\n.sup-fulfill-card:hover {\n  border-color: var(--q-border-luminous);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .sup-view-stage,\n  .sup-stagger-item,\n  .q-portal-root .q-toast,\n  .sup-rank-track > div,\n  .sup-mr-mini-fill,\n  .sup-reval-bar,\n  .sup-autosave-pill__dot,\n  .sup-stage-step[data-state="current"] .sup-stage-step__head svg {\n    animation: none;\n  }\n  .sup-collapse,\n  .sup-collapse[data-open="true"] {\n    transition: none;\n  }\n  .sup-card-interactive:hover,\n  .sup-lib-row:hover:not(:disabled),\n  .sup-cal-cell:hover {\n    transform: none;\n  }\n}\n';
 
 // src/locale/zh.js
 var NS = "dsh-web-supervision";
@@ -3677,10 +3677,16 @@ function resolveBranchStatusMeta(branch, taskStage) {
 
 // src/lib/helpers.js
 var _userMap = {};
-var CIRCLED_NUMS = ["\u2460", "\u2461", "\u2462", "\u2463", "\u2464", "\u2465", "\u2466", "\u2467", "\u2468", "\u2469"];
-function rankGlyph(idx) {
-  return CIRCLED_NUMS[idx] || `(${idx + 1})`;
-}
+var LINK_RELATION_LABELS = {
+  equal: "\u7B49\u4E8E",
+  contains: "\u5305\u542B",
+  contained_by: "\u88AB\u5305\u542B"
+};
+var LINK_RELATION_OPTIONS = [
+  { value: "equal", label: "\u7B49\u4E8E\uFF08\u540C\u9879\u540C\u6B65\uFF09" },
+  { value: "contains", label: "\u5305\u542B\uFF08\u5BF9\u65B9\u4E3A\u5B50\u4EFB\u52A1\uFF09" },
+  { value: "contained_by", label: "\u88AB\u5305\u542B\uFF08\u5BF9\u65B9\u4E3A\u4E0A\u4F4D\u4EFB\u52A1\uFF09" }
+];
 function displayCode(taskOrItem) {
   if (!taskOrItem) return "";
   if (typeof taskOrItem === "string") return taskOrItem;
@@ -3702,8 +3708,7 @@ function uName(username) {
 function uSerialNames(list = []) {
   const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
   if (!arr.length) return "\u2014";
-  if (arr.length === 1) return uName(arr[0]);
-  return arr.map((u, idx) => `${rankGlyph(idx)} ${uName(u)}`).join(" \u2192 ");
+  return arr.map((u) => uName(u)).join("\u3001");
 }
 function buildPersonOptions(users = [], depts = [], { respectScope = true } = {}) {
   const memberDeptsByUser = /* @__PURE__ */ new Map();
@@ -4004,6 +4009,13 @@ function getTodoBatchSpec(td) {
       leader_report_id: Number(td.leader_report_id)
     };
   }
+  if (td.kind === "return_notice" && td.notice_id) {
+    return {
+      key: `return_notice:${td.notice_id}`,
+      kind: "return_notice",
+      notice_id: Number(td.notice_id)
+    };
+  }
   return null;
 }
 
@@ -4208,6 +4220,7 @@ function DataProvider({ children }) {
   );
   const [ackingDirectiveId, setAckingDirectiveId] = (0, import_react6.useState)(null);
   const [ackingCoopKey, setAckingCoopKey] = (0, import_react6.useState)(null);
+  const [ackingNoticeId, setAckingNoticeId] = (0, import_react6.useState)(null);
   const ackDirective = (0, import_react6.useCallback)(
     async (directiveId, { onAfter } = {}) => {
       if (!directiveId) return;
@@ -4258,6 +4271,32 @@ function DataProvider({ children }) {
     },
     [dismissBranchTodo, reload, toast]
   );
+  const ackNotice = (0, import_react6.useCallback)(
+    async (noticeId, { onAfter } = {}) => {
+      if (!noticeId) return;
+      setAckingNoticeId(noticeId);
+      try {
+        await supApi(`/notices/${noticeId}/ack`, { method: "POST", body: {} });
+        toast?.("\u5DF2\u786E\u8BA4\u77E5\u6653\u9000\u56DE\u63D0\u9192");
+        setTodos((prev) => {
+          const next = (prev || []).filter(
+            (td) => !(td.kind === "return_notice" && Number(td.notice_id) === Number(noticeId))
+          );
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("dsh-sup-todos-sync", { detail: { count: next.length } }));
+          }
+          return next;
+        });
+        await reload();
+        if (onAfter) await onAfter();
+      } catch (err) {
+        toast?.(err.message || "\u64CD\u4F5C\u5931\u8D25", "danger");
+      } finally {
+        setAckingNoticeId(null);
+      }
+    },
+    [reload, toast]
+  );
   const value = (0, import_react6.useMemo)(
     () => ({
       me,
@@ -4284,6 +4323,8 @@ function DataProvider({ children }) {
       ackDirective,
       ackingCoopKey,
       ackCoopBranch,
+      ackingNoticeId,
+      ackNotice,
       activeTaskId,
       openTask: (taskOrId) => {
         const id = typeof taskOrId === "object" ? taskOrId?.id || taskOrId?.task_id : taskOrId;
@@ -4345,6 +4386,8 @@ function DataProvider({ children }) {
       ackDirective,
       ackingCoopKey,
       ackCoopBranch,
+      ackingNoticeId,
+      ackNotice,
       activeTaskId,
       createState,
       importState,
@@ -4495,7 +4538,7 @@ function useRoles(me) {
 }
 
 // src/features/ledger/LedgerView.jsx
-var import_react13 = __toESM(require("react"), 1);
+var import_react14 = __toESM(require("react"), 1);
 
 // src/shared/FinishDateRangeFilter.jsx
 var import_react9 = __toESM(require("react"), 1);
@@ -5816,8 +5859,528 @@ function LedgerTable({
   );
 }
 
-// src/features/ledger/LedgerView.jsx
+// src/features/cockpit/DueApprovalDrawer.jsx
+var import_react13 = __toESM(require("react"), 1);
 var import_jsx_runtime10 = require("react/jsx-runtime");
+var TODO_KIND_LABELS = {
+  accept_approve: "\u5B8C\u6210\u6807\u51C6\u5BA1\u6838",
+  report_approve: "\u8FDB\u5C55\u586B\u62A5\u5BA1\u6838",
+  completion_approve: "\u9500\u9879\u8BC4\u5B9A\u5BA1\u6279",
+  change_approve: "\u4EFB\u52A1\u53D8\u66F4\u7B7E\u6279",
+  assess_approve: "\u4E13\u9879\u8003\u6838\u7B7E\u6279",
+  branch_assign: "\u6307\u6D3E\u6267\u884C\u4EBA",
+  coop_ack: "\u914D\u5408\u5F85\u77E5\u6653",
+  branch_plan: "\u786E\u8BA4\u5B8C\u6210\u6807\u51C6",
+  branch_returned: "\u9519\u6D3E\u9000\u56DE\u91CD\u6D3E",
+  report_fill: "\u586B\u62A5\u5DE5\u4F5C\u8FDB\u5C55",
+  leader_report_review: "\u5BA1\u9605\u9636\u6BB5\u6C47\u62A5",
+  directive: "\u6700\u65B0\u5DE5\u4F5C\u8981\u6C42",
+  return_notice: "\u9000\u56DE\u77E5\u6653",
+  mr_urge: "\u5468\u6708\u62A5\u50AC\u529E",
+  mreport_signoff: "\u5468\u6708\u62A5\u5BA1\u7B7E",
+  mreport_input: "\u5468\u6708\u62A5\u7D20\u6750"
+};
+function DueApprovalDrawer({
+  open,
+  initialTab = "approvals",
+  // 'approvals' | 'cycle'
+  todos = [],
+  weeklyTasks = [],
+  cats = [],
+  onClose,
+  onOpenTask,
+  onRefresh
+}) {
+  const toast = useToast();
+  const {
+    reload,
+    openMReportEditor,
+    openMReportInput,
+    ackingDirectiveId,
+    ackDirective,
+    ackingCoopKey,
+    ackCoopBranch,
+    ackingNoticeId,
+    ackNotice
+  } = useSupData();
+  const [tab, setTab] = (0, import_react13.useState)(initialTab);
+  const [busyId, setBusyId] = (0, import_react13.useState)(null);
+  const [batchBusy, setBatchBusy] = (0, import_react13.useState)(false);
+  const [expandedKeys, setExpandedKeys] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
+  const [selectedBatchKeys, setSelectedBatchKeys] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
+  (0, import_react13.useEffect)(() => {
+    if (open) {
+      setTab(initialTab);
+      setSelectedBatchKeys(/* @__PURE__ */ new Set());
+    }
+  }, [open, initialTab]);
+  const catById = (0, import_react13.useMemo)(() => {
+    const m2 = /* @__PURE__ */ new Map();
+    for (const c of cats || []) m2.set(Number(c.id), c);
+    return m2;
+  }, [cats]);
+  const batchableSpecMap = (0, import_react13.useMemo)(() => {
+    const map3 = /* @__PURE__ */ new Map();
+    for (const td of todos || []) {
+      const spec = getTodoBatchSpec(td);
+      if (spec && !map3.has(spec.key)) {
+        map3.set(spec.key, spec);
+      }
+    }
+    return map3;
+  }, [todos]);
+  const allBatchKeys = (0, import_react13.useMemo)(() => [...batchableSpecMap.keys()], [batchableSpecMap]);
+  const validSelectedSpecs = (0, import_react13.useMemo)(
+    () => [...selectedBatchKeys].map((k) => batchableSpecMap.get(k)).filter(Boolean),
+    [batchableSpecMap, selectedBatchKeys]
+  );
+  const toggleSelectKey = (batchKey, checked) => {
+    setSelectedBatchKeys((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(batchKey);
+      else next.delete(batchKey);
+      return next;
+    });
+  };
+  const toggleSelectGroupKeys = (keys2, checked) => {
+    setSelectedBatchKeys((prev) => {
+      const next = new Set(prev);
+      for (const k of keys2) {
+        if (checked) next.add(k);
+        else next.delete(k);
+      }
+      return next;
+    });
+  };
+  const { directTodos, collapsedTodoGroups } = (0, import_react13.useMemo)(() => {
+    const direct = [];
+    const grpMap = /* @__PURE__ */ new Map();
+    for (const td of todos || []) {
+      const cat = catById.get(Number(td.category_id));
+      const shouldCollapse = td.kind === "report_approve" && Boolean(td.cockpit_collapse ?? cat?.cockpit_collapse);
+      if (shouldCollapse) {
+        const key = `todo-cat-${td.category_id || "other"}`;
+        if (!grpMap.has(key)) {
+          grpMap.set(key, {
+            key,
+            categoryName: cat?.name || td.category_name || "\u957F\u5468\u671F\u91CD\u70B9\u4EFB\u52A1",
+            rows: [],
+            batchKeys: []
+          });
+        }
+        const g = grpMap.get(key);
+        g.rows.push(td);
+        const spec = getTodoBatchSpec(td);
+        if (spec) g.batchKeys.push(spec.key);
+      } else {
+        direct.push(td);
+      }
+    }
+    return { directTodos: direct, collapsedTodoGroups: [...grpMap.values()] };
+  }, [todos, catById]);
+  const toggleGroup = (key) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const handleApproveStep = async (e2, stepId) => {
+    e2.stopPropagation();
+    setBusyId(`step-${stepId}`);
+    try {
+      await supApi(`/steps/${stepId}`, {
+        method: "POST",
+        body: { action: "approve", comment: "\u540C\u610F" }
+      });
+      toast?.("\u5DF2\u5904\u7406\u901A\u8FC7");
+      setSelectedBatchKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(`step:${stepId}`);
+        return next;
+      });
+      await reload();
+      if (onRefresh) await onRefresh();
+      if ((todos || []).length <= 1) {
+        onClose?.();
+      }
+    } catch (err) {
+      toast?.(err.message || "\u5904\u7406\u5931\u8D25", "danger");
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const handleReviewLeaderReport = async (e2, reportId) => {
+    e2.stopPropagation();
+    setBusyId(`lr-${reportId}`);
+    try {
+      await supApi(`/leader-reports/${reportId}/review`, {
+        method: "POST",
+        body: { reply_comment: "\u5DF2\u5BA1\u9605\u77E5\u6089", sync_directive: false }
+      });
+      toast?.("\u5DF2\u5BA1\u9605\u9636\u6BB5\u6C47\u62A5");
+      setSelectedBatchKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(`leader_report_review:${reportId}`);
+        return next;
+      });
+      await reload();
+      if (onRefresh) await onRefresh();
+      if ((todos || []).length <= 1) {
+        onClose?.();
+      }
+    } catch (err) {
+      toast?.(err.message || "\u5BA1\u9605\u5931\u8D25", "danger");
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const runBatchHandle = async (specs) => {
+    if (!specs.length) return;
+    setBatchBusy(true);
+    try {
+      const res = await supApi("/todos/batch-handle", {
+        method: "POST",
+        body: {
+          items: specs,
+          comment: "\u6279\u91CF\u5904\u7406\u5B8C\u6210"
+        }
+      });
+      toast?.(`\u5DF2\u6279\u91CF\u5904\u7406 ${res?.handled_count ?? specs.length} \u9879\u5F85\u529E`);
+      setSelectedBatchKeys(/* @__PURE__ */ new Set());
+      await reload();
+      if (onRefresh) await onRefresh();
+      if (specs.length >= (todos || []).length) {
+        onClose?.();
+      }
+    } catch (err) {
+      toast?.(err.message || "\u6279\u91CF\u5904\u7406\u5931\u8D25", "danger");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const handleOpenTodoTarget = (td) => {
+    onClose?.();
+    if ((td.kind === "mr_urge" || td.kind === "mreport_signoff") && td.mreport_id) {
+      openMReportEditor?.(td.mreport_id);
+    } else if (td.kind === "mreport_input" && td.mreport_id) {
+      openMReportInput?.(td);
+    } else if (td.task_id) {
+      onOpenTask?.(td.task_id);
+    }
+  };
+  const renderTodoRow = (td, idx) => {
+    const shownCode = displayCode(td);
+    const kindLabel = td.kind === "completion_approve" && td.score_required ? "\u9500\u9879\u56DB\u6863\u8BC4\u5B9A" : td.kind === "return_notice" ? td.ref_stage_label || "\u9000\u56DE\u77E5\u6653" : td.is_returned ? `${TODO_KIND_LABELS[td.kind] || "\u5F85\u5904\u7406"}\uFF08\u5DF2\u9000\u56DE\uFF09` : TODO_KIND_LABELS[td.kind] || "\u5F85\u5904\u7406";
+    const roleText = td.role ? ROLE_LABELS[td.role] || "" : "";
+    const batchSpec = getTodoBatchSpec(td);
+    const checked = Boolean(batchSpec && selectedBatchKeys.has(batchSpec.key));
+    return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      "div",
+      {
+        className: "sup-todo-row sup-stagger-item",
+        style: { "--sup-i": idx },
+        onClick: () => handleOpenTodoTarget(td),
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            "div",
+            {
+              style: { display: "flex", alignItems: "center", paddingRight: 4, flexShrink: 0 },
+              onClick: (e2) => e2.stopPropagation(),
+              children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                CheckControl,
+                {
+                  checked,
+                  disabled: !batchSpec,
+                  title: batchSpec ? void 0 : "\u8BE5\u4E8B\u9879\u9700\u9009\u62E9\u5BF9\u8C61\u6216\u586B\u5199\u4FE1\u606F\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u5904\u7406",
+                  label: batchSpec ? `\u52FE\u9009\u5904\u7406 ${td.title || ""}` : `\u9700\u9010\u6761\u5904\u7406 ${td.title || ""}`,
+                  testId: td.step_id ? `sup-due-check-${td.step_id}` : batchSpec ? `sup-due-check-${batchSpec.key}` : void 0,
+                  onChange: (val) => batchSpec && toggleSelectKey(batchSpec.key, val)
+                }
+              )
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-cell-title", children: td.kind === "mr_urge" ? `${td.dept_name || ""} ${td.month || ""} \u5DE5\u4F5C\u6C47\u62A5\u5F85\u63D0\u4EA4` : td.kind === "mreport_signoff" ? td.title || `${td.dept_name || ""} ${td.period || td.month || ""} \u6C47\u62A5\u5F85\u60A8\u5BA1\u7B7E\u4E0A\u62A5` : td.kind === "mreport_input" ? td.title || `${td.dept_name || ""} \u5F81\u96C6\u672C\u671F\u5468\u6708\u62A5\u8FDB\u5C55\u4E0E\u4E0B\u671F\u8BA1\u5212\u7D20\u6750` : td.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "q-cell-meta", children: [
+              shownCode ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "q-mono", children: shownCode }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Tag, { tone: td.kind === "return_notice" || td.is_returned ? "danger" : void 0, children: kindLabel }),
+              td.branch_kind === "resp" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Tag, { children: "\u4E3B\u529E" }) : td.branch_kind === "coop" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Tag, { children: "\u914D\u5408" }) : null,
+              td.dept_name ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: td.dept_name }) : null,
+              roleText ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { children: [
+                "\xB7 ",
+                roleText
+              ] }) : null
+            ] }),
+            td.kind === "directive" && td.text ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-subtle", children: `${uName(td.author)}\uFF1A${td.text}` }) : null,
+            td.kind === "return_notice" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-subtle", style: { color: "var(--q-danger)" }, children: `${td.actor_name || uName(td.actor)}\u9000\u56DE\uFF1A${td.comment || "\u8BF7\u53CA\u65F6\u5173\u6CE8\u6574\u6539\u8FDB\u5C55"}` }) : null,
+            td.kind !== "return_notice" && td.bounced_comment ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-subtle", style: { color: "var(--q-danger)" }, children: `${td.bounced_by ? `${uName(td.bounced_by)}\u9000\u56DE\uFF1A` : "\u9000\u56DE\u610F\u89C1\uFF1A"}${td.bounced_comment}` }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }, onClick: (e2) => e2.stopPropagation(), children: [
+            td.step_id && !td.score_required ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "primary",
+                busy: busyId === `step-${td.step_id}`,
+                onClick: (e2) => handleApproveStep(e2, td.step_id),
+                "data-testid": `sup-due-pass-${td.step_id}`,
+                children: "\u901A\u8FC7"
+              }
+            ) : null,
+            td.kind === "return_notice" && td.notice_id ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "primary",
+                busy: ackingNoticeId === td.notice_id,
+                "data-testid": `sup-due-notice-ack-${td.notice_id}`,
+                onClick: async () => {
+                  await ackNotice(td.notice_id, { onAfter: onRefresh });
+                  if ((todos || []).length <= 1) {
+                    onClose?.();
+                  }
+                },
+                children: "\u77E5\u6653"
+              }
+            ) : null,
+            td.kind === "directive" && td.directive_id ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "primary",
+                busy: ackingDirectiveId === td.directive_id,
+                onClick: () => ackDirective(td.directive_id, { onAfter: onRefresh }),
+                children: "\u77E5\u6653"
+              }
+            ) : null,
+            td.kind === "coop_ack" && td.task_id && td.dept_id != null ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "primary",
+                busy: ackingCoopKey === `${td.task_id}-${td.dept_id}`,
+                onClick: () => ackCoopBranch(td.task_id, td.dept_id, { onAfter: onRefresh }),
+                children: "\u5DF2\u77E5\u6653"
+              }
+            ) : null,
+            td.kind === "leader_report_review" && td.leader_report_id ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: "primary",
+                busy: busyId === `lr-${td.leader_report_id}`,
+                onClick: (e2) => handleReviewLeaderReport(e2, td.leader_report_id),
+                children: "\u5DF2\u9605"
+              }
+            ) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              Button,
+              {
+                size: "sm",
+                variant: td.score_required || td.kind === "mreport_signoff" || td.kind === "mreport_input" ? "primary" : "secondary",
+                onClick: () => handleOpenTodoTarget(td),
+                children: td.score_required ? "\u53BB\u8BC4\u5B9A" : td.kind === "mreport_signoff" ? "\u53BB\u5BA1\u7B7E" : td.kind === "mreport_input" ? "\u586B\u62A5\u7D20\u6750" : "\u8BE6\u60C5 / \u5904\u7406"
+              }
+            )
+          ] })
+        ]
+      },
+      `${td.kind}-${td.notice_id || td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.input_id || td.mreport_id || td.task_id || idx}`
+    );
+  };
+  const renderWeeklyTaskRow = (wt) => {
+    const shownCode = wt.display_code || wt.code;
+    return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      "div",
+      {
+        className: "sup-todo-row",
+        "data-testid": `sup-weekly-task-row-${wt.task_id}`,
+        onClick: () => {
+          onClose();
+          onOpenTask(wt.task_id);
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-cell-title", children: wt.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
+              shownCode ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-meta-seg q-mono", children: shownCode }) : null,
+              wt.category_name ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-meta-seg", children: wt.category_name }) : null,
+              wt.resp_dept_label ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-meta-seg", children: wt.resp_dept_label }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                StatusDot,
+                {
+                  tone: wt.done ? "done" : "warn",
+                  label: wt.done ? `\u672C\u5468\u5DF2\u529E\uFF08${wt.done_orders}/${wt.total_orders} \u5DE5\u5355\uFF09` : `\u672C\u5468\u5F85\u529E\uFF08\u5DF2\u5B8C\u6210 ${wt.done_orders}/${wt.total_orders} \u5DE5\u5355\uFF09`
+                }
+              ) })
+            ] }),
+            (wt.orders || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: wt.orders.map((ord, oIdx) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Tag, { tone: ord.done ? "done" : "warn", children: `${ord.order_type}${ord.dept_name ? `\xB7${ord.dept_name}` : ""}\uFF1A${ord.status_label}` }, `${ord.order_type}-${ord.dept_id}-${oIdx}`)) }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "secondary",
+              onClick: (e2) => {
+                e2.stopPropagation();
+                onClose();
+                onOpenTask(wt.task_id);
+              },
+              children: "\u67E5\u770B"
+            }
+          )
+        ]
+      },
+      `wt-${wt.task_id}`
+    );
+  };
+  const allSelected = allBatchKeys.length > 0 && validSelectedSpecs.length === allBatchKeys.length;
+  const weeklyRows = Array.isArray(weeklyTasks) ? weeklyTasks : [];
+  const weeklyDisplayCount = weeklyRows.length;
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    Drawer,
+    {
+      open,
+      size: "m",
+      title: tab === "approvals" ? "\u5F85\u6211\u5904\u7406" : "\u672C\u5468\u5E94\u529E / \u5DF2\u529E\u4EFB\u52A1\u6E05\u5355",
+      onClose,
+      testId: "sup-due-approval-drawer",
+      holdBar: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        Segmented,
+        {
+          items: [
+            { value: "approvals", label: "\u5F85\u6211\u5904\u7406", count: todos.length },
+            { value: "cycle", label: "\u672C\u5468\u5E94\u529E", count: weeklyDisplayCount }
+          ],
+          value: tab,
+          onChange: setTab,
+          testId: "sup-due-drawer-tabs"
+        }
+      ),
+      footer: tab === "approvals" && todos.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 10 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "q-subtle", children: allBatchKeys.length === 0 ? "\u5F53\u524D\u5F85\u529E\u9700\u9009\u62E9\u5BF9\u8C61\u6216\u586B\u5199\u5185\u5BB9\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u9010\u6761\u5904\u7406" : validSelectedSpecs.length > 0 ? `\u5DF2\u52FE\u9009 ${validSelectedSpecs.length} / ${allBatchKeys.length} \u9879\u5F85\u5904\u7406\u4E8B\u9879` : "\u8BF7\u52FE\u9009\u5DE6\u4FA7\u5F85\u529E\u9879\u540E\u70B9\u51FB\u300C\u6279\u91CF\u5904\u7406\u300D" }),
+        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          Button,
+          {
+            variant: "primary",
+            busy: batchBusy,
+            disabled: validSelectedSpecs.length === 0,
+            onClick: () => runBatchHandle(validSelectedSpecs),
+            "data-testid": "sup-weekly-batch-approve",
+            children: validSelectedSpecs.length > 0 ? `\u6279\u91CF\u5904\u7406\uFF08${validSelectedSpecs.length}\uFF09` : "\u6279\u91CF\u5904\u7406"
+          }
+        )
+      ] }) : null,
+      children: tab === "approvals" ? todos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        EmptyState,
+        {
+          icon: "checkCircle",
+          title: "\u5F53\u524D\u6CA1\u6709\u5F85\u6211\u5904\u7406\u7684\u4E8B\u9879",
+          desc: "\u7ACB\u9879\u786E\u8BA4\u3001\u5468\u671F\u8FDB\u5C55\u5BA1\u6838\u3001\u9500\u9879\u56DB\u6863\u8BC4\u5B9A\u3001\u53D8\u66F4\u3001\u6700\u65B0\u5DE5\u4F5C\u8981\u6C42\u3001\u914D\u5408\u77E5\u6653\u7B49\u4E8B\u9879\u4F1A\u5B9E\u65F6\u6C47\u96C6\u5728\u6B64\u5904\u3002"
+        }
+      ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
+        allBatchKeys.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "8px 12px",
+              borderRadius: "var(--q-r-md)",
+              background: "var(--q-surface-1)"
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "q-subtle", children: "\u52FE\u9009\u5DE6\u4FA7\u4E8B\u9879\u540E\uFF0C\u53EF\u70B9\u51FB\u53F3\u4E0B\u89D2\u300C\u6279\u91CF\u5904\u7406\u300D\u4E00\u952E\u5B8C\u6210" }),
+              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { style: { display: "flex", gap: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "secondary",
+                  onClick: () => setSelectedBatchKeys(
+                    allSelected ? /* @__PURE__ */ new Set() : new Set(allBatchKeys)
+                  ),
+                  "data-testid": "sup-due-select-all",
+                  children: allSelected ? "\u6E05\u7A7A\u5DF2\u9009" : `\u5168\u9009\uFF08${allBatchKeys.length}\uFF09`
+                }
+              ) })
+            ]
+          }
+        ) : null,
+        directTodos.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          collapsedTodoGroups.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "q-section-title", children: [
+            "\u9010\u6761\u5904\u7406\u4E8B\u9879 \xB7 ",
+            directTodos.length,
+            " \u9879"
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "sup-flat-list", children: directTodos.map(renderTodoRow) })
+        ] }) : null,
+        collapsedTodoGroups.map((grp) => {
+          const expanded = expandedKeys.has(grp.key);
+          const grpAllChecked = grp.batchKeys.length > 0 && grp.batchKeys.every((k) => selectedBatchKeys.has(k));
+          return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-branch-card", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  cursor: "pointer"
+                },
+                onClick: () => toggleGroup(grp.key),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "sup-chevron-rot", "data-expanded": expanded ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Icon, { name: "chevronRight", size: 15 }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { style: { fontWeight: 600 }, children: grp.categoryName }),
+                    /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("span", { className: "q-subtle", children: [
+                      "\u5F85\u5904\u7406 ",
+                      grp.rows.length,
+                      " \u5355"
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+                    "div",
+                    {
+                      style: { display: "flex", alignItems: "center", gap: 8 },
+                      onClick: (e2) => e2.stopPropagation(),
+                      children: [
+                        grp.batchKeys.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                          Button,
+                          {
+                            size: "sm",
+                            variant: "secondary",
+                            onClick: () => toggleSelectGroupKeys(grp.batchKeys, !grpAllChecked),
+                            children: grpAllChecked ? "\u53D6\u6D88\u672C\u7C7B\u52FE\u9009" : `\u52FE\u9009\u672C\u7C7B\uFF08${grp.batchKeys.length}\uFF09`
+                          }
+                        ) : null,
+                        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => toggleGroup(grp.key), children: expanded ? "\u6536\u8D77" : "\u5C55\u5F00\u660E\u7EC6" })
+                      ]
+                    }
+                  )
+                ]
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(CollapseBox, { open: expanded, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "sup-flat-list", style: { marginTop: 8 }, children: grp.rows.map(renderTodoRow) }) })
+          ] }, grp.key);
+        })
+      ] }) : weeklyRows.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "sup-flat-list", "data-testid": "sup-weekly-tasks-list", children: weeklyRows.map(renderWeeklyTaskRow) }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        EmptyState,
+        {
+          icon: "checkCircle",
+          title: "\u672C\u5468\u6682\u65E0\u5E94\u529E\u4EFB\u52A1",
+          desc: "\u5F53\u524D\u7B5B\u9009\u53E3\u5F84\u4E0B\u672C\u5468\u6CA1\u6709\u9700\u8981\u8DDF\u8FDB\u6216\u5BA1\u7B7E\u7684\u7763\u529E\u4E8B\u9879\u3002"
+        }
+      )
+    }
+  );
+}
+
+// src/features/ledger/LedgerView.jsx
+var import_jsx_runtime11 = require("react/jsx-runtime");
 function isRiskTask(task) {
   if (isTaskEffectivelyDone(task)) return false;
   if (isTaskRespOverdue(task)) return true;
@@ -5843,32 +6406,33 @@ function LedgerView() {
   } = useSupData();
   const toast = useToast();
   const today = todayIsoCn();
-  const [statusTab, setStatusTab] = (0, import_react13.useState)("all");
-  const [catFilter, setCatFilter] = (0, import_react13.useState)("all");
-  const [kw, setKw] = (0, import_react13.useState)("");
-  const [deptId, setDeptId] = (0, import_react13.useState)("");
-  const [windowMode, setWindowMode] = (0, import_react13.useState)("recent30");
-  const [finishFrom, setFinishFrom] = (0, import_react13.useState)("");
-  const [finishTo, setFinishTo] = (0, import_react13.useState)("");
-  const [discardBusyId, setDiscardBusyId] = (0, import_react13.useState)(null);
-  const [attentionOpen, setAttentionOpen] = (0, import_react13.useState)(false);
-  const [selectedIds, setSelectedIds] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
-  const [batchDeleteOpen, setBatchDeleteOpen] = (0, import_react13.useState)(false);
-  const [batchDeleting, setBatchDeleting] = (0, import_react13.useState)(false);
-  const [highlightWindow, setHighlightWindow] = (0, import_react13.useState)("7d");
-  const [highlightSinceDate, setHighlightSinceDate] = (0, import_react13.useState)("");
+  const [statusTab, setStatusTab] = (0, import_react14.useState)("all");
+  const [catFilter, setCatFilter] = (0, import_react14.useState)("all");
+  const [kw, setKw] = (0, import_react14.useState)("");
+  const [deptId, setDeptId] = (0, import_react14.useState)("");
+  const [windowMode, setWindowMode] = (0, import_react14.useState)("recent30");
+  const [finishFrom, setFinishFrom] = (0, import_react14.useState)("");
+  const [finishTo, setFinishTo] = (0, import_react14.useState)("");
+  const [discardBusyId, setDiscardBusyId] = (0, import_react14.useState)(null);
+  const [attentionOpen, setAttentionOpen] = (0, import_react14.useState)(false);
+  const [todosDrawerOpen, setTodosDrawerOpen] = (0, import_react14.useState)(false);
+  const [selectedIds, setSelectedIds] = (0, import_react14.useState)(() => /* @__PURE__ */ new Set());
+  const [batchDeleteOpen, setBatchDeleteOpen] = (0, import_react14.useState)(false);
+  const [batchDeleting, setBatchDeleting] = (0, import_react14.useState)(false);
+  const [highlightWindow, setHighlightWindow] = (0, import_react14.useState)("7d");
+  const [highlightSinceDate, setHighlightSinceDate] = (0, import_react14.useState)("");
   const isInspector = Boolean(me?.inspector);
   const canBatchDelete = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
-  const todoTaskIds = (0, import_react13.useMemo)(
+  const todoTaskIds = (0, import_react14.useMemo)(
     () => new Set((todos || []).map((td) => td.task_id).filter(Boolean)),
     [todos]
   );
-  const enabledCats = (0, import_react13.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
-  const catOptions = (0, import_react13.useMemo)(
+  const enabledCats = (0, import_react14.useMemo)(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
+  const catOptions = (0, import_react14.useMemo)(
     () => enabledCats.map((c) => ({ value: String(c.id), label: c.name })),
     [enabledCats]
   );
-  const deptScopedTasks = (0, import_react13.useMemo)(() => {
+  const deptScopedTasks = (0, import_react14.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     return (tasks || []).filter((t) => {
       if (catFilter !== "all" && String(t.category_id) !== String(catFilter)) return false;
@@ -5880,7 +6444,7 @@ function LedgerView() {
       return true;
     });
   }, [tasks, catFilter, deptId, kw]);
-  const statusCounts = (0, import_react13.useMemo)(() => {
+  const statusCounts = (0, import_react14.useMemo)(() => {
     let confirmChange = 0;
     let active = 0;
     let archived = 0;
@@ -5901,7 +6465,7 @@ function LedgerView() {
       overdue
     };
   }, [deptScopedTasks, pendingImports]);
-  const metricItems = (0, import_react13.useMemo)(
+  const metricItems = (0, import_react14.useMemo)(
     () => [
       {
         key: "all",
@@ -5949,7 +6513,7 @@ function LedgerView() {
     ],
     [statusCounts, isInspector, canBatchDelete]
   );
-  const filteredRows = (0, import_react13.useMemo)(() => {
+  const filteredRows = (0, import_react14.useMemo)(() => {
     if (statusTab === "draft") return [];
     const effWindow = statusTab === "archived" && windowMode === "recent30" && !finishFrom && !finishTo ? "all" : windowMode;
     return deptScopedTasks.filter((t) => {
@@ -5964,15 +6528,15 @@ function LedgerView() {
       return true;
     });
   }, [deptScopedTasks, statusTab, windowMode, finishFrom, finishTo, today]);
-  const existingIdSet = (0, import_react13.useMemo)(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
-  const validSelectedIds = (0, import_react13.useMemo)(() => {
+  const existingIdSet = (0, import_react14.useMemo)(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
+  const validSelectedIds = (0, import_react14.useMemo)(() => {
     const next = /* @__PURE__ */ new Set();
     for (const id of selectedIds) {
       if (existingIdSet.has(id)) next.add(id);
     }
     return next;
   }, [existingIdSet, selectedIds]);
-  const selectedSampleCodes = (0, import_react13.useMemo)(() => {
+  const selectedSampleCodes = (0, import_react14.useMemo)(() => {
     return (tasks || []).filter((t) => validSelectedIds.has(t.id)).slice(0, 6).map((t) => displayCode(t));
   }, [tasks, validSelectedIds]);
   const toggleSelectOne = (id, checked) => {
@@ -6012,11 +6576,11 @@ function LedgerView() {
       setBatchDeleting(false);
     }
   };
-  const deptOptions = (0, import_react13.useMemo)(
+  const deptOptions = (0, import_react14.useMemo)(
     () => (depts || []).filter((d) => d.enabled !== false).map((d) => ({ value: String(d.id), label: d.name })),
     [depts]
   );
-  const attentionSegments = (0, import_react13.useMemo)(() => {
+  const attentionSegments = (0, import_react14.useMemo)(() => {
     const segs = [];
     if (attention.length > 0) {
       segs.push({ key: "qc", tone: "warn", label: `${attention.length} \u6761\u9519\u6D3E\u9000\u8F6C\u4E0E\u8D28\u91CF\u8BCA\u65AD\u9700\u5173\u6CE8` });
@@ -6084,8 +6648,8 @@ function LedgerView() {
     setFinishFrom("");
     setFinishTo("");
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, "data-testid": "sup-view-body-ledger", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, "data-testid": "sup-view-body-ledger", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       MetricStrip,
       {
         items: metricItems,
@@ -6095,8 +6659,23 @@ function LedgerView() {
         testId: "sup-ledger-kpis"
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-subtle", "data-testid": "sup-ledger-caliber", children: "\u70B9\u51FB\u4E0A\u65B9\u6D41\u7A0B\u9636\u6BB5\u7B5B\u9009\u4E8B\u9879\uFF08\u7ACB\u9879\u6D3E\u5355\u8349\u7A3F\u7BB1\u4EC5\u7763\u529E\u4E13\u8D23\u53EF\u89C1\uFF09\uFF0C\u70B9\u51FB\u4EFB\u610F\u884C\u8FDB\u5165\u6D3E\u5355\u3001\u586B\u62A5\u6216\u7B7E\u6279\uFF1B\u53F3\u4E0A\u89D2\u53EF\u300C\u5BFC\u5165\u7EAA\u8981/\u53F0\u8D26\u300D\u6216\u300C\u65B0\u5EFA\u4EFB\u52A1\u300D\u3002" }),
-    isInspector && attentionSegments.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "q-subtle", "data-testid": "sup-ledger-caliber", children: "\u70B9\u51FB\u4E0A\u65B9\u6D41\u7A0B\u9636\u6BB5\u7B5B\u9009\u4E8B\u9879\uFF08\u7ACB\u9879\u6D3E\u5355\u8349\u7A3F\u7BB1\u4EC5\u7763\u529E\u4E13\u8D23\u53EF\u89C1\uFF09\uFF0C\u70B9\u51FB\u4EFB\u610F\u884C\u8FDB\u5165\u6D3E\u5355\u3001\u586B\u62A5\u6216\u7B7E\u6279\uFF1B\u53F3\u4E0A\u89D2\u53EF\u300C\u5BFC\u5165\u7EAA\u8981/\u53F0\u8D26\u300D\u6216\u300C\u65B0\u5EFA\u4EFB\u52A1\u300D\u3002" }),
+    (todos || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      AttentionStrip,
+      {
+        segments: [
+          {
+            key: "my-todos",
+            tone: (todos || []).some((t) => t.kind === "return_notice" || t.kind === "branch_returned") ? "danger" : "active",
+            label: `${todos.length} \u9879\u5F85\u6211\u5904\u7406\uFF08\u542B\u9000\u56DE\u77E5\u6653\u4E0E\u63D0\u9192\uFF09`
+          }
+        ],
+        actionText: "\u6253\u5F00\u5F85\u6211\u5904\u7406",
+        onClick: () => setTodosDrawerOpen(true),
+        testId: "sup-ledger-todos-strip"
+      }
+    ) : null,
+    isInspector && attentionSegments.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       AttentionStrip,
       {
         segments: attentionSegments,
@@ -6105,10 +6684,10 @@ function LedgerView() {
         testId: "sup-attention-strip"
       }
     ) : null,
-    statusTab === "draft" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ledger-draft-panel", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-panel__head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "sup-panel__title", children: "\u7ACB\u9879\u6D3E\u5355 \xB7 \u6682\u5B58\u6838\u5BF9\u8349\u7A3F\u7BB1" }),
-        isInspector ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    statusTab === "draft" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ledger-draft-panel", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "sup-panel__head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "sup-panel__title", children: "\u7ACB\u9879\u6D3E\u5355 \xB7 \u6682\u5B58\u6838\u5BF9\u8349\u7A3F\u7BB1" }),
+        isInspector ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
           Button,
           {
             size: "sm",
@@ -6119,14 +6698,14 @@ function LedgerView() {
           }
         ) : null
       ] }),
-      (pendingImports || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      (pendingImports || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
         EmptyState,
         {
           icon: "inbox",
           title: "\u6682\u65E0\u6682\u5B58\u6838\u5BF9\u8349\u7A3F",
           desc: "\u5BFC\u5165\u4F1A\u8BAE\u7EAA\u8981\u6216\u53F0\u8D26\u65F6\u70B9\u51FB\u300C\u6682\u5B58\u6838\u5BF9\u300D\uFF0C\u8349\u7A3F\u5C06\u81EA\u52A8\u5F52\u5165\u6B64\u5904\u4F9B\u968F\u65F6\u7EE7\u7EED\u7F16\u8F91\u4E0E\u786E\u8BA4\u53D1\u5E03\u3002"
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "sup-flat-list", children: (pendingImports || []).map((imp, idx) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+      ) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "sup-flat-list", children: (pendingImports || []).map((imp, idx) => /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
         "div",
         {
           className: "sup-todo-row sup-stagger-item",
@@ -6134,16 +6713,16 @@ function LedgerView() {
           "data-testid": `sup-draft-row-${imp.id}`,
           onClick: () => openImport({ importId: imp.id }),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-cell-title", children: imp.filename || `\u5BFC\u5165\u6279\u6B21 #${imp.id}` }),
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
-                imp.category_name ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Tag, { children: imp.category_name }) : null,
-                /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: `\u5F85\u6838\u5BF9 ${imp.candidate_count ?? (imp.candidates || []).length} \u9879` }),
-                imp.created_at ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: fmtTime(imp.created_at) }) : null
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "q-cell-title", children: imp.filename || `\u5BFC\u5165\u6279\u6B21 #${imp.id}` }),
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
+                imp.category_name ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Tag, { children: imp.category_name }) : null,
+                /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { children: `\u5F85\u6838\u5BF9 ${imp.candidate_count ?? (imp.candidates || []).length} \u9879` }),
+                imp.created_at ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { children: fmtTime(imp.created_at) }) : null
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", gap: 8 }, onClick: (e2) => e2.stopPropagation(), children: [
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", gap: 8 }, onClick: (e2) => e2.stopPropagation(), children: [
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -6153,7 +6732,7 @@ function LedgerView() {
                   children: "\u4F5C\u5E9F"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -6168,8 +6747,8 @@ function LedgerView() {
         },
         imp.id
       )) })
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(import_jsx_runtime10.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
         LedgerToolbar,
         {
           kw,
@@ -6196,9 +6775,9 @@ function LedgerView() {
           onReset: resetFilters
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "sup-secondary-bar", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "q-subtle", children: `\u5F53\u524D\u89C6\u56FE\u5171 ${filteredRows.length} \u9879\u7763\u529E\u4E8B\u9879` }),
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "sup-secondary-bar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "q-subtle", children: `\u5F53\u524D\u89C6\u56FE\u5171 ${filteredRows.length} \u9879\u7763\u529E\u4E8B\u9879` }),
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
           FinishDateRangeFilter,
           {
             windowMode: statusTab === "archived" && !finishFrom && !finishTo ? "all" : windowMode,
@@ -6212,7 +6791,7 @@ function LedgerView() {
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
         LedgerTable,
         {
           rows: filteredRows,
@@ -6227,8 +6806,8 @@ function LedgerView() {
           deptNames,
           todoTaskIds,
           onOpenTask: openTask,
-          emptyAction: isInspector ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          emptyAction: isInspector ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
               Button,
               {
                 variant: "secondary",
@@ -6238,7 +6817,7 @@ function LedgerView() {
                 children: "\u5BFC\u5165\u7EAA\u8981/\u53F0\u8D26"
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
               Button,
               {
                 variant: "primary",
@@ -6252,7 +6831,7 @@ function LedgerView() {
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       AttentionPanel,
       {
         open: attentionOpen,
@@ -6263,7 +6842,19 @@ function LedgerView() {
         onResumeImport: openImport
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      DueApprovalDrawer,
+      {
+        open: todosDrawerOpen,
+        initialTab: "approvals",
+        todos: todos || [],
+        cats: cats || [],
+        onClose: () => setTodosDrawerOpen(false),
+        onOpenTask: openTask,
+        onRefresh: reload
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
       Modal,
       {
         open: batchDeleteOpen,
@@ -6271,9 +6862,9 @@ function LedgerView() {
         title: "\u6279\u91CF\u5220\u9664\u7763\u529E\u4EFB\u52A1",
         onClose: () => setBatchDeleteOpen(false),
         testId: "sup-batch-delete-modal",
-        footer: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(import_jsx_runtime10.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Button, { variant: "ghost", onClick: () => setBatchDeleteOpen(false), children: "\u53D6\u6D88" }),
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+        footer: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(import_jsx_runtime11.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Button, { variant: "ghost", onClick: () => setBatchDeleteOpen(false), children: "\u53D6\u6D88" }),
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
             Button,
             {
               variant: "danger-solid",
@@ -6284,13 +6875,13 @@ function LedgerView() {
             }
           )
         ] }),
-        children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { children: [
+        children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { children: [
             "\u5373\u5C06\u6C38\u4E45\u5220\u9664\u5DF2\u52FE\u9009\u7684 ",
-            /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("strong", { children: validSelectedIds.size }),
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("strong", { children: validSelectedIds.size }),
             " \u9879\u7763\u529E\u4EFB\u52A1\uFF08\u542B\u5173\u8054\u652F\u7EBF\u3001\u586B\u62A5\u8BB0\u5F55\u3001\u5BA1\u6279\u5386\u53F2\u53CA\u9644\u4EF6\uFF09\uFF0C\u5220\u9664\u540E\u4E0D\u53EF\u6062\u590D\u3002"
           ] }),
-          selectedSampleCodes.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "q-subtle", children: `\u6D89\u53CA\u7F16\u53F7\uFF1A${selectedSampleCodes.join("\u3001")}${validSelectedIds.size > selectedSampleCodes.length ? " \u7B49" : ""}` }) : null
+          selectedSampleCodes.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "q-subtle", children: `\u6D89\u53CA\u7F16\u53F7\uFF1A${selectedSampleCodes.join("\u3001")}${validSelectedIds.size > selectedSampleCodes.length ? " \u7B49" : ""}` }) : null
         ] })
       }
     )
@@ -6298,11 +6889,11 @@ function LedgerView() {
 }
 
 // src/features/todo/TodoView.jsx
-var import_react15 = __toESM(require("react"), 1);
+var import_react16 = __toESM(require("react"), 1);
 
 // src/features/todo/TodoGroup.jsx
-var import_react14 = __toESM(require("react"), 1);
-var import_jsx_runtime11 = require("react/jsx-runtime");
+var import_react15 = __toESM(require("react"), 1);
+var import_jsx_runtime12 = require("react/jsx-runtime");
 function describeTodoMeta(item) {
   const parts = [];
   const shown = displayCode(item);
@@ -6315,14 +6906,25 @@ function describeTodoMeta(item) {
   } else if (item.kind === "coop_ack") {
     parts.push({ text: "\u914D\u5408\u4E8B\u9879\u5F85\u77E5\u6653" });
   } else if (item.kind === "branch_plan") {
-    parts.push({ text: item.deadline ? `\u786E\u8BA4\u5B8C\u6210\u6807\u51C6 \xB7 \u65F6\u9650 ${item.deadline}` : "\u786E\u8BA4\u5B8C\u6210\u6807\u51C6" });
+    if (item.is_returned) {
+      parts.push({ tone: "danger", text: "\u6807\u51C6\u9000\u56DE\u91CD\u63D0" });
+    } else {
+      parts.push({ text: item.deadline ? `\u786E\u8BA4\u5B8C\u6210\u6807\u51C6 \xB7 \u65F6\u9650 ${item.deadline}` : "\u786E\u8BA4\u5B8C\u6210\u6807\u51C6" });
+    }
   } else if (item.kind === "branch_returned") {
     parts.push({
       tone: "danger",
-      text: item.bounced_by ? `${uName(item.bounced_by)}\u9000\u56DE\u7763\u529E\u4E13\u8D23\u91CD\u6D3E` : "\u90E8\u95E8\u9000\u56DE\u7763\u529E\u4E13\u8D23\u91CD\u6D3E"
+      text: item.bounced_by ? `${uName(item.bounced_by)}\u9000\u56DE\u91CD\u6D3E` : "\u9519\u6D3E\u9000\u56DE\u91CD\u6D3E"
+    });
+  } else if (item.kind === "return_notice") {
+    parts.push({
+      tone: "danger",
+      text: `${item.ref_stage_label || "\u4EFB\u52A1\u9000\u56DE"} \xB7 ${item.actor_name || uName(item.actor)}`
     });
   } else if (item.kind === "report_fill") {
-    if (item.periods_count > 1) {
+    if (item.is_returned) {
+      parts.push({ tone: "danger", text: "\u9000\u56DE\u6574\u6539\u91CD\u63D0" });
+    } else if (item.periods_count > 1) {
       parts.push({
         tone: item.late ? "danger" : "warn",
         text: item.late_count > 0 ? `\u7D2F\u8BA1\u5F85\u62A5 ${item.periods_count} \u671F\uFF08\u903E\u671F ${item.late_count} \u671F\uFF09` : `\u7D2F\u8BA1\u5F85\u62A5 ${item.periods_count} \u671F`
@@ -6357,9 +6959,10 @@ function actionLabelFor(item) {
   if (item.kind && item.kind.endsWith("_approve")) return "\u7B7E\u6279";
   if (item.kind === "branch_assign") return "\u6307\u6D3E";
   if (item.kind === "coop_ack") return "\u5DF2\u77E5\u6653";
-  if (item.kind === "branch_plan") return "\u786E\u8BA4\u5B8C\u6210\u6807\u51C6";
-  if (item.kind === "branch_returned") return "\u6539\u6D3E\u90E8\u95E8";
-  if (item.kind === "report_fill") return "\u586B\u62A5\u8FDB\u5C55";
+  if (item.kind === "branch_plan") return item.is_returned ? "\u4FEE\u6539\u91CD\u63D0" : "\u786E\u8BA4\u6807\u51C6";
+  if (item.kind === "branch_returned") return "\u6539\u6D3E";
+  if (item.kind === "return_notice") return "\u77E5\u6653";
+  if (item.kind === "report_fill") return item.is_returned ? "\u6574\u6539\u91CD\u63D0" : "\u586B\u62A5";
   if (item.kind === "mr_urge") return "\u53BB\u7F16\u5199";
   if (item.kind === "mreport_signoff") return "\u53BB\u5BA1\u7B7E";
   if (item.kind === "mreport_input") return "\u586B\u62A5\u7D20\u6750";
@@ -6373,45 +6976,47 @@ function TodoGroup({
   onQuickAck,
   ackingId,
   onQuickCoopAck,
-  ackingCoopKey
+  ackingCoopKey,
+  onQuickNoticeAck,
+  ackingNoticeId
 }) {
   if (!items || items.length === 0) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("section", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "q-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "q-section-title", children: title }),
-      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(CountBadge, { count: items.length })
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("section", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "q-section-title", children: title }),
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(CountBadge, { count: items.length })
     ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "sup-todo-list", children: items.map((item, idx) => {
+    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "sup-todo-list", children: items.map((item, idx) => {
       const meta = describeTodoMeta(item);
-      const key = `${item.kind}-${item.task_id || item.mreport_id || "mr"}-${item.step_id || item.report_id || item.directive_id || item.input_id || item.dept_id || idx}`;
+      const key = `${item.kind}-${item.notice_id || item.task_id || item.mreport_id || "mr"}-${item.step_id || item.report_id || item.directive_id || item.input_id || item.dept_id || idx}`;
       const mainTitle = item.kind === "mr_urge" ? `${item.dept_name || ""} ${item.month || ""} \u5DE5\u4F5C\u6C47\u62A5\u5F85\u63D0\u4EA4` : item.kind === "mreport_signoff" ? item.title || `${item.dept_name || ""} ${item.period || item.month || ""} \u6C47\u62A5\u5F85\u60A8\u5BA1\u7B7E\u4E0A\u62A5` : item.kind === "mreport_input" ? item.title || `${item.dept_name || ""} \u5F81\u96C6\u672C\u671F\u5468\u6708\u62A5\u8FDB\u5C55\u4E0E\u4E0B\u671F\u8BA1\u5212\u7D20\u6750` : item.title;
-      return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
         "div",
         {
           className: "sup-todo-row sup-stagger-item",
           style: { "--sup-i": idx },
           role: "button",
           tabIndex: 0,
-          "data-testid": `sup-todo-row-${item.task_id || item.mreport_id || item.input_id || idx}`,
+          "data-testid": `sup-todo-row-${item.task_id || item.mreport_id || item.input_id || item.notice_id || idx}`,
           onClick: () => onItemClick(item),
           onKeyDown: (e2) => {
             if (e2.key === "Enter") onItemClick(item);
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "q-cell-title", children: mainTitle }),
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "q-cell-meta", style: { marginTop: 4 }, children: meta.map((m2, mi) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "sup-meta-seg", children: m2.tag ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Tag, { children: m2.tag }) : m2.tone ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(StatusDot, { tone: m2.tone, label: m2.text }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: m2.mono ? "q-mono" : void 0, children: m2.text }) }, mi)) }),
-              item.kind === "directive" && item.text ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "q-subtle", style: { marginTop: 4 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-cell-title", children: mainTitle }),
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-cell-meta", style: { marginTop: 4 }, children: meta.map((m2, mi) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: m2.tag ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Tag, { children: m2.tag }) : m2.tone ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(StatusDot, { tone: m2.tone, label: m2.text }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: m2.mono ? "q-mono" : void 0, children: m2.text }) }, mi)) }),
+              item.kind === "directive" && item.text ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "q-subtle", style: { marginTop: 4 }, children: [
                 "\u6700\u65B0\u8981\u6C42\uFF1A",
                 item.text
               ] }) : null,
-              item.kind === "branch_returned" && item.bounced_comment ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "q-subtle", style: { marginTop: 4 }, children: [
-                "\u9000\u56DE\u539F\u56E0\uFF1A",
-                item.bounced_comment
+              (item.kind === "return_notice" || item.kind === "branch_returned" || item.is_returned) && (item.comment || item.bounced_comment) ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "q-subtle", style: { marginTop: 4, color: "var(--q-danger)" }, children: [
+                "\u9000\u56DE\u610F\u89C1\uFF1A",
+                item.comment || item.bounced_comment
               ] }) : null
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { style: { flexShrink: 0, whiteSpace: "nowrap" }, onClick: (e2) => e2.stopPropagation(), children: item.kind === "directive" && onQuickAck ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { flexShrink: 0, whiteSpace: "nowrap" }, onClick: (e2) => e2.stopPropagation(), children: item.kind === "directive" && onQuickAck ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -6420,7 +7025,7 @@ function TodoGroup({
                   children: "\u67E5\u770B"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -6431,8 +7036,8 @@ function TodoGroup({
                   children: "\u77E5\u6653"
                 }
               )
-            ] }) : item.kind === "coop_ack" && onQuickCoopAck ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+            ] }) : item.kind === "return_notice" && onQuickNoticeAck ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -6441,7 +7046,28 @@ function TodoGroup({
                   children: "\u67E5\u770B"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "primary",
+                  busy: ackingNoticeId === item.notice_id,
+                  "data-testid": `sup-notice-ack-${item.notice_id}`,
+                  onClick: () => onQuickNoticeAck(item.notice_id),
+                  children: "\u77E5\u6653"
+                }
+              )
+            ] }) : item.kind === "coop_ack" && onQuickCoopAck ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", gap: 8 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: "ghost",
+                  onClick: () => onItemClick(item),
+                  children: "\u67E5\u770B"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -6452,7 +7078,7 @@ function TodoGroup({
                   children: "\u5DF2\u77E5\u6653"
                 }
               )
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
               Button,
               {
                 size: "sm",
@@ -6470,7 +7096,7 @@ function TodoGroup({
 }
 
 // src/features/todo/TodoView.jsx
-var import_jsx_runtime12 = require("react/jsx-runtime");
+var import_jsx_runtime13 = require("react/jsx-runtime");
 function normalizeInputTaskUpdates(rawList) {
   let arr = rawList;
   if (typeof arr === "string") {
@@ -6489,10 +7115,10 @@ function normalizeInputTaskUpdates(rawList) {
 function MReportInputFillModal({ todo, onClose }) {
   const { me, reload } = useSupData();
   const toast = useToast();
-  const [inputTaskUpdates, setInputTaskUpdates] = (0, import_react15.useState)([]);
-  const [inputNextPlan, setInputNextPlan] = (0, import_react15.useState)("");
-  const [inputSubmitBusy, setInputSubmitBusy] = (0, import_react15.useState)(false);
-  (0, import_react15.useEffect)(() => {
+  const [inputTaskUpdates, setInputTaskUpdates] = (0, import_react16.useState)([]);
+  const [inputNextPlan, setInputNextPlan] = (0, import_react16.useState)("");
+  const [inputSubmitBusy, setInputSubmitBusy] = (0, import_react16.useState)(false);
+  (0, import_react16.useEffect)(() => {
     if (!todo) {
       setInputTaskUpdates([]);
       setInputNextPlan("");
@@ -6556,7 +7182,7 @@ function MReportInputFillModal({ todo, onClose }) {
       setInputSubmitBusy(false);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
     Modal,
     {
       open: Boolean(todo),
@@ -6564,9 +7190,9 @@ function MReportInputFillModal({ todo, onClose }) {
       size: "m",
       title: todo?.title || "\u63D0\u62A5\u672C\u671F\u5468\u6708\u62A5\u8FDB\u5C55\u4E0E\u4E0B\u671F\u8BA1\u5212\u7D20\u6750",
       testId: "sup-mr-input-fill-modal",
-      footer: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(import_jsx_runtime12.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: "ghost", disabled: inputSubmitBusy, onClick: handleClose, children: "\u53D6\u6D88" }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      footer: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: "ghost", disabled: inputSubmitBusy, onClick: handleClose, children: "\u53D6\u6D88" }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           Button,
           {
             variant: "primary",
@@ -6578,24 +7204,24 @@ function MReportInputFillModal({ todo, onClose }) {
           }
         )
       ] }),
-      children: todo ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
-          todo.dept_name ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Tag, { tone: "brand", children: todo.dept_name }) }) : null,
-          todo.period || todo.month ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg q-mono", children: `${todo.period || todo.month} \u671F` }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: "\u56DE\u4F20\u540E\u5C06\u4F9B\u672C\u90E8\u95E8\u7EFC\u5408\u5458\u4E00\u952E\u91C7\u7EB3\u5165\u7A3F\u5E76\u53C2\u4E0E\u62A5\u544A\u521D\u7A3F\u63D0\u70BC" })
+      children: todo ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
+          todo.dept_name ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Tag, { tone: "brand", children: todo.dept_name }) }) : null,
+          todo.period || todo.month ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg q-mono", children: `${todo.period || todo.month} \u671F` }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: "\u56DE\u4F20\u540E\u5C06\u4F9B\u672C\u90E8\u95E8\u7EFC\u5408\u5458\u4E00\u952E\u91C7\u7EB3\u5165\u7A3F\u5E76\u53C2\u4E0E\u62A5\u544A\u521D\u7A3F\u63D0\u70BC" })
         ] }),
-        inputTaskUpdates.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-section-title", children: "\u672C\u5468\u671F\u6211\u627F\u529E\u7684\u5173\u8054\u91CD\u70B9\u5DE5\u4F5C\u8FDB\u5C55" }),
+        inputTaskUpdates.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-section-title", children: "\u672C\u5468\u671F\u6211\u627F\u529E\u7684\u5173\u8054\u91CD\u70B9\u5DE5\u4F5C\u8FDB\u5C55" }),
           inputTaskUpdates.map((u, idx) => {
             const codeText = displayCode(u);
             const isCoop = u.kind === "coop";
-            return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+            return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
               "div",
               {
                 className: "sup-input-card",
                 "data-testid": `sup-mr-input-card-${u.task_id || idx}`,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
                     "div",
                     {
                       style: {
@@ -6605,13 +7231,13 @@ function MReportInputFillModal({ todo, onClose }) {
                         flexWrap: "wrap"
                       },
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Tag, { tone: isCoop ? void 0 : "brand", children: isCoop ? "\u914D\u5408" : "\u4E3B\u529E" }),
-                        codeText ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "q-mono q-subtle", children: codeText }) : null,
-                        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "q-cell-title", style: { flex: "1 1 200px" }, children: u.title || u.col3 || "\u5173\u8054\u7763\u529E\u5DE5\u4F5C" })
+                        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Tag, { tone: isCoop ? void 0 : "brand", children: isCoop ? "\u914D\u5408" : "\u4E3B\u529E" }),
+                        codeText ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-mono q-subtle", children: codeText }) : null,
+                        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-cell-title", style: { flex: "1 1 200px" }, children: u.title || u.col3 || "\u5173\u8054\u7763\u529E\u5DE5\u4F5C" })
                       ]
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
                     Textarea,
                     {
                       rows: 2,
@@ -6633,8 +7259,8 @@ function MReportInputFillModal({ todo, onClose }) {
               u.task_id || u._code || idx
             );
           })
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-subtle", children: "\u5F53\u524D\u6682\u65E0\u7ED1\u5B9A\u5230\u60A8\u540D\u4E0B\u7684\u5728\u529E\u7763\u529E\u652F\u7EBF\uFF0C\u53EF\u76F4\u63A5\u586B\u5199\u4E0B\u65B9\u4E0B\u671F\u5DE5\u4F5C\u8BA1\u5212\u4E0E\u91CD\u70B9\u5EFA\u8BAE\u8981\u70B9\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Field2, { label: "\u4E0B\u671F\u5DE5\u4F5C\u8BA1\u5212\u4E0E\u91CD\u70B9\u5EFA\u8BAE\u8981\u70B9", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-subtle", children: "\u5F53\u524D\u6682\u65E0\u7ED1\u5B9A\u5230\u60A8\u540D\u4E0B\u7684\u5728\u529E\u7763\u529E\u652F\u7EBF\uFF0C\u53EF\u76F4\u63A5\u586B\u5199\u4E0B\u65B9\u4E0B\u671F\u5DE5\u4F5C\u8BA1\u5212\u4E0E\u91CD\u70B9\u5EFA\u8BAE\u8981\u70B9\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Field2, { label: "\u4E0B\u671F\u5DE5\u4F5C\u8BA1\u5212\u4E0E\u91CD\u70B9\u5EFA\u8BAE\u8981\u70B9", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           Textarea,
           {
             rows: 3,
@@ -6660,21 +7286,23 @@ function TodoView({ onNavigateMReport }) {
     ackDirective,
     ackingCoopKey,
     ackCoopBranch,
+    ackingNoticeId,
+    ackNotice,
     openTask,
     openMReportEditor,
     openMReportInput,
     setJumpMReportId
   } = useSupData();
   const today = todayIsoCn();
-  const [tab, setTab] = (0, import_react15.useState)(null);
-  const [kw, setKw] = (0, import_react15.useState)("");
-  const [ledgerStageFilter, setLedgerStageFilter] = (0, import_react15.useState)("all");
-  const [ledgerKindFilter, setLedgerKindFilter] = (0, import_react15.useState)("all");
-  const [ledgerCatFilter, setLedgerCatFilter] = (0, import_react15.useState)("");
-  const [windowMode, setWindowMode] = (0, import_react15.useState)("recent30");
-  const [finishFrom, setFinishFrom] = (0, import_react15.useState)("");
-  const [finishTo, setFinishTo] = (0, import_react15.useState)("");
-  const groups = (0, import_react15.useMemo)(() => {
+  const [tab, setTab] = (0, import_react16.useState)(null);
+  const [kw, setKw] = (0, import_react16.useState)("");
+  const [ledgerStageFilter, setLedgerStageFilter] = (0, import_react16.useState)("all");
+  const [ledgerKindFilter, setLedgerKindFilter] = (0, import_react16.useState)("all");
+  const [ledgerCatFilter, setLedgerCatFilter] = (0, import_react16.useState)("");
+  const [windowMode, setWindowMode] = (0, import_react16.useState)("recent30");
+  const [finishFrom, setFinishFrom] = (0, import_react16.useState)("");
+  const [finishTo, setFinishTo] = (0, import_react16.useState)("");
+  const groups = (0, import_react16.useMemo)(() => {
     const decide = [];
     const periodFill = [];
     const planOrOther = [];
@@ -6687,7 +7315,7 @@ function TodoView({ onNavigateMReport }) {
       }
       if (td.kind && td.kind.endsWith("_approve") || td.kind === "mreport_signoff") {
         decide.push(td);
-      } else if (td.kind === "directive") {
+      } else if (td.kind === "directive" || td.kind === "return_notice") {
         ack.push(td);
       } else if (td.kind === "report_fill" || td.kind === "mreport_input") {
         periodFill.push(td);
@@ -6697,7 +7325,7 @@ function TodoView({ onNavigateMReport }) {
     }
     return { decide, periodFill, planOrOther, ack };
   }, [todos, kw]);
-  const myLedgerList = (0, import_react15.useMemo)(() => {
+  const myLedgerList = (0, import_react16.useMemo)(() => {
     const uname = me?.username;
     if (!uname) return [];
     const map3 = /* @__PURE__ */ new Map();
@@ -6711,7 +7339,7 @@ function TodoView({ onNavigateMReport }) {
     }
     return [...map3.values()];
   }, [me, tasks]);
-  const ledgerCounts = (0, import_react15.useMemo)(() => {
+  const ledgerCounts = (0, import_react16.useMemo)(() => {
     let confirmChange = 0;
     let active = 0;
     let archived = 0;
@@ -6729,17 +7357,17 @@ function TodoView({ onNavigateMReport }) {
     };
   }, [myLedgerList]);
   const totalTodos = (todos || []).length;
-  (0, import_react15.useEffect)(() => {
+  (0, import_react16.useEffect)(() => {
     if (loading || tab !== null) return;
     const nextTab = totalTodos > 0 ? "todo" : myLedgerList.length > 0 ? "ledger" : "todo";
     setTab(nextTab);
   }, [loading, tab, totalTodos, myLedgerList.length]);
   const effectiveTab = tab || (totalTodos > 0 ? "todo" : myLedgerList.length > 0 ? "ledger" : "todo");
-  const catOptions = (0, import_react15.useMemo)(
+  const catOptions = (0, import_react16.useMemo)(
     () => (cats || []).filter((c) => c.enabled !== false).map((c) => ({ value: String(c.id), label: c.name })),
     [cats]
   );
-  const filteredLedger = (0, import_react15.useMemo)(() => {
+  const filteredLedger = (0, import_react16.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     const effWindow = ledgerStageFilter === "archived" && windowMode === "recent30" && !finishFrom && !finishTo ? "all" : windowMode;
     return myLedgerList.filter(({ task: t, branch: b }) => {
@@ -6778,7 +7406,7 @@ function TodoView({ onNavigateMReport }) {
       openTask(item.task_id);
     }
   };
-  const metricItems = (0, import_react15.useMemo)(
+  const metricItems = (0, import_react16.useMemo)(
     () => [
       {
         key: "todo",
@@ -6800,7 +7428,7 @@ function TodoView({ onNavigateMReport }) {
     [totalTodos, myLedgerList.length, ledgerCounts.active, ledgerCounts.archived]
   );
   if (loading && totalTodos === 0 && myLedgerList.length === 0) {
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(TableSkeleton, { rows: 5 });
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(TableSkeleton, { rows: 5 });
   }
   const renderLedgerEntryRow = ({ task: t, branch: b }, idx = 0) => {
     const shown = displayCode(t);
@@ -6811,7 +7439,7 @@ function TodoView({ onNavigateMReport }) {
     const isCoopBranch = b?.kind === "coop";
     const isArch = t.stage === "archived" || b?.line_status === "archived";
     const canFillNow = !isCoopBranch && t.stage === "active" && (!b || b.line_status === "active");
-    return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
       "div",
       {
         className: "sup-todo-row sup-stagger-item",
@@ -6824,42 +7452,42 @@ function TodoView({ onNavigateMReport }) {
           if (e2.key === "Enter") openTask(t.id);
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-cell-title", children: t.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
-              shown ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg q-mono", children: shown }) : null,
-              t.category_name ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: t.category_name }) : null,
-              deptLabel ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: deptLabel }) : null,
-              b ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Tag, { children: isCoopBranch ? "\u914D\u5408 \xB7 \u53EA\u8BFB" : "\u4E3B\u529E" }) }) : null,
-              !isCoopBranch && b?.freq ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "sup-meta-seg", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-title", children: t.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
+              shown ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg q-mono", children: shown }) : null,
+              t.category_name ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: t.category_name }) : null,
+              deptLabel ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: deptLabel }) : null,
+              b ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Tag, { children: isCoopBranch ? "\u914D\u5408 \xB7 \u53EA\u8BFB" : "\u4E3B\u529E" }) }) : null,
+              !isCoopBranch && b?.freq ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "sup-meta-seg", children: [
                 FREQ_LABELS[b.freq] || "\u6309\u5468",
                 "\u53CD\u9988"
               ] }) : null,
-              !isCoopBranch && dl ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "sup-meta-seg q-mono", children: [
+              !isCoopBranch && dl ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "sup-meta-seg q-mono", children: [
                 "\u65F6\u9650 ",
                 dl
               ] }) : null,
-              /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "sup-meta-seg", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(StatusDot, { tone: stMeta.tone, label: stMeta.label }),
-                !isCoopBranch && b?.progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: "q-mono", style: { color: "var(--q-brand-text)", fontWeight: 600 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "sup-meta-seg", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(StatusDot, { tone: stMeta.tone, label: stMeta.label }),
+                !isCoopBranch && b?.progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "q-mono", style: { color: "var(--q-brand-text)", fontWeight: 600 }, children: [
                   Math.round(b.progress_pct),
                   "%"
                 ] }) : null
               ] }),
-              hold && !isArch && !isCoopBranch ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-meta-seg", children: hold }) : null
+              hold && !isArch && !isCoopBranch ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: hold }) : null
             ] }),
-            !isCoopBranch && (b?.standard || b?.progress_note) ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "sup-std-vs-prog sup-std-vs-prog--compact", children: [
-              b?.standard ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "sup-std-vs-prog__col", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-std-vs-prog__label", children: "\u5B8C\u6210\u6807\u51C6\uFF1A" }),
-                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { children: b.standard })
+            !isCoopBranch && (b?.standard || b?.progress_note) ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-std-vs-prog sup-std-vs-prog--compact", children: [
+              b?.standard ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-std-vs-prog__col", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-std-vs-prog__label", children: "\u5B8C\u6210\u6807\u51C6\uFF1A" }),
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: b.standard })
               ] }) : null,
-              b?.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "sup-std-vs-prog__col sup-std-vs-prog__col--prog", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "sup-std-vs-prog__label", children: "\u6700\u65B0\u8FDB\u5C55\uFF1A" }),
-                /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { children: b.progress_note })
+              b?.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-std-vs-prog__col sup-std-vs-prog__col--prog", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-std-vs-prog__label", children: "\u6700\u65B0\u8FDB\u5C55\uFF1A" }),
+                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: b.progress_note })
               ] }) : null
             ] }) : null
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { onClick: (e2) => e2.stopPropagation(), style: { flexShrink: 0 }, children: canFillNow ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { onClick: (e2) => e2.stopPropagation(), style: { flexShrink: 0 }, children: canFillNow ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
             Button,
             {
               size: "sm",
@@ -6868,7 +7496,7 @@ function TodoView({ onNavigateMReport }) {
               "data-testid": `sup-undertaken-fill-${t.id}`,
               children: "\u586B\u62A5\u8FDB\u5C55"
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          ) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
             Button,
             {
               size: "sm",
@@ -6887,16 +7515,16 @@ function TodoView({ onNavigateMReport }) {
   const hasLedgerFilters = Boolean(
     ledgerStageFilter !== "all" || ledgerKindFilter !== "all" || ledgerCatFilter || finishFrom || finishTo || kw
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, "data-testid": "sup-view-body-todo", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { fontSize: "var(--q-fs-headline)", fontWeight: 600 }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, "data-testid": "sup-view-body-todo", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { fontSize: "var(--q-fs-headline)", fontWeight: 600 }, children: [
           greetingNow(),
           me?.real_name || me?.username ? `\uFF0C${me?.real_name || me?.username}` : ""
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "q-subtle", style: { marginTop: 4 }, children: totalTodos === 0 ? myLedgerList.length > 0 ? `\u672C\u5468\u671F\u5E94\u62A5\u4E0E\u5F85\u529E\u5DF2\u5168\u90E8\u6E05\u96F6\uFF0C\u4E2A\u4EBA\u5DE5\u4F5C\u53F0\u8D26\u5171 ${myLedgerList.length} \u9879\u4E8B\u9879\u53EF\u968F\u65F6\u67E5\u9605\u6216\u4E3B\u52A8\u66F4\u65B0` : "\u5F53\u524D\u6240\u6709\u7763\u529E\u5DE5\u4F5C\u5747\u5DF2\u6309\u671F\u5904\u7406\u5B8C\u6BD5" : `\u5F53\u524D\u5171\u6709 ${totalTodos} \u9879\u672C\u5468\u671F\u5E94\u62A5\u6216\u5F85\u529E\u4E8B\u9879\u9700\u5904\u7406\uFF08\u63D0\u4EA4\u540E\u81EA\u52A8\u6E05\u96F6\uFF0C\u672A\u5B8C\u7ED3\u4EFB\u52A1\u5C06\u5728\u4E0B\u4E00\u5468\u671F\u9996\u65E5\u518D\u6B21\u63A8\u9001\uFF09` })
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-subtle", style: { marginTop: 4 }, children: totalTodos === 0 ? myLedgerList.length > 0 ? `\u672C\u5468\u671F\u5E94\u62A5\u4E0E\u5F85\u529E\u5DF2\u5168\u90E8\u6E05\u96F6\uFF0C\u4E2A\u4EBA\u5DE5\u4F5C\u53F0\u8D26\u5171 ${myLedgerList.length} \u9879\u4E8B\u9879\u53EF\u968F\u65F6\u67E5\u9605\u6216\u4E3B\u52A8\u66F4\u65B0` : "\u5F53\u524D\u6240\u6709\u7763\u529E\u5DE5\u4F5C\u5747\u5DF2\u6309\u671F\u5904\u7406\u5B8C\u6BD5" : `\u5F53\u524D\u5171\u6709 ${totalTodos} \u9879\u672C\u5468\u671F\u5E94\u62A5\u6216\u5F85\u529E\u4E8B\u9879\u9700\u5904\u7406\uFF08\u63D0\u4EA4\u540E\u81EA\u52A8\u6E05\u96F6\uFF0C\u672A\u5B8C\u7ED3\u4EFB\u52A1\u5C06\u5728\u4E0B\u4E00\u5468\u671F\u9996\u65E5\u518D\u6B21\u63A8\u9001\uFF09` })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         SearchInput,
         {
           value: kw,
@@ -6907,7 +7535,7 @@ function TodoView({ onNavigateMReport }) {
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
       MetricStrip,
       {
         items: metricItems,
@@ -6917,54 +7545,56 @@ function TodoView({ onNavigateMReport }) {
         testId: "sup-exec-kpis"
       }
     ),
-    effectiveTab === "todo" ? !hasFilteredTodos ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    effectiveTab === "todo" ? !hasFilteredTodos ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
       EmptyState,
       {
         icon: "checkCircle",
         title: kw ? "\u672A\u627E\u5230\u5339\u914D\u7684\u5F85\u529E\u4E8B\u9879" : "\u672C\u5468\u671F\u5E94\u62A5\u4E0E\u5F85\u529E\u4E8B\u9879\u5DF2\u5168\u90E8\u6E05\u96F6",
         desc: myLedgerList.length > 0 ? "\u672C\u5468\u671F\u586B\u62A5\u5B8C\u6210\u540E\u5DF2\u81EA\u52A8\u6536\u8D77\uFF1B\u5982\u9700\u4E3B\u52A8\u8865\u62A5\u8FDB\u5C55\u3001\u7533\u8BF7\u7ED3\u9879\u6216\u67E5\u9605\u5DF2\u5F52\u6863\u5386\u53F2\uFF0C\u8BF7\u5207\u6362\u81F3\u300C\u6211\u7684\u5DE5\u4F5C\u53F0\u8D26\u300D\u3002" : "\u6682\u65E0\u9700\u8981\u529E\u7406\u7684\u4E8B\u9879\uFF0C\u65B0\u6D3E\u5355\u6216\u4E0B\u4E00\u586B\u62A5\u5468\u671F\uFF08\u5468\u4E00/\u6708\u521D/\u5B63\u521D\uFF09\u5C06\u81EA\u52A8\u63A8\u9001\u81F3\u6B64\u3002",
-        action: myLedgerList.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { size: "sm", variant: "secondary", onClick: () => setTab("ledger"), children: `\u67E5\u770B\u6211\u7684\u5DE5\u4F5C\u53F0\u8D26\uFF08${myLedgerList.length}\uFF09` }) : null
+        action: myLedgerList.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { size: "sm", variant: "secondary", onClick: () => setTab("ledger"), children: `\u67E5\u770B\u6211\u7684\u5DE5\u4F5C\u53F0\u8D26\uFF08${myLedgerList.length}\uFF09` }) : null
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    ) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         TodoGroup,
         {
-          title: "\u672C\u5468\u671F\u5E94\u62A5\u4E8B\u9879\uFF08\u6309\u5468/\u6708/\u5B63\u5B9A\u65F6\u63A8\u9001\uFF0C\u586B\u62A5\u6216\u70B9\u65E0\u8FDB\u5C55\u540E\u81EA\u52A8\u6E05\u96F6\uFF09",
+          title: "\u672C\u671F\u586B\u62A5",
           items: groups.periodFill,
           onItemClick: handleItemClick
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         TodoGroup,
         {
-          title: "\u5F85\u786E\u8BA4\u5B8C\u6210\u6807\u51C6\u3001\u914D\u5408\u77E5\u6653\u4E0E\u627F\u63A5\u5904\u7406",
+          title: "\u6807\u51C6\u786E\u8BA4\u4E0E\u914D\u5408",
           items: groups.planOrOther,
           onItemClick: handleItemClick,
           onQuickCoopAck: ackCoopBranch,
           ackingCoopKey
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         TodoGroup,
         {
-          title: "\u5F85\u6211\u5904\u7406",
+          title: "\u5F85\u6211\u5BA1\u6279",
           items: groups.decide,
           onItemClick: handleItemClick
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         TodoGroup,
         {
-          title: "\u5F85\u7B7E\u6536\u9886\u5BFC\u8981\u6C42",
+          title: "\u77E5\u6653\u63D0\u9192",
           items: groups.ack,
           onItemClick: handleItemClick,
           onQuickAck: ackDirective,
-          ackingId: ackingDirectiveId
+          ackingId: ackingDirectiveId,
+          onQuickNoticeAck: ackNotice,
+          ackingNoticeId
         }
       )
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("section", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "sup-toolbar", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "sup-toolbar__filters", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("section", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-toolbar", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-toolbar__filters", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           Segmented,
           {
             items: [
@@ -6978,7 +7608,7 @@ function TodoView({ onNavigateMReport }) {
             testId: "sup-exec-ledger-stage"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           Segmented,
           {
             items: [
@@ -6991,7 +7621,7 @@ function TodoView({ onNavigateMReport }) {
             testId: "sup-exec-ledger-kind"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           Combobox,
           {
             inline: true,
@@ -7003,7 +7633,7 @@ function TodoView({ onNavigateMReport }) {
             testId: "sup-exec-ledger-cat"
           }
         ),
-        hasLedgerFilters ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        hasLedgerFilters ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
           Button,
           {
             size: "sm",
@@ -7021,7 +7651,7 @@ function TodoView({ onNavigateMReport }) {
           }
         ) : null
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         FinishDateRangeFilter,
         {
           windowMode: ledgerStageFilter === "archived" && !finishFrom && !finishTo ? "all" : windowMode,
@@ -7034,21 +7664,21 @@ function TodoView({ onNavigateMReport }) {
           testId: "sup-exec-finish-filter"
         }
       ) }),
-      filteredLedger.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+      filteredLedger.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
         EmptyState,
         {
           icon: "inbox",
           title: "\u5F53\u524D\u7B5B\u9009\u4E0B\u6682\u65E0\u4E2A\u4EBA\u5DE5\u4F5C\u4E8B\u9879",
           desc: "\u53EF\u5207\u6362\u4E0A\u65B9\u72B6\u6001\u5206\u7C7B\u3001\u4E3B\u529E/\u914D\u5408\u89D2\u8272\u6216\u6E05\u9664\u641C\u7D22\u5173\u952E\u8BCD\u3002"
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "sup-todo-list", children: filteredLedger.map((entry, idx) => renderLedgerEntryRow(entry, idx)) })
+      ) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-todo-list", children: filteredLedger.map((entry, idx) => renderLedgerEntryRow(entry, idx)) })
     ] })
   ] });
 }
 
 // src/features/dept/DeptHomeView.jsx
-var import_react16 = __toESM(require("react"), 1);
-var import_jsx_runtime13 = require("react/jsx-runtime");
+var import_react17 = __toESM(require("react"), 1);
+var import_jsx_runtime14 = require("react/jsx-runtime");
 function DeptHomeView() {
   const {
     me,
@@ -7063,6 +7693,8 @@ function DeptHomeView() {
     ackDirective,
     ackingCoopKey,
     ackCoopBranch,
+    ackingNoticeId,
+    ackNotice,
     openTask,
     openMReportEditor,
     openMReportInput
@@ -7070,11 +7702,11 @@ function DeptHomeView() {
   const toast = useToast();
   const today = todayIsoCn();
   const curMonth = today.slice(0, 7);
-  const isPureDeptAdmin = (0, import_react16.useMemo)(
+  const isPureDeptAdmin = (0, import_react17.useMemo)(
     () => Boolean((me?.dept_admin_of || []).length > 0) && (me?.dept_head_of || []).length === 0 && (me?.dept_leader_of || []).length === 0,
     [me]
   );
-  const managedDeptIds = (0, import_react16.useMemo)(() => {
+  const managedDeptIds = (0, import_react17.useMemo)(() => {
     const ids = /* @__PURE__ */ new Set([
       ...me?.dept_head_of || [],
       ...me?.dept_admin_of || [],
@@ -7086,40 +7718,40 @@ function DeptHomeView() {
     }
     return [...ids].map(Number);
   }, [me]);
-  const [selectedDeptId, setSelectedDeptId] = (0, import_react16.useState)("");
-  const [tab, setTab] = (0, import_react16.useState)(null);
-  const [cycleSubFilter, setCycleSubFilter] = (0, import_react16.useState)("all");
-  const [stageFilter, setStageFilter] = (0, import_react16.useState)("all");
-  const [kindFilter, setKindFilter] = (0, import_react16.useState)("all");
-  const [windowMode, setWindowMode] = (0, import_react16.useState)("recent30");
-  const [finishFrom, setFinishFrom] = (0, import_react16.useState)("");
-  const [finishTo, setFinishTo] = (0, import_react16.useState)("");
-  const [kw, setKw] = (0, import_react16.useState)("");
-  const [execFilter, setExecFilter] = (0, import_react16.useState)("");
-  const [deptMReport, setDeptMReport] = (0, import_react16.useState)(null);
-  const [weeklyTasks, setWeeklyTasks] = (0, import_react16.useState)([]);
-  const [reassignOpen, setReassignOpen] = (0, import_react16.useState)(false);
-  const [fromUser, setFromUser] = (0, import_react16.useState)("");
-  const [toUser, setToUser] = (0, import_react16.useState)("");
-  const [reassignReason, setReassignReason] = (0, import_react16.useState)("");
-  const [reassignBusy, setReassignBusy] = (0, import_react16.useState)(false);
-  const activeDeptSet = (0, import_react16.useMemo)(() => {
+  const [selectedDeptId, setSelectedDeptId] = (0, import_react17.useState)("");
+  const [tab, setTab] = (0, import_react17.useState)(null);
+  const [cycleSubFilter, setCycleSubFilter] = (0, import_react17.useState)("all");
+  const [stageFilter, setStageFilter] = (0, import_react17.useState)("all");
+  const [kindFilter, setKindFilter] = (0, import_react17.useState)("all");
+  const [windowMode, setWindowMode] = (0, import_react17.useState)("recent30");
+  const [finishFrom, setFinishFrom] = (0, import_react17.useState)("");
+  const [finishTo, setFinishTo] = (0, import_react17.useState)("");
+  const [kw, setKw] = (0, import_react17.useState)("");
+  const [execFilter, setExecFilter] = (0, import_react17.useState)("");
+  const [deptMReport, setDeptMReport] = (0, import_react17.useState)(null);
+  const [weeklyTasks, setWeeklyTasks] = (0, import_react17.useState)([]);
+  const [reassignOpen, setReassignOpen] = (0, import_react17.useState)(false);
+  const [fromUser, setFromUser] = (0, import_react17.useState)("");
+  const [toUser, setToUser] = (0, import_react17.useState)("");
+  const [reassignReason, setReassignReason] = (0, import_react17.useState)("");
+  const [reassignBusy, setReassignBusy] = (0, import_react17.useState)(false);
+  const activeDeptSet = (0, import_react17.useMemo)(() => {
     if (selectedDeptId) return /* @__PURE__ */ new Set([Number(selectedDeptId)]);
     return new Set(managedDeptIds);
   }, [selectedDeptId, managedDeptIds]);
   const primaryDeptId = selectedDeptId ? Number(selectedDeptId) : managedDeptIds[0] || null;
-  const primaryDeptName = (0, import_react16.useMemo)(
+  const primaryDeptName = (0, import_react17.useMemo)(
     () => (depts || []).find((d) => Number(d.id) === Number(primaryDeptId))?.name || "",
     [depts, primaryDeptId]
   );
-  const canBatchReassign = (0, import_react16.useMemo)(() => {
+  const canBatchReassign = (0, import_react17.useMemo)(() => {
     if (!primaryDeptId || !me) return false;
     if (me.inspector || me.sup_admin || me.platform_admin) return true;
     const headIds = (me.dept_head_of || []).map(Number);
     const adminIds = (me.dept_admin_of || []).map(Number);
     return headIds.includes(Number(primaryDeptId)) || adminIds.includes(Number(primaryDeptId));
   }, [me, primaryDeptId]);
-  const loadDeptAux = (0, import_react16.useCallback)(async () => {
+  const loadDeptAux = (0, import_react17.useCallback)(async () => {
     if (!primaryDeptId) return;
     const [mrRes, ckRes] = await Promise.allSettled([
       supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`),
@@ -7138,17 +7770,17 @@ function DeptHomeView() {
       setWeeklyTasks([]);
     }
   }, [primaryDeptId, curMonth]);
-  (0, import_react16.useEffect)(() => {
+  (0, import_react17.useEffect)(() => {
     loadDeptAux();
   }, [loadDeptAux, refreshTick]);
-  const deptTodos = (0, import_react16.useMemo)(() => {
+  const deptTodos = (0, import_react17.useMemo)(() => {
     return (todos || []).filter((td) => {
       if (!selectedDeptId) return true;
       if (!td.dept_id) return true;
       return Number(td.dept_id) === Number(selectedDeptId);
     });
   }, [todos, selectedDeptId]);
-  const scopedWeeklyTasks = (0, import_react16.useMemo)(() => {
+  const scopedWeeklyTasks = (0, import_react17.useMemo)(() => {
     return (weeklyTasks || []).map((wt) => {
       const deptOrders = (wt.orders || []).filter(
         (o) => Number(o.dept_id || 0) === 0 || activeDeptSet.has(Number(o.dept_id))
@@ -7166,7 +7798,7 @@ function DeptHomeView() {
       };
     }).filter(Boolean);
   }, [weeklyTasks, activeDeptSet]);
-  const cycleStats = (0, import_react16.useMemo)(() => {
+  const cycleStats = (0, import_react17.useMemo)(() => {
     let done = 0;
     let undue = 0;
     for (const wt of scopedWeeklyTasks) {
@@ -7175,7 +7807,7 @@ function DeptHomeView() {
     }
     return { total: scopedWeeklyTasks.length, done, undue };
   }, [scopedWeeklyTasks]);
-  const allDeptTasks = (0, import_react16.useMemo)(
+  const allDeptTasks = (0, import_react17.useMemo)(
     () => (tasks || []).filter((t) => {
       const inResp = (t.dept_ids || []).some((did) => activeDeptSet.has(Number(did)));
       const inCoop = (t.coop_ids || []).some((did) => activeDeptSet.has(Number(did)));
@@ -7183,7 +7815,7 @@ function DeptHomeView() {
     }),
     [tasks, activeDeptSet]
   );
-  const riskTasks = (0, import_react16.useMemo)(() => {
+  const riskTasks = (0, import_react17.useMemo)(() => {
     return allDeptTasks.filter((t) => {
       if (isTaskEffectivelyDone(t)) return false;
       const myBrs = (t.branches_summary || []).filter(
@@ -7201,7 +7833,7 @@ function DeptHomeView() {
     });
   }, [allDeptTasks, activeDeptSet]);
   const effectiveTab = tab || (deptTodos.length > 0 ? "todo" : cycleStats.undue > 0 ? "cycle" : "all");
-  const executorOptions = (0, import_react16.useMemo)(() => {
+  const executorOptions = (0, import_react17.useMemo)(() => {
     const seen = /* @__PURE__ */ new Set();
     let hasUnassigned = false;
     for (const t of allDeptTasks) {
@@ -7215,7 +7847,7 @@ function DeptHomeView() {
     if (hasUnassigned) opts.unshift({ value: "__unassigned__", label: "\u5F85\u6307\u6D3E\u6267\u884C\u4EBA" });
     return opts;
   }, [allDeptTasks, activeDeptSet]);
-  const fromExecOptions = (0, import_react16.useMemo)(() => {
+  const fromExecOptions = (0, import_react17.useMemo)(() => {
     if (!primaryDeptId) return [];
     const counts = /* @__PURE__ */ new Map();
     for (const t of allDeptTasks) {
@@ -7234,7 +7866,7 @@ function DeptHomeView() {
       count: cnt
     })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "zh-CN"));
   }, [allDeptTasks, primaryDeptId]);
-  const toExecOptions = (0, import_react16.useMemo)(() => {
+  const toExecOptions = (0, import_react17.useMemo)(() => {
     const raw = (personList || []).filter((p) => {
       const val = p.value || p.username;
       return val && val !== fromUser;
@@ -7299,7 +7931,7 @@ function DeptHomeView() {
       setReassignBusy(false);
     }
   };
-  const filteredTaskRows = (0, import_react16.useMemo)(() => {
+  const filteredTaskRows = (0, import_react17.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     const source = effectiveTab === "risk" ? riskTasks : allDeptTasks;
     const effWindow = effectiveTab === "all" && stageFilter === "archived" && windowMode === "recent30" && !finishFrom && !finishTo ? "all" : effectiveTab === "risk" ? "all" : windowMode;
@@ -7344,7 +7976,7 @@ function DeptHomeView() {
     activeDeptSet,
     today
   ]);
-  const filteredWeeklyRows = (0, import_react16.useMemo)(() => {
+  const filteredWeeklyRows = (0, import_react17.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     return scopedWeeklyTasks.filter((wt) => {
       if (cycleSubFilter === "undue" && wt.scoped_done) return false;
@@ -7356,23 +7988,25 @@ function DeptHomeView() {
       return true;
     });
   }, [scopedWeeklyTasks, cycleSubFilter, kw]);
-  const filteredTodos = (0, import_react16.useMemo)(() => {
+  const filteredTodos = (0, import_react17.useMemo)(() => {
     const q = kw.trim().toLowerCase();
     if (!q) return deptTodos;
     return deptTodos.filter(
       (td) => `${td.display_code || ""} ${td.code || ""} ${td.title || ""} ${td.dept_name || ""}`.toLowerCase().includes(q)
     );
   }, [deptTodos, kw]);
-  const todoGroups = (0, import_react16.useMemo)(() => {
+  const todoGroups = (0, import_react17.useMemo)(() => {
+    const returned = [];
     const assign = [];
     const approve = [];
     const other = [];
     for (const td of filteredTodos) {
-      if (td.kind === "branch_assign") assign.push(td);
+      if (td.kind === "return_notice") returned.push(td);
+      else if (td.kind === "branch_assign") assign.push(td);
       else if (td.kind && td.kind.endsWith("_approve")) approve.push(td);
       else other.push(td);
     }
-    return { assign, approve, other };
+    return { returned, assign, approve, other };
   }, [filteredTodos]);
   const handleTodoClick = (item) => {
     if (item.kind === "mreport_input" && item.mreport_id) {
@@ -7401,7 +8035,7 @@ function DeptHomeView() {
       toast?.(err.message || "\u6253\u5F00\u90E8\u95E8\u6C47\u62A5\u5931\u8D25", "danger");
     }
   };
-  const metricItems = (0, import_react16.useMemo)(
+  const metricItems = (0, import_react17.useMemo)(
     () => [
       {
         key: "todo",
@@ -7438,7 +8072,7 @@ function DeptHomeView() {
     ],
     [isPureDeptAdmin, deptTodos.length, cycleStats, allDeptTasks.length, riskTasks.length]
   );
-  const columns = (0, import_react16.useMemo)(
+  const columns = (0, import_react17.useMemo)(
     () => [
       {
         key: "title",
@@ -7449,13 +8083,13 @@ function DeptHomeView() {
           const shown = displayCode(row);
           const myBrs = (row.branches_summary || []).filter((b2) => activeDeptSet.has(Number(b2.dept_id)));
           const b = myBrs[0];
-          return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-title", children: row.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg q-mono", children: shown }),
-              row.category_name ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: row.category_name }) : null
+          return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-cell-title", children: row.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-cell-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-meta-seg q-mono", children: shown }),
+              row.category_name ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-meta-seg", children: row.category_name }) : null
             ] }),
-            b?.standard ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-subtle", style: { fontSize: "var(--q-fs-caption)" }, children: `\u5B8C\u6210\u6807\u51C6\uFF1A${b.standard}` }) : null
+            b?.standard ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-subtle", style: { fontSize: "var(--q-fs-caption)" }, children: `\u5B8C\u6210\u6807\u51C6\uFF1A${b.standard}` }) : null
           ] });
         }
       },
@@ -7466,16 +8100,16 @@ function DeptHomeView() {
         render: (row) => {
           const myBrs = (row.branches_summary || []).filter((b2) => activeDeptSet.has(Number(b2.dept_id)));
           const b = myBrs[0];
-          if (!b) return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-muted", children: "\u2014" });
+          if (!b) return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-muted", children: "\u2014" });
           const brMeta = resolveBranchStatusMeta(b, row.stage, today);
-          return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Tag, { children: b.kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: b.executor ? uName(b.executor) : "\u5F85\u6307\u6D3E" })
+          return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Tag, { children: b.kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: b.executor ? uName(b.executor) : "\u5F85\u6307\u6D3E" })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(StatusDot, { tone: brMeta.tone, label: brMeta.label }) }),
-              b.progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "sup-meta-seg q-mono", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-cell-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone: brMeta.tone, label: brMeta.label }) }),
+              b.progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "sup-meta-seg q-mono", children: [
                 Math.round(b.progress_pct),
                 "%"
               ] }) : null
@@ -7492,7 +8126,7 @@ function DeptHomeView() {
         render: (row) => {
           const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
           const dl = myBrs[0]?.deadline || row.deadline;
-          if (!dl) return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-muted", children: "\u2014" });
+          if (!dl) return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-muted", children: "\u2014" });
           const diff = isTaskEffectivelyDone(row) ? null : daysUntil(dl, today);
           let sub2 = "";
           if (diff != null) {
@@ -7500,9 +8134,9 @@ function DeptHomeView() {
             else if (diff === 0) sub2 = "\u4ECA\u65E5\u5230\u671F";
             else if (diff <= 7) sub2 = `\u5269 ${diff} \u5929`;
           }
-          return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-mono q-nowrap", children: dl }),
-            sub2 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-meta q-nowrap", children: sub2 }) : null
+          return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-mono q-nowrap", children: dl }),
+            sub2 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-cell-meta q-nowrap", children: sub2 }) : null
           ] });
         }
       },
@@ -7515,9 +8149,9 @@ function DeptHomeView() {
         render: (row) => {
           const st = resolveTaskStatusMeta(row, today);
           const hold = formatHoldSummary(row);
-          return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(StatusDot, { tone: st.tone, label: st.label }),
-            hold ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-meta", children: hold }) : null
+          return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone: st.tone, label: st.label }),
+            hold ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-cell-meta", children: hold }) : null
           ] });
         }
       },
@@ -7531,14 +8165,14 @@ function DeptHomeView() {
           const myBrs = (row.branches_summary || []).filter((b2) => activeDeptSet.has(Number(b2.dept_id)));
           const b = myBrs[0];
           const canProxyFill = row.stage === "active" && b?.line_status === "active";
-          return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-actions", onClick: (e2) => e2.stopPropagation(), children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+          return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-actions", onClick: (e2) => e2.stopPropagation(), children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Button,
             {
               size: "sm",
               variant: row.held_info?.is_me ? "primary" : "secondary",
               onClick: () => openTask(row.id),
               "data-testid": `sup-dept-act-${row.id}`,
-              children: row.held_info?.is_me ? "\u7ACB\u5373\u5904\u7406" : canProxyFill ? "\u67E5\u770B / \u4EE3\u586B\u62A5" : "\u67E5\u770B\u8BE6\u60C5"
+              children: row.held_info?.is_me ? "\u53BB\u5904\u7406" : canProxyFill ? "\u4EE3\u529E" : "\u67E5\u770B"
             }
           ) });
         }
@@ -7547,13 +8181,13 @@ function DeptHomeView() {
     [activeDeptSet, today, openTask]
   );
   if (loading && (tasks || []).length === 0 && (todos || []).length === 0) {
-    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(TableSkeleton, { rows: 5 });
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(TableSkeleton, { rows: 5 });
   }
   const managedDeptOptions = (depts || []).filter((d) => managedDeptIds.includes(Number(d.id))).map((d) => ({ value: String(d.id), label: d.name }));
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, "data-testid": "sup-view-body-dept", children: [
-    managedDeptOptions.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-subtle", children: "\u6240\u8F96\u90E8\u95E8\uFF1A" }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, "data-testid": "sup-view-body-dept", children: [
+    managedDeptOptions.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-subtle", children: "\u6240\u8F96\u90E8\u95E8\uFF1A" }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         Combobox,
         {
           inline: true,
@@ -7565,7 +8199,7 @@ function DeptHomeView() {
         }
       )
     ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       MetricStrip,
       {
         items: metricItems,
@@ -7575,9 +8209,9 @@ function DeptHomeView() {
         testId: "sup-dept-kpis"
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-toolbar", style: { justifyContent: "space-between" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "sup-toolbar__filters", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-toolbar", style: { justifyContent: "space-between" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-toolbar__filters", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           SearchInput,
           {
             value: kw,
@@ -7587,7 +8221,7 @@ function DeptHomeView() {
             "data-testid": "sup-dept-search"
           }
         ),
-        effectiveTab === "cycle" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        effectiveTab === "cycle" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           Segmented,
           {
             items: [
@@ -7600,8 +8234,8 @@ function DeptHomeView() {
             testId: "sup-dept-cycle-seg"
           }
         ) : null,
-        effectiveTab === "all" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        effectiveTab === "all" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Segmented,
             {
               items: [
@@ -7615,7 +8249,7 @@ function DeptHomeView() {
               testId: "sup-dept-stage-seg"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Segmented,
             {
               items: [
@@ -7629,7 +8263,7 @@ function DeptHomeView() {
             }
           )
         ] }) : null,
-        effectiveTab !== "todo" && effectiveTab !== "cycle" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        effectiveTab !== "todo" && effectiveTab !== "cycle" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           Combobox,
           {
             inline: true,
@@ -7641,7 +8275,7 @@ function DeptHomeView() {
             testId: "sup-dept-exec-filter"
           }
         ) : null,
-        kw || execFilter || stageFilter !== "all" || kindFilter !== "all" || finishFrom || finishTo || effectiveTab === "cycle" && cycleSubFilter !== "all" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        kw || execFilter || stageFilter !== "all" || kindFilter !== "all" || finishFrom || finishTo || effectiveTab === "cycle" && cycleSubFilter !== "all" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           Button,
           {
             size: "sm",
@@ -7660,8 +8294,8 @@ function DeptHomeView() {
           }
         ) : null
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-        canBatchReassign ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+        canBatchReassign ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           Button,
           {
             size: "sm",
@@ -7672,7 +8306,7 @@ function DeptHomeView() {
             children: "\u6279\u91CF\u79FB\u4EA4\u6267\u884C\u4EBA"
           }
         ) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
           Button,
           {
             size: "sm",
@@ -7685,7 +8319,7 @@ function DeptHomeView() {
         )
       ] })
     ] }),
-    effectiveTab === "all" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    effectiveTab === "all" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       FinishDateRangeFilter,
       {
         windowMode: stageFilter === "archived" && !finishFrom && !finishTo ? "all" : windowMode,
@@ -7698,21 +8332,31 @@ function DeptHomeView() {
         testId: "sup-dept-finish-filter"
       }
     ) }) : null,
-    effectiveTab === "todo" ? filteredTodos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    effectiveTab === "todo" ? filteredTodos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       EmptyState,
       {
         icon: "checkCircle",
         title: "\u672C\u90E8\u95E8\u5F85\u6307\u6D3E\u4E0E\u5F85\u5904\u7406\u4E8B\u9879\u5DF2\u5168\u90E8\u6E05\u96F6",
-        desc: "\u53EF\u5207\u6362\u4E0A\u65B9\u300C\u672C\u5468\u5DF2\u529E / \u5E94\u529E\u300D\u8DDF\u8FDB\u5404\u4EFB\u52A1\u5DE5\u5355\u8FDB\u5EA6\uFF08\u6267\u884C\u4EBA\u51FA\u5DEE\u65F6\u90E8\u95E8\u7BA1\u7406\u5458\u4E0E\u8D1F\u8D23\u4EBA\u5747\u53EF\u4EE3\u586B\u62A5\uFF09\u3002",
-        action: cycleStats.undue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { size: "sm", variant: "primary", onClick: () => setTab("cycle"), children: `\u67E5\u770B\u672C\u5468\u672A\u529E\uFF08${cycleStats.undue} \u9879\uFF09` }) : allDeptTasks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { size: "sm", variant: "secondary", onClick: () => setTab("all"), children: "\u67E5\u770B\u5168\u90E8\u4EFB\u52A1" }) : null
+        desc: "\u53EF\u5207\u6362\u4E0A\u65B9\u300C\u672C\u5468\u5DF2\u529E / \u5E94\u529E\u300D\u8DDF\u8FDB\u4EFB\u52A1\u8FDB\u5EA6\u6216\u76F4\u63A5\u4EE3\u529E\u3002",
+        action: cycleStats.undue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "primary", onClick: () => setTab("cycle"), children: `\u67E5\u770B\u672C\u5468\u672A\u529E\uFF08${cycleStats.undue} \u9879\uFF09` }) : allDeptTasks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", variant: "secondary", onClick: () => setTab("all"), children: "\u67E5\u770B\u5168\u90E8\u4EFB\u52A1" }) : null
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(TodoGroup, { title: "\u5F85\u6307\u6D3E\u5177\u4F53\u6267\u884C\u4EBA", items: todoGroups.assign, onItemClick: handleTodoClick }),
-      !isPureDeptAdmin ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(TodoGroup, { title: "\u5F85\u6211\u5904\u7406", items: todoGroups.approve, onItemClick: handleTodoClick }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    ) : /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 20 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         TodoGroup,
         {
-          title: "\u5176\u4ED6\u5F85\u529E\u4E0E\u8981\u6C42",
+          title: "\u9000\u56DE\u77E5\u6653\u63D0\u9192",
+          items: todoGroups.returned,
+          onItemClick: handleTodoClick,
+          onQuickNoticeAck: ackNotice,
+          ackingNoticeId
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(TodoGroup, { title: "\u5F85\u6307\u6D3E\u6267\u884C\u4EBA", items: todoGroups.assign, onItemClick: handleTodoClick }),
+      !isPureDeptAdmin ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(TodoGroup, { title: "\u5F85\u6211\u5BA1\u6279", items: todoGroups.approve, onItemClick: handleTodoClick }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+        TodoGroup,
+        {
+          title: "\u77E5\u6653\u4E0E\u63D0\u9192",
           items: todoGroups.other,
           onItemClick: handleTodoClick,
           onQuickAck: ackDirective,
@@ -7721,30 +8365,30 @@ function DeptHomeView() {
           ackingCoopKey
         }
       )
-    ] }) : effectiveTab === "cycle" ? filteredWeeklyRows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    ] }) : effectiveTab === "cycle" ? filteredWeeklyRows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       EmptyState,
       {
         icon: "checkCircle",
         title: cycleSubFilter === "undue" ? "\u672C\u90E8\u95E8\u672C\u5468\u6240\u6709\u5E94\u529E\u4EFB\u52A1\u5747\u5DF2\u529E\u7ED3" : "\u5F53\u524D\u7B5B\u9009\u4E0B\u6682\u65E0\u672C\u5468\u5E94\u529E\u4EFB\u52A1",
         desc: "\u6309\u5468\u4EFB\u52A1\u6BCF\u5468\u8BA1\u5165\uFF0C\u6309\u6708/\u6309\u5B63\u4EFB\u52A1\u5728\u6708\u672B/\u5B63\u672B\u81EA\u52A8\u8BA1\u5165\uFF0C\u6267\u884C\u4EBA\u4E3B\u52A8\u586B\u62A5\u65F6\u540C\u6B65\u8BA1\u5165\u672C\u5468\u5E94\u529E\u3002"
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "sup-todo-list", "data-testid": "sup-dept-cycle-list", children: filteredWeeklyRows.map((wt, idx) => {
+    ) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-todo-list", "data-testid": "sup-dept-cycle-list", children: filteredWeeklyRows.map((wt, idx) => {
       const isDone = Boolean(wt.scoped_done);
       const doneCnt = (wt.scoped_orders || []).filter((o) => o.done).length;
       const totalCnt = (wt.scoped_orders || []).length;
-      return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
         "div",
         {
           className: "sup-todo-row sup-stagger-item",
           style: { "--sup-i": idx },
           onClick: () => openTask(wt.task_id),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "q-cell-title", children: wt.title }),
-              /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg q-mono", children: wt.display_code || wt.code }),
-                wt.category_name ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: wt.category_name }) : null,
-                /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "q-cell-title", children: wt.title }),
+              /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-meta-seg q-mono", children: wt.display_code || wt.code }),
+                wt.category_name ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-meta-seg", children: wt.category_name }) : null,
+                /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
                   StatusDot,
                   {
                     tone: isDone ? "done" : "warn",
@@ -7752,23 +8396,23 @@ function DeptHomeView() {
                   }
                 ) })
               ] }),
-              (wt.scoped_orders || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: wt.scoped_orders.map((ord, oIdx) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Tag, { tone: ord.done ? "done" : "warn", children: `${ord.order_type}${ord.executor_name ? `\xB7${ord.executor_name}` : ""}\uFF1A${ord.status_label}` }, `${ord.order_type}-${ord.dept_id}-${oIdx}`)) }) : null
+              (wt.scoped_orders || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: wt.scoped_orders.map((ord, oIdx) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Tag, { tone: ord.done ? "done" : "warn", children: `${ord.order_type}${ord.executor_name ? `\xB7${ord.executor_name}` : ""}\uFF1A${ord.status_label}` }, `${ord.order_type}-${ord.dept_id}-${oIdx}`)) }) : null
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { onClick: (e2) => e2.stopPropagation(), style: { flexShrink: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { onClick: (e2) => e2.stopPropagation(), style: { flexShrink: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
               Button,
               {
                 size: "sm",
                 variant: isDone ? "secondary" : "primary",
                 onClick: () => openTask(wt.task_id),
                 "data-testid": `sup-dept-cycle-act-${wt.task_id}`,
-                children: isDone ? "\u67E5\u770B\u8BE6\u60C5" : "\u4EE3\u586B\u62A5 / \u7763\u529E"
+                children: isDone ? "\u67E5\u770B" : "\u4EE3\u529E"
               }
             ) })
           ]
         },
         `dept-wt-${wt.task_id}`
       );
-    }) }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    }) }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       DataTable,
       {
         columns,
@@ -7781,7 +8425,7 @@ function DeptHomeView() {
         testId: "sup-dept-table"
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       Modal,
       {
         open: reassignOpen,
@@ -7791,8 +8435,8 @@ function DeptHomeView() {
           if (!reassignBusy) setReassignOpen(false);
         },
         testId: "sup-dept-batch-reassign-modal",
-        footer: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(import_jsx_runtime13.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        footer: /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Button,
             {
               variant: "ghost",
@@ -7801,7 +8445,7 @@ function DeptHomeView() {
               children: "\u53D6\u6D88"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Button,
             {
               variant: "primary",
@@ -7813,10 +8457,10 @@ function DeptHomeView() {
             }
           )
         ] }),
-        children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "q-subtle", children: primaryDeptName ? `\u76EE\u6807\u90E8\u95E8\uFF1A${primaryDeptName}` : "\u6309\u539F\u6267\u884C\u4EBA\u540D\u4E0B\u5728\u529E\u652F\u7EBF\u65E0\u7F1D\u79FB\u4EA4" }),
-            /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-subtle", children: primaryDeptName ? `\u76EE\u6807\u90E8\u95E8\uFF1A${primaryDeptName}` : "\u6309\u539F\u6267\u884C\u4EBA\u540D\u4E0B\u5728\u529E\u652F\u7EBF\u65E0\u7F1D\u79FB\u4EA4" }),
+            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
               HelpTip,
               {
                 label: "\u6279\u91CF\u79FB\u4EA4\u8BF4\u660E",
@@ -7824,7 +8468,7 @@ function DeptHomeView() {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Field2, { label: "\u539F\u6267\u884C\u4EBA", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Field2, { label: "\u539F\u6267\u884C\u4EBA", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Combobox,
             {
               searchable: true,
@@ -7835,7 +8479,7 @@ function DeptHomeView() {
               testId: "sup-dept-reassign-from"
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Field2, { label: "\u63A5\u6536\u6267\u884C\u4EBA\uFF08AB \u89D2\uFF09", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Field2, { label: "\u63A5\u6536\u6267\u884C\u4EBA\uFF08AB \u89D2\uFF09", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Combobox,
             {
               searchable: true,
@@ -7846,7 +8490,7 @@ function DeptHomeView() {
               testId: "sup-dept-reassign-to"
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Field2, { label: "\u79FB\u4EA4\u8BF4\u660E\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Field2, { label: "\u79FB\u4EA4\u8BF4\u660E\uFF08\u53EF\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
             Input,
             {
               value: reassignReason,
@@ -7865,8 +8509,8 @@ function DeptHomeView() {
 var import_react24 = __toESM(require("react"), 1);
 
 // src/features/cockpit/RankingPanel.jsx
-var import_react17 = __toESM(require("react"), 1);
-var import_jsx_runtime14 = require("react/jsx-runtime");
+var import_react18 = __toESM(require("react"), 1);
+var import_jsx_runtime15 = require("react/jsx-runtime");
 function isBranchDone(b, taskDone) {
   return taskDone || isBranchEffectivelyDone(b);
 }
@@ -7899,7 +8543,7 @@ function RankingPanel({
   onInspectRow
 }) {
   const effectiveMode = scopeDeptId != null && Number(scopeDeptId) > 0 ? "exec" : canSwitchDim && rankDim === "leader" && !drillLeader ? "leader" : "dept";
-  const rows = (0, import_react17.useMemo)(() => {
+  const rows = (0, import_react18.useMemo)(() => {
     if (effectiveMode === "exec") {
       const byExec = /* @__PURE__ */ new Map();
       for (const t of tasks) {
@@ -8032,14 +8676,14 @@ function RankingPanel({
     }
     return [...byDept.values()].filter((r) => r.total > 0).sort((a, b) => (Number(a.key) === 0 ? 1 : 0) - (Number(b.key) === 0 ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
   }, [tasks, depts, leaders, today, effectiveMode, roleMode, scopeDeptId, drillLeader, restrictToDepts]);
-  const maxTotal = (0, import_react17.useMemo)(
+  const maxTotal = (0, import_react18.useMemo)(
     () => rows.reduce((acc, r) => Math.max(acc, r.total), 1),
     [rows]
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-ranking", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: scopeDeptId && onExitDrill ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-ranking", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "sup-panel__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: scopeDeptId && onExitDrill ? /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(import_jsx_runtime15.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
           Button,
           {
             size: "sm",
@@ -8050,10 +8694,10 @@ function RankingPanel({
             children: drillLeader ? drilledLeaderName || "\u8FD4\u56DE\u90E8\u95E8" : "\u8FD4\u56DE\u6392\u884C"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-sep", children: "/" }),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-panel__title", children: `${drilledDeptName || "\u90E8\u95E8"} \xB7 \u6267\u884C\u4EBA\u5C65\u7EA6\u660E\u7EC6` })
-      ] }) : drillLeader && onExitLeaderDrill ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(import_jsx_runtime14.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-sep", children: "/" }),
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "sup-panel__title", children: `${drilledDeptName || "\u90E8\u95E8"} \xB7 \u6267\u884C\u4EBA\u5C65\u7EA6\u660E\u7EC6` })
+      ] }) : drillLeader && onExitLeaderDrill ? /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(import_jsx_runtime15.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
           Button,
           {
             size: "sm",
@@ -8064,9 +8708,9 @@ function RankingPanel({
             children: "\u7275\u5934\u9886\u5BFC\u6392\u884C"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-sep", children: "/" }),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-panel__title", children: `${drilledLeaderName || uName(drillLeader)} \xB7 \u5206\u7BA1\u90E8\u95E8\u5C65\u7EA6` })
-      ] }) : canSwitchDim && onRankDimChange ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-sep", children: "/" }),
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "sup-panel__title", children: `${drilledLeaderName || uName(drillLeader)} \xB7 \u5206\u7BA1\u90E8\u95E8\u5C65\u7EA6` })
+      ] }) : canSwitchDim && onRankDimChange ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
         Segmented,
         {
           items: [
@@ -8077,8 +8721,8 @@ function RankingPanel({
           onChange: onRankDimChange,
           testId: "sup-ck-rank-dim"
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u90E8\u95E8\u4E2D\u5FC3\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : "\u90E8\u95E8\u4E2D\u5FC3\u5C65\u7EA6\u6392\u884C" }) }),
-      onRoleModeChange ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+      ) : /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "sup-panel__title", children: scopeDeptId ? "\u90E8\u95E8\u4E2D\u5FC3\u6267\u884C\u4EBA\u627F\u63A5\u5206\u5E03" : "\u90E8\u95E8\u4E2D\u5FC3\u5C65\u7EA6\u6392\u884C" }) }),
+      onRoleModeChange ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
         Segmented,
         {
           items: [
@@ -8091,22 +8735,22 @@ function RankingPanel({
         }
       ) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "q-cell-meta", style: { justifyContent: "space-between" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone: "active", label: "\u5DF2\u5B8C\u6210" }),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone: "done", label: "\u63A8\u8FDB\u4E2D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(StatusDot, { tone: "danger", label: "\u8D85\u671F\u6EDE\u540E" })
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "q-cell-meta", style: { justifyContent: "space-between" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(StatusDot, { tone: "active", label: "\u5DF2\u5B8C\u6210" }),
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(StatusDot, { tone: "done", label: "\u63A8\u8FDB\u4E2D" }),
+        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(StatusDot, { tone: "danger", label: "\u8D85\u671F\u6EDE\u540E" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "q-subtle", children: effectiveMode === "exec" ? "\u70B9\u51FB\u6A2A\u6761\u6216\u8272\u6BB5\u67E5\u770B\u8BE5\u6267\u884C\u4EBA\u4E8B\u9879" : effectiveMode === "leader" ? "\u70B9\u51FB\u6A2A\u6761\u6216\u8272\u6BB5\u5F39\u51FA\u4E8B\u9879\uFF0C\u70B9\u300C\u4E0B\u94BB\u300D\u67E5\u6240\u8F96\u90E8\u95E8" : "\u70B9\u51FB\u6A2A\u6761\u6216\u8272\u6BB5\u5F39\u51FA\u4E8B\u9879\uFF0C\u70B9\u300C\u4E0B\u94BB\u300D\u67E5\u6267\u884C\u4EBA" })
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-subtle", children: effectiveMode === "exec" ? "\u70B9\u51FB\u6A2A\u6761\u6216\u8272\u6BB5\u67E5\u770B\u8BE5\u6267\u884C\u4EBA\u4E8B\u9879" : effectiveMode === "leader" ? "\u70B9\u51FB\u6A2A\u6761\u6216\u8272\u6BB5\u5F39\u51FA\u4E8B\u9879\uFF0C\u70B9\u300C\u4E0B\u94BB\u300D\u67E5\u6240\u8F96\u90E8\u95E8" : "\u70B9\u51FB\u6A2A\u6761\u6216\u8272\u6BB5\u5F39\u51FA\u4E8B\u9879\uFF0C\u70B9\u300C\u4E0B\u94BB\u300D\u67E5\u6267\u884C\u4EBA" })
     ] }),
-    rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+    rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
       EmptyState,
       {
         icon: "inbox",
         title: "\u5F53\u524D\u8303\u56F4\u6682\u65E0\u5C65\u7EA6\u6570\u636E",
         desc: "\u672A\u7EB3\u5165\u7763\u529E\u4E0D\u5728\u6B64\u6392\u884C\u3002\u53EF\u5207\u6362\u7EF4\u5EA6\u3001\u300C\u4E3B\u529E\u5C65\u7EA6 / \u914D\u5408\u534F\u540C\u300D\u6216\u8C03\u6574\u7B5B\u9009\u3002"
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-rank-list", style: { maxHeight: 210, overflowY: "auto" }, children: rows.map((r) => {
+    ) : /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "sup-rank-list", style: { maxHeight: 210, overflowY: "auto" }, children: rows.map((r) => {
       const isSel = effectiveMode === "exec" ? selectedExecutor === r.key : effectiveMode === "leader" ? selectedLeadLeader === r.key : selectedDeptId != null && Number(selectedDeptId) === Number(r.key);
       const hasAnySel = effectiveMode === "exec" ? selectedExecutor != null : effectiveMode === "leader" ? selectedLeadLeader != null : selectedDeptId != null;
       const pctScale = Math.max(8, Math.round(r.total / maxTotal * 100));
@@ -8114,7 +8758,7 @@ function RankingPanel({
       const normW = r.total > 0 ? r.normal / r.total * 100 : 0;
       const overW = r.total > 0 ? r.overdue / r.total * 100 : 0;
       const hasDrillCol = effectiveMode === "leader" && Boolean(onDrillLeader) || effectiveMode === "dept" && Boolean(onDrillDept);
-      return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(
         "div",
         {
           className: `sup-rank-row ${hasDrillCol ? "" : "sup-rank-row--plain"}`.trim(),
@@ -8134,7 +8778,7 @@ function RankingPanel({
             }
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
               "span",
               {
                 className: "sup-rank-row__name",
@@ -8142,8 +8786,8 @@ function RankingPanel({
                 children: r.name
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { minWidth: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "sup-rank-track", style: { width: `${pctScale}%` }, children: [
-              doneW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { style: { minWidth: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "sup-rank-track", style: { width: `${pctScale}%` }, children: [
+              doneW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
                 "div",
                 {
                   className: "sup-rank-seg--done",
@@ -8156,7 +8800,7 @@ function RankingPanel({
                   }
                 }
               ) : null,
-              normW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+              normW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
                 "div",
                 {
                   className: "sup-rank-seg--normal",
@@ -8169,7 +8813,7 @@ function RankingPanel({
                   }
                 }
               ) : null,
-              overW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+              overW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
                 "div",
                 {
                   className: "sup-rank-seg--overdue",
@@ -8183,9 +8827,9 @@ function RankingPanel({
                 }
               ) : null
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "q-mono q-subtle sup-rank-count", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: `${r.total}\u9879` }),
-              r.overdue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("span", { className: "q-mono q-subtle sup-rank-count", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { children: `${r.total}\u9879` }),
+              r.overdue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
                 Button,
                 {
                   size: "sm",
@@ -8200,7 +8844,7 @@ function RankingPanel({
                 }
               ) : null
             ] }),
-            hasDrillCol ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "sup-rank-row__right", onClick: (e2) => e2.stopPropagation(), children: effectiveMode === "leader" && r.key !== "__unassigned__" && onDrillLeader ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+            hasDrillCol ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "sup-rank-row__right", onClick: (e2) => e2.stopPropagation(), children: effectiveMode === "leader" && r.key !== "__unassigned__" && onDrillLeader ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
               Button,
               {
                 size: "sm",
@@ -8209,7 +8853,7 @@ function RankingPanel({
                 "data-testid": `sup-ck-drill-leader-${r.key}`,
                 children: "\u4E0B\u94BB \u203A"
               }
-            ) : effectiveMode === "dept" && Number(r.key) > 0 && onDrillDept ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+            ) : effectiveMode === "dept" && Number(r.key) > 0 && onDrillDept ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
               Button,
               {
                 size: "sm",
@@ -8228,15 +8872,14 @@ function RankingPanel({
 }
 
 // src/features/cockpit/CycleDeptPanel.jsx
-var import_react18 = __toESM(require("react"), 1);
-var import_jsx_runtime15 = require("react/jsx-runtime");
+var import_react19 = __toESM(require("react"), 1);
+var import_jsx_runtime16 = require("react/jsx-runtime");
 function CycleDeptPanel({
   weeklyTasks = [],
-  cycleItems = [],
   depts = [],
   onInspectDeptCycle
 }) {
-  const rows = (0, import_react18.useMemo)(() => {
+  const rows = (0, import_react19.useMemo)(() => {
     const map3 = /* @__PURE__ */ new Map();
     const ensureDept = (did, fallbackName) => {
       if (!map3.has(did)) {
@@ -8256,58 +8899,40 @@ function CycleDeptPanel({
     for (const d of depts || []) {
       ensureDept(Number(d.id), d.name);
     }
-    if ((weeklyTasks || []).length > 0) {
-      for (const wt of weeklyTasks) {
-        const byDept = /* @__PURE__ */ new Map();
-        for (const ord of wt.orders || []) {
-          const did = Number(ord.dept_id || 0);
-          if (did === 0) continue;
-          if (!byDept.has(did)) {
-            byDept.set(did, { name: ord.dept_name, allDone: true });
-          }
-          if (!ord.done) {
-            byDept.get(did).allDone = false;
-          }
+    for (const wt of weeklyTasks || []) {
+      const byDept = /* @__PURE__ */ new Map();
+      for (const ord of wt.orders || []) {
+        const did = Number(ord.dept_id || 0);
+        if (did === 0) continue;
+        if (!byDept.has(did)) {
+          byDept.set(did, { name: ord.dept_name, allDone: true });
         }
-        if (byDept.size === 0) {
-          for (const didRaw of wt.resp_dept_ids || []) {
-            const did = Number(didRaw);
-            byDept.set(did, { name: null, allDone: Boolean(wt.done) });
-          }
-        }
-        for (const [did, st] of byDept.entries()) {
-          const rec = ensureDept(did, st.name);
-          if (!rec.taskIds.has(wt.task_id)) {
-            rec.taskIds.add(wt.task_id);
-            rec.total += 1;
-            if (st.allDone) rec.done += 1;
-            else {
-              rec.undue += 1;
-              rec.undueTaskIds.add(wt.task_id);
-            }
-          }
+        if (!ord.done) {
+          byDept.get(did).allDone = false;
         }
       }
-    } else {
-      for (const item of cycleItems || []) {
-        const did = Number(item.dept_id);
-        const rec = ensureDept(did, item.dept_name);
-        if (!rec.taskIds.has(item.task_id)) {
+      if (byDept.size === 0) {
+        for (const didRaw of wt.resp_dept_ids || []) {
+          const did = Number(didRaw);
+          byDept.set(did, { name: null, allDone: Boolean(wt.done) });
+        }
+      }
+      for (const [did, st] of byDept.entries()) {
+        const rec = ensureDept(did, st.name);
+        if (!rec.taskIds.has(wt.task_id)) {
+          rec.taskIds.add(wt.task_id);
           rec.total += 1;
-          rec.taskIds.add(item.task_id);
-          if (item.reported || item.submitted) {
-            rec.done += 1;
-          } else {
+          if (st.allDone) rec.done += 1;
+          else {
             rec.undue += 1;
-            rec.undueTaskIds.add(item.task_id);
-            if (item.late) rec.late += 1;
+            rec.undueTaskIds.add(wt.task_id);
           }
         }
       }
     }
     return [...map3.values()].filter((r) => r.total > 0).sort((a, b) => b.undue - a.undue || b.total - a.total);
-  }, [weeklyTasks, cycleItems, depts]);
-  const summary = (0, import_react18.useMemo)(() => {
+  }, [weeklyTasks, depts]);
+  const summary = (0, import_react19.useMemo)(() => {
     let total = 0;
     let done = 0;
     let undue = 0;
@@ -8318,41 +8943,41 @@ function CycleDeptPanel({
     }
     return { total, done, undue };
   }, [rows]);
-  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-cycle-dept", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "sup-panel__title", children: "\u672C\u5468\u5E94\u529E / \u672A\u529E\u7763\u5BFC\u699C" }),
-        summary.undue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(Tag, { children: `\u672A\u529E ${summary.undue}` }) : summary.total > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(Tag, { children: "\u5168\u90E8\u5DF2\u529E" }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-cycle-dept", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-panel__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "sup-panel__title", children: "\u672C\u5468\u5E94\u529E / \u672A\u529E\u7763\u5BFC\u699C" }),
+        summary.undue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(Tag, { children: `\u672A\u529E ${summary.undue}` }) : summary.total > 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(Tag, { children: "\u5168\u90E8\u5DF2\u529E" }) : null
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u90E8\u95E8\u6216\u672A\u529E\u6570\u76F4\u67E5\u660E\u7EC6" })
+      /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u90E8\u95E8\u6216\u672A\u529E\u6570\u76F4\u67E5\u660E\u7EC6" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "q-cell-meta", style: { justifyContent: "space-between" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(StatusDot, { tone: "active", label: `\u5DF2\u529E ${summary.done}` }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(StatusDot, { tone: summary.undue > 0 ? "warn" : "done", label: `\u672A\u529E ${summary.undue}` })
+    /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "q-cell-meta", style: { justifyContent: "space-between" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(StatusDot, { tone: "active", label: `\u5DF2\u529E ${summary.done}` }),
+        /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(StatusDot, { tone: summary.undue > 0 ? "warn" : "done", label: `\u672A\u529E ${summary.undue}` })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-subtle", children: `\u672C\u5468\u5E94\u529E\u5171 ${summary.total} \u9879\u4EFB\u52A1` })
+      /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "q-subtle", children: `\u672C\u5468\u5E94\u529E\u5171 ${summary.total} \u9879\u4EFB\u52A1` })
     ] }),
-    rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+    rows.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
       EmptyState,
       {
         icon: "checkCircle",
         title: "\u5F53\u524D\u6682\u65E0\u5728\u529E\u5468\u671F\u586B\u62A5\u4E8B\u9879",
         desc: "\u4EFB\u52A1\u7ACB\u9879\u5BA1\u6279\u751F\u6548\u540E\u5C06\u81EA\u52A8\u6309\u5468/\u6708/\u5B63\u7EB3\u5165\u672C\u5468\u671F\u5E94\u529E\u76D1\u63A7\u3002"
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "sup-rank-list", style: { maxHeight: 230, overflowY: "auto" }, children: rows.map((r) => {
+    ) : /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: "sup-rank-list", style: { maxHeight: 230, overflowY: "auto" }, children: rows.map((r) => {
       const doneW = r.total > 0 ? r.done / r.total * 100 : 0;
       const undueW = r.total > 0 ? r.undue / r.total * 100 : 0;
-      return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)(
         "div",
         {
           className: "sup-rank-row sup-rank-row--cycle",
           onClick: () => onInspectDeptCycle?.(r, "all"),
           "data-testid": `sup-ck-cycle-row-${r.deptId}`,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "sup-rank-row__name", title: r.deptName, children: r.deptName }),
-            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { style: { minWidth: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "sup-rank-track", style: { width: "100%" }, children: [
-              doneW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "sup-rank-row__name", title: r.deptName, children: r.deptName }),
+            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { style: { minWidth: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("div", { className: "sup-rank-track", style: { width: "100%" }, children: [
+              doneW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
                 "div",
                 {
                   className: "sup-rank-seg--done",
@@ -8364,7 +8989,7 @@ function CycleDeptPanel({
                   }
                 }
               ) : null,
-              undueW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+              undueW > 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
                 "div",
                 {
                   className: "sup-rank-seg--overdue",
@@ -8377,8 +9002,8 @@ function CycleDeptPanel({
                 }
               ) : null
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-mono q-subtle sup-rank-count", children: `${r.done}/${r.total}` }),
-            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "sup-rank-row__right", children: r.undue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "q-mono q-subtle sup-rank-count", children: `${r.done}/${r.total}` }),
+            /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("div", { className: "sup-rank-row__right", children: r.undue > 0 ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
               Button,
               {
                 size: "sm",
@@ -8391,7 +9016,7 @@ function CycleDeptPanel({
                 "data-testid": `sup-ck-cycle-undue-${r.deptId}`,
                 children: `\u672A\u529E ${r.undue}`
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "q-subtle", style: { fontSize: "var(--q-fs-caption)" }, children: "\u5DF2\u6E05\u96F6" }) })
+            ) : /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "q-subtle", style: { fontSize: "var(--q-fs-caption)" }, children: "\u5DF2\u6E05\u96F6" }) })
           ]
         },
         r.deptId
@@ -8401,10 +9026,10 @@ function CycleDeptPanel({
 }
 
 // src/features/cockpit/CategoryDonutPanel.jsx
-var import_react20 = __toESM(require("react"), 1);
+var import_react21 = __toESM(require("react"), 1);
 
 // src/features/cockpit/EChartBox.jsx
-var import_react19 = __toESM(require("react"), 1);
+var import_react20 = __toESM(require("react"), 1);
 
 // node_modules/tslib/tslib.es6.js
 var extendStatics = function(d, b) {
@@ -83267,13 +83892,13 @@ use(installUniversalTransition);
 use(installLabelLayout);
 
 // src/features/cockpit/EChartBox.jsx
-var import_jsx_runtime16 = require("react/jsx-runtime");
+var import_jsx_runtime17 = require("react/jsx-runtime");
 function EChartBox({ option, height = 240, onBarOrSliceClick, testId }) {
-  const domRef = (0, import_react19.useRef)(null);
-  const chartRef = (0, import_react19.useRef)(null);
-  const clickRef = (0, import_react19.useRef)(onBarOrSliceClick);
+  const domRef = (0, import_react20.useRef)(null);
+  const chartRef = (0, import_react20.useRef)(null);
+  const clickRef = (0, import_react20.useRef)(onBarOrSliceClick);
   clickRef.current = onBarOrSliceClick;
-  (0, import_react19.useEffect)(() => {
+  (0, import_react20.useEffect)(() => {
     if (!domRef.current) return void 0;
     const inst = init2(domRef.current, void 0, { renderer: "svg" });
     chartRef.current = inst;
@@ -83287,7 +83912,7 @@ function EChartBox({ option, height = 240, onBarOrSliceClick, testId }) {
       chartRef.current = null;
     };
   }, []);
-  (0, import_react19.useEffect)(() => {
+  (0, import_react20.useEffect)(() => {
     if (chartRef.current && option) {
       chartRef.current.setOption(option, { notMerge: true });
     }
@@ -83295,7 +83920,7 @@ function EChartBox({ option, height = 240, onBarOrSliceClick, testId }) {
   useResizeObserver(domRef, () => {
     if (chartRef.current) chartRef.current.resize();
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
     "div",
     {
       ref: domRef,
@@ -83306,7 +83931,7 @@ function EChartBox({ option, height = 240, onBarOrSliceClick, testId }) {
 }
 
 // src/features/cockpit/CategoryDonutPanel.jsx
-var import_jsx_runtime17 = require("react/jsx-runtime");
+var import_jsx_runtime18 = require("react/jsx-runtime");
 function CategoryDonutPanel({
   tasks = [],
   categories = [],
@@ -83315,7 +83940,7 @@ function CategoryDonutPanel({
   chartTheme = "light"
 }) {
   const tokens = getChartTokens(chartTheme);
-  const data = (0, import_react20.useMemo)(() => {
+  const data = (0, import_react21.useMemo)(() => {
     const counts = /* @__PURE__ */ new Map();
     for (const t of tasks) {
       counts.set(t.category_id, (counts.get(t.category_id) || 0) + 1);
@@ -83327,8 +83952,8 @@ function CategoryDonutPanel({
       color: tokens.series[idx % tokens.series.length]
     })).filter((d) => d.value > 0);
   }, [tasks, categories, tokens.series]);
-  const total = (0, import_react20.useMemo)(() => data.reduce((acc, d) => acc + d.value, 0), [data]);
-  const option = (0, import_react20.useMemo)(
+  const total = (0, import_react21.useMemo)(() => data.reduce((acc, d) => acc + d.value, 0), [data]);
+  const option = (0, import_react21.useMemo)(
     () => ({
       animationDuration: 220,
       tooltip: {
@@ -83399,20 +84024,20 @@ function CategoryDonutPanel({
     }),
     [data, selectedCategoryId, tokens, total]
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-donut", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "sup-panel__title", children: "\u4EFB\u52A1\u7C7B\u522B\u6784\u6210" }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "q-subtle", children: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1 \xB7 \u70B9\u51FB\u6247\u533A\u67E5\u770B" })
+  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-donut", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-panel__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "sup-panel__title", children: "\u4EFB\u52A1\u7C7B\u522B\u6784\u6210" }),
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "q-subtle", children: "\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1 \xB7 \u70B9\u51FB\u6247\u533A\u67E5\u770B" })
     ] }),
-    data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+    data.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
       EmptyState,
       {
         icon: "inbox",
         title: "\u6682\u65E0\u8BA1\u5165\u9A7E\u9A76\u8231\u7EDF\u8BA1\u7684\u4E8B\u9879",
         desc: "\u672A\u7EB3\u5165\u7763\u529E\u4E0D\u5728\u6B64\u56FE\u3002\u53EF\u5207\u6362\u53F3\u4E0A\u89D2\u300C\u7EDF\u8BA1\u7C7B\u522B\u300D\u6216\u6E05\u9664\u7B5B\u9009\u3002"
       }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+    ) : /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(import_jsx_runtime18.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
         EChartBox,
         {
           height: 186,
@@ -83424,7 +84049,7 @@ function CategoryDonutPanel({
           }
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: data.map((d) => /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: data.map((d) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
         Button,
         {
           size: "sm",
@@ -83441,11 +84066,11 @@ function CategoryDonutPanel({
 }
 
 // src/features/cockpit/TrendCalendarPanel.jsx
-var import_react21 = __toESM(require("react"), 1);
-var import_jsx_runtime18 = require("react/jsx-runtime");
+var import_react22 = __toESM(require("react"), 1);
+var import_jsx_runtime19 = require("react/jsx-runtime");
 function TrendPanel({ dynamicTrend = [], chartTheme = "light", onSelectWeek }) {
   const tokens = getChartTokens(chartTheme);
-  const trendOption = (0, import_react21.useMemo)(
+  const trendOption = (0, import_react22.useMemo)(
     () => ({
       animationDuration: 220,
       grid: { top: 26, right: 16, bottom: 24, left: 36 },
@@ -83496,12 +84121,12 @@ function TrendPanel({ dynamicTrend = [], chartTheme = "light", onSelectWeek }) {
     }),
     [dynamicTrend, tokens]
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-trend", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "sup-panel__title", children: "\u8FD1 12 \u5468\u529E\u7ED3\u8D8B\u52BF" }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u4EFB\u4E00\u5468\u67F1\u67E5\u770B\u5F53\u5468\u5230\u671F\u4E8B\u9879" })
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-trend", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-panel__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-panel__title", children: "\u8FD1 12 \u5468\u529E\u7ED3\u8D8B\u52BF" }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u4EFB\u4E00\u5468\u67F1\u67E5\u770B\u5F53\u5468\u5230\u671F\u4E8B\u9879" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
       EChartBox,
       {
         height: 206,
@@ -83524,7 +84149,7 @@ function CalendarPanel({
 }) {
   const baseStr = bounds.month_start || `${String(bounds.today || "2026-11-01").slice(0, 7)}-01`;
   const [yy, mm] = baseStr.split("-").map(Number);
-  const calendarCells = (0, import_react21.useMemo)(() => {
+  const calendarCells = (0, import_react22.useMemo)(() => {
     const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
     const firstDow = (new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay() + 6) % 7;
     const byDate = {};
@@ -83556,15 +84181,15 @@ function CalendarPanel({
     }
     return cells;
   }, [yy, mm, tasks, roleMode]);
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-calendar", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-panel__head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "sup-panel__title", children: `\u672C\u6708\u5230\u671F\u65E5\u5386\uFF08${yy}\u5E74${mm}\u6708\uFF09` }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u65E5\u671F\u5F39\u51FA\u5F53\u65E5\u5230\u671F\u4E8B\u9879" })
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-panel", "data-testid": "sup-ck-calendar", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-panel__head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-panel__title", children: `\u672C\u6708\u5230\u671F\u65E5\u5386\uFF08${yy}\u5E74${mm}\u6708\uFF09` }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "q-subtle", children: "\u70B9\u51FB\u65E5\u671F\u5F39\u51FA\u5F53\u65E5\u5230\u671F\u4E8B\u9879" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "sup-cal-grid", children: [
-      ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"].map((w) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "q-subtle", style: { textAlign: "center" }, children: w }, w)),
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-cal-grid", children: [
+      ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"].map((w) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "q-subtle", style: { textAlign: "center" }, children: w }, w)),
       calendarCells.map(
-        (c) => c.empty ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", {}, c.key) : /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+        (c) => c.empty ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", {}, c.key) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
           "button",
           {
             type: "button",
@@ -83573,8 +84198,8 @@ function CalendarPanel({
             "data-today": bounds.today === c.iso ? "true" : void 0,
             onClick: () => onSelectDueDate?.(c.iso),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "q-mono", children: c.day }),
-              c.total > 0 ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "q-mono", children: c.day }),
+              c.total > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
                 StatusDot,
                 {
                   tone: c.overdue > 0 ? "danger" : "active",
@@ -83588,637 +84213,6 @@ function CalendarPanel({
       )
     ] })
   ] });
-}
-
-// src/features/cockpit/DueApprovalDrawer.jsx
-var import_react22 = __toESM(require("react"), 1);
-var import_jsx_runtime19 = require("react/jsx-runtime");
-var TODO_KIND_LABELS = {
-  accept_approve: "\u5B8C\u6210\u6807\u51C6\u5BA1\u6838",
-  report_approve: "\u8FDB\u5C55\u586B\u62A5\u5BA1\u6838",
-  completion_approve: "\u9500\u9879\u8BC4\u5B9A\u5BA1\u6279",
-  change_approve: "\u4EFB\u52A1\u53D8\u66F4\u7B7E\u6279",
-  assess_approve: "\u4E13\u9879\u8003\u6838\u7B7E\u6279",
-  branch_assign: "\u6307\u6D3E\u6267\u884C\u4EBA",
-  coop_ack: "\u914D\u5408\u5F85\u77E5\u6653",
-  branch_plan: "\u786E\u8BA4\u5B8C\u6210\u6807\u51C6",
-  branch_returned: "\u9519\u6D3E\u9000\u56DE\u91CD\u6D3E",
-  report_fill: "\u586B\u62A5\u5DE5\u4F5C\u8FDB\u5C55",
-  leader_report_review: "\u5BA1\u9605\u9636\u6BB5\u6C47\u62A5",
-  directive: "\u6700\u65B0\u5DE5\u4F5C\u8981\u6C42",
-  mr_urge: "\u5468\u6708\u62A5\u50AC\u529E",
-  mreport_signoff: "\u5468\u6708\u62A5\u5BA1\u7B7E",
-  mreport_input: "\u5468\u6708\u62A5\u7D20\u6750"
-};
-function DueApprovalDrawer({
-  open,
-  initialTab = "approvals",
-  // 'approvals' | 'cycle'
-  todos = [],
-  weeklyTasks = [],
-  cycleItems = [],
-  cats = [],
-  onClose,
-  onOpenTask,
-  onRefresh
-}) {
-  const toast = useToast();
-  const {
-    reload,
-    openMReportEditor,
-    openMReportInput,
-    ackingDirectiveId,
-    ackDirective,
-    ackingCoopKey,
-    ackCoopBranch
-  } = useSupData();
-  const [tab, setTab] = (0, import_react22.useState)(initialTab);
-  const [busyId, setBusyId] = (0, import_react22.useState)(null);
-  const [batchBusy, setBatchBusy] = (0, import_react22.useState)(false);
-  const [expandedKeys, setExpandedKeys] = (0, import_react22.useState)(() => /* @__PURE__ */ new Set());
-  const [selectedBatchKeys, setSelectedBatchKeys] = (0, import_react22.useState)(() => /* @__PURE__ */ new Set());
-  (0, import_react22.useEffect)(() => {
-    if (open) {
-      setTab(initialTab);
-      setSelectedBatchKeys(/* @__PURE__ */ new Set());
-    }
-  }, [open, initialTab]);
-  const catById = (0, import_react22.useMemo)(() => {
-    const m2 = /* @__PURE__ */ new Map();
-    for (const c of cats || []) m2.set(Number(c.id), c);
-    return m2;
-  }, [cats]);
-  const batchableSpecMap = (0, import_react22.useMemo)(() => {
-    const map3 = /* @__PURE__ */ new Map();
-    for (const td of todos || []) {
-      const spec = getTodoBatchSpec(td);
-      if (spec && !map3.has(spec.key)) {
-        map3.set(spec.key, spec);
-      }
-    }
-    return map3;
-  }, [todos]);
-  const allBatchKeys = (0, import_react22.useMemo)(() => [...batchableSpecMap.keys()], [batchableSpecMap]);
-  const validSelectedSpecs = (0, import_react22.useMemo)(
-    () => [...selectedBatchKeys].map((k) => batchableSpecMap.get(k)).filter(Boolean),
-    [batchableSpecMap, selectedBatchKeys]
-  );
-  const toggleSelectKey = (batchKey, checked) => {
-    setSelectedBatchKeys((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(batchKey);
-      else next.delete(batchKey);
-      return next;
-    });
-  };
-  const toggleSelectGroupKeys = (keys2, checked) => {
-    setSelectedBatchKeys((prev) => {
-      const next = new Set(prev);
-      for (const k of keys2) {
-        if (checked) next.add(k);
-        else next.delete(k);
-      }
-      return next;
-    });
-  };
-  const { directTodos, collapsedTodoGroups } = (0, import_react22.useMemo)(() => {
-    const direct = [];
-    const grpMap = /* @__PURE__ */ new Map();
-    for (const td of todos || []) {
-      const cat = catById.get(Number(td.category_id));
-      const shouldCollapse = td.kind === "report_approve" && Boolean(td.cockpit_collapse ?? cat?.cockpit_collapse);
-      if (shouldCollapse) {
-        const key = `todo-cat-${td.category_id || "other"}`;
-        if (!grpMap.has(key)) {
-          grpMap.set(key, {
-            key,
-            categoryName: cat?.name || td.category_name || "\u957F\u5468\u671F\u91CD\u70B9\u4EFB\u52A1",
-            rows: [],
-            batchKeys: []
-          });
-        }
-        const g = grpMap.get(key);
-        g.rows.push(td);
-        const spec = getTodoBatchSpec(td);
-        if (spec) g.batchKeys.push(spec.key);
-      } else {
-        direct.push(td);
-      }
-    }
-    return { directTodos: direct, collapsedTodoGroups: [...grpMap.values()] };
-  }, [todos, catById]);
-  const { directCycle, collapsedCycleGroups } = (0, import_react22.useMemo)(() => {
-    const direct = [];
-    const grpMap = /* @__PURE__ */ new Map();
-    for (const r of cycleItems || []) {
-      if (r.cockpit_collapse) {
-        const key = `cyc-cat-${r.category_id || r.category_name || "group"}`;
-        if (!grpMap.has(key)) {
-          grpMap.set(key, {
-            key,
-            categoryName: r.category_name || "\u957F\u5468\u671F\u7763\u529E\u4EFB\u52A1",
-            rows: [],
-            reportedCount: 0,
-            approvableIds: []
-          });
-        }
-        const g = grpMap.get(key);
-        g.rows.push(r);
-        if (r.reported) g.reportedCount += 1;
-        if (r.my_step_id) g.approvableIds.push(r.my_step_id);
-      } else {
-        direct.push(r);
-      }
-    }
-    return { directCycle: direct, collapsedCycleGroups: [...grpMap.values()] };
-  }, [cycleItems]);
-  const toggleGroup = (key) => {
-    setExpandedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-  const handleApproveStep = async (e2, stepId) => {
-    e2.stopPropagation();
-    setBusyId(`step-${stepId}`);
-    try {
-      await supApi(`/steps/${stepId}`, {
-        method: "POST",
-        body: { action: "approve", comment: "\u540C\u610F" }
-      });
-      toast?.("\u5DF2\u5904\u7406\u901A\u8FC7");
-      setSelectedBatchKeys((prev) => {
-        const next = new Set(prev);
-        next.delete(`step:${stepId}`);
-        return next;
-      });
-      await reload();
-      if (onRefresh) await onRefresh();
-      if ((todos || []).length <= 1) {
-        onClose?.();
-      }
-    } catch (err) {
-      toast?.(err.message || "\u5904\u7406\u5931\u8D25", "danger");
-    } finally {
-      setBusyId(null);
-    }
-  };
-  const handleReviewLeaderReport = async (e2, reportId) => {
-    e2.stopPropagation();
-    setBusyId(`lr-${reportId}`);
-    try {
-      await supApi(`/leader-reports/${reportId}/review`, {
-        method: "POST",
-        body: { reply_comment: "\u5DF2\u5BA1\u9605\u77E5\u6089", sync_directive: false }
-      });
-      toast?.("\u5DF2\u5BA1\u9605\u9636\u6BB5\u6C47\u62A5");
-      setSelectedBatchKeys((prev) => {
-        const next = new Set(prev);
-        next.delete(`leader_report_review:${reportId}`);
-        return next;
-      });
-      await reload();
-      if (onRefresh) await onRefresh();
-      if ((todos || []).length <= 1) {
-        onClose?.();
-      }
-    } catch (err) {
-      toast?.(err.message || "\u5BA1\u9605\u5931\u8D25", "danger");
-    } finally {
-      setBusyId(null);
-    }
-  };
-  const runBatchHandle = async (specs) => {
-    if (!specs.length) return;
-    setBatchBusy(true);
-    try {
-      const res = await supApi("/todos/batch-handle", {
-        method: "POST",
-        body: {
-          items: specs,
-          comment: "\u6279\u91CF\u5904\u7406\u5B8C\u6210"
-        }
-      });
-      toast?.(`\u5DF2\u6279\u91CF\u5904\u7406 ${res?.handled_count ?? specs.length} \u9879\u5F85\u529E`);
-      setSelectedBatchKeys(/* @__PURE__ */ new Set());
-      await reload();
-      if (onRefresh) await onRefresh();
-      if (specs.length >= (todos || []).length) {
-        onClose?.();
-      }
-    } catch (err) {
-      toast?.(err.message || "\u6279\u91CF\u5904\u7406\u5931\u8D25", "danger");
-    } finally {
-      setBatchBusy(false);
-    }
-  };
-  const handleOpenTodoTarget = (td) => {
-    onClose?.();
-    if ((td.kind === "mr_urge" || td.kind === "mreport_signoff") && td.mreport_id) {
-      openMReportEditor?.(td.mreport_id);
-    } else if (td.kind === "mreport_input" && td.mreport_id) {
-      openMReportInput?.(td);
-    } else if (td.task_id) {
-      onOpenTask?.(td.task_id);
-    }
-  };
-  const renderTodoRow = (td, idx) => {
-    const shownCode = displayCode(td);
-    const kindLabel = td.kind === "completion_approve" && td.score_required ? "\u9500\u9879\u56DB\u6863\u8BC4\u5B9A" : TODO_KIND_LABELS[td.kind] || "\u5F85\u5904\u7406";
-    const roleText = td.role ? ROLE_LABELS[td.role] || "" : "";
-    const batchSpec = getTodoBatchSpec(td);
-    const checked = Boolean(batchSpec && selectedBatchKeys.has(batchSpec.key));
-    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-      "div",
-      {
-        className: "sup-todo-row sup-stagger-item",
-        style: { "--sup-i": idx },
-        onClick: () => handleOpenTodoTarget(td),
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-            "div",
-            {
-              style: { display: "flex", alignItems: "center", paddingRight: 4, flexShrink: 0 },
-              onClick: (e2) => e2.stopPropagation(),
-              children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-                CheckControl,
-                {
-                  checked,
-                  disabled: !batchSpec,
-                  title: batchSpec ? void 0 : "\u8BE5\u4E8B\u9879\u9700\u9009\u62E9\u5BF9\u8C61\u6216\u586B\u5199\u4FE1\u606F\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u5904\u7406",
-                  label: batchSpec ? `\u52FE\u9009\u5904\u7406 ${td.title || ""}` : `\u9700\u9010\u6761\u5904\u7406 ${td.title || ""}`,
-                  testId: td.step_id ? `sup-due-check-${td.step_id}` : batchSpec ? `sup-due-check-${batchSpec.key}` : void 0,
-                  onChange: (val) => batchSpec && toggleSelectKey(batchSpec.key, val)
-                }
-              )
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "q-cell-title", children: td.kind === "mr_urge" ? `${td.dept_name || ""} ${td.month || ""} \u5DE5\u4F5C\u6C47\u62A5\u5F85\u63D0\u4EA4` : td.kind === "mreport_signoff" ? td.title || `${td.dept_name || ""} ${td.period || td.month || ""} \u6C47\u62A5\u5F85\u60A8\u5BA1\u7B7E\u4E0A\u62A5` : td.kind === "mreport_input" ? td.title || `${td.dept_name || ""} \u5F81\u96C6\u672C\u671F\u5468\u6708\u62A5\u8FDB\u5C55\u4E0E\u4E0B\u671F\u8BA1\u5212\u7D20\u6750` : td.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "q-cell-meta", children: [
-              shownCode ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "q-mono", children: shownCode }) : null,
-              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Tag, { children: kindLabel }),
-              td.branch_kind === "resp" ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Tag, { children: "\u4E3B\u529E" }) : td.branch_kind === "coop" ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Tag, { children: "\u914D\u5408" }) : null,
-              td.dept_name ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { children: td.dept_name }) : null,
-              roleText ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { children: [
-                "\xB7 ",
-                roleText
-              ] }) : null
-            ] }),
-            td.kind === "directive" && td.text ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "q-subtle", children: `${uName(td.author)}\uFF1A${td.text}` }) : null
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }, onClick: (e2) => e2.stopPropagation(), children: [
-            td.step_id && !td.score_required ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "primary",
-                busy: busyId === `step-${td.step_id}`,
-                onClick: (e2) => handleApproveStep(e2, td.step_id),
-                "data-testid": `sup-due-pass-${td.step_id}`,
-                children: "\u901A\u8FC7"
-              }
-            ) : null,
-            td.kind === "directive" && td.directive_id ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "primary",
-                busy: ackingDirectiveId === td.directive_id,
-                onClick: () => ackDirective(td.directive_id, { onAfter: onRefresh }),
-                children: "\u77E5\u6653"
-              }
-            ) : null,
-            td.kind === "coop_ack" && td.task_id && td.dept_id != null ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "primary",
-                busy: ackingCoopKey === `${td.task_id}-${td.dept_id}`,
-                onClick: () => ackCoopBranch(td.task_id, td.dept_id, { onAfter: onRefresh }),
-                children: "\u5DF2\u77E5\u6653"
-              }
-            ) : null,
-            td.kind === "leader_report_review" && td.leader_report_id ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "primary",
-                busy: busyId === `lr-${td.leader_report_id}`,
-                onClick: (e2) => handleReviewLeaderReport(e2, td.leader_report_id),
-                children: "\u5DF2\u9605"
-              }
-            ) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: td.score_required || td.kind === "mreport_signoff" || td.kind === "mreport_input" ? "primary" : "secondary",
-                onClick: () => handleOpenTodoTarget(td),
-                children: td.score_required ? "\u53BB\u8BC4\u5B9A" : td.kind === "mreport_signoff" ? "\u53BB\u5BA1\u7B7E" : td.kind === "mreport_input" ? "\u586B\u62A5\u7D20\u6750" : "\u8BE6\u60C5 / \u5904\u7406"
-              }
-            )
-          ] })
-        ]
-      },
-      `${td.kind}-${td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.input_id || td.mreport_id || td.task_id || idx}`
-    );
-  };
-  const renderCycleRow = (r) => {
-    const shownCode = displayCode(r);
-    const statusText = r.status === "done" ? "\u672C\u671F\u5DF2\u5BA1\u7ED3" : r.status === "flow" ? "\u7B7E\u6279\u5BA1\u6838\u4E2D" : r.late ? "\u903E\u671F\u672A\u586B\u62A5" : "\u5F85\u6267\u884C\u4EBA\u586B\u62A5";
-    const tone = r.status === "done" ? "done" : r.late ? "danger" : r.status === "flow" ? "active" : "warn";
-    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-      "div",
-      {
-        className: "sup-todo-row",
-        onClick: () => {
-          onClose();
-          onOpenTask(r.task_id);
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "q-cell-title", children: r.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "q-cell-meta", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-meta-seg q-mono", children: shownCode }),
-              /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "sup-meta-seg", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Tag, { children: r.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }),
-                /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { children: r.dept_name })
-              ] }),
-              r.period_end ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "sup-meta-seg", children: [
-                "\u622A\u6B62 ",
-                r.period_end
-              ] }) : null
-            ] }),
-            r.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "q-subtle", children: r.progress_note }) : null
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, onClick: (e2) => e2.stopPropagation(), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(StatusDot, { tone, label: statusText }),
-            r.my_step_id ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "secondary",
-                busy: busyId === `step-${r.my_step_id}`,
-                onClick: (e2) => handleApproveStep(e2, r.my_step_id),
-                children: "\u901A\u8FC7"
-              }
-            ) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "ghost",
-                onClick: () => {
-                  onClose();
-                  onOpenTask(r.task_id);
-                },
-                children: "\u67E5\u770B"
-              }
-            )
-          ] })
-        ]
-      },
-      r.report_id
-    );
-  };
-  const renderWeeklyTaskRow = (wt) => {
-    const shownCode = wt.display_code || wt.code;
-    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-      "div",
-      {
-        className: "sup-todo-row",
-        "data-testid": `sup-weekly-task-row-${wt.task_id}`,
-        onClick: () => {
-          onClose();
-          onOpenTask(wt.task_id);
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "q-cell-title", children: wt.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "q-cell-meta", style: { flexWrap: "wrap" }, children: [
-              shownCode ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-meta-seg q-mono", children: shownCode }) : null,
-              wt.category_name ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-meta-seg", children: wt.category_name }) : null,
-              wt.resp_dept_label ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-meta-seg", children: wt.resp_dept_label }) : null,
-              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-                StatusDot,
-                {
-                  tone: wt.done ? "done" : "warn",
-                  label: wt.done ? `\u672C\u5468\u5DF2\u529E\uFF08${wt.done_orders}/${wt.total_orders} \u5DE5\u5355\uFF09` : `\u672C\u5468\u5F85\u529E\uFF08\u5DF2\u5B8C\u6210 ${wt.done_orders}/${wt.total_orders} \u5DE5\u5355\uFF09`
-                }
-              ) })
-            ] }),
-            (wt.orders || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: wt.orders.map((ord, oIdx) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Tag, { tone: ord.done ? "done" : "warn", children: `${ord.order_type}${ord.dept_name ? `\xB7${ord.dept_name}` : ""}\uFF1A${ord.status_label}` }, `${ord.order_type}-${ord.dept_id}-${oIdx}`)) }) : null
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "secondary",
-              onClick: (e2) => {
-                e2.stopPropagation();
-                onClose();
-                onOpenTask(wt.task_id);
-              },
-              children: "\u67E5\u770B"
-            }
-          )
-        ]
-      },
-      `wt-${wt.task_id}`
-    );
-  };
-  const allSelected = allBatchKeys.length > 0 && validSelectedSpecs.length === allBatchKeys.length;
-  const weeklyDisplayCount = (weeklyTasks || []).length > 0 ? weeklyTasks.length : cycleItems.length;
-  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-    Drawer,
-    {
-      open,
-      size: "m",
-      title: tab === "approvals" ? "\u5F85\u6211\u5904\u7406" : "\u672C\u5468\u5E94\u529E / \u5DF2\u529E\u4EFB\u52A1\u6E05\u5355",
-      onClose,
-      testId: "sup-due-approval-drawer",
-      holdBar: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-        Segmented,
-        {
-          items: [
-            { value: "approvals", label: "\u5F85\u6211\u5904\u7406", count: todos.length },
-            { value: "cycle", label: "\u672C\u5468\u5E94\u529E", count: weeklyDisplayCount }
-          ],
-          value: tab,
-          onChange: setTab,
-          testId: "sup-due-drawer-tabs"
-        }
-      ),
-      footer: tab === "approvals" && todos.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 10 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "q-subtle", children: allBatchKeys.length === 0 ? "\u5F53\u524D\u5F85\u529E\u9700\u9009\u62E9\u5BF9\u8C61\u6216\u586B\u5199\u5185\u5BB9\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u9010\u6761\u5904\u7406" : validSelectedSpecs.length > 0 ? `\u5DF2\u52FE\u9009 ${validSelectedSpecs.length} / ${allBatchKeys.length} \u9879\u5F85\u5904\u7406\u4E8B\u9879` : "\u8BF7\u52FE\u9009\u5DE6\u4FA7\u5F85\u529E\u9879\u540E\u70B9\u51FB\u300C\u6279\u91CF\u5904\u7406\u300D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-          Button,
-          {
-            variant: "primary",
-            busy: batchBusy,
-            disabled: validSelectedSpecs.length === 0,
-            onClick: () => runBatchHandle(validSelectedSpecs),
-            "data-testid": "sup-weekly-batch-approve",
-            children: validSelectedSpecs.length > 0 ? `\u6279\u91CF\u5904\u7406\uFF08${validSelectedSpecs.length}\uFF09` : "\u6279\u91CF\u5904\u7406"
-          }
-        )
-      ] }) : null,
-      children: tab === "approvals" ? todos.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-        EmptyState,
-        {
-          icon: "checkCircle",
-          title: "\u5F53\u524D\u6CA1\u6709\u5F85\u6211\u5904\u7406\u7684\u4E8B\u9879",
-          desc: "\u7ACB\u9879\u786E\u8BA4\u3001\u5468\u671F\u8FDB\u5C55\u5BA1\u6838\u3001\u9500\u9879\u56DB\u6863\u8BC4\u5B9A\u3001\u53D8\u66F4\u3001\u6700\u65B0\u5DE5\u4F5C\u8981\u6C42\u3001\u914D\u5408\u77E5\u6653\u7B49\u4E8B\u9879\u4F1A\u5B9E\u65F6\u6C47\u96C6\u5728\u6B64\u5904\u3002"
-        }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
-        allBatchKeys.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-          "div",
-          {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "8px 12px",
-              borderRadius: "var(--q-r-md)",
-              background: "var(--q-surface-1)"
-            },
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "q-subtle", children: "\u52FE\u9009\u5DE6\u4FA7\u4E8B\u9879\u540E\uFF0C\u53EF\u70B9\u51FB\u53F3\u4E0B\u89D2\u300C\u6279\u91CF\u5904\u7406\u300D\u4E00\u952E\u5B8C\u6210" }),
-              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { style: { display: "flex", gap: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-                Button,
-                {
-                  size: "sm",
-                  variant: "secondary",
-                  onClick: () => setSelectedBatchKeys(
-                    allSelected ? /* @__PURE__ */ new Set() : new Set(allBatchKeys)
-                  ),
-                  "data-testid": "sup-due-select-all",
-                  children: allSelected ? "\u6E05\u7A7A\u5DF2\u9009" : `\u5168\u9009\uFF08${allBatchKeys.length}\uFF09`
-                }
-              ) })
-            ]
-          }
-        ) : null,
-        directTodos.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-          collapsedTodoGroups.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "q-section-title", children: [
-            "\u9010\u6761\u5904\u7406\u4E8B\u9879 \xB7 ",
-            directTodos.length,
-            " \u9879"
-          ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "sup-flat-list", children: directTodos.map(renderTodoRow) })
-        ] }) : null,
-        collapsedTodoGroups.map((grp) => {
-          const expanded = expandedKeys.has(grp.key);
-          const grpAllChecked = grp.batchKeys.length > 0 && grp.batchKeys.every((k) => selectedBatchKeys.has(k));
-          return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-branch-card", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-              "div",
-              {
-                style: {
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  cursor: "pointer"
-                },
-                onClick: () => toggleGroup(grp.key),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-chevron-rot", "data-expanded": expanded ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Icon, { name: "chevronRight", size: 15 }) }),
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { style: { fontWeight: 600 }, children: grp.categoryName }),
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "q-subtle", children: [
-                      "\u5F85\u5904\u7406 ",
-                      grp.rows.length,
-                      " \u5355"
-                    ] })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-                    "div",
-                    {
-                      style: { display: "flex", alignItems: "center", gap: 8 },
-                      onClick: (e2) => e2.stopPropagation(),
-                      children: [
-                        grp.batchKeys.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-                          Button,
-                          {
-                            size: "sm",
-                            variant: "secondary",
-                            onClick: () => toggleSelectGroupKeys(grp.batchKeys, !grpAllChecked),
-                            children: grpAllChecked ? "\u53D6\u6D88\u672C\u7C7B\u52FE\u9009" : `\u52FE\u9009\u672C\u7C7B\uFF08${grp.batchKeys.length}\uFF09`
-                          }
-                        ) : null,
-                        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => toggleGroup(grp.key), children: expanded ? "\u6536\u8D77" : "\u5C55\u5F00\u660E\u7EC6" })
-                      ]
-                    }
-                  )
-                ]
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(CollapseBox, { open: expanded, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "sup-flat-list", style: { marginTop: 8 }, children: grp.rows.map(renderTodoRow) }) })
-          ] }, grp.key);
-        })
-      ] }) : (weeklyTasks || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "sup-flat-list", "data-testid": "sup-weekly-tasks-list", children: weeklyTasks.map(renderWeeklyTaskRow) }) : cycleItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-        EmptyState,
-        {
-          icon: "checkCircle",
-          title: "\u672C\u5468\u6682\u65E0\u5E94\u529E\u4EFB\u52A1",
-          desc: "\u6309\u5468\u4EFB\u52A1\u6BCF\u5468\u8BA1\u5165\uFF0C\u6309\u6708/\u6309\u5B63\u4EFB\u52A1\u5728\u6708\u672B/\u5B63\u672B\u81EA\u52A8\u8BA1\u5165\uFF0C\u6267\u884C\u4EBA\u4E3B\u52A8\u586B\u62A5\u65F6\u540C\u6B65\u8BA1\u5165\u672C\u5468\u5E94\u529E\u3002"
-        }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
-        directCycle.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-          collapsedCycleGroups.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "q-section-title", children: [
-            "\u91CD\u70B9\u90E8\u7F72\u4E0E\u6279\u793A\u4E8B\u9879 \xB7 ",
-            directCycle.length,
-            " \u5355"
-          ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "sup-flat-list", children: directCycle.map(renderCycleRow) })
-        ] }) : null,
-        collapsedCycleGroups.map((grp) => {
-          const expanded = expandedKeys.has(grp.key);
-          return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "sup-branch-card", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
-              "div",
-              {
-                style: {
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  cursor: "pointer"
-                },
-                onClick: () => toggleGroup(grp.key),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "sup-chevron-rot", "data-expanded": expanded ? "true" : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Icon, { name: "chevronRight", size: 15 }) }),
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { style: { fontWeight: 600 }, children: grp.categoryName }),
-                    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "q-subtle", children: [
-                      "\u5DF2\u529E ",
-                      grp.reportedCount,
-                      "/",
-                      grp.rows.length,
-                      " \u5355"
-                    ] })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
-                    "div",
-                    {
-                      style: { display: "flex", alignItems: "center", gap: 8 },
-                      onClick: (e2) => e2.stopPropagation(),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => toggleGroup(grp.key), children: expanded ? "\u6536\u8D77" : "\u5C55\u5F00\u660E\u7EC6" })
-                    }
-                  )
-                ]
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(CollapseBox, { open: expanded, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "sup-flat-list", style: { marginTop: 8 }, children: grp.rows.map(renderCycleRow) }) })
-          ] }, grp.key);
-        })
-      ] })
-    }
-  );
 }
 
 // src/features/cockpit/CockpitDrillDrawer.jsx
@@ -84640,16 +84634,6 @@ function CockpitView() {
     });
   }, [ds?.tasks, ds?.scope_type, visibleCatIds, effectiveViewMode, drillLeader, roleMode, drillDeptId]);
   const scopedTaskIds = (0, import_react24.useMemo)(() => new Set(baseScopedTasks.map((t) => t.id)), [baseScopedTasks]);
-  const matchedCycleItems = (0, import_react24.useMemo)(() => {
-    const rawDue = ds?.due_reps || ds?.due_this_week || [];
-    return rawDue.filter((r) => {
-      if (!scopedTaskIds.has(r.task_id)) return false;
-      if (effectiveScopeDeptId != null && Number(r.dept_id) !== Number(effectiveScopeDeptId)) {
-        return false;
-      }
-      return true;
-    });
-  }, [ds, scopedTaskIds, effectiveScopeDeptId]);
   const matchedWeeklyTasks = (0, import_react24.useMemo)(() => {
     const rawWeekly = ds?.weekly_tasks || [];
     return rawWeekly.filter((wt) => {
@@ -84974,7 +84958,6 @@ function CockpitView() {
         CycleDeptPanel,
         {
           weeklyTasks: matchedWeeklyTasks,
-          cycleItems: matchedCycleItems,
           depts: ds?.departments || [],
           onInspectDeptCycle: handleInspectDeptCycle
         }
@@ -85015,7 +84998,6 @@ function CockpitView() {
         initialTab: dueDrawerState || "approvals",
         todos: pendingTodos,
         weeklyTasks: matchedWeeklyTasks,
-        cycleItems: matchedCycleItems,
         cats: ds?.categories || [],
         onClose: () => setDueDrawerState(null),
         onOpenTask: openTask,
@@ -91060,17 +91042,15 @@ function HoldBar({ detail }) {
   const stMeta = resolveTaskStatusMeta(detail, today);
   const hi = detail.held_info || {};
   const coopLag = detail.coop_lag_depts || [];
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontSize: "var(--q-fs-body-sm)" }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: "var(--q-fs-body-sm)" }, children: [
     /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(StatusDot, { tone: stMeta.tone, label: stMeta.label }),
     hi.display_name ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "q-sep", children: "\xB7" }),
       /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { style: { color: hi.is_me ? "var(--q-brand-text)" : "var(--q-text-2)", fontWeight: hi.is_me ? 600 : 400 }, children: [
-        "\u5F53\u524D\u8D23\u4EFB\uFF1A",
         hi.display_name,
-        hi.role_label ? `\uFF08${hi.role_label}\uFF09` : "",
         hi.action ? ` \xB7 ${hi.action}` : ""
       ] }),
-      hi.is_me ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Tag, { children: "\u8F6E\u5230\u60A8\u5904\u7406" }) : null
+      hi.is_me ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Tag, { children: "\u5F85\u60A8\u5904\u7406" }) : null
     ] }) : detail.held_label ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "q-sep", children: "\xB7" }),
       /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "q-muted", children: detail.held_label })
@@ -91360,6 +91340,7 @@ function SimilarSearchModal({
 }) {
   const toast = useToast();
   const [kw, setKw] = (0, import_react38.useState)("");
+  const [relation, setRelation] = (0, import_react38.useState)("equal");
   const [items, setItems] = (0, import_react38.useState)([]);
   const [loading, setLoading] = (0, import_react38.useState)(false);
   const [aiBusy, setAiBusy] = (0, import_react38.useState)(false);
@@ -91380,6 +91361,7 @@ function SimilarSearchModal({
   };
   (0, import_react38.useEffect)(() => {
     if (open) {
+      setRelation("equal");
       fetchCandidates("");
     }
   }, [open, taskId, deptId]);
@@ -91401,13 +91383,23 @@ function SimilarSearchModal({
     {
       open,
       size: "l",
-      title: "\u68C0\u7D22\u5E76\u5173\u8054\u540C\u6E90\u7763\u529E\u4E8B\u9879",
+      title: "\u5173\u8054\u7763\u529E\u4EFB\u52A1",
       onClose,
       testId: "sup-similar-modal",
       footer: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Button, { variant: "secondary", onClick: onClose, children: "\u5B8C\u6210" }),
       children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { style: { flex: 1, minWidth: 0 }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+            Combobox,
+            {
+              inline: true,
+              value: relation,
+              onChange: (v) => setRelation(v || "equal"),
+              options: LINK_RELATION_OPTIONS,
+              testId: "sup-similar-relation"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { style: { flex: 1, minWidth: 200 }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             SearchInput,
             {
               value: kw,
@@ -91415,33 +91407,39 @@ function SimilarSearchModal({
                 setKw(v);
                 fetchCandidates(v);
               },
-              placeholder: "\u6309\u4E8B\u9879\u540D\u79F0\u6216\u5206\u7C7B\u68C0\u7D22\u672C\u90E8\u95E8\u53EF\u89C1\u4EFB\u52A1\u2026",
+              placeholder: "\u641C\u7D22\u4EFB\u52A1\u5185\u5BB9\u6216\u5206\u7C7B\u2026",
               className: "sup-search sup-search--full"
             }
           ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Button, { variant: "secondary", busy: aiBusy, onClick: handleAiRecommend, children: "\u667A\u80FD\u521D\u9009\u63A8\u8350" })
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Button, { variant: "secondary", busy: aiBusy, onClick: handleAiRecommend, children: "\u667A\u80FD\u63A8\u8350" })
         ] }),
-        aiHits != null ? aiHits.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(InlineNotice, { title: "\u672A\u53D1\u73B0\u9AD8\u76F8\u4F3C\u5728\u529E\u4EFB\u52A1", children: "\u5F53\u524D\u53EF\u89C1\u8303\u56F4\u5185\u6682\u65E0\u8BED\u4E49\u9AD8\u5EA6\u91CD\u5408\u7684\u5728\u529E\u4EFB\u52A1\uFF0C\u60A8\u4ECD\u53EF\u4ECE\u4E0B\u65B9\u5217\u8868\u624B\u5DE5\u52FE\u9009\u7ED1\u5B9A\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "sup-branch-card", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "q-section-title", children: "\u667A\u80FD\u63A8\u8350\u5019\u9009" }),
-          aiHits.map((h) => /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { minWidth: 0 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "q-mono", style: { marginRight: 8 }, children: displayCode(h) }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: h.title }),
-              h.reason ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "q-subtle", children: h.reason }) : null
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: selectedSet.has(h.code) ? "ghost" : "primary",
-                disabled: selectedSet.has(h.code),
-                onClick: () => onSelectCode(h.code, h),
-                children: selectedSet.has(h.code) ? "\u5DF2\u5173\u8054" : "\u5173\u8054"
-              }
-            )
-          ] }, h.code))
+        aiHits != null ? aiHits.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(InlineNotice, { title: "\u672A\u53D1\u73B0\u9AD8\u5EA6\u5173\u8054\u7684\u5728\u529E\u4EFB\u52A1", children: "\u53EF\u4ECE\u4E0B\u65B9\u5217\u8868\u624B\u5DE5\u9009\u62E9\u5173\u8054\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "sup-branch-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "q-section-title", children: "\u667A\u80FD\u63A8\u8350" }),
+          aiHits.map((h) => {
+            const recRel = h.relation && LINK_RELATION_LABELS[h.relation] ? h.relation : relation;
+            const recLbl = h.relation_label || LINK_RELATION_LABELS[recRel] || "\u7B49\u4E8E";
+            return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { style: { minWidth: 0 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Tag, { tone: recRel === "equal" ? "brand" : void 0, children: recLbl }),
+                " ",
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "q-mono", style: { marginRight: 8 }, children: displayCode(h) }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: h.title }),
+                h.reason ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "q-subtle", children: h.reason }) : null
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                Button,
+                {
+                  size: "sm",
+                  variant: selectedSet.has(h.code) ? "ghost" : "primary",
+                  disabled: selectedSet.has(h.code),
+                  onClick: () => onSelectCode(h.code, h, recRel),
+                  children: selectedSet.has(h.code) ? "\u5DF2\u5173\u8054" : `\u6309\u300C${recLbl}\u300D\u5173\u8054`
+                }
+              )
+            ] }, h.code);
+          })
         ] }) : null,
-        loading ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(TableSkeleton, { rows: 3 }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(EmptyState, { icon: "inbox", title: "\u6682\u65E0\u53EF\u5173\u8054\u4EFB\u52A1", desc: "\u4EC5\u5C55\u793A\u60A8\u6240\u5C5E\u6216\u6240\u8F96\u90E8\u95E8\u53EF\u89C1\u8303\u56F4\u5185\u7684\u7763\u529E\u4E8B\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "sup-flat-list", style: { maxHeight: 320, overflowY: "auto" }, children: items.map((it, idx) => {
+        loading ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(TableSkeleton, { rows: 3 }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(EmptyState, { icon: "inbox", title: "\u6682\u65E0\u53EF\u5173\u8054\u4EFB\u52A1", desc: "\u4EC5\u5C55\u793A\u53EF\u89C1\u8303\u56F4\u5185\u7684\u5728\u529E\u7763\u529E\u4E8B\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "sup-flat-list", style: { maxHeight: 320, overflowY: "auto" }, children: items.map((it, idx) => {
           const picked = selectedSet.has(it.code);
           return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
             "div",
@@ -91453,14 +91451,12 @@ function SimilarSearchModal({
                   /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "q-cell-title", children: it.title }),
                   /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "q-cell-meta", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "sup-meta-seg q-mono", children: displayCode(it) }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Tag, { children: it.branch_kind === "coop" ? "\u914D\u5408" : "\u4E3B\u529E" }) }),
                     it.category_name ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "sup-meta-seg", children: it.category_name }) : null,
                     it.deadline ? /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "sup-meta-seg", children: [
                       "\u65F6\u9650 ",
                       it.deadline
                     ] }) : null
-                  ] }),
-                  it.latest_note ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "q-subtle", children: it.latest_note }) : null
+                  ] })
                 ] }),
                 /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                   Button,
@@ -91468,8 +91464,8 @@ function SimilarSearchModal({
                     size: "sm",
                     variant: picked ? "ghost" : "secondary",
                     disabled: picked,
-                    onClick: () => onSelectCode(it.code, it),
-                    children: picked ? "\u5DF2\u9009" : "\u9009\u62E9\u5173\u8054"
+                    onClick: () => onSelectCode(it.code, it, relation),
+                    children: picked ? "\u5DF2\u5173\u8054" : `\u8BBE\u4E3A\u300C${LINK_RELATION_LABELS[relation] || "\u7B49\u4E8E"}\u300D`
                   }
                 )
               ]
@@ -91521,15 +91517,20 @@ function PlanForm({
     () => normalizePlanMilestones(action.milestones ?? action.prefill_milestones ?? branchLine?.milestones)
   );
   const [msAiBusy, setMsAiBusy] = (0, import_react39.useState)(false);
-  const [similarCodes, setSimilarCodes] = (0, import_react39.useState)(
-    () => Array.from(new Set((initialLinks || []).map((l) => l.code).filter(Boolean)))
-  );
-  const [codeLabelMap, setCodeLabelMap] = (0, import_react39.useState)(() => {
-    const m2 = {};
+  const [similarItems, setSimilarItems] = (0, import_react39.useState)(() => {
+    const seen = /* @__PURE__ */ new Set();
+    const out2 = [];
     for (const l of initialLinks || []) {
-      if (l.code) m2[l.code] = displayCode(l);
+      if (l?.code && !seen.has(l.code)) {
+        seen.add(l.code);
+        out2.push({
+          code: l.code,
+          label: displayCode(l),
+          relation: l.relation || "equal"
+        });
+      }
     }
-    return m2;
+    return out2;
   });
   const [simOpen, setSimOpen] = (0, import_react39.useState)(false);
   const [saveBusy, setSaveBusy] = (0, import_react39.useState)(false);
@@ -91585,6 +91586,10 @@ function PlanForm({
       setMsAiBusy(false);
     }
   };
+  const similarPayload = (0, import_react39.useMemo)(
+    () => similarItems.map(({ code, relation }) => ({ code, relation: relation || "equal" })),
+    [similarItems]
+  );
   const handleSaveDraft = async () => {
     setSaveBusy(true);
     try {
@@ -91595,7 +91600,7 @@ function PlanForm({
           standard: standard.trim(),
           deadline,
           freq,
-          similar_codes: similarCodes,
+          similar_codes: similarPayload,
           milestones: buildCleanMilestones()
         }
       });
@@ -91627,7 +91632,7 @@ function PlanForm({
           standard: standard.trim(),
           deadline,
           freq,
-          similar_codes: similarCodes,
+          similar_codes: similarPayload,
           milestones: buildCleanMilestones()
         }
       });
@@ -91641,10 +91646,6 @@ function PlanForm({
       setSubmitBusy(false);
     }
   };
-  const shownChips = (0, import_react39.useMemo)(
-    () => similarCodes.map((cd) => ({ code: cd, label: codeLabelMap[cd] || cd })),
-    [similarCodes, codeLabelMap]
-  );
   const anyBusy = saveBusy || submitBusy;
   return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("form", { onSubmit: handleSubmit, style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
     needStandard ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Field2, { label: "\u5B8C\u6210\u6807\u51C6", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
@@ -91784,16 +91785,16 @@ function PlanForm({
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Button, { size: "sm", variant: "secondary", icon: "link", onClick: () => setSimOpen(true), children: "\u5173\u8054\u76F8\u4F3C\u4EFB\u52A1" }),
-        shownChips.map(({ code, label }) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Button, { size: "sm", variant: "secondary", icon: "link", onClick: () => setSimOpen(true), children: "\u5173\u8054\u4EFB\u52A1" }),
+        similarItems.map(({ code, label, relation }) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
           Tag,
           {
             icon: "link",
             onRemove: () => {
-              setSimilarCodes((prev) => prev.filter((x) => x !== code));
+              setSimilarItems((prev) => prev.filter((x) => x.code !== code));
               markDirty();
             },
-            children: label
+            children: `${LINK_RELATION_LABELS[relation] || "\u7B49\u4E8E"} \xB7 ${label}`
           },
           code
         ))
@@ -91829,12 +91830,16 @@ function PlanForm({
         open: simOpen,
         taskId,
         deptId: action.dept_id,
-        selectedCodes: similarCodes,
-        onSelectCode: (cd, itemObj) => {
-          setSimilarCodes((prev) => prev.includes(cd) ? prev : [...prev, cd]);
-          if (itemObj) {
-            setCodeLabelMap((prev) => ({ ...prev, [cd]: displayCode(itemObj) }));
-          }
+        selectedCodes: similarItems.map((x) => x.code),
+        onSelectCode: (cd, itemObj, relation = "equal") => {
+          setSimilarItems((prev) => {
+            const nextLabel = itemObj && displayCode(itemObj) || cd;
+            const exists = prev.some((x) => x.code === cd);
+            if (exists) {
+              return prev.map((x) => x.code === cd ? { ...x, relation, label: nextLabel } : x);
+            }
+            return [...prev, { code: cd, label: nextLabel, relation }];
+          });
           markDirty();
         },
         onClose: () => setSimOpen(false)
@@ -91893,7 +91898,8 @@ function ReportForm({
   const toast = useToast();
   const today = todayIsoCn();
   const showPct = catFields?.progress_pct !== false;
-  const firstLinkedWithNote = linkedTasks.find((l) => l.latest?.progress_note);
+  const equalLinkedTasks = (linkedTasks || []).filter((l) => (l.relation || "equal") === "equal");
+  const firstLinkedWithNote = (linkedTasks || []).find((l) => l.latest?.progress_note);
   const noProgressLabel = NO_PROGRESS_BY_FREQ[action.freq] || "\u672C\u5468\u65E0\u8FDB\u5C55";
   const isDraftRestored = Boolean(
     action.draft_restored || branchLine?.draft_restored || branchLine?.saved_draft
@@ -92090,17 +92096,7 @@ function ReportForm({
         children: restoredAttachmentList.length > 0 ? `\u5DF2\u4E00\u5E76\u6062\u590D\u539F\u4F50\u8BC1\u9644\u4EF6 ${restoredAttachmentList.length} \u4EFD\uFF08${restoredAttachmentList.map((a) => a.file_name).filter(Boolean).join("\u3001")}\uFF09\u3002` : null
       }
     ) : null,
-    action.is_proxy ? /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(InlineNotice, { tone: "default", title: `\u5F53\u524D\u4E3A\u90E8\u95E8\u4EE3\u529E\u586B\u62A5${action.executor_name ? `\uFF08\u539F\u6267\u884C\u4EBA\uFF1A${action.executor_name}\uFF09` : ""}`, children: [
-      "\u4EE3\u586B\u63D0\u4EA4\u540E\u5C06\u6309\u6B63\u5E38\u6D41\u7A0B\u5448\u9001\u672C\u90E8\u95E8\u8D1F\u8D23\u4EBA\u4E0E\u5206\u7BA1\u9886\u5BFC\u7B7E\u6279\uFF08\u70B9\u300C",
-      noProgressLabel,
-      "\u300D\u514D\u63A8\u514D\u5BA1\uFF09\u3002"
-    ] }) : action.period_satisfied ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(InlineNotice, { tone: "brand", title: "\u672C\u5468\u671F\u5DF2\u5C65\u7EA6", children: "\u672C\u5468\u671F\u5DF2\u5C65\u7EA6\uFF0C\u53EF\u7EE7\u7EED\u8865\u5145\u6700\u65B0\u8FDB\u5C55\u6216\u63D0\u62A5\u5DF2\u5B8C\u6210\u3002" }) : action.periods_count > 1 ? /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "q-subtle", children: [
-      "\u5F53\u524D\u652F\u7EBF\u5171\u6709 ",
-      action.periods_count,
-      " \u671F\u672A\u4EA4\u586B\u62A5\u5355\uFF0C\u672C\u6B21\u63D0\u4EA4\u6700\u65E9\u5F85\u62A5\u671F\u6B21\uFF08\u622A\u6B62 ",
-      action.open_reports?.[0]?.period_end || "\u2014",
-      "\uFF09\u3002"
-    ] }) : null,
+    action.is_proxy ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(InlineNotice, { tone: "default", title: `\u90E8\u95E8\u4EE3\u529E${action.executor_name ? `\uFF08\u539F\u6267\u884C\u4EBA\uFF1A${action.executor_name}\uFF09` : ""}` }) : action.period_satisfied ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(InlineNotice, { tone: "brand", title: "\u672C\u671F\u5DF2\u586B\u62A5\uFF0C\u53EF\u8865\u5145\u6700\u65B0\u8FDB\u5C55\u6216\u63D0\u62A5\u5B8C\u6210" }) : action.periods_count > 1 ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "q-subtle", children: `\u5F85\u62A5 ${action.periods_count} \u671F\uFF0C\u672C\u6B21\u63D0\u4EA4\u6700\u65E9\u5F85\u62A5\u671F\uFF08\u622A\u6B62 ${action.open_reports?.[0]?.period_end || "\u2014"}\uFF09` }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "sup-kv-grid", children: [
       /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Field2, { label: "\u5B8C\u6210\u72B6\u6001", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
         Combobox,
@@ -92118,7 +92114,7 @@ function ReportForm({
           testId: "sup-report-status"
         }
       ) }),
-      showPct ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Field2, { label: "\u5F62\u8C61\u8FDB\u5EA6\uFF08\u6BCF 5% \u9012\u589E\u70B9\u9009\uFF09", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+      showPct ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Field2, { label: "\u5F62\u8C61\u8FDB\u5EA6", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
           Combobox,
           {
@@ -92171,98 +92167,90 @@ function ReportForm({
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
-      Field2,
-      {
-        label: "\u6700\u65B0\u5DE5\u4F5C\u8FDB\u5C55\u4E0E\u5B8C\u6210\u60C5\u51B5",
-        required: true,
-        hint: "\u53EF\u5148\u8F93\u5165\u5173\u952E\u4E8B\u5B9E\u8981\u70B9\uFF0C\u70B9\u51FB\u53F3\u4FA7\u300C\u667A\u80FD\u6DA6\u8272\u300D\u751F\u6210\u89C4\u8303\u6C47\u62A5\uFF1B\u82E5\u672C\u5468\u671F\u6682\u65E0\u65B0\u8FDB\u5C55\u53EF\u76F4\u63A5\u70B9\u5E95\u90E8\u300C\u672C\u5468\u65E0\u8FDB\u5C55\u300D",
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6, flexWrap: "wrap", marginBottom: 6 }, children: [
-            priorReport?.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "ghost",
-                onClick: () => {
-                  setProgressNote(priorReport.progress_note);
-                  if (REPORT_STATUS_OPTIONS.includes(priorReport.report_status)) {
-                    setReportStatus(priorReport.report_status);
-                  }
-                  if (showPct && priorReport.progress_pct != null) {
-                    setProgressPct(snapPctToStep5(priorReport.progress_pct));
-                  }
-                  if (priorReport.completed_date) {
-                    setCompletedDate(priorReport.completed_date);
-                  } else if (priorReport.report_status === "\u5DF2\u5B8C\u6210" && !completedDate) {
-                    setCompletedDate(todayIsoCn());
-                  }
-                  markDirty();
-                },
-                "data-testid": "sup-report-fill-prior",
-                children: "\u5E26\u5165\u4E0A\u671F\u586B\u62A5"
+    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(Field2, { label: "\u672C\u671F\u8FDB\u5C55", required: true, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6, flexWrap: "wrap", marginBottom: 6 }, children: [
+        priorReport?.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+          Button,
+          {
+            size: "sm",
+            variant: "ghost",
+            onClick: () => {
+              setProgressNote(priorReport.progress_note);
+              if (REPORT_STATUS_OPTIONS.includes(priorReport.report_status)) {
+                setReportStatus(priorReport.report_status);
               }
-            ) : null,
-            firstLinkedWithNote ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "ghost",
-                onClick: () => {
-                  const lt2 = firstLinkedWithNote.latest;
-                  setProgressNote(lt2.progress_note);
-                  if (REPORT_STATUS_OPTIONS.includes(lt2.report_status)) {
-                    setReportStatus(lt2.report_status);
-                  }
-                  if (showPct && lt2.progress_pct != null) {
-                    setProgressPct(snapPctToStep5(lt2.progress_pct));
-                  }
-                  if (lt2.completed_date) {
-                    setCompletedDate(lt2.completed_date);
-                  } else if (lt2.report_status === "\u5DF2\u5B8C\u6210" && !completedDate) {
-                    setCompletedDate(todayIsoCn());
-                  }
-                  markDirty();
-                },
-                "data-testid": "sup-report-fill-linked",
-                children: "\u5E26\u5165\u5173\u8054\u4EFB\u52A1\u8FDB\u5C55"
+              if (showPct && priorReport.progress_pct != null) {
+                setProgressPct(snapPctToStep5(priorReport.progress_pct));
               }
-            ) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
-              Button,
-              {
-                size: "sm",
-                variant: "secondary",
-                icon: "penLine",
-                busy: aiBusy,
-                onClick: handleAiPolish,
-                "data-testid": "sup-report-ai-btn",
-                children: "\u667A\u80FD\u6DA6\u8272"
+              if (priorReport.completed_date) {
+                setCompletedDate(priorReport.completed_date);
+              } else if (priorReport.report_status === "\u5DF2\u5B8C\u6210" && !completedDate) {
+                setCompletedDate(todayIsoCn());
               }
-            )
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
-            Textarea,
-            {
-              rows: 4,
-              value: progressNote,
-              onChange: (e2) => {
-                setProgressNote(e2.target.value);
-                markDirty();
-              },
-              placeholder: "\u8BF7\u5982\u5B9E\u586B\u5199\u5B8C\u6210\u7684\u8282\u70B9\u5DE5\u4F5C\u3001\u91CF\u5316\u6570\u636E\u53CA\u4EA4\u4ED8\u6210\u679C\u2026",
-              "data-testid": "sup-report-note"
-            }
-          )
-        ]
-      }
-    ),
+              markDirty();
+            },
+            "data-testid": "sup-report-fill-prior",
+            children: "\u5E26\u5165\u4E0A\u671F"
+          }
+        ) : null,
+        firstLinkedWithNote ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+          Button,
+          {
+            size: "sm",
+            variant: "ghost",
+            onClick: () => {
+              const lt2 = firstLinkedWithNote.latest;
+              setProgressNote(lt2.progress_note);
+              if (REPORT_STATUS_OPTIONS.includes(lt2.report_status)) {
+                setReportStatus(lt2.report_status);
+              }
+              if (showPct && lt2.progress_pct != null) {
+                setProgressPct(snapPctToStep5(lt2.progress_pct));
+              }
+              if (lt2.completed_date) {
+                setCompletedDate(lt2.completed_date);
+              } else if (lt2.report_status === "\u5DF2\u5B8C\u6210" && !completedDate) {
+                setCompletedDate(todayIsoCn());
+              }
+              markDirty();
+            },
+            "data-testid": "sup-report-fill-linked",
+            children: "\u5E26\u5165\u5173\u8054\u8FDB\u5C55"
+          }
+        ) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+          Button,
+          {
+            size: "sm",
+            variant: "secondary",
+            icon: "penLine",
+            busy: aiBusy,
+            onClick: handleAiPolish,
+            "data-testid": "sup-report-ai-btn",
+            children: "\u667A\u80FD\u6DA6\u8272"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+        Textarea,
+        {
+          rows: 3,
+          value: progressNote,
+          onChange: (e2) => {
+            setProgressNote(e2.target.value);
+            markDirty();
+          },
+          placeholder: "\u586B\u5199\u672C\u671F\u5173\u952E\u8FDB\u5C55\u3001\u6570\u636E\u53CA\u6210\u679C\u2026",
+          "data-testid": "sup-report-note"
+        }
+      )
+    ] }),
     aiDiff ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
       PolishDiffView,
       {
         originalText: aiDiff.originalText,
         suggestedText: aiDiff.suggestedText,
-        title: "\u667A\u80FD\u6DA6\u8272\u5BF9\u6BD4\u9884\u89C8",
+        title: "\u667A\u80FD\u6DA6\u8272\u5BF9\u6BD4",
         onAdopt: handleAdoptAi,
         onDiscard: () => setAiDiff(null)
       }
@@ -92299,7 +92287,7 @@ function ReportForm({
         );
       })
     ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(CollapseBox, { open: reportStatus === "\u5EF6\u671F", testId: "sup-report-delay-collapse", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Field2, { label: "\u5EF6\u671F\u60C5\u51B5\u4E0E\u8FFD\u8D76\u63AA\u65BD", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(CollapseBox, { open: reportStatus === "\u5EF6\u671F", testId: "sup-report-delay-collapse", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Field2, { label: "\u5EF6\u671F\u8BF4\u660E\u4E0E\u6574\u6539\u8282\u70B9", required: true, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
       Textarea,
       {
         rows: 2,
@@ -92308,15 +92296,14 @@ function ReportForm({
           setDelayNote(e2.target.value);
           markDirty();
         },
-        placeholder: "\u8BF7\u8BF4\u660E\u5EF6\u671F\u5BA2\u89C2\u539F\u56E0\u53CA\u4E0B\u4E00\u6B65\u6574\u6539\u8282\u70B9\u2026",
+        placeholder: "\u8BF4\u660E\u5EF6\u671F\u539F\u56E0\u53CA\u8FFD\u8D76\u8282\u70B9\u2026",
         "data-testid": "sup-report-delay"
       }
     ) }) }),
     /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
       FileDropzone,
       {
-        label: "\u4E0A\u4F20\u4F50\u8BC1\u6750\u6599\uFF08\u53EF\u9009\uFF09",
-        hint: "\u652F\u6301 PDF\u3001\u56FE\u7247\u3001\u6587\u672C\u6587\u6863\u6216 Office \u9644\u4EF6",
+        label: "\u4F50\u8BC1\u6750\u6599\uFF08\u53EF\u9009\uFF09",
         multiple: true,
         onFiles: handleFiles,
         testId: "sup-report-files"
@@ -92379,14 +92366,14 @@ function ReportForm({
             ]
           }
         ),
-        linkedTasks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
+        equalLinkedTasks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
           "div",
           {
             className: "sup-switch-label",
             onClick: () => setSyncLinked((prev) => !prev),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Switch, { checked: syncLinked, onChange: setSyncLinked, label: "\u540C\u6B65\u66F4\u65B0\u5173\u8054\u4EFB\u52A1", testId: "sup-report-sync" }),
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: `\u540C\u6B65\u66F4\u65B0\u5DF2\u5173\u8054\u4EFB\u52A1\uFF08${linkedTasks.length} \u9879\uFF09` })
+              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Switch, { checked: syncLinked, onChange: setSyncLinked, label: "\u540C\u6B65\u66F4\u65B0\u7B49\u4EF7\u5173\u8054\u4EFB\u52A1", testId: "sup-report-sync" }),
+              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: `\u540C\u6B65\u66F4\u65B0\u7B49\u4EF7\u4EFB\u52A1\uFF08${equalLinkedTasks.length} \u9879\uFF09` })
             ]
           }
         ) : null
@@ -92402,7 +92389,7 @@ function ReportForm({
             disabled: submitBusy,
             onClick: handleNoProgressSubmit,
             "data-testid": "sup-report-no-progress",
-            children: `${noProgressLabel}\uFF08\u514D\u63A8\u514D\u5BA1\uFF09`
+            children: noProgressLabel
           }
         ),
         /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
@@ -92413,7 +92400,7 @@ function ReportForm({
             busy: submitBusy,
             disabled: noProgBusy,
             "data-testid": "sup-report-submit",
-            children: "\u63D0\u4EA4\u8FDB\u5C55\u586B\u62A5"
+            children: "\u63D0\u4EA4\u8FDB\u5C55"
           }
         )
       ] })
@@ -92762,11 +92749,12 @@ ${hasIncomplete ? "\u672A\u5B8C\u6210\u652F\u7EBF\u5C06\u5355\u72EC\u9000\u56DE\
           comment: comment.trim()
         };
       }
-      await supApi(`/steps/${action.step_id}`, {
+      const res = await supApi(`/steps/${action.step_id}`, {
         method: "POST",
         body: payload
       });
-      toast?.(decision === "approve" ? hasIncomplete ? "\u5DF2\u5355\u72EC\u9000\u56DE\u672A\u8FBE\u6807\u90E8\u95E8\u7EE7\u7EED\u6574\u6539" : "\u5DF2\u5B8C\u6210\u9500\u9879\u8BC4\u5B9A\u5E76\u5F52\u6863" : "\u5DF2\u9000\u56DE\u91CD\u62A5");
+      const msg = decision === "reject" ? "\u5DF2\u9000\u56DE\u91CD\u62A5" : res?.next === "step" ? "\u5DF2\u63D0\u4EA4\u8BC4\u5B9A\u610F\u89C1\uFF0C\u7B49\u5F85\u5176\u4ED6\u4F1A\u7B7E\u9886\u5BFC\u786E\u8BA4" : res?.bounced || hasIncomplete ? "\u5DF2\u5355\u72EC\u9000\u56DE\u672A\u8FBE\u6807\u90E8\u95E8\u7EE7\u7EED\u6574\u6539" : "\u5DF2\u5B8C\u6210\u9500\u9879\u8BC4\u5B9A\u5E76\u5F52\u6863";
+      toast?.(msg);
       await onDone();
     } catch (err) {
       toast?.(err.message || "\u8BC4\u5B9A\u63D0\u4EA4\u5931\u8D25", "danger");
@@ -92816,7 +92804,7 @@ ${hasIncomplete ? "\u672A\u5B8C\u6210\u652F\u7EBF\u5C06\u5355\u72EC\u9000\u56DE\
   );
   const endorsements = action.leader_endorsements || [];
   return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-    endorsements.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(InlineNotice, { tone: "default", title: "\u7275\u5934\u9886\u5BFC\u5B8C\u7ED3\u628A\u5173\u6C47\u62A5\u610F\u89C1", testId: "sup-score-endorsements", children: endorsements.map((ed, i) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { children: [
+    endorsements.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(InlineNotice, { tone: "default", title: "\u524D\u5E8F / \u540C\u5C42\u9886\u5BFC\u628A\u5173\u610F\u89C1", testId: "sup-score-endorsements", children: endorsements.map((ed, i) => /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { children: [
       /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("strong", { children: ed.approver_name }),
       "\uFF1A",
       ed.comment
@@ -92915,7 +92903,8 @@ var ACTION_TITLES = {
   approve_change: "\u7B7E\u6279\u4EFB\u52A1\u53D8\u66F4",
   approve_assess: "\u7B7E\u6279\u4EFB\u52A1\u8003\u6838",
   review_leader_report: "\u5BA1\u9605\u7275\u5934\u9886\u5BFC\u9636\u6BB5\u6C47\u62A5",
-  ack_directive: "\u7B7E\u6536\u9886\u5BFC\u6700\u65B0\u8981\u6C42"
+  ack_directive: "\u7B7E\u6536\u9886\u5BFC\u6700\u65B0\u8981\u6C42",
+  ack_return_notice: "\u9000\u56DE\u77E5\u6653"
 };
 function parseMreportSyncHint(raw) {
   if (!raw) return null;
@@ -92929,6 +92918,24 @@ function parseMreportSyncHint(raw) {
     }
   }
   return null;
+}
+function ReturnNoticeAckForm({ action, onDone }) {
+  const { ackingNoticeId, ackNotice } = useSupData();
+  const busy = ackingNoticeId === action.notice_id;
+  return /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime42.jsx)("span", { className: "q-subtle", children: `${action.ref_stage_label || "\u4EFB\u52A1\u9000\u56DE"}\uFF08${action.notice_actor_name || ""}\u9000\u56DE\uFF09\uFF0C\u8BF7\u53CA\u65F6\u5173\u6CE8\u6574\u6539\u5E76\u786E\u8BA4\u77E5\u6653\u3002` }),
+    /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(
+      Button,
+      {
+        variant: "primary",
+        icon: "check",
+        busy,
+        onClick: () => ackNotice(action.notice_id, { onAfter: onDone }),
+        "data-testid": `sup-return-notice-ack-${action.notice_id}`,
+        children: "\u5DF2\u77E5\u6653"
+      }
+    )
+  ] });
 }
 function CoopAckForm({ taskId, action, onDone }) {
   const toast = useToast();
@@ -93083,10 +93090,17 @@ function MyActionCard({
         cur.branch_kind === "resp" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Tag, { children: "\u4E3B\u529E" }) : cur.branch_kind === "coop" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(Tag, { children: "\u914D\u5408" }) : null
       ] })
     ] }),
-    cur.bounced_comment ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(InlineNotice, { tone: "danger", title: cur.kind === "returned_reassign" ? "\u90E8\u95E8\u9000\u56DE\u539F\u56E0" : "\u9000\u56DE\u4FEE\u6539\u610F\u89C1", children: [
-      cur.bounced_by_name ? `${cur.bounced_by_name}\uFF1A` : "",
-      cur.bounced_comment
-    ] }) : null,
+    cur.bounced_comment ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(
+      InlineNotice,
+      {
+        tone: "danger",
+        title: cur.kind === "returned_reassign" ? "\u90E8\u95E8\u9000\u56DE\u539F\u56E0" : cur.kind === "ack_return_notice" ? "\u9000\u56DE\u610F\u89C1" : "\u9000\u56DE\u4FEE\u6539\u610F\u89C1",
+        children: [
+          cur.bounced_by_name ? `${cur.bounced_by_name}\uFF1A` : "",
+          cur.bounced_comment
+        ]
+      }
+    ) : null,
     activeSyncHint?.suggest_done ? /* @__PURE__ */ (0, import_jsx_runtime42.jsxs)(
       InlineNotice,
       {
@@ -93199,7 +93213,8 @@ function MyActionCard({
       },
       `score-${cur.step_id}`
     ) : null,
-    cur.kind === "ack_directive" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(AckForm, { action: cur, onDone: finishAndClose }, `ack-${cur.directive_id}`) : null
+    cur.kind === "ack_directive" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(AckForm, { action: cur, onDone: finishAndClose }, `ack-${cur.directive_id}`) : null,
+    cur.kind === "ack_return_notice" ? /* @__PURE__ */ (0, import_jsx_runtime42.jsx)(ReturnNoticeAckForm, { action: cur, onDone: finishAndClose }, `notice-${cur.notice_id}`) : null
   ] });
 }
 
@@ -93225,33 +93240,52 @@ function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask,
   const [simOpen, setSimOpen] = (0, import_react46.useState)(false);
   const [linkBusyCode, setLinkBusyCode] = (0, import_react46.useState)("");
   const formatExtraVal = (cf, rawVal) => {
-    if (rawVal == null || rawVal === "") return "\u2014";
+    if (rawVal == null || rawVal === "") return "";
     if (cf.type === "user") return uName(rawVal);
     if (cf.type === "dept") return deptNames?.[rawVal] || deptNames?.[Number(rawVal)] || String(rawVal);
     return String(rawVal);
   };
   const catFields = detail.category_config?.fields || {};
-  const customFields = detail.category_config?.custom_fields || [];
+  const customFields = (detail.category_config?.custom_fields || []).map((cf) => ({ cf, val: formatExtraVal(cf, detail.extra?.[cf.key]) })).filter((x) => x.val !== "");
   const cls = [detail.l1_name, detail.l2_name, detail.l3_name].filter(Boolean).join(" / ");
   const links = detail.links || [];
   const respDeptNames = (detail.resp_lines || []).map((l) => l.dept_name || deptNames?.[l.dept_id]).filter(Boolean).join("\u3001");
   const coopDeptNames = (detail.coop_lines || []).map((l) => l.dept_name || deptNames?.[l.dept_id]).filter(Boolean).join("\u3001");
+  const hasLeadLeaders = (detail.lead_leaders || []).length > 0;
+  const hasIssueLeaders = (detail.issue_leaders || []).length > 0;
   const firstActionDeptId = (detail.my_actions || [])[0]?.dept_id;
   const firstActionBranch = firstActionDeptId != null ? (detail.lines || []).find((l) => Number(l.dept_id) === Number(firstActionDeptId)) : null;
   const myActionAlreadyShowsHint = Boolean(
     parseSyncHint(firstActionBranch?.mreport_sync_hint || (detail.my_actions || [])[0]?.mreport_sync_hint)?.suggest_done
   );
   const mismatchHintLines = (detail.lines || []).map((ln) => ({ line: ln, hint: parseSyncHint(ln.mreport_sync_hint) })).filter(({ hint }) => Boolean(hint?.suggest_done));
-  const handleBindLink = async (code, itemObj) => {
+  const handleBindLink = async (code, itemObj, relation = "equal") => {
     try {
       await supApi(`/tasks/${detail.id}/links`, {
         method: "POST",
-        body: { other_code: code, reason: "\u624B\u5DE5\u5173\u8054" }
+        body: { other_code: code, relation, reason: "\u624B\u5DE5\u5173\u8054" }
       });
-      toast?.(`\u5DF2\u7ED1\u5B9A\u5173\u8054\u4EFB\u52A1 ${displayCode(itemObj) || code}`);
+      const relTxt = LINK_RELATION_LABELS[relation] || "\u7B49\u4E8E";
+      toast?.(`\u5DF2\u5173\u8054 ${displayCode(itemObj) || code}\uFF08${relTxt}\uFF09`);
       await onReloadDetail();
     } catch (err) {
       toast?.(err.message || "\u7ED1\u5B9A\u5173\u8054\u5931\u8D25", "danger");
+    }
+  };
+  const handleChangeRelation = async (lk, nextRel) => {
+    if (!nextRel || nextRel === (lk.relation || "equal") || linkBusyCode) return;
+    setLinkBusyCode(lk.code);
+    try {
+      await supApi(`/tasks/${detail.id}/links`, {
+        method: "POST",
+        body: { other_code: lk.code, relation: nextRel, reason: lk.reason || "\u8C03\u6574\u5173\u8054\u5173\u7CFB" }
+      });
+      toast?.(`\u5DF2\u66F4\u65B0\u4E3A\u300C${LINK_RELATION_LABELS[nextRel] || nextRel}\u300D\u5173\u7CFB`);
+      await onReloadDetail();
+    } catch (err) {
+      toast?.(err.message || "\u66F4\u65B0\u5173\u7CFB\u5931\u8D25", "danger");
+    } finally {
+      setLinkBusyCode("");
     }
   };
   const handleUnlink = async (lk) => {
@@ -93259,7 +93293,7 @@ function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask,
     setLinkBusyCode(lk.code);
     try {
       await supApi(`/tasks/${detail.id}/links/${encodeURIComponent(lk.code)}`, { method: "DELETE" });
-      toast?.(`\u5DF2\u89E3\u9664\u5173\u8054\u4EFB\u52A1 ${displayCode(lk)}`);
+      toast?.(`\u5DF2\u89E3\u9664\u5173\u8054 ${displayCode(lk)}`);
       await onReloadDetail();
     } catch (err) {
       toast?.(err.message || "\u89E3\u9664\u5173\u8054\u5931\u8D25", "danger");
@@ -93284,87 +93318,115 @@ function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask,
     /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("section", { className: "sup-section-card", "data-testid": "sup-overview-card", children: [
       /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "q-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "q-section-title", children: "\u57FA\u7840\u4FE1\u606F" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv-grid", children: [
-        isInspector && catFields.l1_l2_l3 !== false && cls ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4E09\u7EA7\u4E1A\u52A1\u5206\u7C7B" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: cls })
-        ] }) : null,
-        catFields.assign_date !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4EA4\u529E\u65F6\u95F4" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val q-mono", children: detail.assign_date || "\u2014" })
-        ] }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+        detail.deadline ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u5B8C\u6210\u65F6\u9650" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val q-mono", children: detail.deadline || "\u2014" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4E3B\u529E\u90E8\u95E8" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: respDeptNames || "\u2014" })
-        ] }),
-        catFields.coop_depts !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u914D\u5408\u90E8\u95E8" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: coopDeptNames || "\u2014" })
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val q-mono", children: detail.deadline })
         ] }) : null,
-        catFields.lead_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u7275\u5934\u9886\u5BFC" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: uSerialNames(detail.lead_leaders) })
-        ] }) : null,
-        catFields.issue_leader !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+        catFields.issue_leader !== false && hasIssueLeaders ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4EFB\u52A1\u4E0B\u8FBE\u9886\u5BFC" }),
           /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: uSerialNames(detail.issue_leaders) })
         ] }) : null,
-        catFields.progress_pct !== false ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4E3B\u529E\u6574\u4F53\u8FDB\u5EA6" }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "sup-kv__val", children: [
-            detail.progress_pct != null ? `${Math.round(detail.progress_pct)}%` : "\u2014",
-            detail.coop_progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "q-subtle", style: { marginLeft: 8 }, children: `\uFF08\u914D\u5408 ${Math.round(detail.coop_progress_pct)}%\uFF09` }) : null
-          ] })
+        catFields.lead_leader !== false && hasLeadLeaders ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u7275\u5934\u9886\u5BFC" }),
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: uSerialNames(detail.lead_leaders) })
         ] }) : null,
-        customFields.map((cf) => /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+        respDeptNames ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4E3B\u529E\u90E8\u95E8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: respDeptNames })
+        ] }) : null,
+        catFields.coop_depts !== false && coopDeptNames ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u914D\u5408\u90E8\u95E8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: coopDeptNames })
+        ] }) : null,
+        catFields.progress_pct !== false && detail.progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u6574\u4F53\u8FDB\u5EA6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val q-mono", children: `${Math.round(detail.progress_pct)}%` })
+        ] }) : null,
+        catFields.assign_date !== false && detail.assign_date ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4EA4\u529E\u65F6\u95F4" }),
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val q-mono", children: detail.assign_date })
+        ] }) : null,
+        isInspector && catFields.l1_l2_l3 !== false && cls ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: "\u4E1A\u52A1\u5206\u7C7B" }),
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: cls })
+        ] }) : null,
+        customFields.map(({ cf, val }) => /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__label", children: cf.label }),
-          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: formatExtraVal(cf, detail.extra?.[cf.key]) })
+          /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-kv__val", children: val })
         ] }, cf.key))
       ] })
     ] }),
     links.length > 0 || canManageLinks ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("section", { className: "sup-section-card", "data-testid": "sup-links-card", children: [
       /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "q-section-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "q-section-title", children: `\u5173\u8054\u540C\u6E90\u4EFB\u52A1 \xB7 ${links.length} \u9879` }),
+        /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "q-section-title", children: `\u5173\u8054\u4EFB\u52A1 \xB7 ${links.length} \u9879` }),
         canManageLinks ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Button, { size: "sm", variant: "ghost", icon: "link", onClick: () => setSimOpen(true), children: "\u6DFB\u52A0\u5173\u8054" }) : null
       ] }),
-      links.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-flat-list", children: links.map((lk, idx) => /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(
-        "div",
-        {
-          className: "sup-todo-row sup-stagger-item",
-          style: { "--sup-i": idx },
-          onClick: () => onOpenOtherTask(lk.task_id),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "q-cell-title", children: lk.title }),
-              /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "q-cell-meta", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg q-mono", children: displayCode(lk) }),
-                /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
-                  StatusDot,
-                  {
-                    tone: lk.stage === "archived" ? "done" : "active",
-                    label: lk.status || "\u63A8\u8FDB\u4E2D"
-                  }
-                ) }),
-                lk.latest?.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg", children: lk.latest.progress_note }) : null
-              ] })
-            ] }),
-            canManageLinks ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { onClick: (e2) => e2.stopPropagation(), children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
-              IconButton,
-              {
-                icon: "unlink",
-                label: "\u89E3\u9664\u5173\u8054",
-                size: "sm",
-                disabled: linkBusyCode === lk.code,
-                onClick: () => handleUnlink(lk)
-              }
-            ) }) : null
-          ]
-        },
-        lk.code
-      )) }) : /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "q-subtle", children: "\u5C1A\u672A\u7ED1\u5B9A\u540C\u6E90\u5173\u8054\u4EFB\u52A1\uFF0C\u7ED1\u5B9A\u540E\u652F\u6301\u586B\u62A5\u4E00\u952E\u540C\u6B65\u66F4\u65B0\u3002" })
+      links.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "sup-flat-list", children: links.map((lk, idx) => {
+        const rel = lk.relation || "equal";
+        const relLabel = lk.relation_label || LINK_RELATION_LABELS[rel] || "\u7B49\u4E8E";
+        return /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(
+          "div",
+          {
+            className: "sup-todo-row sup-stagger-item",
+            style: { "--sup-i": idx },
+            onClick: () => onOpenOtherTask(lk.task_id),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { style: { minWidth: 0, flex: 1 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "q-cell-title", style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(Tag, { tone: rel === "equal" ? "brand" : void 0, children: relLabel }),
+                  /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { children: lk.title })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)("div", { className: "q-cell-meta", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg q-mono", children: displayCode(lk) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg", children: /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+                    StatusDot,
+                    {
+                      tone: lk.stage === "archived" ? "done" : "active",
+                      label: lk.status || "\u63A8\u8FDB\u4E2D"
+                    }
+                  ) }),
+                  lk.latest?.progress_pct != null ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg q-mono", children: `${Math.round(lk.latest.progress_pct)}%` }) : null,
+                  lk.latest?.progress_note ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("span", { className: "sup-meta-seg", children: lk.latest.progress_note }) : null
+                ] })
+              ] }),
+              canManageLinks ? /* @__PURE__ */ (0, import_jsx_runtime43.jsxs)(
+                "div",
+                {
+                  style: { display: "flex", alignItems: "center", gap: 6, flexShrink: 0 },
+                  onClick: (e2) => e2.stopPropagation(),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+                      Combobox,
+                      {
+                        inline: true,
+                        value: rel,
+                        disabled: linkBusyCode === lk.code,
+                        onChange: (v) => handleChangeRelation(lk, v),
+                        options: LINK_RELATION_OPTIONS.map((o) => ({
+                          value: o.value,
+                          label: LINK_RELATION_LABELS[o.value]
+                        })),
+                        testId: `sup-link-rel-${lk.code}`
+                      }
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
+                      IconButton,
+                      {
+                        icon: "unlink",
+                        label: "\u89E3\u9664\u5173\u8054",
+                        size: "sm",
+                        disabled: linkBusyCode === lk.code,
+                        onClick: () => handleUnlink(lk)
+                      }
+                    )
+                  ]
+                }
+              ) : null
+            ]
+          },
+          lk.code
+        );
+      }) }) : /* @__PURE__ */ (0, import_jsx_runtime43.jsx)("div", { className: "q-subtle", children: "\u6682\u65E0\u5173\u8054\u4EFB\u52A1\uFF08\u652F\u6301\u8BBE\u7F6E\u300C\u7B49\u4E8E / \u5305\u542B / \u88AB\u5305\u542B\u300D\u5173\u7CFB\uFF09" })
     ] }) : null,
     simOpen ? /* @__PURE__ */ (0, import_jsx_runtime43.jsx)(
       SimilarSearchModal,
@@ -93372,8 +93434,8 @@ function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask,
         open: simOpen,
         taskId: detail.id,
         selectedCodes: links.map((l) => l.code),
-        onSelectCode: async (cd, itemObj) => {
-          await handleBindLink(cd, itemObj);
+        onSelectCode: async (cd, itemObj, relation) => {
+          await handleBindLink(cd, itemObj, relation);
           setSimOpen(false);
         },
         onClose: () => setSimOpen(false)
@@ -93675,16 +93737,8 @@ function BranchCard({
             "\u6267\u884C\u4EBA\uFF1A",
             branch.executor ? uName(branch.executor) : "\u5F85\u6307\u6D3E"
           ] }),
-          catFields?.dept_head !== false && branch.dept_head ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "sup-meta-seg", children: [
-            "\u8D1F\u8D23\u4EBA\uFF1A",
-            uName(branch.dept_head)
-          ] }) : null,
-          branch.dept_admin ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "sup-meta-seg", children: [
-            "\u7BA1\u7406\u5458\uFF1A",
-            uName(branch.dept_admin)
-          ] }) : null,
           catFields?.lead_leader !== false && (branch.lead_leaders || []).length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "sup-meta-seg", children: [
-            "\u5206\u7BA1\u9886\u5BFC\uFF1A",
+            "\u7275\u5934\u9886\u5BFC\uFF1A",
             uSerialNames(branch.lead_leaders)
           ] }) : null,
           branch.deadline ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "sup-meta-seg q-mono", children: [
@@ -93694,7 +93748,11 @@ function BranchCard({
           /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "sup-meta-seg", children: [
             FREQ_LABELS[branch.freq] || "\u6309\u5468",
             "\u53CD\u9988"
-          ] })
+          ] }),
+          showHistory && catFields?.dept_head !== false && branch.dept_head ? /* @__PURE__ */ (0, import_jsx_runtime44.jsxs)("span", { className: "sup-meta-seg", children: [
+            "\u90E8\u95E8\u8D1F\u8D23\u4EBA\uFF1A",
+            uName(branch.dept_head)
+          ] }) : null
         ] }),
         canViewQc && latestRep?.check?.has_issue ? /* @__PURE__ */ (0, import_jsx_runtime44.jsx)(
           InlineNotice,
@@ -94728,14 +94786,6 @@ function SerialLeaderPicker({
   testId
 }) {
   const list = Array.isArray(value) ? value.filter(Boolean) : [];
-  const moveItem = (idx, dir3) => {
-    const target = idx + dir3;
-    if (target < 0 || target >= list.length) return;
-    const next = [...list];
-    const [picked] = next.splice(idx, 1);
-    next.splice(target, 0, picked);
-    onChange?.(next);
-  };
   const removeItem = (idx) => {
     onChange?.(list.filter((_, i) => i !== idx));
   };
@@ -94753,54 +94803,27 @@ function SerialLeaderPicker({
         testId
       }
     ),
-    list.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-serial-chain", "aria-label": "\u4E32\u884C\u5BA1\u6279\u987A\u4F4D", children: list.map((uname, idx) => /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)(import_react51.default.Fragment, { children: [
-      idx > 0 ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { className: "sup-serial-chain__arrow", children: "\u2192" }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)(
-        "span",
-        {
-          className: "sup-serial-chip sup-stagger-item",
-          style: { "--sup-i": idx },
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { className: "sup-serial-chip__rank", children: rankGlyph(idx) }),
-            /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { className: "sup-serial-chip__name", children: uName(uname) }),
-            !disabled && list.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)("span", { className: "sup-serial-chip__moves", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
-                IconButton,
-                {
-                  size: "sm",
-                  icon: "chevronLeft",
-                  className: "sup-serial-chip__btn",
-                  disabled: idx === 0,
-                  label: `${uName(uname)} \u987A\u4F4D\u524D\u79FB`,
-                  onClick: () => moveItem(idx, -1)
-                }
-              ),
-              /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
-                IconButton,
-                {
-                  size: "sm",
-                  icon: "chevronRight",
-                  className: "sup-serial-chip__btn",
-                  disabled: idx === list.length - 1,
-                  label: `${uName(uname)} \u987A\u4F4D\u540E\u79FB`,
-                  onClick: () => moveItem(idx, 1)
-                }
-              )
-            ] }) : null,
-            !disabled ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
-              IconButton,
-              {
-                size: "sm",
-                icon: "x",
-                className: "sup-serial-chip__btn",
-                label: `\u79FB\u9664 ${uName(uname)}`,
-                onClick: () => removeItem(idx)
-              }
-            ) : null
-          ]
-        }
-      )
-    ] }, uname)) }) : null
+    list.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("div", { className: "sup-serial-chain", "aria-label": "\u5DF2\u9009\u5BA1\u6279\u9886\u5BFC", children: list.map((uname, idx) => /* @__PURE__ */ (0, import_jsx_runtime48.jsxs)(
+      "span",
+      {
+        className: "sup-serial-chip sup-stagger-item",
+        style: { "--sup-i": idx },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime48.jsx)("span", { className: "sup-serial-chip__name", children: uName(uname) }),
+          !disabled ? /* @__PURE__ */ (0, import_jsx_runtime48.jsx)(
+            IconButton,
+            {
+              size: "sm",
+              icon: "x",
+              className: "sup-serial-chip__btn",
+              label: `\u79FB\u9664 ${uName(uname)}`,
+              onClick: () => removeItem(idx)
+            }
+          ) : null
+        ]
+      },
+      uname
+    )) }) : null
   ] });
 }
 
@@ -95714,8 +95737,6 @@ function AttachmentPreviewModal({ attachment, onClose }) {
 var import_jsx_runtime53 = require("react/jsx-runtime");
 function TaskStageBar({ detail }) {
   if (!detail) return null;
-  const hi = detail.held_info || {};
-  const holdText = hi.display_name ? `${hi.display_name}${hi.action ? ` \xB7 ${hi.action}` : ""}` : detail.held_label || "";
   const hasPendingChange = (detail.changes || []).some((c) => c.status === "flow");
   const hasCompletionStep = (detail.steps || []).some(
     (s) => s.stage === "completion" && (s.status === "active" || s.status === "pending")
@@ -95735,25 +95756,25 @@ function TaskStageBar({ detail }) {
   const steps = [
     {
       title: "\u7ACB\u9879\u6D3E\u5355",
-      doneSub: detail.created_by ? `${uName(detail.created_by)} \u5DF2\u4E0B\u53D1` : "\u5DF2\u5B8C\u6210\u53D1\u5E03"
+      doneSub: detail.created_by ? `${uName(detail.created_by)} \u4E0B\u53D1` : "\u5DF2\u4E0B\u53D1"
     },
     {
       title: "\u6807\u51C6\u786E\u8BA4/\u53D8\u66F4",
-      currentSub: holdText || "\u6307\u6D3E\u6267\u884C\u4EBA\u4E0E\u6807\u51C6/\u53D8\u66F4\u5BA1\u6279",
-      doneSub: "\u4E3B\u529E\u5B8C\u6210\u6807\u51C6\u5DF2\u751F\u6548",
-      pendingSub: "\u5F85\u8FDB\u5165\u786E\u8BA4"
+      currentSub: hasPendingChange ? "\u53D8\u66F4\u5BA1\u6279\u4E2D" : "\u6807\u51C6\u786E\u8BA4\u4E2D",
+      doneSub: "\u6807\u51C6\u5DF2\u751F\u6548",
+      pendingSub: "\u5F85\u786E\u8BA4"
     },
     {
       title: "\u5E38\u6001\u63A8\u8FDB",
-      currentSub: detail.progress_pct != null ? `\u4E3B\u529E\u8FDB\u5EA6 ${Math.round(detail.progress_pct)}%${holdText ? ` \xB7 ${holdText}` : ""}` : holdText || "\u751F\u6548\u968F\u65F6\u53EF\u586B\u62A5\u8FDB\u5C55",
-      doneSub: "\u4E3B\u529E\u652F\u7EBF\u5DF2\u63D0\u62A5\u5B8C\u6210",
-      pendingSub: "\u751F\u6548\u540E\u968F\u65F6\u586B\u62A5"
+      currentSub: detail.progress_pct != null ? `\u8FDB\u5EA6 ${Math.round(detail.progress_pct)}%` : "\u63A8\u8FDB\u586B\u62A5\u4E2D",
+      doneSub: "\u5DF2\u62A5\u5B8C\u6210",
+      pendingSub: "\u751F\u6548\u540E\u63A8\u8FDB"
     },
     {
       title: "\u9500\u9879\u5F52\u6863",
-      currentSub: holdText || "\u56DB\u6863\u9500\u9879\u6253\u5206\u8BC4\u5B9A\u4E2D",
-      doneSub: detail.score ? `\u5DF2\u5F52\u6863 \xB7 ${detail.score}` : "\u5DF2\u529E\u7ED3\u5F52\u6863",
-      pendingSub: "\u4E3B\u529E\u5B8C\u6210\u540E\u8BC4\u5B9A"
+      currentSub: "\u5F85\u9500\u9879\u8BC4\u5B9A",
+      doneSub: detail.score ? `\u5DF2\u5F52\u6863 \xB7 ${detail.score}` : "\u5DF2\u5F52\u6863",
+      pendingSub: "\u5B8C\u6210\u540E\u8BC4\u5B9A"
     }
   ];
   return /* @__PURE__ */ (0, import_jsx_runtime53.jsx)("div", { className: "sup-stage-bar", role: "list", "aria-label": "\u5168\u751F\u547D\u5468\u671F\u6D41\u8F6C\u9636\u6BB5", "data-testid": "sup-task-stage-bar", children: steps.map((st, i) => {

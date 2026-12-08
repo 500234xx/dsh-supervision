@@ -241,6 +241,8 @@ export function TodoView({ onNavigateMReport }) {
         ackDirective,
         ackingCoopKey,
         ackCoopBranch,
+        ackingNoticeId,
+        ackNotice,
         openTask,
         openMReportEditor,
         openMReportInput,
@@ -270,7 +272,7 @@ export function TodoView({ onNavigateMReport }) {
             }
             if ((td.kind && td.kind.endsWith('_approve')) || td.kind === 'mreport_signoff') {
                 decide.push(td);
-            } else if (td.kind === 'directive') {
+            } else if (td.kind === 'directive' || td.kind === 'return_notice') {
                 ack.push(td);
             } else if (td.kind === 'report_fill' || td.kind === 'mreport_input') {
                 periodFill.push(td);
@@ -559,28 +561,30 @@ export function TodoView({ onNavigateMReport }) {
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                         <TodoGroup
-                            title="本周期应报事项（按周/月/季定时推送，填报或点无进展后自动清零）"
+                            title="本期填报"
                             items={groups.periodFill}
                             onItemClick={handleItemClick}
                         />
                         <TodoGroup
-                            title="待确认完成标准、配合知晓与承接处理"
+                            title="标准确认与配合"
                             items={groups.planOrOther}
                             onItemClick={handleItemClick}
                             onQuickCoopAck={ackCoopBranch}
                             ackingCoopKey={ackingCoopKey}
                         />
                         <TodoGroup
-                            title="待我处理"
+                            title="待我审批"
                             items={groups.decide}
                             onItemClick={handleItemClick}
                         />
                         <TodoGroup
-                            title="待签收领导要求"
+                            title="知晓提醒"
                             items={groups.ack}
                             onItemClick={handleItemClick}
                             onQuickAck={ackDirective}
                             ackingId={ackingDirectiveId}
+                            onQuickNoticeAck={ackNotice}
+                            ackingNoticeId={ackingNoticeId}
                         />
                     </div>
                 )

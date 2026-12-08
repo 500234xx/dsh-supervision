@@ -1,12 +1,12 @@
-"""0031: 督办 2.3.0 周月报跨部门合并、Word 公文母版识别套打、期次快照回滚与实际完成时间扩展。"""
+"""0032: 督办 2.3.0 周月报跨部门合并、Word 公文母版识别套打、期次快照回滚与实际完成时间扩展。"""
 
 from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0031"
-down_revision = "0030"
+revision = "0032"
+down_revision = "0031"
 branch_labels = None
 depends_on = None
 

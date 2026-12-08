@@ -13,7 +13,7 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { FREQ_OPTIONS } from '../../../lib/status.js';
-import { displayCode } from '../../../lib/helpers.js';
+import { displayCode, LINK_RELATION_LABELS } from '../../../lib/helpers.js';
 import { DateInputCn, DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
@@ -55,15 +55,20 @@ export function PlanForm({
         normalizePlanMilestones(action.milestones ?? action.prefill_milestones ?? branchLine?.milestones),
     );
     const [msAiBusy, setMsAiBusy] = useState(false);
-    const [similarCodes, setSimilarCodes] = useState(() =>
-        Array.from(new Set((initialLinks || []).map((l) => l.code).filter(Boolean))),
-    );
-    const [codeLabelMap, setCodeLabelMap] = useState(() => {
-        const m = {};
+    const [similarItems, setSimilarItems] = useState(() => {
+        const seen = new Set();
+        const out = [];
         for (const l of initialLinks || []) {
-            if (l.code) m[l.code] = displayCode(l);
+            if (l?.code && !seen.has(l.code)) {
+                seen.add(l.code);
+                out.push({
+                    code: l.code,
+                    label: displayCode(l),
+                    relation: l.relation || 'equal',
+                });
+            }
         }
-        return m;
+        return out;
     });
     const [simOpen, setSimOpen] = useState(false);
     const [saveBusy, setSaveBusy] = useState(false);
@@ -129,6 +134,11 @@ export function PlanForm({
         }
     };
 
+    const similarPayload = useMemo(
+        () => similarItems.map(({ code, relation }) => ({ code, relation: relation || 'equal' })),
+        [similarItems],
+    );
+
     const handleSaveDraft = async () => {
         setSaveBusy(true);
         try {
@@ -139,7 +149,7 @@ export function PlanForm({
                     standard: standard.trim(),
                     deadline,
                     freq,
-                    similar_codes: similarCodes,
+                    similar_codes: similarPayload,
                     milestones: buildCleanMilestones(),
                 },
             });
@@ -172,7 +182,7 @@ export function PlanForm({
                     standard: standard.trim(),
                     deadline,
                     freq,
-                    similar_codes: similarCodes,
+                    similar_codes: similarPayload,
                     milestones: buildCleanMilestones(),
                 },
             });
@@ -186,11 +196,6 @@ export function PlanForm({
             setSubmitBusy(false);
         }
     };
-
-    const shownChips = useMemo(
-        () => similarCodes.map((cd) => ({ code: cd, label: codeLabelMap[cd] || cd })),
-        [similarCodes, codeLabelMap],
-    );
 
     const anyBusy = saveBusy || submitBusy;
 
@@ -324,18 +329,18 @@ export function PlanForm({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <Button size="sm" variant="secondary" icon="link" onClick={() => setSimOpen(true)}>
-                        关联相似任务
+                        关联任务
                     </Button>
-                    {shownChips.map(({ code, label }) => (
+                    {similarItems.map(({ code, label, relation }) => (
                         <Tag
                             key={code}
                             icon="link"
                             onRemove={() => {
-                                setSimilarCodes((prev) => prev.filter((x) => x !== code));
+                                setSimilarItems((prev) => prev.filter((x) => x.code !== code));
                                 markDirty();
                             }}
                         >
-                            {label}
+                            {`${LINK_RELATION_LABELS[relation] || '等于'} · ${label}`}
                         </Tag>
                     ))}
                 </div>
@@ -366,12 +371,16 @@ export function PlanForm({
                     open={simOpen}
                     taskId={taskId}
                     deptId={action.dept_id}
-                    selectedCodes={similarCodes}
-                    onSelectCode={(cd, itemObj) => {
-                        setSimilarCodes((prev) => (prev.includes(cd) ? prev : [...prev, cd]));
-                        if (itemObj) {
-                            setCodeLabelMap((prev) => ({ ...prev, [cd]: displayCode(itemObj) }));
-                        }
+                    selectedCodes={similarItems.map((x) => x.code)}
+                    onSelectCode={(cd, itemObj, relation = 'equal') => {
+                        setSimilarItems((prev) => {
+                            const nextLabel = (itemObj && displayCode(itemObj)) || cd;
+                            const exists = prev.some((x) => x.code === cd);
+                            if (exists) {
+                                return prev.map((x) => (x.code === cd ? { ...x, relation, label: nextLabel } : x));
+                            }
+                            return [...prev, { code: cd, label: nextLabel, relation }];
+                        });
                         markDirty();
                     }}
                     onClose={() => setSimOpen(false)}

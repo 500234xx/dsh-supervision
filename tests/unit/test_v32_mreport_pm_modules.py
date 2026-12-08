@@ -1,5 +1,5 @@
-"""重点工作督办 v2.4.0（Migration 0032）周月报治理模块全量契约单元测试：
-1. Alembic 0031 -> 0032 -> 0031 -> 0032 幂等升降级循环（覆盖全部 4 组表/列/索引演进）；
+"""重点工作督办 v2.4.0（Migration 0033）周月报治理模块全量契约单元测试：
+1. Alembic 0032 -> 0033 -> 0032 -> 0033 幂等升降级循环（覆盖全部 4 组表/列/索引演进）；
 2. P0-1 & P0-2：周月报回写台账 sup_branch_events(mreport_sync) 审计轨迹、完成词与在办状态不一致提醒（mreport_sync_hint & status_mismatch_hints）、配合支线 coop_note 优先带入；
 3. P0-3：全公司只读监督视野（sup_members.company_readonly_view 显式开关，严防 principal 越权）与周月报部门主任审签关（pending_head / submit_review / return_draft / approve_signoff 及默认关闭兼容）；
 4. P0-4：部门内周月报向经办人一键征集素材（自动发现经办人 -> 回传进展与计划 -> AI 汇编注入 -> 一键采纳入稿递增版本）；
@@ -79,10 +79,15 @@ def _make_v32_engine(*, run_0032: bool = True):
     def _reg_funcs(dbapi_conn, _rec):
         dbapi_conn.create_function("now", 0, lambda: "2026-12-08T10:00:00+08:00")
 
-    mig_0031 = _load_migration_module("0031", "mig_0031_for_v32")
-    mig_0032 = _load_migration_module("0032", "mig_0032_for_v32")
+    mig_0031 = _load_migration_module("0031", "mig_0031_for_v33")
+    mig_0032 = _load_migration_module("0032", "mig_0032_for_v33")
+    mig_0033 = _load_migration_module("0033", "mig_0033_for_v33")
+    assert mig_0031.revision == "0031"
+    assert mig_0031.down_revision == "0030"
     assert mig_0032.revision == "0032"
     assert mig_0032.down_revision == "0031"
+    assert mig_0033.revision == "0033"
+    assert mig_0033.down_revision == "0032"
 
     with eng.begin() as conn:
         conn.connection.executescript(
@@ -305,8 +310,9 @@ def _make_v32_engine(*, run_0032: bool = True):
         ctx = MigrationContext.configure(conn)
         with Operations.context(ctx):
             mig_0031.upgrade()
+            mig_0032.upgrade()
             if run_0032:
-                mig_0032.upgrade()
+                mig_0033.upgrade()
 
     with patch.object(categories, "engine", eng):
         categories._seed_presets()
@@ -396,7 +402,7 @@ def _browser_headers(username: str, *, origin_override: str | None = None) -> di
 
 def test_v32_alembic_0031_to_0032_idempotent_upgrade_and_downgrade_cycle():
     eng = _make_v32_engine(run_0032=False)
-    mig_0032 = _load_migration_module("0032", "mig_0032_cycle")
+    mig_0032 = _load_migration_module("0033", "mig_0033_cycle")
 
     with eng.begin() as conn:
         ctx = MigrationContext.configure(conn)

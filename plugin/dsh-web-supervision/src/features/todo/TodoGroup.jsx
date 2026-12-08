@@ -16,14 +16,25 @@ function describeTodoMeta(item) {
     } else if (item.kind === 'coop_ack') {
         parts.push({ text: '配合事项待知晓' });
     } else if (item.kind === 'branch_plan') {
-        parts.push({ text: item.deadline ? `确认完成标准 · 时限 ${item.deadline}` : '确认完成标准' });
+        if (item.is_returned) {
+            parts.push({ tone: 'danger', text: '标准退回重提' });
+        } else {
+            parts.push({ text: item.deadline ? `确认完成标准 · 时限 ${item.deadline}` : '确认完成标准' });
+        }
     } else if (item.kind === 'branch_returned') {
         parts.push({
             tone: 'danger',
-            text: item.bounced_by ? `${uName(item.bounced_by)}退回督办专责重派` : '部门退回督办专责重派',
+            text: item.bounced_by ? `${uName(item.bounced_by)}退回重派` : '错派退回重派',
+        });
+    } else if (item.kind === 'return_notice') {
+        parts.push({
+            tone: 'danger',
+            text: `${item.ref_stage_label || '任务退回'} · ${item.actor_name || uName(item.actor)}`,
         });
     } else if (item.kind === 'report_fill') {
-        if (item.periods_count > 1) {
+        if (item.is_returned) {
+            parts.push({ tone: 'danger', text: '退回整改重提' });
+        } else if (item.periods_count > 1) {
             parts.push({
                 tone: item.late ? 'danger' : 'warn',
                 text: item.late_count > 0 ? `累计待报 ${item.periods_count} 期（逾期 ${item.late_count} 期）` : `累计待报 ${item.periods_count} 期`,
@@ -62,9 +73,10 @@ function actionLabelFor(item) {
     if (item.kind && item.kind.endsWith('_approve')) return '签批';
     if (item.kind === 'branch_assign') return '指派';
     if (item.kind === 'coop_ack') return '已知晓';
-    if (item.kind === 'branch_plan') return '确认完成标准';
-    if (item.kind === 'branch_returned') return '改派部门';
-    if (item.kind === 'report_fill') return '填报进展';
+    if (item.kind === 'branch_plan') return item.is_returned ? '修改重提' : '确认标准';
+    if (item.kind === 'branch_returned') return '改派';
+    if (item.kind === 'return_notice') return '知晓';
+    if (item.kind === 'report_fill') return item.is_returned ? '整改重提' : '填报';
     if (item.kind === 'mr_urge') return '去编写';
     if (item.kind === 'mreport_signoff') return '去审签';
     if (item.kind === 'mreport_input') return '填报素材';
@@ -80,6 +92,8 @@ export function TodoGroup({
     ackingId,
     onQuickCoopAck,
     ackingCoopKey,
+    onQuickNoticeAck,
+    ackingNoticeId,
 }) {
     if (!items || items.length === 0) return null;
 
@@ -94,7 +108,7 @@ export function TodoGroup({
             <div className="sup-todo-list">
                 {items.map((item, idx) => {
                     const meta = describeTodoMeta(item);
-                    const key = `${item.kind}-${item.task_id || item.mreport_id || 'mr'}-${item.step_id || item.report_id || item.directive_id || item.input_id || item.dept_id || idx}`;
+                    const key = `${item.kind}-${item.notice_id || item.task_id || item.mreport_id || 'mr'}-${item.step_id || item.report_id || item.directive_id || item.input_id || item.dept_id || idx}`;
                     const mainTitle =
                         item.kind === 'mr_urge'
                             ? `${item.dept_name || ''} ${item.month || ''} 工作汇报待提交`
@@ -111,7 +125,7 @@ export function TodoGroup({
                             style={{ '--sup-i': idx }}
                             role="button"
                             tabIndex={0}
-                            data-testid={`sup-todo-row-${item.task_id || item.mreport_id || item.input_id || idx}`}
+                            data-testid={`sup-todo-row-${item.task_id || item.mreport_id || item.input_id || item.notice_id || idx}`}
                             onClick={() => onItemClick(item)}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') onItemClick(item);
@@ -137,9 +151,9 @@ export function TodoGroup({
                                         最新要求：{item.text}
                                     </div>
                                 ) : null}
-                                {item.kind === 'branch_returned' && item.bounced_comment ? (
-                                    <div className="q-subtle" style={{ marginTop: 4 }}>
-                                        退回原因：{item.bounced_comment}
+                                {(item.kind === 'return_notice' || item.kind === 'branch_returned' || item.is_returned) && (item.comment || item.bounced_comment) ? (
+                                    <div className="q-subtle" style={{ marginTop: 4, color: 'var(--q-danger)' }}>
+                                        退回意见：{item.comment || item.bounced_comment}
                                     </div>
                                 ) : null}
                             </div>
@@ -159,6 +173,25 @@ export function TodoGroup({
                                             busy={ackingId === item.directive_id}
                                             data-testid={`sup-ack-${item.directive_id}`}
                                             onClick={() => onQuickAck(item.directive_id)}
+                                        >
+                                            知晓
+                                        </Button>
+                                    </div>
+                                ) : item.kind === 'return_notice' && onQuickNoticeAck ? (
+                                    <div style={{ display: 'flex', gap: 8 }}>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => onItemClick(item)}
+                                        >
+                                            查看
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            busy={ackingNoticeId === item.notice_id}
+                                            data-testid={`sup-notice-ack-${item.notice_id}`}
+                                            onClick={() => onQuickNoticeAck(item.notice_id)}
                                         >
                                             知晓
                                         </Button>

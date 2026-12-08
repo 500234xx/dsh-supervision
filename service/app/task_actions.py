@@ -871,6 +871,7 @@ def build_my_actions(
     directives_out: list[dict],
     *,
     leader_reports_out: list[dict] | None = None,
+    notices_out: list[dict] | None = None,
     caller: str,
     dept_roles_me: set[int],
     member_depts: set[int],
@@ -1273,15 +1274,27 @@ def build_my_actions(
         ch_obj = change_by_id.get(st.get("report_id")) if stg == "change" else None
         as_obj = assess_by_id.get(st.get("report_id")) if stg == "assess" else None
 
-        # 向任务下达领导透出前序牵头领导（分管领导）签署的把关汇报意见
+        # 向任务下达领导透出前序牵头领导（分管领导）签署的把关汇报意见，以及同层已签销项会签领导评定意见
         leader_endorsements: list[dict] = []
         if st.get("role") in ("issue_leader", "principal"):
             seen_endorsers: set[tuple[str, str]] = set()
             for s_prev in steps_out:
-                if s_prev.get("status") != "approved" or s_prev.get("role") != "lead_leader":
+                if s_prev.get("status") != "approved":
+                    continue
+                is_prev_lead = s_prev.get("role") == "lead_leader"
+                is_peer_comp = bool(
+                    stg == "completion"
+                    and s_prev.get("stage") == "completion"
+                    and s_prev.get("round") == st.get("round")
+                    and s_prev.get("role") == st.get("role")
+                    and s_prev.get("id") != st.get("id")
+                )
+                if not is_prev_lead and not is_peer_comp:
                     continue
                 same_ctx = False
-                if stg in ("report", "change", "assess"):
+                if is_peer_comp:
+                    same_ctx = True
+                elif stg in ("report", "change", "assess"):
                     same_ctx = (
                         s_prev.get("stage") == stg
                         and s_prev.get("report_id") == st.get("report_id")
@@ -1293,7 +1306,18 @@ def build_my_actions(
                 if not same_ctx:
                     continue
                 ap_u = str(s_prev.get("approver") or "")
-                cm_txt = str(s_prev.get("comment") or "").strip() or "核实同意，呈报任务下达领导审定"
+                raw_cm = str(s_prev.get("comment") or "").strip()
+                if is_peer_comp:
+                    sc_txt = str(s_prev.get("score") or "").strip()
+                    cm_txt = (
+                        f"同层会签已评定「{sc_txt}」" + (f"：{raw_cm}" if raw_cm else "")
+                        if sc_txt
+                        else (raw_cm or "同层会签已同意")
+                    )
+                    dept_lbl = "同层会签"
+                else:
+                    cm_txt = raw_cm or "核实同意，呈报任务下达领导审定"
+                    dept_lbl = s_prev.get("dept_name") or "整单牵头"
                 key_pair = (ap_u, cm_txt)
                 if ap_u and key_pair not in seen_endorsers:
                     seen_endorsers.add(key_pair)
@@ -1301,7 +1325,7 @@ def build_my_actions(
                         {
                             "approver": ap_u,
                             "approver_name": rnames.get(ap_u, ap_u),
-                            "dept_name": s_prev.get("dept_name") or "整单牵头",
+                            "dept_name": dept_lbl,
                             "comment": cm_txt,
                             "acted_at": str(s_prev.get("acted_at") or ""),
                         }
@@ -1418,7 +1442,7 @@ def build_my_actions(
                 )
             )
 
-    # 4. 领导最新要求待本人知晓（ack_directive）
+    # 5. 领导最新要求待本人知晓（ack_directive）
     for d in directives_out:
         if d.get("my_unacked"):
             author_u = d.get("author") or ""
@@ -1433,6 +1457,29 @@ def build_my_actions(
                     directive_created_at=str(d.get("created_at") or ""),
                 )
             )
+
+    # 6. 任务退回知晓提醒（ack_return_notice：部门负责人/管理员、牵头领导、督办专责）
+    for nt in notices_out or []:
+        if nt.get("acked_at"):
+            continue
+        act_u = str(nt.get("actor") or "")
+        actions.append(
+            _base_item(
+                "ack_return_notice",
+                notice_id=nt["id"],
+                dept_id=nt.get("dept_id"),
+                dept_name=nt.get("dept_name") or "",
+                ref_stage=nt.get("ref_stage") or "",
+                ref_stage_label=nt.get("ref_stage_label") or "任务退回",
+                bounced_comment=nt.get("comment") or "",
+                bounced_by=act_u,
+                bounced_at=str(nt.get("created_at") or ""),
+                notice_actor=act_u,
+                notice_actor_name=nt.get("actor_name") or rnames.get(act_u, act_u),
+                notice_comment=nt.get("comment") or "",
+                notice_created_at=str(nt.get("created_at") or ""),
+            )
+        )
 
     actions.sort(key=lambda a: 1 if a.get("is_proxy") else 0)
     return actions

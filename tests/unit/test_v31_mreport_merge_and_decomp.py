@@ -1,4 +1,4 @@
-"""重点工作督办 v2.3.0（Migration 0031）全量契约单元测试：
+"""重点工作督办 v2.3.0（Migration 0032）全量契约单元测试：
 T1. 跨部门周月报合并预览、合并执行、台账支线同步、合并总表 Excel 与全部门公文 Word .zip 导出及写操作权限/同源护栏；
 T2. 期次快照自动留存（submit / merge / reject / rollback）、已合并部门退回触发 merged_stale 旧总表失效提示及一键回滚；
 T3. 公文 Word 母版（.docx）上传、规则嗅探 + LLM 原文防幻觉识别与 Fail-Loud、固定值 30 磅行距及四级公文字体套打、线下编辑 Word 回收回填；
@@ -65,19 +65,19 @@ from app import (
 
 def _find_0031_migration_path() -> Path:
     versions_dir = SERVICE_DIR / "alembic" / "versions"
-    matches = sorted(versions_dir.glob("0031_*.py"))
-    assert matches, "缺少 Alembic 0031 迁移脚本 (service/alembic/versions/0031_*.py)"
+    matches = sorted(versions_dir.glob("0032_*.py"))
+    assert matches, "缺少 Alembic 0032 迁移脚本 (service/alembic/versions/0032_*.py)"
     return matches[0]
 
 
 def _run_0031_upgrade(conn) -> object:
     mig_path = _find_0031_migration_path()
-    spec = importlib.util.spec_from_file_location("mig_0031_v31", mig_path)
+    spec = importlib.util.spec_from_file_location("mig_0032_v32", mig_path)
     assert spec is not None and spec.loader is not None
     mig_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mig_mod)
-    assert mig_mod.revision == "0031"
-    assert mig_mod.down_revision == "0030"
+    assert mig_mod.revision == "0032"
+    assert mig_mod.down_revision == "0031"
     ctx = MigrationContext.configure(conn)
     with Operations.context(ctx):
         mig_mod.upgrade()

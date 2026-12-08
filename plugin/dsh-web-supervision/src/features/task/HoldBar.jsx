@@ -10,17 +10,16 @@ export function HoldBar({ detail }) {
     const coopLag = detail.coop_lag_depts || [];
 
     return (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 'var(--q-fs-body-sm)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 'var(--q-fs-body-sm)' }}>
             <StatusDot tone={stMeta.tone} label={stMeta.label} />
             {hi.display_name ? (
                 <>
                     <span className="q-sep">·</span>
                     <span style={{ color: hi.is_me ? 'var(--q-brand-text)' : 'var(--q-text-2)', fontWeight: hi.is_me ? 600 : 400 }}>
-                        当前责任：{hi.display_name}
-                        {hi.role_label ? `（${hi.role_label}）` : ''}
+                        {hi.display_name}
                         {hi.action ? ` · ${hi.action}` : ''}
                     </span>
-                    {hi.is_me ? <Tag>轮到您处理</Tag> : null}
+                    {hi.is_me ? <Tag>待您处理</Tag> : null}
                 </>
             ) : detail.held_label ? (
                 <>

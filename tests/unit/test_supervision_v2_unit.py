@@ -299,6 +299,7 @@ def test_plugin_package_json_business_app_contract():
     assert "q-subtle q-mono" in import_jsx
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
+    assert tgz_files[0].name == f"dsh-web-supervision-{pkg['version']}.tgz"
     assert tgz_files[0].name == "dsh-web-supervision-2.4.0.tgz"
 
 

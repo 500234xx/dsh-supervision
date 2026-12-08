@@ -73,7 +73,8 @@ export function ReportForm({
     const toast = useToast();
     const today = todayIsoCn();
     const showPct = catFields?.progress_pct !== false;
-    const firstLinkedWithNote = linkedTasks.find((l) => l.latest?.progress_note);
+    const equalLinkedTasks = (linkedTasks || []).filter((l) => (l.relation || 'equal') === 'equal');
+    const firstLinkedWithNote = (linkedTasks || []).find((l) => l.latest?.progress_note);
     const noProgressLabel = NO_PROGRESS_BY_FREQ[action.freq] || '本周无进展';
     const isDraftRestored = Boolean(
         action.draft_restored || branchLine?.draft_restored || branchLine?.saved_draft,
@@ -311,16 +312,12 @@ export function ReportForm({
             ) : null}
 
             {action.is_proxy ? (
-                <InlineNotice tone="default" title={`当前为部门代办填报${action.executor_name ? `（原执行人：${action.executor_name}）` : ''}`}>
-                    代填提交后将按正常流程呈送本部门负责人与分管领导签批（点「{noProgressLabel}」免推免审）。
-                </InlineNotice>
+                <InlineNotice tone="default" title={`部门代办${action.executor_name ? `（原执行人：${action.executor_name}）` : ''}`} />
             ) : action.period_satisfied ? (
-                <InlineNotice tone="brand" title="本周期已履约">
-                    本周期已履约，可继续补充最新进展或提报已完成。
-                </InlineNotice>
+                <InlineNotice tone="brand" title="本期已填报，可补充最新进展或提报完成" />
             ) : action.periods_count > 1 ? (
                 <div className="q-subtle">
-                    当前支线共有 {action.periods_count} 期未交填报单，本次提交最早待报期次（截止 {action.open_reports?.[0]?.period_end || '—'}）。
+                    {`待报 ${action.periods_count} 期，本次提交最早待报期（截止 ${action.open_reports?.[0]?.period_end || '—'}）`}
                 </div>
             ) : null}
 
@@ -341,7 +338,7 @@ export function ReportForm({
                     />
                 </Field>
                 {showPct ? (
-                    <Field label="形象进度（每 5% 递增点选）">
+                    <Field label="形象进度">
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             <Combobox
                                 value={progressPct}
@@ -385,11 +382,7 @@ export function ReportForm({
                 </Field>
             </div>
 
-            <Field
-                label="最新工作进展与完成情况"
-                required
-                hint="可先输入关键事实要点，点击右侧「智能润色」生成规范汇报；若本周期暂无新进展可直接点底部「本周无进展」"
-            >
+            <Field label="本期进展" required>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                     {priorReport?.progress_note ? (
                         <Button
@@ -412,7 +405,7 @@ export function ReportForm({
                             }}
                             data-testid="sup-report-fill-prior"
                         >
-                            带入上期填报
+                            带入上期
                         </Button>
                     ) : null}
                     {firstLinkedWithNote ? (
@@ -437,7 +430,7 @@ export function ReportForm({
                             }}
                             data-testid="sup-report-fill-linked"
                         >
-                            带入关联任务进展
+                            带入关联进展
                         </Button>
                     ) : null}
                     <Button
@@ -452,13 +445,13 @@ export function ReportForm({
                     </Button>
                 </div>
                 <Textarea
-                    rows={4}
+                    rows={3}
                     value={progressNote}
                     onChange={(e) => {
                         setProgressNote(e.target.value);
                         markDirty();
                     }}
-                    placeholder="请如实填写完成的节点工作、量化数据及交付成果…"
+                    placeholder="填写本期关键进展、数据及成果…"
                     data-testid="sup-report-note"
                 />
             </Field>
@@ -467,7 +460,7 @@ export function ReportForm({
                 <PolishDiffView
                     originalText={aiDiff.originalText}
                     suggestedText={aiDiff.suggestedText}
-                    title="智能润色对比预览"
+                    title="智能润色对比"
                     onAdopt={handleAdoptAi}
                     onDiscard={() => setAiDiff(null)}
                 />
@@ -511,7 +504,7 @@ export function ReportForm({
             ) : null}
 
             <CollapseBox open={reportStatus === '延期'} testId="sup-report-delay-collapse">
-                <Field label="延期情况与追赶措施" required>
+                <Field label="延期说明与整改节点" required>
                     <Textarea
                         rows={2}
                         value={delayNote}
@@ -519,15 +512,14 @@ export function ReportForm({
                             setDelayNote(e.target.value);
                             markDirty();
                         }}
-                        placeholder="请说明延期客观原因及下一步整改节点…"
+                        placeholder="说明延期原因及追赶节点…"
                         data-testid="sup-report-delay"
                     />
                 </Field>
             </CollapseBox>
 
             <FileDropzone
-                label="上传佐证材料（可选）"
-                hint="支持 PDF、图片、文本文档或 Office 附件"
+                label="佐证材料（可选）"
                 multiple
                 onFiles={handleFiles}
                 testId="sup-report-files"
@@ -587,13 +579,13 @@ export function ReportForm({
                         <span>已线下汇报领导</span>
                     </div>
 
-                    {linkedTasks.length > 0 ? (
+                    {equalLinkedTasks.length > 0 ? (
                         <div
                             className="sup-switch-label"
                             onClick={() => setSyncLinked((prev) => !prev)}
                         >
-                            <Switch checked={syncLinked} onChange={setSyncLinked} label="同步更新关联任务" testId="sup-report-sync" />
-                            <span>{`同步更新已关联任务（${linkedTasks.length} 项）`}</span>
+                            <Switch checked={syncLinked} onChange={setSyncLinked} label="同步更新等价关联任务" testId="sup-report-sync" />
+                            <span>{`同步更新等价任务（${equalLinkedTasks.length} 项）`}</span>
                         </div>
                     ) : null}
                 </div>
@@ -608,7 +600,7 @@ export function ReportForm({
                         onClick={handleNoProgressSubmit}
                         data-testid="sup-report-no-progress"
                     >
-                        {`${noProgressLabel}（免推免审）`}
+                        {noProgressLabel}
                     </Button>
                     <Button
                         type="submit"
@@ -617,7 +609,7 @@ export function ReportForm({
                         disabled={noProgBusy}
                         data-testid="sup-report-submit"
                     >
-                        提交进展填报
+                        提交进展
                     </Button>
                 </div>
             </div>

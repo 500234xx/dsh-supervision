@@ -323,22 +323,19 @@ function BranchCard({
                 </InlineNotice>
             ) : null}
 
-            {/* 次要节点责任人与频率后置 */}
+            {/* 精简核心责任人行（次要元数据如部门负责人按需展开历次记录查看，减少首屏噪音） */}
             <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                 <span className="sup-meta-seg">执行人：{branch.executor ? uName(branch.executor) : '待指派'}</span>
-                {catFields?.dept_head !== false && branch.dept_head ? (
-                    <span className="sup-meta-seg">负责人：{uName(branch.dept_head)}</span>
-                ) : null}
-                {branch.dept_admin ? (
-                    <span className="sup-meta-seg">管理员：{uName(branch.dept_admin)}</span>
-                ) : null}
                 {catFields?.lead_leader !== false && (branch.lead_leaders || []).length > 0 ? (
-                    <span className="sup-meta-seg">分管领导：{uSerialNames(branch.lead_leaders)}</span>
+                    <span className="sup-meta-seg">牵头领导：{uSerialNames(branch.lead_leaders)}</span>
                 ) : null}
                 {branch.deadline ? (
                     <span className="sup-meta-seg q-mono">时限 {branch.deadline}</span>
                 ) : null}
                 <span className="sup-meta-seg">{FREQ_LABELS[branch.freq] || '按周'}反馈</span>
+                {showHistory && catFields?.dept_head !== false && branch.dept_head ? (
+                    <span className="sup-meta-seg">部门负责人：{uName(branch.dept_head)}</span>
+                ) : null}
             </div>
 
             {canViewQc && latestRep?.check?.has_issue ? (
