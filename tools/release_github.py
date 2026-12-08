@@ -84,24 +84,24 @@ def build_release_notes(
     version: str,
     release_date: str,
     changelog_body: str,
-    assets: list[Path],
+    assets: list[tuple[Path, str]],
 ) -> str:
     header = f"重点工作督办（`dsh-web-supervision` V3 全栈一体包）**v{version}**"
     if release_date:
         header += f"（发布日期：{release_date}）"
 
     asset_rows = []
-    for asset in assets:
+    for asset, desc in assets:
         if asset.name == "SHA256SUMS.txt":
             continue
         size_kb = asset.stat().st_size / 1024.0
         size_str = f"{size_kb / 1024.0:.2f} MB" if size_kb >= 1024 else f"{size_kb:.1f} KB"
-        asset_rows.append(f"| `{asset.name}` | {size_str} | `{_sha256(asset)}` |")
+        asset_rows.append(f"| `{asset.name}` | {desc} | {size_str} | `{_sha256(asset)}` |")
 
     table = "\n".join(
         [
-            "| 成品附件 | 体积 | SHA-256 校验摘要 |",
-            "| --- | --- | --- |",
+            "| 成品附件（ASCII 下载名） | 内容说明 | 体积 | SHA-256 校验摘要 |",
+            "| --- | --- | --- | --- |",
             *asset_rows,
         ]
     )
@@ -183,10 +183,21 @@ def main(argv: list[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="dsh_sup_rel_") as tmp_dir:
         tmp_path = Path(tmp_dir)
+        # GitHub Release 上传接口会剥离非 ASCII 文件名；Word 手册统一复制为唯一 ASCII 附件名并附中文显示标签
+        staged_manual = tmp_path / f"dsh-web-supervision-{version}-manual.docx"
+        staged_quick = tmp_path / f"dsh-web-supervision-{version}-quickstart.docx"
+        shutil.copy2(manual_docx, staged_manual)
+        shutil.copy2(quickstart_docx, staged_quick)
+
+        staged_assets: list[tuple[Path, str]] = [
+            (bundle_tgz, "DSH V3 全栈一体包（/ops 一键导入）"),
+            (staged_manual, "《重点工作督办 · 系统功能与操作说明书》Word 图文版"),
+            (staged_quick, "《重点工作督办 · 分角色快速上手指南》Word 速查版"),
+        ]
         sums_path = tmp_path / "SHA256SUMS.txt"
-        sums_lines = [f"{_sha256(p)}  {p.name}" for p in required_assets]
+        sums_lines = [f"{_sha256(p)}  {p.name}" for p, _ in staged_assets]
         sums_path.write_text("\n".join(sums_lines) + "\n", encoding="utf-8")
-        all_assets = [*required_assets, sums_path]
+        all_assets: list[tuple[Path, str]] = [*staged_assets, (sums_path, "SHA-256 完整性校验清单")]
         notes = build_release_notes(version, release_date, changelog_body, all_assets)
 
         if args.dry_run:
@@ -254,15 +265,16 @@ def main(argv: list[str] | None = None) -> int:
             _run(create_cmd)
             time.sleep(2)
 
-        for asset in all_assets:
+        for asset, label in all_assets:
+            upload_spec = f"{asset}#{label}" if asset.name.endswith(".docx") else str(asset)
             for attempt in range(1, 4):
                 res = _run(
-                    ["gh", "release", "upload", tag_name, str(asset), "--clobber"],
+                    ["gh", "release", "upload", tag_name, upload_spec, "--clobber"],
                     check=False,
                     capture=True,
                 )
                 if res.returncode == 0:
-                    print(f"[release] 已上传附件: {asset.name}")
+                    print(f"[release] 已上传附件: {asset.name}（{label}）")
                     break
                 if attempt == 3:
                     raise RuntimeError(f"上传附件 {asset.name} 失败: {res.stderr.strip() or res.stdout.strip()}")
