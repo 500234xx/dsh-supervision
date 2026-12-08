@@ -64,6 +64,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 | `python3 tools/pack_all_in_one.py` | 自动构建前端 `lib/client.js` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.1.tgz` |
 | `python3 tools/build_manual.py` | 重建《重点工作督办 · 系统功能与操作说明书》配套 Word 文档 [docs/督办操作手册.docx](docs/督办操作手册.docx) |
 | `python3 tools/build_quickstart.py` | 基于 [service/app/help_kb.py](service/app/help_kb.py) 同源重建 [docs/督办分角色快速上手指南.md](docs/督办分角色快速上手指南.md) 与 `.docx` |
+| `python3 tools/release_github.py` | 一键严格门禁校验、算 `SHA256SUMS.txt`、打 `v<版本>` 标签并发布带 `.tgz` 与 `.docx` 附件的 GitHub Release（支持 `--dry-run` / `--bump`） |
 
 ## 仍未验证与待联调清单（Honest Unverified Ledger）
 
@@ -75,6 +76,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 ## 文档导航（唯一事实源）
 
 - [docs/scenario-overview.md](docs/scenario-overview.md) — **重点工作督办（v2.2.1）业务场景全景与实际落地详述（含 9 张纯业务界面实测截图，推荐首读）**
+- [CHANGELOG.md](CHANGELOG.md) — **标准版本变更账本（Keep a Changelog · SemVer）**
 - [AGENTS.md](AGENTS.md) — 场景挂载契约、跨仓边界与工程工作流铁律
 - [docs/specs/supervision.md](docs/specs/supervision.md) — 重点工作督办权威行为规格（唯一业务规则契约主页）
 - [docs/architecture.md](docs/architecture.md) — 业务 / 应用 / 数据 / 技术 / 调用时序五维架构视图

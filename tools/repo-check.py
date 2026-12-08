@@ -93,7 +93,7 @@ def _rel(path: Path, root: Path) -> str:
 
 def iter_markdown_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    for name in ("AGENTS.md", "README.md"):
+    for name in ("AGENTS.md", "README.md", "CHANGELOG.md"):
         cand = root / name
         if cand.is_file():
             files.append(cand)
@@ -252,6 +252,14 @@ def check_r5_single_tgz_and_pcheck(root: Path) -> list[str]:
                 content = p.read_text(encoding="utf-8")
                 if re.search(r"https?://(?!localhost|127\.0\.0\.1)", content):
                     errors.append(f"{_rel(p, root)}: P-CHECK-5 前端源码禁止硬编码公网 URL")
+
+    changelog_path = root / "CHANGELOG.md"
+    if not changelog_path.is_file():
+        errors.append("CHANGELOG.md: 根目录缺少版本更新日志文件")
+    elif ver:
+        ch_text = changelog_path.read_text(encoding="utf-8")
+        if not re.search(rf"^##\s+\[{re.escape(ver)}\]", ch_text, re.MULTILINE):
+            errors.append(f"CHANGELOG.md: 缺少当前版本 `## [{ver}]` 更新说明章节")
     return errors
 
 

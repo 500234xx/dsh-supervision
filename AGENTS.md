@@ -27,6 +27,7 @@
 - 日常快检门禁（必跑）：`python3 tools/verify.py fast`（CI 开启 `--strict`）
 - 仓内文档与合规防漂移巡检：`python3 tools/repo-check.py`（加 `--strict` 严检 `.docx` 同步）
 - 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.1.tgz`）
+- 一键规范发版（Tag + Release + 成品附件 + SHA256）：`python3 tools/release_github.py`（支持 `--dry-run` 预演与 `--bump X.Y.Z` 升版）
 - 本机叠加底座起栈（含 `mock-isc` / `mock-llm`）：
   `SCENARIO_DIR=$(pwd) docker compose --profile dev-mock -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build`
 - 停止释放资源（保留数据卷）：同上将 `up -d --build` 换为 `stop`，并 `docker ps -q --filter name=dsh-web | xargs -r docker stop`
@@ -35,8 +36,9 @@
 ## 文档唯一事实索引
 
 - **场景全景与当前实际落地详述**：[docs/scenario-overview.md](docs/scenario-overview.md)
+- **版本更新日志**：[CHANGELOG.md](CHANGELOG.md)
 - **权威业务规格**：[docs/specs/supervision.md](docs/specs/supervision.md)
 - **五维架构与模块图谱**：[docs/architecture.md](docs/architecture.md)
 - **系统功能与操作说明书**：[docs/manual.md](docs/manual.md)（[docs/督办操作手册.docx](docs/督办操作手册.docx)）
 - **分角色快速上手指南**：[docs/督办分角色快速上手指南.md](docs/督办分角色快速上手指南.md)（[docs/督办分角色快速上手指南.docx](docs/督办分角色快速上手指南.docx)）
-- **演示栈初始化、门禁与手册构建脚本**：`tools/`（`verify.py` / `repo-check.py` / `ui-lint.mjs` / `_demo_common.py` / `demo-isc-sync.py` / `demo-org-setup.py` / `demo-toolbox-publish.py` / `demo-declare.py` / `demo-seed.py` / `build_manual.py` / `build_quickstart.py`）
+- **演示栈初始化、门禁、发版与手册构建脚本**：`tools/`（`verify.py` / `repo-check.py` / `ui-lint.mjs` / `release_github.py` / `pack_all_in_one.py` / `_demo_common.py` / `demo-isc-sync.py` / `demo-org-setup.py` / `demo-toolbox-publish.py` / `demo-declare.py` / `demo-seed.py` / `build_manual.py` / `build_quickstart.py`）
