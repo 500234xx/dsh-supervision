@@ -1578,7 +1578,6 @@ async def sup_cockpit_qa(request: Request):
                 ensure_ascii=False,
             ),
             expect_type=dict,
-            timeout=60,
         )
     except LLMServiceError as exc:
         return JSONResponse(

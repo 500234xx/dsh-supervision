@@ -71,29 +71,62 @@ def _is_reasoning_effort_unsupported(resp: httpx.Response) -> bool:
     )
 
 
+def _resolve_llm_timeout(timeout: float | None) -> httpx.Timeout | float:
+    """解析大模型请求超时：默认不设读取超时上限，仅在显式传参或配置 DSH_LLM_TIMEOUT (>0) 时启用。"""
+    if timeout is not None and timeout > 0:
+        return float(timeout)
+    raw = (os.environ.get("DSH_LLM_TIMEOUT") or "").strip()
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    return httpx.Timeout(connect=30.0, read=None, write=60.0, pool=30.0)
+
+
+def _resolve_llm_max_tokens(max_tokens: int | None) -> int | None:
+    """解析大模型输出上限：默认不人工截断（不传 max_tokens），仅在显式传参或配置 DSH_LLM_MAX_TOKENS (>0) 时传递。"""
+    if max_tokens is not None and max_tokens > 0:
+        return int(max_tokens)
+    raw = (os.environ.get("DSH_LLM_MAX_TOKENS") or "").strip()
+    if raw:
+        try:
+            val = int(raw)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    return None
+
+
 def call_gateway_text(
     system_prompt: str,
     user_prompt: str,
     *,
-    timeout: int = 60,
-    max_tokens: int = 4096,
+    timeout: float | None = None,
+    max_tokens: int | None = None,
     temperature: float = 0.1,
     reasoning_effort: str | None = "minimal",
 ) -> str:
-    """调用底座模型网关获取文本回复；超时或异常直接抛 LLMServiceError。"""
+    """调用底座模型网关获取文本回复；异常直接抛 LLMServiceError。"""
     gw_url, gw_key, models = _gateway_candidates()
+    eff_timeout = _resolve_llm_timeout(timeout)
+    eff_max_tokens = _resolve_llm_max_tokens(max_tokens)
     last_err: LLMServiceError | None = None
 
     for model in models:
-        base_json = {
+        base_json: dict = {
             "model": model,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": temperature,
-            "max_tokens": max_tokens,
         }
+        if eff_max_tokens is not None:
+            base_json["max_tokens"] = eff_max_tokens
         req_json = (
             {**base_json, "reasoning_effort": reasoning_effort}
             if reasoning_effort
@@ -104,18 +137,19 @@ def call_gateway_text(
                 f"{gw_url}/chat/completions",
                 headers={"authorization": f"Bearer {gw_key}"},
                 json=req_json,
-                timeout=timeout,
+                timeout=eff_timeout,
             )
             if reasoning_effort and _is_reasoning_effort_unsupported(r):
                 r = httpx.post(
                     f"{gw_url}/chat/completions",
                     headers={"authorization": f"Bearer {gw_key}"},
                     json=base_json,
-                    timeout=timeout,
+                    timeout=eff_timeout,
                 )
         except httpx.TimeoutException as exc:
+            timeout_hint = f"（>{int(eff_timeout)}s）" if isinstance(eff_timeout, (int, float)) else ""
             raise LLMServiceError(
-                f"大模型推理响应超时（>{timeout}s），请点击「重试」再次发起。",
+                f"大模型推理响应超时{timeout_hint}，请点击「重试」再次发起。",
                 status_code=504,
             ) from exc
         except httpx.HTTPError as exc:
@@ -169,6 +203,74 @@ def call_gateway_text(
     raise last_err or LLMServiceError("大模型服务不可用，请点击「重试」。", status_code=502)
 
 
+def _next_non_ws(text: str, start: int) -> tuple[str, int]:
+    n = len(text)
+    i = start
+    while i < n and text[i] in " \t\r\n":
+        i += 1
+    return (text[i], i) if i < n else ("", n)
+
+
+def _repair_json_syntax(text: str) -> str:
+    """无损修复大模型 JSON 输出中的常见纯语法瑕疵（绝不编造或删改业务内容）：
+    1) 字符串值内部未转义的英文半角双引号（如 "1388"、"235"）自动转义为 \"；
+    2) 字符串值内部的原始换行/回车/制表符转义为 \\n / \\r / \\t；
+    3) 对象/数组末尾多余逗号（如 ,} / ,]）清理。
+    """
+    out: list[str] = []
+    n = len(text)
+    in_str = False
+    escaped = False
+    i = 0
+    while i < n:
+        ch = text[i]
+        if in_str:
+            if escaped:
+                out.append(ch)
+                escaped = False
+            elif ch == "\\":
+                out.append(ch)
+                escaped = True
+            elif ch == "\n":
+                out.append("\\n")
+            elif ch == "\r":
+                out.append("\\r")
+            elif ch == "\t":
+                out.append("\\t")
+            elif ch == '"':
+                nxt, nxt_idx = _next_non_ws(text, i + 1)
+                is_closing = False
+                if nxt in ("", ":", "}", "]"):
+                    is_closing = True
+                elif nxt == ",":
+                    after_comma, _ = _next_non_ws(text, nxt_idx + 1)
+                    if after_comma in ('"', "{", "[", "}", "]", "-", "t", "f", "n") or (
+                        after_comma and after_comma.isdigit()
+                    ):
+                        is_closing = True
+                if is_closing:
+                    out.append('"')
+                    in_str = False
+                else:
+                    out.append('\\"')
+            else:
+                out.append(ch)
+        else:
+            if ch == '"':
+                in_str = True
+                out.append(ch)
+            elif ch == ",":
+                nxt, _ = _next_non_ws(text, i + 1)
+                if nxt in ("}", "]"):
+                    i += 1
+                    continue
+                out.append(ch)
+            else:
+                out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _extract_json_value(raw: str, expect_type: type):
     text = raw.strip()
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
@@ -191,6 +293,13 @@ def _extract_json_value(raw: str, expect_type: type):
             if isinstance(val, expect_type):
                 return val
         except Exception:
+            pass
+        try:
+            repaired = _repair_json_syntax(cand)
+            val = json.loads(repaired)
+            if isinstance(val, expect_type):
+                return val
+        except Exception:
             continue
     return None
 
@@ -200,12 +309,12 @@ def call_gateway_json(
     user_prompt: str,
     *,
     expect_type: type = dict,
-    timeout: int = 60,
-    max_tokens: int = 4096,
+    timeout: float | None = None,
+    max_tokens: int | None = None,
     temperature: float = 0.05,
     reasoning_effort: str | None = "minimal",
 ):
-    """调用底座模型网关并强制校验结构化 JSON 输出；解析失败直接抛 LLMServiceError。"""
+    """调用底座模型网关并解析结构化 JSON 输出；非结构化或不可解析时直接抛 LLMServiceError。"""
     raw = call_gateway_text(
         system_prompt,
         user_prompt,
@@ -237,7 +346,6 @@ def llm_check_report(payload_text: str) -> dict:
         '{"has_issue":true/false,"category":"空话套话|进度滞后|回避新要求|无","opinion":"具体诊断意见"}',
         payload_text,
         expect_type=dict,
-        timeout=60,
         temperature=0.0,
     )
     return {
@@ -260,7 +368,6 @@ def llm_similar_tasks(new_text: str, candidates: list[dict]) -> list[dict]:
         '严格只返回合法 JSON 数组：[{"id":候选id,"reason":"关联理由"}]，无相似项返回 []。',
         f"当前任务：{new_text}\n候选（id|任务编号|标题|时限）：\n{cand_lines}",
         expect_type=list,
-        timeout=60,
         temperature=0.0,
     )
     by_id = {int(c["id"]): c for c in candidates}

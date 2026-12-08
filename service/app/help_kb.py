@@ -759,7 +759,6 @@ async def sup_help_qa(request: Request):
             system_prompt,
             json.dumps(user_payload, ensure_ascii=False),
             expect_type=dict,
-            timeout=60,
         )
     except LLMServiceError as exc:
         return JSONResponse(

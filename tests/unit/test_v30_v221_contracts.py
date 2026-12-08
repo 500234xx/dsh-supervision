@@ -15,6 +15,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from fastapi.responses import JSONResponse
 from sqlalchemy import create_engine, event, text
 
@@ -968,3 +969,76 @@ def test_todos_batch_handle_steps_directives_coops_and_leader_reports():
             assert conn.execute(text("SELECT acked_at FROM sup_directive_targets WHERE directive_id = 801 AND username = 'dengjunlin'")).scalar() is not None
             assert conn.execute(text("SELECT line_status FROM sup_task_depts WHERE task_id = 501 AND dept_id = 20")).scalar() == "coop_acked"
             assert conn.execute(text("SELECT status FROM sup_leader_reports WHERE id = 901")).scalar() == "reviewed"
+
+
+def test_llm_json_repair_handles_unescaped_inner_quotes_and_preserves_fail_loud():
+    from app import llm
+
+    raw_with_quotes = (
+        '[{"index":0,"code":"","title":"贯彻落实"1388"高质量发展总体思路，'
+        '赋能增效新渝电建设"235"三年攻坚行动。","is_emphasis":false,'
+        '"l1_name":"公司整体情况","l2_name":"重点部署","l3_name":"",'
+        '"resp_dept_names":[],"coop_dept_names":[],"assign_date":"","deadline":""},'
+        '{"index":1,"code":"T-2","title":"推进"1388", 强化"一公里"\n落地"235"","is_emphasis":true,},]'
+    )
+    with patch.object(llm, "call_gateway_text", return_value=raw_with_quotes):
+        parsed = llm.call_gateway_json("sys", "usr", expect_type=list)
+
+    assert isinstance(parsed, list) and len(parsed) == 2
+    assert parsed[0]["title"] == '贯彻落实"1388"高质量发展总体思路，赋能增效新渝电建设"235"三年攻坚行动。'
+    assert parsed[0]["l1_name"] == "公司整体情况"
+    assert parsed[1]["title"] == '推进"1388", 强化"一公里"\n落地"235"'
+
+    with patch.object(llm, "call_gateway_text", return_value="抱歉，无法解析该文件"):
+        with pytest.raises(llm.LLMServiceError) as exc:
+            llm.call_gateway_json("sys", "usr", expect_type=list)
+        assert exc.value.status_code == 422
+
+
+def test_llm_gateway_no_hardcoded_max_tokens_or_read_timeout_by_default():
+    import httpx
+    from app import llm
+
+    captured = {}
+
+    class _FakeResp:
+        status_code = 200
+        text = '{"choices":[{"message":{"content":"ok"}}]}'
+
+        def json(self):
+            return {"choices": [{"message": {"content": "ok"}}]}
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        captured["json"] = json
+        captured["timeout"] = timeout
+        return _FakeResp()
+
+    with patch.dict(
+        "os.environ",
+        {
+            "DSH_LLM_BASE_URL": "http://mock-llm/v1",
+            "DSH_LLM_API_KEY": "test-key",
+            "DSH_LLM_TIMEOUT": "",
+            "DSH_LLM_MAX_TOKENS": "",
+        },
+        clear=False,
+    ), patch.object(httpx, "post", side_effect=_fake_post):
+        out = llm.call_gateway_text("sys", "usr")
+
+    assert out == "ok"
+    assert "max_tokens" not in captured["json"]
+    assert isinstance(captured["timeout"], httpx.Timeout)
+    assert captured["timeout"].read is None
+
+
+def test_import_excel_auto_batching_for_large_sheets():
+    from app import ai_assist
+
+    small = [{"sheet": "Sheet1", "headers": ["序号", "任务"], "rows": [[i, f"任务{i}"] for i in range(10)]}]
+    assert len(ai_assist._split_sheet_batches(small, 25)) == 1
+
+    large = [{"sheet": "年度任务", "headers": ["序号", "任务"], "rows": [[i, f"任务{i}"] for i in range(60)]}]
+    batches = ai_assist._split_sheet_batches(large, 25)
+    assert len(batches) == 3
+    assert [len(b[0]["rows"]) for b in batches] == [25, 25, 10]
+    assert all(b[0]["headers"] == ["序号", "任务"] and b[0]["sheet"] == "年度任务" for b in batches)
