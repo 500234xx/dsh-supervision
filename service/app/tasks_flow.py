@@ -18,12 +18,14 @@ from sqlalchemy import bindparam, text
 from app.auth_org import (
     PRODUCT_NAME,
     UNASSIGNED_DEPT_LABEL,
+    _has_company_readonly_view,
     _has_leader_role,
     _inspectors,
     _is_admin,
     _is_in_supervision_scope,
     _is_inspector,
     _is_sup_admin,
+    _load_sup_members_map,
     _my_admin_depts,
     _my_dept_roles,
     _my_head_depts,
@@ -38,6 +40,7 @@ from app.auth_org import (
     _user_member_depts,
     _users_directory,
     can_user_view_qc,
+    get_org_name,
 )
 from app.categories import get_category_row, get_l1_l2_dict_rows
 from app.db import (
@@ -59,18 +62,25 @@ from app.doc_extract import (
     is_doc_name,
     sanitize_filename,
 )
-from app.llm import LLMServiceError, llm_similar_tasks
+from app.llm import LLMServiceError, call_gateway_json, llm_similar_tasks
 from app.task_actions import (
     ROLE_LABELS,
+    _ensure_v32_ledger_cols,
     build_my_actions,
     compute_flow_stage,
     compute_held_detail,
+    compute_no_progress_fuse_state,
     ensure_rectification_report,
     evaluate_branch_state,
     evaluate_task_state,
+    normalize_milestones,
+    parse_milestones_col,
+    parse_optional_json_dict,
     period_bounds_for_date,
+    restore_saved_draft_to_open_report,
+    summarize_milestones,
 )
-from app.xlsx_norm import normalize_xlsx
+from app.xlsx_norm import _STATUS_PCT, normalize_xlsx
 
 VALID_FREQS = ("weekly", "monthly", "quarterly")
 VALID_STATUSES = ("推进中", "已完成", "延期", "滞后")
@@ -84,6 +94,7 @@ _DEFAULT_DEPT_SHORT_MAP: dict[str, str] = {}
 _INST_SUFFIXES = (
     "办公室",
     "委员会",
+    "分公司",
     "中心",
     "专班",
     "公司",
@@ -149,6 +160,10 @@ def derive_unambiguous_dept_aliases(
 
         if matched_sfx:
             stem = work_nm[: -len(matched_sfx)].strip()
+            if matched_sfx == "公司" and len(stem) >= 2:
+                _add_cand(stem + "分公司", 2, True)
+            elif matched_sfx == "分公司" and len(stem) >= 2:
+                _add_cand(stem + "公司", 2, True)
             if len(stem) == 4:
                 _add_cand(stem[0] + stem[2] + matched_sfx, 1, True)
                 _add_cand(stem[:2] + matched_sfx, 2, True)
@@ -338,21 +353,128 @@ def build_dept_alias_lookup(org_depts: list[dict], *, abbrev_map: dict[str, str]
     return by_name
 
 
+_COMPOUND_ALL_DEPTS_RE = re.compile(
+    r"(?:公司)?(?:各部门\s*[、,，/；;&和与及]?\s*各?中心|各中心\s*[、,，/；;&和与及]?\s*各?部门)"
+    r"|(?:公司)?(?:全体部门(?:[、,，/；;&和与及]?各?中心)?|全部部门(?:[、,，/；;&和与及]?各?中心)?|所有部门(?:[、,，/；;&和与及]?各?中心)?)"
+    r"|公司各部门"
+)
+_WILDCARD_ALL_SENTINEL = "__WILDCARD_ALL_DEPTS__"
+
+
+def expand_wildcard_dept_tokens(raw_items: list, org_depts: list[dict]) -> list[str]:
+    """零硬编码展开「各部门、各中心 / 各部门、中心 / 各部门 / 各中心 / 全体部门 / 所有部门」等通配词为去重保序的启用部门列表。"""
+    valid_rows = [
+        d for d in (org_depts or []) if isinstance(d, dict) and str(d.get("name") or "").strip()
+    ]
+    enabled_rows = [d for d in valid_rows if d.get("enabled", True)] or valid_rows
+    all_names = [str(d["name"]).strip() for d in enabled_rows]
+    bu_names = [nm for nm in all_names if nm.endswith("部")] or list(all_names)
+    zx_names = [nm for nm in all_names if nm.endswith("中心")] or list(all_names)
+
+    stage1_tokens: list[str] = []
+    for item in raw_items or []:
+        s = str(item or "").strip()
+        if not s:
+            continue
+        pos = 0
+        for m in _COMPOUND_ALL_DEPTS_RE.finditer(s):
+            before = s[pos : m.start()]
+            for sub in re.split(r"[/,，、；;\s]+", before):
+                tok = sub.strip()
+                if tok:
+                    stage1_tokens.append(tok)
+            stage1_tokens.append(_WILDCARD_ALL_SENTINEL)
+            pos = m.end()
+        tail = s[pos:]
+        for sub in re.split(r"[/,，、；;\s]+", tail):
+            tok = sub.strip()
+            if tok:
+                stage1_tokens.append(tok)
+
+    expanded: list[str] = []
+    idx = 0
+    while idx < len(stage1_tokens):
+        tok = stage1_tokens[idx]
+        nxt = stage1_tokens[idx + 1] if idx + 1 < len(stage1_tokens) else ""
+        if tok == _WILDCARD_ALL_SENTINEL:
+            expanded.extend(all_names)
+            idx += 1
+            continue
+        if (tok == "各部门" and nxt in ("中心", "各中心")) or (
+            tok == "各中心" and nxt in ("部门", "各部门")
+        ):
+            expanded.extend(all_names)
+            idx += 2
+            continue
+        if tok == "各部门":
+            expanded.extend(bu_names)
+            idx += 1
+            continue
+        if tok == "各中心":
+            expanded.extend(zx_names)
+            idx += 1
+            continue
+        expanded.append(tok)
+        idx += 1
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for t in expanded:
+        if t and t not in seen:
+            seen.add(t)
+            deduped.append(t)
+    return deduped
+
+
+def _match_shared_suffix_dept(
+    tok: str, later_tokens: list[str], lookup: dict[str, int]
+) -> int | None:
+    """支持汉语并列机构共享后缀省略（如「调控、业务、平台、数运中心」→ 依次补全后缀「中心」精确匹配已知部门）。"""
+    for later in later_tokens:
+        clean_later = re.sub(r"[（(][^）)]*[)）]$", "", later).strip() or later
+        if lookup.get(later) is None and lookup.get(clean_later) is None:
+            continue
+        target = later if lookup.get(later) is not None else clean_later
+        for sfx in _INST_SUFFIXES:
+            if target.endswith(sfx) and len(target) > len(sfx):
+                cand = tok + sfx
+                if cand in lookup:
+                    return lookup[cand]
+                break
+    return None
+
+
 def resolve_dept_names(raw_names: list, org_depts: list[dict]) -> tuple[list[int], list[str]]:
-    """将部门名称/简称数组解析为去重保序的 (dept_ids, unresolved_names)。严禁无中生有塞默认部门。"""
+    """将部门名称/简称/通配词数组解析为去重保序的 (dept_ids, unresolved_names)。严禁无中生有塞默认部门。"""
     lookup = build_dept_alias_lookup(org_depts)
+    tokens = expand_wildcard_dept_tokens(raw_names, org_depts)
     ids: list[int] = []
     bad: list[str] = []
-    for item in raw_names or []:
-        for token in re.split(r"[/,，、；;\s]+", str(item or "").strip()):
-            tok = token.strip()
-            if not tok:
-                continue
-            did = lookup.get(tok)
-            if did is None:
+    for idx, tok in enumerate(tokens):
+        if not tok:
+            continue
+        did = lookup.get(tok)
+        if did is None:
+            stripped = re.sub(r"[（(][^）)]*[)）]$", "", tok).strip()
+            if stripped and stripped != tok:
+                if stripped in ("各部门", "各中心") or _COMPOUND_ALL_DEPTS_RE.fullmatch(stripped):
+                    sub_ids, sub_bad = resolve_dept_names([stripped], org_depts)
+                    for sid in sub_ids:
+                        if sid not in ids:
+                            ids.append(sid)
+                    for sb in sub_bad:
+                        if sb not in bad:
+                            bad.append(sb)
+                    continue
+                did = lookup.get(stripped)
+        if did is None:
+            base_tok = re.sub(r"[（(][^）)]*[)）]$", "", tok).strip() or tok
+            did = _match_shared_suffix_dept(base_tok, tokens[idx + 1 :], lookup)
+        if did is None:
+            if tok not in bad:
                 bad.append(tok)
-            elif did not in ids:
-                ids.append(did)
+        elif did not in ids:
+            ids.append(did)
     return ids, bad
 
 
@@ -439,7 +561,103 @@ def _void_open_reports(conn, task_id: int, dept_id: int | None = None) -> None:
 
 
 def _withdraw_branch_inflight_orders(conn, task_id: int, dept_id: int) -> None:
-    """支线标准/时限/频率/执行人变更时，立即撤回该支线在途未结周期填报与汇总销项审批工单。"""
+    """支线标准/时限/频率/执行人变更时，先无损暂存原在途填报草稿与佐证附件，再撤回在途未结周期填报与销项审批工单。"""
+    insp = sa.inspect(conn)
+    td_cols = _ensure_v32_ledger_cols(conn)
+    if "saved_draft" in td_cols and insp.has_table("sup_reports"):
+        inflight_reps = conn.execute(
+            text(
+                "SELECT * FROM sup_reports"
+                " WHERE task_id = :t AND dept_id = :d AND status IN ('open', 'flow')"
+                " ORDER BY CASE WHEN status = 'flow' THEN 1 ELSE 0 END DESC, id DESC"
+            ),
+            {"t": task_id, "d": dept_id},
+        ).mappings().all()
+        if inflight_reps:
+            rids = [int(rp["id"]) for rp in inflight_reps]
+            att_ids: list[int] = []
+            if rids and insp.has_table("sup_attachments"):
+                att_ids = [
+                    int(aid)
+                    for aid in conn.execute(
+                        text(
+                            "SELECT id FROM sup_attachments"
+                            " WHERE task_id = :t AND entity_type = 'report' AND entity_id IN :rids"
+                            " ORDER BY id ASC"
+                        ).bindparams(bindparam("rids", expanding=True)),
+                        {"t": task_id, "rids": rids},
+                    ).scalars().all()
+                ]
+            src_rp = next(
+                (
+                    rp
+                    for rp in inflight_reps
+                    if str(rp.get("progress_note") or "").strip()
+                    or rp.get("progress_pct") is not None
+                    or str(rp.get("delay_note") or "").strip()
+                    or str(rp.get("completed_date") or "").strip()
+                ),
+                inflight_reps[0] if att_ids else None,
+            )
+            if src_rp is not None:
+                prev_sd = parse_optional_json_dict(
+                    conn.execute(
+                        text(
+                            "SELECT saved_draft FROM sup_task_depts"
+                            " WHERE task_id = :t AND dept_id = :d LIMIT 1"
+                        ),
+                        {"t": task_id, "d": dept_id},
+                    ).scalar()
+                )
+                prev_att_ids = [
+                    int(x)
+                    for x in ((prev_sd or {}).get("attachment_ids") or [])
+                    if str(x).isdigit()
+                ]
+                merged_att_ids = list(dict.fromkeys(prev_att_ids + att_ids))
+                draft_payload = {
+                    "report_status": str(
+                        src_rp.get("report_status")
+                        or (prev_sd or {}).get("report_status")
+                        or "推进中"
+                    ),
+                    "progress_note": str(
+                        src_rp.get("progress_note")
+                        or (prev_sd or {}).get("progress_note")
+                        or ""
+                    ),
+                    "progress_pct": (
+                        src_rp.get("progress_pct")
+                        if src_rp.get("progress_pct") is not None
+                        else (prev_sd or {}).get("progress_pct")
+                    ),
+                    "delay_note": str(
+                        src_rp.get("delay_note")
+                        or (prev_sd or {}).get("delay_note")
+                        or ""
+                    ),
+                    "completed_date": str(
+                        src_rp.get("completed_date")
+                        or (prev_sd or {}).get("completed_date")
+                        or ""
+                    ),
+                    "attachment_ids": merged_att_ids,
+                    "from_report_id": int(src_rp["id"]),
+                    "restored_report_id": None,
+                    "saved_at": _now_iso(),
+                }
+                conn.execute(
+                    text(
+                        "UPDATE sup_task_depts SET saved_draft = :sd"
+                        " WHERE task_id = :t AND dept_id = :d"
+                    ),
+                    {
+                        "sd": json.dumps(draft_payload, ensure_ascii=False),
+                        "t": task_id,
+                        "d": dept_id,
+                    },
+                )
+
     conn.execute(
         text(
             "UPDATE sup_reports SET status = 'voided', report_status = '已作废'"
@@ -631,10 +849,22 @@ def recompute_task_aggregates(
         main_status = "推进中"
 
     notes = []
-    for l in resp_lines:
-        if l["progress_note"]:
-            dnm = dept_names.get(l["dept_id"], "")
-            notes.append(f"{dnm}：{l['progress_note']}" if len(resp_lines) > 1 and dnm else l["progress_note"])
+    distinct_notes = {
+        str(l["progress_note"]).strip()
+        for l in resp_lines
+        if str(l.get("progress_note") or "").strip()
+    }
+    if len(resp_lines) > 1 and len(distinct_notes) == 1:
+        notes.append(next(iter(distinct_notes)))
+    else:
+        for l in resp_lines:
+            if l["progress_note"]:
+                dnm = dept_names.get(l["dept_id"], "")
+                notes.append(
+                    f"{dnm}：{l['progress_note']}"
+                    if len(resp_lines) > 1 and dnm
+                    else l["progress_note"]
+                )
     main_progress = "；".join(notes) if notes else (task["progress"] or "")
 
     conn.execute(
@@ -975,16 +1205,18 @@ def _advance_accept_convergence(conn, task_id: int) -> None:
 
 
 def _ensure_active_task_period_reports(conn, task_id: int) -> None:
-    """任务进入 active 当刻，立即为尚无本周期填报单的在办支线补齐本周期 open 待填单，推入执行人「待我办理」。"""
+    """任务进入 active 当刻，立即为尚无本周期填报单的在办支线补齐本周期 open 待填单，并自动恢复变更前暂存草稿与附件。"""
     insp = sa.inspect(conn)
     if not insp.has_table("sup_reports"):
         return
+    td_cols = _ensure_v32_ledger_cols(conn)
     rep_cols = {c["name"] for c in insp.get_columns("sup_reports")}
     today_d = today_cn()
     now_iso = _now_iso()
+    sd_sel = ", saved_draft" if "saved_draft" in td_cols else ""
     active_lines = conn.execute(
         text(
-            "SELECT dept_id, freq FROM sup_task_depts"
+            f"SELECT dept_id, freq{sd_sel} FROM sup_task_depts"
             " WHERE task_id = :t AND kind = 'resp' AND line_status = 'active'"
         ),
         {"t": task_id},
@@ -992,27 +1224,52 @@ def _ensure_active_task_period_reports(conn, task_id: int) -> None:
     for ln in active_lines:
         freq = ln["freq"] if ln.get("freq") in VALID_FREQS else "weekly"
         p_start, p_end = period_bounds_for_date(freq, today_d)
-        covered = conn.execute(
-            text(
-                "SELECT 1 FROM sup_reports"
-                " WHERE task_id = :t AND dept_id = :d AND status != 'voided'"
-                " AND ("
-                "   status = 'flow'"
-                "   OR (status = 'open' AND period_start <= :e AND period_end >= :s)"
-                "   OR ("
-                "     submitted_at IS NOT NULL"
-                "     AND ("
-                "       (period_start >= :s AND period_start <= :e)"
-                "       OR (SUBSTR(submitted_at, 1, 10) >= :s AND SUBSTR(submitted_at, 1, 10) <= :e)"
-                "     )"
-                "   )"
-                " )"
-                " LIMIT 1"
-            ),
-            {"t": task_id, "d": ln["dept_id"], "s": p_start, "e": p_end},
-        ).first()
-        if covered:
-            continue
+        raw_sd = ln.get("saved_draft")
+        draft_obj = parse_optional_json_dict(raw_sd)
+        has_unrestored_draft = bool(draft_obj and not draft_obj.get("restored_report_id"))
+
+        if has_unrestored_draft:
+            existing_open = conn.execute(
+                text(
+                    "SELECT id, status FROM sup_reports"
+                    " WHERE task_id = :t AND dept_id = :d AND status IN ('open', 'flow')"
+                    " ORDER BY id DESC LIMIT 1"
+                ),
+                {"t": task_id, "d": ln["dept_id"]},
+            ).mappings().first()
+            if existing_open:
+                if existing_open["status"] == "open":
+                    restore_saved_draft_to_open_report(
+                        conn,
+                        task_id=task_id,
+                        dept_id=ln["dept_id"],
+                        report_id=int(existing_open["id"]),
+                        raw_saved_draft=raw_sd,
+                    )
+                continue
+        else:
+            covered = conn.execute(
+                text(
+                    "SELECT 1 FROM sup_reports"
+                    " WHERE task_id = :t AND dept_id = :d AND status != 'voided'"
+                    " AND ("
+                    "   status = 'flow'"
+                    "   OR (status = 'open' AND period_start <= :e AND period_end >= :s)"
+                    "   OR ("
+                    "     submitted_at IS NOT NULL"
+                    "     AND ("
+                    "       (period_start >= :s AND period_start <= :e)"
+                    "       OR (SUBSTR(submitted_at, 1, 10) >= :s AND SUBSTR(submitted_at, 1, 10) <= :e)"
+                    "     )"
+                    "   )"
+                    " )"
+                    " LIMIT 1"
+                ),
+                {"t": task_id, "d": ln["dept_id"], "s": p_start, "e": p_end},
+            ).first()
+            if covered:
+                continue
+
         cols = ["task_id", "period_start", "period_end", "status"]
         params: dict = {
             "task_id": task_id,
@@ -1034,7 +1291,18 @@ def _ensure_active_task_period_reports(conn, task_id: int) -> None:
             params["created_at"] = now_iso
         col_sql = ", ".join(cols)
         val_sql = ", ".join(f":{c}" for c in cols)
-        conn.execute(text(f"INSERT INTO sup_reports ({col_sql}) VALUES ({val_sql})"), params)
+        new_rid = conn.execute(
+            text(f"INSERT INTO sup_reports ({col_sql}) VALUES ({val_sql}) RETURNING id"),
+            params,
+        ).scalar()
+        if has_unrestored_draft and new_rid is not None:
+            restore_saved_draft_to_open_report(
+                conn,
+                task_id=task_id,
+                dept_id=ln["dept_id"],
+                report_id=int(new_rid),
+                raw_saved_draft=raw_sd,
+            )
 
 
 def _activate_task(conn, task_id: int) -> None:
@@ -1321,6 +1589,7 @@ def sup_me(request: Request):
         "platform_admin": _is_admin(name),
         "sup_admin": _is_sup_admin(name),
         "company_view": bool(_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)),
+        "company_readonly_view": _has_company_readonly_view(name),
         "is_leader": bool(_has_leader_role(name) or _has_task_leadership(name)),
         "task_leader": _has_task_leadership(name),
         "dept_admin_of": sorted(_my_admin_depts(name)),
@@ -1414,6 +1683,18 @@ def _serialize_task_row(
     for l in lines:
         b_st = evaluate_branch_state(l, task_stage=r["stage"], today_iso=today_s)
         is_coop = str(l.get("kind") or "resp") == "coop"
+        ms_info = (
+            {
+                "milestones": [],
+                "milestone_total_count": 0,
+                "milestone_done_count": 0,
+                "milestone_overdue": False,
+                "next_milestone": None,
+            }
+            if is_coop
+            else summarize_milestones(l.get("milestones"), today_s, branch_done=b_st["done"])
+        )
+        coop_note_val = str(l.get("coop_note") or "") if is_coop else ""
         branches_summary.append(
             {
                 "dept_id": l["dept_id"],
@@ -1427,17 +1708,51 @@ def _serialize_task_row(
                 "dept_admin": l.get("dept_admin") or "",
                 "lead_leaders": [] if is_coop else (line_leaders(l) if allow_lead else []),
                 "standard": "" if is_coop else (l.get("standard") or l.get("accept_criteria") or ""),
-                "progress_note": "" if is_coop else (l.get("progress_note") or ""),
+                "progress_note": (coop_note_val or str(l.get("progress_note") or "")) if is_coop else (l.get("progress_note") or ""),
+                "coop_note": coop_note_val,
+                "coop_note_by": str(l.get("coop_note_by") or "") if is_coop else "",
+                "coop_note_at": str(l.get("coop_note_at") or "") if is_coop else "",
+                "mreport_sync_hint": None if is_coop else parse_optional_json_dict(l.get("mreport_sync_hint")),
+                "milestones": ms_info["milestones"],
+                "milestone_total_count": ms_info["milestone_total_count"],
+                "milestone_done_count": ms_info["milestone_done_count"],
+                "milestone_overdue": ms_info["milestone_overdue"],
+                "next_milestone": ms_info["next_milestone"],
                 "deadline": "" if is_coop else (l["deadline"] or ""),
                 "freq": "" if is_coop else (l["freq"] or "weekly"),
                 "progress_pct": None if is_coop else (l["progress_pct"] if allow_pct else None),
                 "report_status": "" if is_coop else (l["report_status"] or "推进中"),
+                "completed_date": "" if is_coop else str(l.get("completed_date") or ""),
                 "score": None if is_coop else l["score"],
                 "acked_at": str(l.get("acked_at") or ""),
                 "acked_by": l.get("acked_by") or "",
             }
         )
 
+    resp_br_summaries = [b for b in branches_summary if b["kind"] == "resp"]
+    t_ms_total = sum(int(b.get("milestone_total_count") or 0) for b in resp_br_summaries)
+    t_ms_done = sum(int(b.get("milestone_done_count") or 0) for b in resp_br_summaries)
+    t_ms_overdue = bool(
+        (not task_state["done"])
+        and any(b.get("milestone_overdue") for b in resp_br_summaries)
+    )
+    t_next_cands = [b["next_milestone"] for b in resp_br_summaries if b.get("next_milestone")]
+    t_next_ms = (
+        sorted(t_next_cands, key=lambda x: (x.get("due_date") or "9999-99-99"))[0]
+        if t_next_cands
+        else None
+    )
+
+    resp_comp_dates = [
+        str(l.get("completed_date") or "").strip()
+        for l in resp_lines
+        if str(l.get("completed_date") or "").strip()
+    ]
+    task_comp_date = (
+        max(resp_comp_dates)
+        if resp_comp_dates
+        else (date_str_cn(r.get("archived_at")) if task_state["done"] else "")
+    )
     flow_stage = compute_flow_stage(
         r,
         has_pending_change=has_pending_change,
@@ -1488,6 +1803,10 @@ def _serialize_task_row(
         "overdue_resp_depts": task_state["overdue_resp_depts"],
         "coop_lag_depts": task_state["coop_lag_depts"],
         "lagging_coop_depts": task_state["coop_lag_depts"],
+        "milestone_total_count": t_ms_total,
+        "milestone_done_count": t_ms_done,
+        "milestone_overdue": t_ms_overdue,
+        "next_milestone": t_next_ms,
         "status": r["status"] or "推进中",
         "stage": r["stage"],
         "flow_stage": flow_stage,
@@ -1499,6 +1818,7 @@ def _serialize_task_row(
         "activated_at": str(r.get("activated_at") or ""),
         "archived_at": str(r.get("archived_at") or ""),
         "archived_date": date_str_cn(r.get("archived_at")),
+        "completed_date": task_comp_date,
         "line_executors": execs,
         "line_lead_leaders": leaders if allow_lead else [],
         "line_dept_heads": heads,
@@ -1535,6 +1855,13 @@ def sup_tasks(request: Request):
     inc = request.query_params.get("included")
     stage_filter = (request.query_params.get("stage") or "").strip()
     kw_filter = (request.query_params.get("q") or "").strip().lower()
+    req_scope = (request.query_params.get("scope") or "").strip().lower()
+    view_mode = (request.query_params.get("view_mode") or "").strip().lower()
+    readonly_company_mode = bool(
+        not has_comp_view
+        and (req_scope == "company" or view_mode == "company")
+        and _has_company_readonly_view(name)
+    )
 
     where, params = [], {}
     if cat_id:
@@ -1613,7 +1940,7 @@ def sup_tasks(request: Request):
         t_lines = lines_by_task.get(r["id"], [])
         involved = {l["dept_id"] for l in t_lines}
         ppl = _task_people(r, t_lines)
-        if not _task_visible(
+        normally_vis = _task_visible(
             r,
             name,
             inspectors,
@@ -1623,7 +1950,8 @@ def sup_tasks(request: Request):
             is_admin_view=is_adm,
             member_depts=my_member_depts,
             is_leader_user=is_ldr_user,
-        ):
+        )
+        if not normally_vis and not readonly_company_mode:
             continue
         held, held_lbl, held_info = compute_held_detail(
             r,
@@ -1646,6 +1974,8 @@ def sup_tasks(request: Request):
             has_pending_change=(r["id"] in pending_change_ids),
             has_active_completion=(r["id"] in active_comp_ids),
         )
+        if not normally_vis:
+            serialized["readonly_supervision"] = True
         if kw_filter:
             hay = " ".join(
                 str(x or "")
@@ -1664,7 +1994,7 @@ def sup_tasks(request: Request):
                 continue
         out.append(serialized)
     included_cnt = sum(1 for t in out if t["included"])
-    return {
+    resp_payload = {
         "tasks": out,
         "summary": {
             "total": len(out),
@@ -1672,6 +2002,10 @@ def sup_tasks(request: Request):
             "excluded": len(out) - included_cnt,
         },
     }
+    if readonly_company_mode:
+        resp_payload["readonly_supervision"] = True
+        resp_payload["scope"] = "company"
+    return resp_payload
 
 
 def _linked_tasks_for_code(conn, code: str) -> list[dict]:
@@ -1698,12 +2032,18 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
         ).bindparams(bindparam("cs", expanding=True)),
         {"cs": other_codes},
     ).mappings().all()
+    rep_cols_lnk = (
+        {c["name"] for c in sa.inspect(conn).get_columns("sup_reports")}
+        if sa.inspect(conn).has_table("sup_reports")
+        else set()
+    )
+    cd_lnk_sql = ", completed_date" if "completed_date" in rep_cols_lnk else ""
     out = []
     for ot in tasks:
         last_rep = conn.execute(
             text(
                 "SELECT id, dept_id, report_status, progress_note, progress_pct, delay_note,"
-                " period_end, submitted_at FROM sup_reports"
+                f" period_end, submitted_at{cd_lnk_sql} FROM sup_reports"
                 " WHERE task_id = :t AND submitted_at IS NOT NULL"
                 " ORDER BY id DESC LIMIT 1"
             ),
@@ -1725,6 +2065,7 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
                         "progress_note": last_rep["progress_note"] or "",
                         "progress_pct": last_rep["progress_pct"],
                         "delay_note": last_rep["delay_note"] or "",
+                        "completed_date": str(last_rep.get("completed_date") or ""),
                         "period_end": last_rep["period_end"] or "",
                         "submitted_at": str(last_rep["submitted_at"] or ""),
                     }
@@ -1735,6 +2076,7 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
                             "progress_note": ot["progress"] or "",
                             "progress_pct": ot["progress_pct"],
                             "delay_note": "",
+                            "completed_date": "",
                             "period_end": "",
                             "submitted_at": "",
                         }
@@ -1768,7 +2110,7 @@ def sup_task_detail(task_id: int, request: Request):
         if not r:
             return JSONResponse({"error": "任务不存在"}, status_code=404)
         lines = _task_lines(conn, task_id)
-        if not _task_visible(
+        normally_visible = _task_visible(
             r,
             name,
             _inspectors(),
@@ -1776,8 +2118,13 @@ def sup_task_detail(task_id: int, request: Request):
             {l["dept_id"] for l in lines},
             _task_people(r, lines),
             is_admin_view=is_adm,
-        ):
-            return JSONResponse({"error": "无权查看该任务"}, status_code=404)
+        )
+        readonly_detail = False
+        if not normally_visible:
+            if _has_company_readonly_view(name, conn=conn):
+                readonly_detail = True
+            else:
+                return JSONResponse({"error": "无权查看该任务"}, status_code=404)
 
         cat = get_category_row(conn, r["category_id"])
         steps = conn.execute(
@@ -1827,6 +2174,13 @@ def sup_task_detail(task_id: int, request: Request):
             real_names=real_names,
         )
         links = _linked_tasks_for_code(conn, r["code"])
+        fuse_state_by_dept: dict[int, tuple[int, bool, str]] = {}
+        today_d_fuse = today_cn()
+        for ln_f in lines:
+            if str(ln_f.get("kind") or "resp") == "resp":
+                fuse_state_by_dept[ln_f["dept_id"]] = compute_no_progress_fuse_state(
+                    conn, r, ln_f, today_d_fuse
+                )
 
     targets_by_dir: dict[int, list[dict]] = {}
     for dt in dir_targets:
@@ -1988,6 +2342,12 @@ def sup_task_detail(task_id: int, request: Request):
                 else (line_obj.get("progress_pct") if line_obj else None)
             )
         )
+        prefill_completed_date = str(
+            rp.get("completed_date")
+            or ((last_sub.get("completed_date") or "") if (bounced_cm and last_sub) else "")
+            or ((line_obj.get("completed_date") or "") if (bounced_cm and line_obj) else "")
+            or ""
+        )
         approver_label = ""
         if active_s:
             ap_u = str(active_s["approver"] or "")
@@ -2011,12 +2371,14 @@ def sup_task_detail(task_id: int, request: Request):
             "progress_note": rp["progress_note"] or "",
             "progress_pct": rp["progress_pct"],
             "delay_note": rp["delay_note"] or "",
+            "completed_date": str(rp.get("completed_date") or ""),
             "bounced_comment": bounced_cm,
             "bounced_by": bounced_by,
             "bounced_at": bounced_at,
             "prefill_note": prefill_note,
             "prefill_status": prefill_status,
             "prefill_pct": prefill_pct,
+            "prefill_completed_date": prefill_completed_date,
             "submitted_by": rp["submitted_by"] or "",
             "submitted_at": str(rp["submitted_at"] or ""),
             "offline_reported": bool(rp.get("offline_reported")),
@@ -2058,8 +2420,15 @@ def sup_task_detail(task_id: int, request: Request):
             name in (l.get("dept_head"), l.get("dept_admin"))
             or l["dept_id"] in dept_roles_me
             or is_insp
+            or is_adm
         )
-        if is_coop:
+        if readonly_detail:
+            can_assign = False
+            can_plan = False
+            can_report = False
+            can_coop_ack = False
+            can_edit_coop_note = False
+        elif is_coop:
             can_assign = bool(
                 r["stage"] != "archived"
                 and l["line_status"] in ("pending_assign", "pending_ack", "returned_inspector")
@@ -2070,6 +2439,10 @@ def sup_task_detail(task_id: int, request: Request):
             can_coop_ack = bool(
                 r["stage"] != "archived"
                 and l["line_status"] == "pending_ack"
+                and (l.get("executor") == name or has_mgr_perm)
+            )
+            can_edit_coop_note = bool(
+                r["stage"] != "archived"
                 and (l.get("executor") == name or has_mgr_perm)
             )
         else:
@@ -2097,6 +2470,26 @@ def sup_task_detail(task_id: int, request: Request):
                 )
             )
             can_coop_ack = False
+            can_edit_coop_note = False
+
+        ms_info = (
+            {
+                "milestones": [],
+                "milestone_total_count": 0,
+                "milestone_done_count": 0,
+                "milestone_overdue": False,
+                "next_milestone": None,
+            }
+            if is_coop
+            else summarize_milestones(l.get("milestones"), today_iso, branch_done=b_st["done"])
+        )
+        saved_draft_obj = None if is_coop else parse_optional_json_dict(l.get("saved_draft"))
+        draft_restored = bool(saved_draft_obj)
+        consec_np, fuse_act, fuse_hint = fuse_state_by_dept.get(l["dept_id"], (0, False, ""))
+        coop_note_val = str(l.get("coop_note") or "") if is_coop else ""
+        if cur_rep and cur_rep["status"] == "open" and draft_restored:
+            cur_rep["draft_restored"] = True
+
         dept_lines.append(
             {
                 "id": l["id"],
@@ -2115,14 +2508,29 @@ def sup_task_detail(task_id: int, request: Request):
                 "executor": l["executor"] or "",
                 "acked_at": str(l.get("acked_at") or ""),
                 "acked_by": l.get("acked_by") or "",
+                "coop_note": coop_note_val,
+                "coop_note_by": str(l.get("coop_note_by") or "") if is_coop else "",
+                "coop_note_at": str(l.get("coop_note_at") or "") if is_coop else "",
+                "mreport_sync_hint": None if is_coop else parse_optional_json_dict(l.get("mreport_sync_hint")),
+                "milestones": ms_info["milestones"],
+                "milestone_total_count": ms_info["milestone_total_count"],
+                "milestone_done_count": ms_info["milestone_done_count"],
+                "milestone_overdue": ms_info["milestone_overdue"],
+                "next_milestone": ms_info["next_milestone"],
+                "saved_draft": saved_draft_obj,
+                "draft_restored": draft_restored,
+                "consecutive_no_progress": consec_np,
+                "no_progress_fuse_active": fuse_act,
+                "no_progress_fuse_hint": fuse_hint,
                 "standard": "" if is_coop else (l.get("standard") or l.get("accept_criteria") or ""),
                 "accept_criteria": "" if is_coop else (l.get("standard") or l.get("accept_criteria") or ""),
                 "deadline": "" if is_coop else (l["deadline"] or ""),
                 "freq": "" if is_coop else (l.get("freq") or "weekly"),
                 "feedback_freq": "" if is_coop else (l.get("freq") or "weekly"),
                 "progress_pct": None if is_coop else l.get("progress_pct"),
-                "progress_note": "" if is_coop else (l.get("progress_note") or ""),
+                "progress_note": (coop_note_val or str(l.get("progress_note") or "")) if is_coop else (l.get("progress_note") or ""),
                 "report_status": "" if is_coop else (l.get("report_status") or "推进中"),
+                "completed_date": "" if is_coop else str(l.get("completed_date") or ""),
                 "score": "" if is_coop else (l.get("score") or ""),
                 "score_locked": score_locked,
                 "period_satisfied": period_satisfied,
@@ -2133,6 +2541,7 @@ def sup_task_detail(task_id: int, request: Request):
                 "can_plan": can_plan,
                 "can_report": can_report,
                 "can_coop_ack": can_coop_ack,
+                "can_edit_coop_note": can_edit_coop_note,
                 "current_report": cur_rep,
                 "flow_report": flow_rep,
                 "prior": prior_rep,
@@ -2239,20 +2648,106 @@ def sup_task_detail(task_id: int, request: Request):
         }
         for a in assessments
     ]
-    my_actions = build_my_actions(
-        r,
-        dept_lines,
-        steps_out,
-        changes_out,
-        assessments_out,
-        directives_out,
-        leader_reports_out=leader_reports_out,
-        caller=name,
-        dept_roles_me=dept_roles_me,
-        member_depts=member_depts,
-        real_names=real_names,
-        is_inspector=is_insp,
+    my_actions = (
+        []
+        if readonly_detail
+        else build_my_actions(
+            r,
+            dept_lines,
+            steps_out,
+            changes_out,
+            assessments_out,
+            directives_out,
+            leader_reports_out=leader_reports_out,
+            caller=name,
+            dept_roles_me=dept_roles_me,
+            member_depts=member_depts,
+            real_names=real_names,
+            is_inspector=is_insp,
+        )
     )
+    dl_by_dept = {dl["dept_id"]: dl for dl in dept_lines}
+    ser_rep_by_id: dict[int, dict] = {}
+    for dl_item in dept_lines:
+        if dl_item.get("flow_report"):
+            ser_rep_by_id[dl_item["flow_report"]["id"]] = dl_item["flow_report"]
+        for rp_item in (dl_item.get("open_reports") or []) + (dl_item.get("history_reports") or []):
+            ser_rep_by_id[rp_item["id"]] = rp_item
+    for act in my_actions:
+        act_kind = act.get("kind")
+        if act_kind == "withdraw_report":
+            dl_hit = dl_by_dept.get(act.get("dept_id"))
+            f_rep = (
+                ser_rep_by_id.get(act.get("report_id"))
+                or (dl_hit.get("flow_report") if dl_hit else None)
+                or {}
+            )
+            cd_w = str(
+                f_rep.get("completed_date")
+                or (dl_hit.get("completed_date") if dl_hit else "")
+                or ""
+            )
+            act["completed_date"] = cd_w
+            act["prefill_completed_date"] = cd_w
+        elif act_kind == "report":
+            dl_hit = dl_by_dept.get(act.get("dept_id"))
+            open_sorted = sorted(
+                [
+                    rp_o
+                    for rp_o in ((dl_hit.get("open_reports") or []) if dl_hit else [])
+                    if rp_o.get("status") == "open"
+                ],
+                key=lambda x: x["id"],
+            )
+            prim_rep = (
+                ser_rep_by_id.get(act.get("report_id"))
+                or (open_sorted[0] if open_sorted else {})
+            )
+            lat_open = open_sorted[-1] if open_sorted else {}
+            prior_r = (
+                (dl_hit.get("prior") or ((dl_hit.get("history_reports") or [None])[0]) or {})
+                if dl_hit
+                else {}
+            )
+            has_bnc = bool(
+                act.get("bounced_comment")
+                or (dl_hit and dl_hit.get("bounced_comment"))
+                or lat_open.get("bounced_comment")
+            )
+            cd_open = str(
+                lat_open.get("completed_date")
+                or prim_rep.get("completed_date")
+                or ""
+            )
+            cd_pf = cd_open or (
+                str(
+                    prior_r.get("completed_date")
+                    or (dl_hit.get("completed_date") if dl_hit else "")
+                    or ""
+                )
+                if has_bnc
+                else str((dl_hit.get("completed_date") if dl_hit else "") or "")
+            )
+            act["completed_date"] = cd_open or str(
+                (dl_hit.get("completed_date") if dl_hit else "") or ""
+            )
+            act["prefill_completed_date"] = cd_pf
+            sd_hit = (dl_hit.get("saved_draft") if dl_hit else None) or None
+            if sd_hit and not open_sorted:
+                if not act.get("prefill_note") and sd_hit.get("progress_note"):
+                    act["prefill_note"] = sd_hit["progress_note"]
+                if sd_hit.get("report_status"):
+                    act["prefill_status"] = sd_hit["report_status"]
+                if sd_hit.get("progress_pct") is not None:
+                    act["prefill_pct"] = sd_hit["progress_pct"]
+                if sd_hit.get("delay_note"):
+                    act["prefill_delay_note"] = sd_hit["delay_note"]
+                if sd_hit.get("completed_date"):
+                    act["completed_date"] = sd_hit["completed_date"]
+                    act["prefill_completed_date"] = sd_hit["completed_date"]
+                from_rid = sd_hit.get("from_report_id")
+                if from_rid and not act.get("attachments"):
+                    act["attachments"] = att_map.get(("report", int(from_rid)), [])
 
     eff_targets = list(base_task.get("issue_leaders") or [])
     is_task_lead_caller = bool(
@@ -2260,7 +2755,8 @@ def sup_task_detail(task_id: int, request: Request):
         or name in (base_task.get("line_lead_leaders") or [])
     )
     can_leader_report = bool(
-        r["stage"] != "archived"
+        not readonly_detail
+        and r["stage"] != "archived"
         and eff_targets
         and is_task_lead_caller
         and name not in eff_targets
@@ -2268,6 +2764,7 @@ def sup_task_detail(task_id: int, request: Request):
 
     return {
         **base_task,
+        "readonly_supervision": readonly_detail,
         "my_actions": my_actions,
         "can_view_qc": can_view_qc,
         "can_leader_report": can_leader_report,
@@ -2345,6 +2842,16 @@ def _normalize_branch_specs(
                 fq = default_freq
             raw_sh = obj.get("supervisor_head") if "supervisor_head" in obj else None
             raw_ex = obj.get("executor") if "executor" in obj else None
+            has_cd = "completed_date" in obj and obj.get("completed_date") is not None
+            cd_val = str(obj.get("completed_date") or "").strip() if has_cd else None
+            if cd_val and not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", cd_val) and _safe_date(cd_val)):
+                return [], f"实际完成时间日期格式须为 YYYY-MM-DD：{cd_val}"
+            has_ms = "milestones" in obj and obj.get("milestones") is not None
+            ms_val: list[dict] = []
+            if has_ms:
+                ms_val, ms_err = normalize_milestones(obj.get("milestones"))
+                if ms_err:
+                    return [], ms_err
             specs.append(
                 {
                     "dept_id": did,
@@ -2356,6 +2863,8 @@ def _normalize_branch_specs(
                     "standard": str(obj.get("standard") or "").strip(),
                     "deadline": str(obj.get("deadline") or "").strip(),
                     "freq": fq,
+                    **({"completed_date": cd_val, "_has_completed_date": True} if has_cd else {}),
+                    **({"milestones": ms_val, "_has_milestones": True} if has_ms else {}),
                 }
             )
     elif raw_ids:
@@ -2432,6 +2941,18 @@ def _apply_branch_configs(
             fq_v = str(cfg.get("freq") or cfg.get("feedback_freq") or "").strip()
             if fq_v in VALID_FREQS:
                 sp["freq"] = fq_v
+        if "completed_date" in cfg and cfg.get("completed_date") is not None:
+            cd_v = str(cfg.get("completed_date") or "").strip()
+            if cd_v and not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", cd_v) and _safe_date(cd_v)):
+                return f"实际完成时间日期格式须为 YYYY-MM-DD：{cd_v}"
+            sp["completed_date"] = cd_v
+            sp["_has_completed_date"] = True
+        if "milestones" in cfg and cfg.get("milestones") is not None:
+            ms_v, ms_err = normalize_milestones(cfg.get("milestones"))
+            if ms_err:
+                return ms_err
+            sp["milestones"] = ms_v
+            sp["_has_milestones"] = True
     return None
 
 
@@ -2643,16 +3164,75 @@ def create_or_update_task_record(
         sp["deadline"] = ""
 
     cf_defs = {f["key"]: f for f in (cat_cfg.get("custom_fields") or [])}
+    _internal_extra_keys = ("_source_row", "_source_sheet", "_import_id")
     extra_in = payload.get("extra") or {}
     merged_extra = _jload_dict(existing.get("extra")) if existing else {}
     if isinstance(extra_in, dict):
         for k, v in extra_in.items():
-            if k in cf_defs and v not in (None, ""):
+            if (k in cf_defs or k in _internal_extra_keys) and v not in (None, ""):
                 merged_extra[k] = v
-    extra = {k: v for k, v in merged_extra.items() if k in cf_defs and v not in (None, "")}
+    extra = {
+        k: v
+        for k, v in merged_extra.items()
+        if (k in cf_defs or k in _internal_extra_keys) and v not in (None, "")
+    }
     for k, fd in cf_defs.items():
         if fd.get("required") and k not in extra:
             return None, f"必填扩展字段缺失: {fd.get('label') or k}"
+
+    raw_imp_note = str(
+        payload.get("progress_note")
+        if payload.get("progress_note") is not None
+        else (payload.get("progress") or "")
+    ).strip()
+    if raw_imp_note in ("不填", "无需填写"):
+        raw_imp_note = ""
+    raw_imp_pct = payload.get("progress_pct")
+    imp_pct: float | None = None
+    if raw_imp_pct not in (None, "") and cat_fields.get("progress_pct", True):
+        pct_s = str(raw_imp_pct).strip().rstrip("%").strip()
+        try:
+            pv = float(pct_s)
+            if 0 <= pv <= 100:
+                imp_pct = round(pv, 1)
+            elif not payload.get("_from_sheet"):
+                return None, "形象进度须在 0~100 之间"
+        except (TypeError, ValueError):
+            if not payload.get("_from_sheet"):
+                return None, "形象进度须为 0~100 数字"
+
+    raw_imp_rs = str(payload.get("report_status") or "").strip()
+    if raw_imp_rs == "已销项":
+        raw_imp_rs = "已完成"
+    imp_rs = raw_imp_rs if raw_imp_rs in VALID_STATUSES else ""
+
+    has_top_cd = "completed_date" in payload and payload.get("completed_date") is not None
+    raw_imp_cd = str(payload.get("completed_date") or "").strip() if has_top_cd else ""
+    if raw_imp_cd:
+        cd_head = raw_imp_cd[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", cd_head) and _safe_date(cd_head):
+            raw_imp_cd = cd_head
+        elif payload.get("_from_sheet"):
+            raw_imp_cd = ""
+            has_top_cd = False
+        else:
+            return None, "实际完成时间日期格式须为 YYYY-MM-DD"
+
+    has_top_ms = "milestones" in payload and payload.get("milestones") is not None
+    top_ms_list: list[dict] = []
+    if has_top_ms:
+        top_ms_list, top_ms_err = normalize_milestones(payload.get("milestones"))
+        if top_ms_err:
+            return None, top_ms_err
+        for sp in resp_specs:
+            if not sp.get("_has_milestones"):
+                sp["milestones"] = list(top_ms_list)
+                sp["_has_milestones"] = True
+    for sp in coop_specs:
+        sp.pop("milestones", None)
+        sp.pop("_has_milestones", None)
+
+    td_cols = _ensure_v32_ledger_cols(conn)
 
     if existing:
         task_id = existing["id"]
@@ -2776,6 +3356,29 @@ def create_or_update_task_record(
                 text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
             ).mappings().first()
             _rebuild_unapproved_chain_steps(conn, refreshed_existing, cat_fields, updated_lines_ex, issue_leaders)
+        if raw_imp_note or imp_pct is not None or raw_imp_cd or (imp_rs and (raw_imp_note or imp_pct is not None)):
+            upd_br_sets = []
+            upd_br_params: dict = {"t": task_id}
+            if raw_imp_note:
+                upd_br_sets.append("progress_note = :imp_pn")
+                upd_br_params["imp_pn"] = raw_imp_note
+            if imp_pct is not None:
+                upd_br_sets.append("progress_pct = :imp_pp")
+                upd_br_params["imp_pp"] = imp_pct
+            if imp_rs and (raw_imp_note or imp_pct is not None or imp_rs in ("延期", "滞后", "已完成")):
+                upd_br_sets.append("report_status = :imp_rs")
+                upd_br_params["imp_rs"] = imp_rs
+            if "completed_date" in td_cols and raw_imp_cd:
+                upd_br_sets.append("completed_date = :imp_cd")
+                upd_br_params["imp_cd"] = raw_imp_cd
+            if upd_br_sets:
+                conn.execute(
+                    text(
+                        f"UPDATE sup_task_depts SET {', '.join(upd_br_sets)}"
+                        " WHERE task_id = :t AND kind = 'resp'"
+                    ),
+                    upd_br_params,
+                )
         recompute_task_aggregates(conn, task_id, preserve_task_deadline=bool(deadline))
         _advance_accept_convergence(conn, task_id)
         disp_ex = format_display_code(
@@ -2853,36 +3456,75 @@ def create_or_update_task_record(
             if kind == "coop":
                 init_line_status = "pending_ack" if ex_clean else "pending_assign"
                 br_dl = ""
+                br_pn = ""
+                br_pp = None
+                br_rs = "推进中"
+                br_cd = None
             else:
                 init_line_status = "pending_plan" if ex_clean else "pending_assign"
                 br_dl = sp.get("deadline") or deadline or ""
+                br_pn = raw_imp_note
+                br_pp = imp_pct
+                br_rs = imp_rs or "推进中"
+                br_cd = (
+                    (sp.get("completed_date") or None)
+                    if sp.get("_has_completed_date")
+                    else (raw_imp_cd or None)
+                )
+            ins_td_cols = [
+                "task_id",
+                "dept_id",
+                "kind",
+                "dept_admin",
+                "supervisor_head",
+                "dept_head",
+                "lead_leader",
+                "lead_leaders",
+                "executor",
+                "standard",
+                "accept_criteria",
+                "deadline",
+                "freq",
+                "feedback_freq",
+                "progress_note",
+                "progress_pct",
+                "report_status",
+                "status",
+                "line_status",
+            ]
+            ins_td_params: dict = {
+                "task_id": task_id,
+                "dept_id": sp["dept_id"],
+                "kind": kind,
+                "dept_admin": sp["dept_admin"],
+                "supervisor_head": str(sp.get("supervisor_head") or "").strip() or None,
+                "dept_head": sp["dept_head"],
+                "lead_leader": sp["lead_leaders"][0] if sp["lead_leaders"] else None,
+                "lead_leaders": json.dumps(sp["lead_leaders"], ensure_ascii=False),
+                "executor": ex_clean,
+                "standard": sp["standard"],
+                "accept_criteria": sp["standard"],
+                "deadline": br_dl,
+                "freq": sp["freq"],
+                "feedback_freq": sp["freq"],
+                "progress_note": br_pn,
+                "progress_pct": br_pp,
+                "report_status": br_rs,
+                "status": "active",
+                "line_status": init_line_status,
+            }
+            if "completed_date" in td_cols:
+                ins_td_cols.append("completed_date")
+                ins_td_params["completed_date"] = br_cd
+            if "milestones" in td_cols and kind == "resp" and sp.get("_has_milestones"):
+                ins_td_cols.append("milestones")
+                ins_td_params["milestones"] = json.dumps(sp.get("milestones") or [], ensure_ascii=False)
             conn.execute(
                 text(
-                    "INSERT INTO sup_task_depts ("
-                    " task_id, dept_id, kind, dept_admin, supervisor_head, dept_head,"
-                    " lead_leader, lead_leaders, executor, standard, accept_criteria,"
-                    " deadline, freq, feedback_freq, status, line_status"
-                    ") VALUES ("
-                    " :t, :d, :k, :da, :sh, :dh,"
-                    " :ll, :lls, :ex, :std, :std,"
-                    " :dl, :fq, :fq, 'active', :ls"
-                    ")"
+                    f"INSERT INTO sup_task_depts ({', '.join(ins_td_cols)})"
+                    f" VALUES ({', '.join(':' + c for c in ins_td_cols)})"
                 ),
-                {
-                    "t": task_id,
-                    "d": sp["dept_id"],
-                    "k": kind,
-                    "da": sp["dept_admin"],
-                    "sh": str(sp.get("supervisor_head") or "").strip() or None,
-                    "dh": sp["dept_head"],
-                    "ll": sp["lead_leaders"][0] if sp["lead_leaders"] else None,
-                    "lls": json.dumps(sp["lead_leaders"], ensure_ascii=False),
-                    "ex": ex_clean,
-                    "std": sp["standard"],
-                    "dl": br_dl,
-                    "fq": sp["freq"],
-                    "ls": init_line_status,
-                },
+                ins_td_params,
             )
     recompute_task_aggregates(conn, task_id)
     disp_new = format_display_code(
@@ -3151,6 +3793,254 @@ async def sup_branch_coop_ack(task_id: int, dept_id: int, request: Request):
         "line_status": res["line_status"],
         "acked_at": res["acked_at"],
         "acked_by": res["acked_by"],
+    }
+
+
+async def sup_branch_coop_note(task_id: int, dept_id: int, request: Request):
+    """P0-2 配合支线免审协同进展随手记：免审批 0 步骤写入，若尚处 pending_ack 则自动推进为 active，直通本部门周月报。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体须为 JSON 对象"}, status_code=400)
+
+    coop_note = str(
+        body.get("coop_note") if "coop_note" in body else (body.get("note") or "")
+    ).strip()
+    ack_if_pending = bool(body.get("ack_if_pending", True))
+
+    dept_roles_me = _my_dept_roles(actor)
+    is_global = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        td_cols_cn = _ensure_v32_ledger_cols(conn)
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+        if not task:
+            return JSONResponse({"error": "任务不存在"}, status_code=404)
+        if task["stage"] == "archived":
+            return JSONResponse({"error": "已归档任务不可编辑配合协同记录"}, status_code=409)
+        line = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+        if not line:
+            return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
+        if line["kind"] != "coop":
+            return JSONResponse({"error": "仅配合支线支持免审协同随手记"}, status_code=400)
+        allowed = (
+            is_global
+            or line.get("executor") == actor
+            or actor in (line.get("dept_head"), line.get("dept_admin"))
+            or dept_id in dept_roles_me
+        )
+        if not allowed:
+            return JSONResponse(
+                {"error": "仅本配合支线执行人、部门负责人、部门管理员或督办专责可保存协同随手记"},
+                status_code=403,
+            )
+
+        cur_ls = str(line.get("line_status") or "pending_ack")
+        do_ack = bool(ack_if_pending and cur_ls == "pending_ack")
+        new_ls = "active" if do_ack else cur_ls
+        ack_extra_sql = ""
+        if "acked_at" in td_cols_cn:
+            ack_extra_sql += (
+                ", acked_at = CASE WHEN :do_ack = 1 THEN COALESCE(acked_at, :now) ELSE acked_at END"
+            )
+        if "acked_by" in td_cols_cn:
+            ack_extra_sql += (
+                ", acked_by = CASE WHEN :do_ack = 1 THEN COALESCE(acked_by, :u) ELSE acked_by END"
+            )
+        conn.execute(
+            text(
+                "UPDATE sup_task_depts SET"
+                " coop_note = :cn,"
+                " coop_note_by = :u,"
+                " coop_note_at = :now,"
+                " progress_note = :cn,"
+                f" line_status = :ls{ack_extra_sql}"
+                " WHERE id = :id"
+            ),
+            {
+                "cn": coop_note,
+                "u": actor,
+                "now": now_iso,
+                "ls": new_ls,
+                "do_ack": 1 if do_ack else 0,
+                "id": line["id"],
+            },
+        )
+        _ensure_branch_events_table(conn)
+        conn.execute(
+            text(
+                "INSERT INTO sup_branch_events"
+                " (task_id, from_dept_id, to_dept_id, branch_kind, action, actor, comment, resolved_at, created_at)"
+                " VALUES (:t, :fd, NULL, 'coop', 'coop_note', :u, :cm, :now, :now)"
+            ),
+            {
+                "t": task_id,
+                "fd": dept_id,
+                "u": actor,
+                "cm": coop_note[:300] if coop_note else "更新配合协同记录",
+                "now": now_iso,
+            },
+        )
+    return {
+        "ok": True,
+        "task_id": task_id,
+        "dept_id": dept_id,
+        "coop_note": coop_note,
+        "coop_note_by": actor,
+        "coop_note_at": now_iso,
+        "line_status": new_ls,
+    }
+
+
+async def sup_dept_batch_reassign(dept_id: int, request: Request):
+    """P1-4 部门内执行人批量移交 / AB 角代办：无缝转移本部门未归档支线执行人，保留标准与在途填报单不作废。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体须为 JSON 对象"}, status_code=400)
+
+    from_user = str(body.get("from_user") or "").strip()
+    to_user = str(body.get("to_user") or "").strip()
+    reason = str(body.get("reason") or body.get("comment") or "").strip()
+    if not from_user or not to_user:
+        return JSONResponse({"error": "请选择原执行人与接收执行人"}, status_code=400)
+    if from_user == to_user:
+        return JSONResponse({"error": "接收执行人不能与原执行人相同"}, status_code=400)
+
+    wanted_tids: set[int] = set()
+    raw_tids = body.get("task_ids")
+    if raw_tids is not None:
+        if not isinstance(raw_tids, list):
+            return JSONResponse({"error": "task_ids 须为任务 ID 数组"}, status_code=400)
+        for raw_tid in raw_tids:
+            try:
+                tid_int = int(raw_tid)
+            except (TypeError, ValueError):
+                return JSONResponse({"error": "task_ids 包含非法任务 ID"}, status_code=400)
+            if tid_int > 0:
+                wanted_tids.add(tid_int)
+
+    dept_roles_me = _my_dept_roles(actor)
+    is_global = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    if not (is_global or dept_id in dept_roles_me):
+        return JSONResponse(
+            {"error": "仅本部门负责人、部门管理员、督办专责或督办管理员可执行批量移交"},
+            status_code=403,
+        )
+
+    directory = _users_directory()
+    known_internal = set(_load_sup_members_map().keys())
+    with engine.connect() as conn_chk:
+        if sa.inspect(conn_chk).has_table("user_departments"):
+            known_internal.update(
+                r.username
+                for r in conn_chk.execute(text("SELECT username FROM user_departments")).all()
+                if r.username
+            )
+        if sa.inspect(conn_chk).has_table("dept_roles"):
+            known_internal.update(
+                r.username
+                for r in conn_chk.execute(text("SELECT username FROM dept_roles")).all()
+                if r.username
+            )
+    if directory is not None:
+        if to_user in directory and not directory[to_user]:
+            return JSONResponse({"error": f"所选接收执行人账号已停用：{to_user}"}, status_code=400)
+        if to_user not in directory and to_user not in known_internal:
+            return JSONResponse({"error": f"所选接收执行人账号不存在：{to_user}"}, status_code=400)
+        if to_user in directory and not _is_in_supervision_scope(to_user) and to_user not in known_internal:
+            return JSONResponse({"error": f"所选接收执行人不在督办接入范围内：{to_user}"}, status_code=400)
+
+    now_iso = _now_iso()
+    moved_tids: list[int] = []
+    with engine.begin() as conn:
+        dept_row = conn.execute(
+            text("SELECT id, name FROM departments WHERE id = :d"),
+            {"d": dept_id},
+        ).mappings().first()
+        if not dept_row:
+            return JSONResponse({"error": "部门不存在"}, status_code=404)
+
+        rows = conn.execute(
+            text(
+                "SELECT d.id, d.task_id, d.kind, d.line_status,"
+                " t.stage, t.dept_id AS main_dept_id, t.executor AS main_executor"
+                " FROM sup_task_depts d"
+                " JOIN sup_tasks t ON t.id = d.task_id"
+                " WHERE d.dept_id = :did AND d.executor = :fu"
+                " AND t.stage != 'archived' AND d.line_status != 'archived'"
+                " ORDER BY d.task_id ASC, d.id ASC"
+            ),
+            {"did": dept_id, "fu": from_user},
+        ).mappings().all()
+
+        if wanted_tids:
+            rows = [r for r in rows if int(r["task_id"]) in wanted_tids]
+
+        _ensure_branch_events_table(conn)
+        has_rep_tbl = sa.inspect(conn).has_table("sup_reports")
+        cm_base = f"批量移交执行人：{from_user} → {to_user}" + (f"（{reason}）" if reason else "")
+        for br in rows:
+            tid = int(br["task_id"])
+            conn.execute(
+                text("UPDATE sup_task_depts SET executor = :tu WHERE id = :lid"),
+                {"tu": to_user, "lid": br["id"]},
+            )
+            if br["main_dept_id"] == dept_id and br["main_executor"] == from_user:
+                conn.execute(
+                    text("UPDATE sup_tasks SET executor = :tu WHERE id = :tid"),
+                    {"tu": to_user, "tid": tid},
+                )
+            if has_rep_tbl:
+                conn.execute(
+                    text(
+                        "UPDATE sup_reports SET submitted_by = :tu"
+                        " WHERE task_id = :tid AND dept_id = :did"
+                        " AND status = 'open' AND submitted_by = :fu"
+                    ),
+                    {"tu": to_user, "tid": tid, "did": dept_id, "fu": from_user},
+                )
+            conn.execute(
+                text(
+                    "INSERT INTO sup_branch_events"
+                    " (task_id, from_dept_id, to_dept_id, branch_kind, action, actor, comment, resolved_at, created_at)"
+                    " VALUES (:t, :fd, :td, :bk, 'batch_reassign', :u, :cm, :now, :now)"
+                ),
+                {
+                    "t": tid,
+                    "fd": dept_id,
+                    "td": dept_id,
+                    "bk": br["kind"],
+                    "u": actor,
+                    "cm": cm_base[:300],
+                    "now": now_iso,
+                },
+            )
+            if tid not in moved_tids:
+                moved_tids.append(tid)
+
+    return {
+        "ok": True,
+        "dept_id": dept_id,
+        "from_user": from_user,
+        "to_user": to_user,
+        "reassigned_count": len(moved_tids),
+        "task_ids": moved_tids,
     }
 
 
@@ -3462,6 +4352,13 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
     has_similar_key = "similar_codes" in body
     similar_codes = body.get("similar_codes") or []
 
+    has_milestones_key = "milestones" in body and body.get("milestones") is not None
+    plan_milestones: list[dict] = []
+    if has_milestones_key:
+        plan_milestones, ms_err = normalize_milestones(body.get("milestones"))
+        if ms_err:
+            return JSONResponse({"error": ms_err}, status_code=400)
+
     if is_draft:
         if deadline and not _safe_date(deadline):
             return JSONResponse({"error": "请填写合法的完成时限（YYYY-MM-DD）"}, status_code=400)
@@ -3478,6 +4375,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
     inspectors_set = _inspectors() if need_link_sync else set()
     dept_roles_actor = _my_dept_roles(actor) if need_link_sync else {}
     with engine.begin() as conn:
+        td_cols_plan = _ensure_v32_ledger_cols(conn)
         task = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
         ).mappings().first()
@@ -3509,6 +4407,17 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
         if not cat_fields.get("standard", True):
             standard = ""
 
+        ms_plan_sql = (
+            ", milestones = :ms_json"
+            if (has_milestones_key and "milestones" in td_cols_plan)
+            else ""
+        )
+        ms_plan_params = (
+            {"ms_json": json.dumps(plan_milestones, ensure_ascii=False)}
+            if ms_plan_sql
+            else {}
+        )
+
         if is_draft:
             eff_dl = deadline if "deadline" in body else (line["deadline"] or "")
             eff_fq = freq if freq in VALID_FREQS else (line["freq"] if line.get("freq") in VALID_FREQS else "weekly")
@@ -3516,7 +4425,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
                 text(
                     "UPDATE sup_task_depts SET"
                     " standard = :std, accept_criteria = :std, deadline = :dl,"
-                    " freq = :fq, feedback_freq = :fq"
+                    f" freq = :fq, feedback_freq = :fq{ms_plan_sql}"
                     " WHERE id = :id"
                 ),
                 {
@@ -3524,6 +4433,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
                     "dl": eff_dl,
                     "fq": eff_fq,
                     "id": line["id"],
+                    **ms_plan_params,
                 },
             )
             if has_similar_key:
@@ -3585,7 +4495,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
                 "UPDATE sup_task_depts SET"
                 " standard = :std, accept_criteria = :std, deadline = :dl,"
                 " freq = :fq, feedback_freq = :fq, line_status = 'pending_accept',"
-                " plan_submitted_at = :now"
+                f" plan_submitted_at = :now{ms_plan_sql}"
                 " WHERE id = :id AND line_status IN ('pending_plan', 'rejected')"
             ),
             {
@@ -3594,6 +4504,7 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
                 "fq": freq,
                 "now": _now_iso(),
                 "id": line["id"],
+                **ms_plan_params,
             },
         )
         if claimed.rowcount != 1:
@@ -3658,6 +4569,99 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
             text("SELECT stage FROM sup_tasks WHERE id = :t"), {"t": task_id}
         ).scalar()
     return {"ok": True, "line_status": new_line_status, "task_stage": final_stage}
+
+
+async def sup_branch_milestones_ai(task_id: int, dept_id: int, request: Request):
+    """P1-2 长周期重点任务阶段里程碑 AI 拆解（严格 Fail-Loud，禁止传 max_tokens / reasoning_effort）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+
+    dept_roles_me = _my_dept_roles(actor)
+    member_depts = _user_member_depts(actor)
+    is_global = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    with engine.connect() as conn:
+        task = conn.execute(
+            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
+        ).mappings().first()
+        if not task:
+            return JSONResponse({"error": "任务不存在"}, status_code=404)
+        line = conn.execute(
+            text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = :d"),
+            {"t": task_id, "d": dept_id},
+        ).mappings().first()
+        if not line:
+            return JSONResponse({"error": "部门办理支线不存在"}, status_code=404)
+        if line["kind"] == "coop":
+            return JSONResponse({"error": "配合支线无需拆解阶段里程碑节点"}, status_code=400)
+        allowed = (
+            is_global
+            or line.get("executor") == actor
+            or actor in (line.get("dept_head"), line.get("dept_admin"))
+            or dept_id in dept_roles_me
+            or (not line.get("executor") and dept_id in member_depts)
+        )
+        if not allowed:
+            return JSONResponse(
+                {"error": "仅本支线执行人、部门负责人、部门管理员或督办专责可生成阶段里程碑"},
+                status_code=403,
+            )
+
+    eff_title = str(body.get("title") or task["title"] or "").strip()
+    eff_std = str(
+        body.get("standard")
+        if "standard" in body
+        else (line.get("standard") or task.get("accept_criteria") or "")
+    ).strip()
+    eff_dl = str(
+        body.get("deadline")
+        if "deadline" in body
+        else (line.get("deadline") or task.get("deadline") or "")
+    ).strip()
+    ref_today = today_cn().isoformat()
+    org_title = get_org_name()
+
+    prompt_ctx = {
+        "reference_today": ref_today,
+        "task_title": eff_title,
+        "completion_standard": eff_std,
+        "final_deadline": eff_dl,
+    }
+    sys_prompt = (
+        f"你是{org_title}重点工作督办阶段里程碑拆解助手。"
+        "请严格依据给定的任务内容（task_title）、完成标准（completion_standard）、当前日期（reference_today）与最终完成时限（final_deadline），"
+        "将任务拆解为 2 至 5 个先后有序、可核验的阶段里程碑节点（每个节点的 due_date 须为 YYYY-MM-DD 格式，且不晚于 final_deadline）。"
+        '严格只返回合法 JSON 对象：{"milestones":[{"id":"m1","title":"阶段节点可核验目标","due_date":"YYYY-MM-DD","done":false}]}。'
+    )
+    try:
+        parsed = await asyncio.to_thread(
+            call_gateway_json,
+            sys_prompt,
+            json.dumps(prompt_ctx, ensure_ascii=False),
+            expect_type=dict,
+        )
+    except LLMServiceError as exc:
+        return JSONResponse(
+            {"error": exc.message, "retryable": True}, status_code=exc.status_code
+        )
+
+    raw_ms = parsed.get("milestones") if isinstance(parsed, dict) else parsed
+    cleaned, ms_err = normalize_milestones(raw_ms)
+    if ms_err or not cleaned:
+        return JSONResponse(
+            {
+                "error": ms_err or "大模型未返回有效的阶段里程碑节点，请点击「重试」。",
+                "retryable": True,
+            },
+            status_code=422,
+        )
+    return {"ok": True, "milestones": cleaned[:5]}
 
 
 # ==================== 相似任务候选检索与绑定（以固定 code 双向关联） ====================
@@ -4216,6 +5220,15 @@ def _sync_task_branches_on_edit(
                 raw_sh = None if preserve_roles_when_omitted else sp.get("supervisor_head")
                 sh_clear = 1 if raw_sh == "" else 0
                 sh_val = raw_sh if raw_sh else None
+                td_cols_edit = _ensure_v32_ledger_cols(conn)
+                cd_sql = ""
+                cd_params: dict = {}
+                if "completed_date" in td_cols_edit and sp.get("_has_completed_date"):
+                    cd_sql += ", completed_date = :comp_d"
+                    cd_params["comp_d"] = sp.get("completed_date") or None
+                if "milestones" in td_cols_edit and sp.get("_has_milestones"):
+                    cd_sql += ", milestones = :ms_json"
+                    cd_params["ms_json"] = json.dumps(sp.get("milestones") or [], ensure_ascii=False)
                 conn.execute(
                     text(
                         "UPDATE sup_task_depts SET"
@@ -4231,7 +5244,7 @@ def _sync_task_branches_on_edit(
                         " deadline = CASE WHEN :dl <> '' THEN :dl ELSE deadline END,"
                         " freq = COALESCE(NULLIF(:fq, ''), freq),"
                         " feedback_freq = COALESCE(NULLIF(:fq, ''), feedback_freq),"
-                        " line_status = :ls"
+                        f" line_status = :ls{cd_sql}"
                         " WHERE id = :id"
                     ),
                     {
@@ -4248,6 +5261,7 @@ def _sync_task_branches_on_edit(
                         "fq": "" if preserve_roles_when_omitted else (sp.get("freq") or ""),
                         "ls": new_ls,
                         "id": cur["id"],
+                        **cd_params,
                     },
                 )
         else:
@@ -4279,16 +5293,28 @@ def _sync_task_branches_on_edit(
                 lls_json = json.dumps(sp["lead_leaders"], ensure_ascii=False)
                 ll_first = sp["lead_leaders"][0] if sp["lead_leaders"] else None
                 init_ls = "pending_plan" if sp.get("executor") else "pending_assign"
+                td_cols_ins = _ensure_v32_ledger_cols(conn)
+                cd_col_sql = ""
+                cd_val_sql = ""
+                cd_ins_params: dict = {}
+                if "completed_date" in td_cols_ins and sp.get("_has_completed_date"):
+                    cd_col_sql += ", completed_date"
+                    cd_val_sql += ", :comp_d"
+                    cd_ins_params["comp_d"] = sp.get("completed_date") or None
+                if "milestones" in td_cols_ins and sp.get("_has_milestones"):
+                    cd_col_sql += ", milestones"
+                    cd_val_sql += ", :ms_json"
+                    cd_ins_params["ms_json"] = json.dumps(sp.get("milestones") or [], ensure_ascii=False)
                 conn.execute(
                     text(
                         "INSERT INTO sup_task_depts ("
                         " task_id, dept_id, kind, dept_admin, supervisor_head, dept_head,"
                         " lead_leader, lead_leaders, executor, standard, accept_criteria,"
-                        " deadline, freq, feedback_freq, status, line_status"
+                        f" deadline, freq, feedback_freq, status, line_status{cd_col_sql}"
                         ") VALUES ("
                         " :t, :d, :k, :da, :sh, :dh,"
                         " :ll, :lls, :ex, :std, :std,"
-                        " :dl, :fq, :fq, 'active', :ls"
+                        f" :dl, :fq, :fq, 'active', :ls{cd_val_sql}"
                         ")"
                     ),
                     {
@@ -4305,6 +5331,7 @@ def _sync_task_branches_on_edit(
                         "dl": sp.get("deadline") or task_deadline or "",
                         "fq": sp.get("freq") or "weekly",
                         "ls": init_ls,
+                        **cd_ins_params,
                     },
                 )
 
@@ -4375,6 +5402,20 @@ async def sup_update_task(task_id: int, request: Request):
                     return JSONResponse({"error": f"{col} 日期格式须为 YYYY-MM-DD"}, status_code=400)
                 sets.append(f"{col} = :{col}")
                 params[col] = val
+
+        has_top_comp_date = "completed_date" in body and body.get("completed_date") is not None
+        top_comp_date = str(body.get("completed_date") or "").strip() if has_top_comp_date else ""
+        if top_comp_date and not (
+            re.fullmatch(r"\d{4}-\d{2}-\d{2}", top_comp_date) and _safe_date(top_comp_date)
+        ):
+            return JSONResponse({"error": "completed_date 日期格式须为 YYYY-MM-DD"}, status_code=400)
+
+        has_top_ms_upd = "milestones" in body and body.get("milestones") is not None
+        top_ms_upd: list[dict] = []
+        if has_top_ms_upd:
+            top_ms_upd, top_ms_err = normalize_milestones(body.get("milestones"))
+            if top_ms_err:
+                return JSONResponse({"error": top_ms_err}, status_code=400)
 
         l1 = str(body.get("l1_name", body.get("l1_cat", task["l1_name"])) or "").strip()
         l2 = str(body.get("l2_name", body.get("l2_cat", task["l2_name"])) or "").strip()
@@ -4449,6 +5490,11 @@ async def sup_update_task(task_id: int, request: Request):
                     "standard": l.get("standard") or "",
                     "deadline": l["deadline"] or "",
                     "freq": l.get("freq") or default_freq,
+                    **(
+                        {"milestones": parse_milestones_col(l.get("milestones")), "_has_milestones": True}
+                        if l.get("milestones")
+                        else {}
+                    ),
                 }
                 for l in cur_lines
                 if l["kind"] == "resp"
@@ -4547,6 +5593,45 @@ async def sup_update_task(task_id: int, request: Request):
                 text("UPDATE sup_task_depts SET deadline = :dl WHERE task_id = :t AND kind = 'resp'"),
                 {"dl": params["deadline"], "t": task_id},
             )
+
+        if has_top_comp_date:
+            td_cols_upd = {c["name"] for c in sa.inspect(conn).get_columns("sup_task_depts")}
+            if "completed_date" in td_cols_upd:
+                branch_specific_cd_ids = (
+                    {
+                        sp["dept_id"]
+                        for sp in resp_specs
+                        if sp.get("_has_completed_date")
+                    }
+                    if has_branch_update
+                    else set()
+                )
+                for l_cur in _task_lines(conn, task_id):
+                    if l_cur["kind"] == "resp" and l_cur["dept_id"] not in branch_specific_cd_ids:
+                        conn.execute(
+                            text("UPDATE sup_task_depts SET completed_date = :cd WHERE id = :lid"),
+                            {"cd": top_comp_date or None, "lid": l_cur["id"]},
+                        )
+
+        if has_top_ms_upd:
+            td_cols_ms = _ensure_v32_ledger_cols(conn)
+            if "milestones" in td_cols_ms:
+                branch_specific_ms_ids = (
+                    {
+                        sp["dept_id"]
+                        for sp in resp_specs
+                        if sp.get("_has_milestones")
+                    }
+                    if has_branch_update
+                    else set()
+                )
+                ms_top_json = json.dumps(top_ms_upd, ensure_ascii=False)
+                for l_cur in _task_lines(conn, task_id):
+                    if l_cur["kind"] == "resp" and l_cur["dept_id"] not in branch_specific_ms_ids:
+                        conn.execute(
+                            text("UPDATE sup_task_depts SET milestones = :ms WHERE id = :lid"),
+                            {"ms": ms_top_json, "lid": l_cur["id"]},
+                        )
 
         updated_lines = [dict(l) for l in _task_lines(conn, task_id)]
         old_resp_map = {
@@ -5461,12 +6546,18 @@ def _finish_report_approval(conn, report_id: int) -> None:
         new_ls_sql = (
             "'line_completed'" if rep["report_status"] == "已完成" else "line_status"
         )
+        td_cols_fin = {c["name"] for c in sa.inspect(conn).get_columns("sup_task_depts")}
+        cd_fin_sql = ""
+        cd_fin_params: dict = {}
+        if "completed_date" in td_cols_fin and rep.get("completed_date"):
+            cd_fin_sql = ", completed_date = :cd"
+            cd_fin_params["cd"] = str(rep["completed_date"]).strip()
         conn.execute(
             text(
                 f"UPDATE sup_task_depts SET line_status = {new_ls_sql},"
                 " progress_pct = COALESCE(:pct, progress_pct),"
                 " progress_note = COALESCE(NULLIF(:pn, ''), progress_note),"
-                " report_status = COALESCE(NULLIF(:rs, ''), report_status)"
+                f" report_status = COALESCE(NULLIF(:rs, ''), report_status){cd_fin_sql}"
                 " WHERE task_id = :t AND dept_id = :d"
             ),
             {
@@ -5475,6 +6566,7 @@ def _finish_report_approval(conn, report_id: int) -> None:
                 "rs": rep["report_status"] or "",
                 "t": rep["task_id"],
                 "d": rep["dept_id"],
+                **cd_fin_params,
             },
         )
         if rep["report_status"] == "已完成":
@@ -5976,6 +7068,34 @@ async def sup_step_act(step_id: int, request: Request):
 # ==================== 我的待办（全流程汇聚 + 明确标识 [主办] / [配合]） ====================
 
 
+def _has_pending_mreport_input(username: str) -> bool:
+    if not username:
+        return False
+    with engine.connect() as conn:
+        if not sa.inspect(conn).has_table("sup_mreport_inputs"):
+            return False
+        hit = conn.execute(
+            text(
+                "SELECT 1 FROM sup_mreport_inputs"
+                " WHERE assignee = :u AND status = 'pending' LIMIT 1"
+            ),
+            {"u": username},
+        ).first()
+        return bool(hit)
+
+
+def _format_todo_period_label(period_type: str, period_key: str) -> str:
+    pk = str(period_key or "").strip()
+    if period_type == "weekly":
+        mw = re.fullmatch(r"(\d{4})-W(\d{1,2})", pk, flags=re.IGNORECASE)
+        if mw:
+            return f"{int(mw.group(1))}年第{int(mw.group(2))}周"
+    mm = re.fullmatch(r"(\d{4})-(\d{1,2})", pk)
+    if mm:
+        return f"{int(mm.group(1))}年{int(mm.group(2))}月"
+    return pk
+
+
 def _my_todos(name: str) -> list[dict]:
     """统一汇聚当前用户的全部待办事项：
     1. 1.2 第 1 步派单指派（branch_assign，[主办]/[配合]）；
@@ -5983,7 +7103,7 @@ def _my_todos(name: str) -> list[dict]:
     3. 2.1 定时周期填报（report_fill，[主办]/[配合]）；
     4. 各环节待我审批（accept_approve / report_approve / completion_approve / change_approve / assess_approve）；
     5. 领导最新要求双推知晓（directive）；
-    6. 周月报催办（mr_urge）。
+    6. 周月报催办（mr_urge）、主任审签（mreport_signoff）与经办人素材征集（mreport_input）。
     """
     dept_roles_me = _my_dept_roles(name)
     is_pure_sys_admin = (_is_admin(name) or _is_sup_admin(name)) and not (
@@ -5993,6 +7113,7 @@ def _my_todos(name: str) -> list[dict]:
         or _my_supervisor_depts(name)
         or _has_task_leadership(name)
         or _has_task_execution(name)
+        or _has_pending_mreport_input(name)
     )
     if is_pure_sys_admin:
         return []
@@ -6439,6 +7560,101 @@ def _my_todos(name: str) -> list[dict]:
                 }
             )
 
+        # 5b. P0-3 周月报待部门主任签发
+        insp_todo = sa.inspect(conn)
+        if (
+            insp_todo.has_table("sup_mreports")
+            and insp_todo.has_table("sup_mreport_issues")
+            and insp_todo.has_table("dept_roles")
+        ):
+            signoff_rows = conn.execute(
+                text(
+                    f"SELECT m.id, i.month{mr_pt_sel}, m.status, m.dept_id, d.name AS dept_name"
+                    " FROM sup_mreports m"
+                    " JOIN sup_mreport_issues i ON i.id = m.issue_id"
+                    " JOIN departments d ON d.id = m.dept_id"
+                    " JOIN dept_roles r ON r.dept_id = m.dept_id"
+                    " AND r.role = 'head' AND r.username = :u"
+                    " WHERE m.status = 'pending_head'"
+                    " ORDER BY m.id DESC"
+                ),
+                {"u": name},
+            ).mappings().all()
+            for smr in signoff_rows:
+                p_key = str(smr["month"] or "")
+                p_type = str(
+                    smr.get("period_type") or ("weekly" if "-W" in p_key.upper() else "monthly")
+                )
+                p_lbl = _format_todo_period_label(p_type, p_key)
+                todos.append(
+                    {
+                        "kind": "mreport_signoff",
+                        "task_id": None,
+                        "mreport_id": smr["id"],
+                        "report_id": smr["id"],
+                        "dept_id": smr["dept_id"],
+                        "dept_name": smr["dept_name"],
+                        "month": p_key,
+                        "period": p_key,
+                        "period_type": p_type,
+                        "title": f"{smr['dept_name']} {p_lbl}汇报待您审签上报",
+                        "branch_kind": None,
+                    }
+                )
+
+        # 5c. P0-4 部门内周月报向经办人一键征集素材
+        if insp_todo.has_table("sup_mreport_inputs"):
+            has_mr_join = insp_todo.has_table("sup_mreports") and insp_todo.has_table("sup_mreport_issues")
+            if has_mr_join:
+                inp_rows = conn.execute(
+                    text(
+                        f"SELECT inp.*, i.month{mr_pt_sel}, d.name AS dept_name"
+                        " FROM sup_mreport_inputs inp"
+                        " LEFT JOIN sup_mreport_issues i ON i.id = inp.issue_id"
+                        " LEFT JOIN departments d ON d.id = inp.dept_id"
+                        " WHERE inp.assignee = :u AND inp.status = 'pending'"
+                        " ORDER BY inp.id DESC"
+                    ),
+                    {"u": name},
+                ).mappings().all()
+            else:
+                inp_rows = conn.execute(
+                    text(
+                        "SELECT inp.*, '' AS month, d.name AS dept_name"
+                        " FROM sup_mreport_inputs inp"
+                        " LEFT JOIN departments d ON d.id = inp.dept_id"
+                        " WHERE inp.assignee = :u AND inp.status = 'pending'"
+                        " ORDER BY inp.id DESC"
+                    ),
+                    {"u": name},
+                ).mappings().all()
+            for inp in inp_rows:
+                p_key = str(inp.get("month") or "")
+                p_type = str(
+                    inp.get("period_type") or ("weekly" if "-W" in p_key.upper() else "monthly")
+                )
+                dnm = str(inp.get("dept_name") or dept_names.get(inp["dept_id"], ""))
+                todos.append(
+                    {
+                        "kind": "mreport_input",
+                        "task_id": None,
+                        "input_id": inp["id"],
+                        "mreport_id": inp["mreport_id"],
+                        "report_id": inp["mreport_id"],
+                        "dept_id": inp["dept_id"],
+                        "dept_name": dnm,
+                        "month": p_key,
+                        "period": p_key,
+                        "period_type": p_type,
+                        "title": f"{dnm} 征集本期周月报进展与下期计划素材".strip(),
+                        "task_updates": _jload_list(inp.get("task_updates")),
+                        "next_plan_note": str(inp.get("next_plan_note") or ""),
+                        "requested_by": str(inp.get("requested_by") or ""),
+                        "requested_at": str(inp.get("requested_at") or ""),
+                        "branch_kind": None,
+                    }
+                )
+
         for td in todos:
             if "branch_label" not in td:
                 if td.get("branch_kind") == "coop":
@@ -6515,18 +7731,83 @@ def _extract_structured_sheet_candidates(
 
         idx_code = _col("任务编号")
         idx_cat = _col("任务类别")
-        idx_title = _col("任务内容", "工作事项", "重点任务", "督办事项", "落地举措")
-        if idx_title < 0:
+        idx_decomp = _col("重点工作任务分解")
+        idx_req = _col("工作要求")
+        idx_task_name = _col("任务名称")
+        idx_sub_metric = _col("分项指标")
+
+        idx_primary_title = _col("任务内容", "工作事项", "重点任务", "督办事项", "落地举措", "具体事项")
+        if idx_primary_title < 0:
+            idx_work_task = next(
+                (
+                    i
+                    for i, h in enumerate(headers)
+                    if h == "工作任务" or ("工作任务" in h and i != idx_decomp)
+                ),
+                -1,
+            )
+        else:
+            idx_work_task = -1
+
+        has_body_title_col = (
+            idx_primary_title >= 0
+            or idx_decomp >= 0
+            or idx_req >= 0
+            or idx_work_task >= 0
+        )
+        if not has_body_title_col and idx_task_name < 0:
             continue
+
         idx_l1 = _col("Ⅰ级分类", "一级分类", "I级分类")
+        if idx_l1 < 0 and idx_task_name >= 0 and has_body_title_col:
+            idx_l1 = idx_task_name
         idx_l2 = _col("Ⅱ级分类", "二级分类", "II级分类")
+        if idx_l2 < 0 and idx_sub_metric >= 0:
+            idx_l2 = idx_sub_metric
         idx_l3 = _col("Ⅲ级分类", "三级分类", "III级分类")
         idx_issue = _col("任务下达领导", "下达领导")
-        idx_lead = _col("牵头领导", "分管领导")
-        idx_resp = _col("责任部门", "主办部门", "牵头部门", "主办单位", "责任单位", "牵头单位", "主办处室")
-        idx_coop = _col("配合部门", "协办部门", "协办单位", "配合单位", "协办处室", "配合处室")
+        idx_lead = _col("牵头领导", "分管/牵头领导", "分管领导")
+        idx_resp = _col(
+            "责任部门",
+            "主办/牵头部门（中心）",
+            "责任部门（中心）",
+            "主办部门",
+            "牵头部门",
+            "主办单位",
+            "责任单位",
+            "牵头单位",
+            "主办处室",
+        )
+        idx_coop = _col(
+            "配合部门",
+            "会办/配合部门（中心）",
+            "协办部门",
+            "会办部门",
+            "协办单位",
+            "配合单位",
+            "会办单位",
+            "协办处室",
+            "配合处室",
+        )
         idx_assign = _col("交办时间", "下达时间", "印发日期")
         idx_dl = _col("完成时限", "截止日期", "计划完成时间", "要求时限", "办理时限")
+        idx_prog = _col("执行情况", "完成情况", "工作进展", "进展情况")
+        idx_status = _col("完成状态")
+        idx_pct = _col("形象进度(%)", "形象进度")
+        idx_comp_date = next(
+            (i for i, h in enumerate(headers) if h in ("实际完成时间", "完成时间", "销项时间", "办结时间")),
+            -1,
+        )
+        if idx_comp_date < 0:
+            idx_comp_date = next(
+                (
+                    i
+                    for i, h in enumerate(headers)
+                    if ("实际完成时间" in h or "完成时间" in h)
+                    and not any(ex in h for ex in ("计划", "要求", "填写", "办理"))
+                ),
+                -1,
+            )
         idx_rm = _col("备注")
         idx_inc = _col("是否纳入督办", "纳入督办")
 
@@ -6557,30 +7838,49 @@ def _extract_structured_sheet_candidates(
             present_cols.append("assign_date")
         if idx_dl >= 0:
             present_cols.append("deadline")
+        if idx_prog >= 0:
+            present_cols.append("progress_note")
+        if idx_status >= 0:
+            present_cols.append("report_status")
+        if idx_pct >= 0:
+            present_cols.append("progress_pct")
+        if idx_comp_date >= 0:
+            present_cols.append("completed_date")
         if idx_rm >= 0:
             present_cols.append("remark")
         if idx_inc >= 0:
             present_cols.append("included")
-        if cf_col_map:
+
+        row_nums = sh.get("row_numbers") or []
+        if cf_col_map or row_nums:
             present_cols.append("extra")
 
-        for row in sh.get("rows") or []:
+        for row_pos, row in enumerate(sh.get("rows") or []):
             def _val(idx: int, _row=row) -> str:
                 return str(_row[idx] if 0 <= idx < len(_row) and _row[idx] is not None else "").strip()
 
-            title = _val(idx_title)
+            if idx_decomp >= 0 and idx_req >= 0:
+                title = _val(idx_decomp) or _val(idx_req)
+            elif idx_primary_title >= 0:
+                title = _val(idx_primary_title)
+            elif idx_decomp >= 0:
+                title = _val(idx_decomp)
+            elif idx_req >= 0:
+                title = _val(idx_req)
+            elif idx_work_task >= 0:
+                title = _val(idx_work_task)
+            else:
+                title = _val(idx_task_name)
             if not title:
                 continue
             code_val = _val(idx_code)
             cat_name_val = _val(idx_cat)
-            raw_resp = [x for x in re.split(r"[/,，、；;\s]+", _val(idx_resp)) if x]
-            # 剔除导出时的状态后缀（如「平台中心(在办)」→「平台中心」）
-            clean_resp = [re.sub(r"[（(].*?[)）]$", "", x).strip() for x in raw_resp]
-            resp_ids, bad_resp = resolve_dept_names(clean_resp, org_depts)
 
-            raw_coop = [x for x in re.split(r"[/,，、；;\s]+", _val(idx_coop)) if x]
-            clean_coop = [re.sub(r"[（(].*?[)）]$", "", x).strip() for x in raw_coop]
-            coop_ids, bad_coop = resolve_dept_names(clean_coop, org_depts)
+            raw_resp_cell = _val(idx_resp)
+            resp_ids, bad_resp = resolve_dept_names([raw_resp_cell] if raw_resp_cell else [], org_depts)
+
+            raw_coop_cell = _val(idx_coop)
+            coop_ids, bad_coop = resolve_dept_names([raw_coop_cell] if raw_coop_cell else [], org_depts)
 
             issue_leaders = _resolve_sheet_users(_val(idx_issue), user_lookup) if idx_issue >= 0 else []
             lead_leaders = _resolve_sheet_users(_val(idx_lead), user_lookup) if idx_lead >= 0 else []
@@ -6600,11 +7900,44 @@ def _extract_structured_sheet_candidates(
             inc_raw = _val(idx_inc)
             included = False if inc_raw in ("否", "0", "false", "False", "未纳入") else True
 
-            extra_vals: dict[str, str] = {}
+            prog_note = _val(idx_prog) if idx_prog >= 0 else ""
+            if prog_note in ("不填", "无需填写"):
+                prog_note = ""
+
+            rep_status = _val(idx_status) if idx_status >= 0 else ""
+            pct_val: float | None = None
+            if rep_status:
+                m_sp = _STATUS_PCT.match(rep_status)
+                if m_sp:
+                    rep_status = m_sp.group(1)
+                    if m_sp.group(2):
+                        try:
+                            pct_val = round(float(m_sp.group(2)), 1)
+                        except ValueError:
+                            pct_val = None
+            if rep_status == "已销项":
+                rep_status = "已完成"
+
+            if idx_pct >= 0:
+                pct_raw = _val(idx_pct).rstrip("%").strip()
+                if pct_raw:
+                    try:
+                        pv = float(pct_raw)
+                        if 0 <= pv <= 100:
+                            pct_val = round(pv, 1)
+                    except ValueError:
+                        pass
+
+            cd_raw = _val(idx_comp_date)[:10] if idx_comp_date >= 0 else ""
+            comp_date = cd_raw if (cd_raw and _safe_date(cd_raw)) else ""
+
+            extra_vals: dict = {}
             for cf_key, c_idx in cf_col_map:
                 cv = _val(c_idx)
                 if cv != "":
                     extra_vals[cf_key] = cv
+            if row_pos < len(row_nums) and row_nums[row_pos] is not None:
+                extra_vals["_source_row"] = int(row_nums[row_pos])
 
             id_to_name = {d["id"]: d["name"] for d in org_depts}
             clean_coop_ids = [d for d in coop_ids if d not in resp_ids]
@@ -6630,6 +7963,10 @@ def _extract_structured_sheet_candidates(
                     "unresolved_coop_depts": bad_coop,
                     "assign_date": ad_raw if _safe_date(ad_raw) else "",
                     "deadline": dl_raw if _safe_date(dl_raw) else "",
+                    "progress_note": prog_note,
+                    "report_status": rep_status,
+                    "progress_pct": pct_val,
+                    "completed_date": comp_date,
                     "included": included,
                     "remark": _val(idx_rm),
                     "extra": extra_vals,
@@ -6752,21 +8089,40 @@ async def sup_import_create(request: Request):
         auto_cands = _extract_structured_sheet_candidates(sheets, org["departments"], all_cf)
 
     init_status = "candidates" if auto_cands else "pending"
+    raw_xlsx_b64 = (
+        base64.b64encode(data).decode("ascii")
+        if kind == "sheet" and data and len(data) <= 5 * 1024 * 1024
+        else None
+    )
     with engine.begin() as conn:
+        imp_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_imports")}
+        ins_cols = [
+            "category_id",
+            "created_by",
+            "filename",
+            "normalized",
+            "candidates",
+            "status",
+            "created_at",
+        ]
+        ins_params: dict = {
+            "category_id": cat_id,
+            "created_by": actor,
+            "filename": fname,
+            "normalized": json.dumps(normalized, ensure_ascii=False),
+            "candidates": json.dumps(auto_cands, ensure_ascii=False) if auto_cands else None,
+            "status": init_status,
+            "created_at": _now_iso(),
+        }
+        if "raw_xlsx_b64" in imp_cols and raw_xlsx_b64 is not None:
+            ins_cols.append("raw_xlsx_b64")
+            ins_params["raw_xlsx_b64"] = raw_xlsx_b64
         iid = conn.execute(
             text(
-                "INSERT INTO sup_imports (category_id, created_by, filename, normalized, candidates, status, created_at)"
-                " VALUES (:c, :u, :f, :n, :cand, :st, :now) RETURNING id"
+                f"INSERT INTO sup_imports ({', '.join(ins_cols)})"
+                f" VALUES ({', '.join(':' + c for c in ins_cols)}) RETURNING id"
             ),
-            {
-                "c": cat_id,
-                "u": actor,
-                "f": fname,
-                "n": json.dumps(normalized, ensure_ascii=False),
-                "cand": json.dumps(auto_cands, ensure_ascii=False) if auto_cands else None,
-                "st": init_status,
-                "now": _now_iso(),
-            },
+            ins_params,
         ).scalar()
 
     out = {
@@ -6991,6 +8347,8 @@ async def sup_import_confirm(import_id: int, request: Request):
                 if cand_has_ll
                 else (body.get("lead_leaders") or [])
             )
+            if not explicit_ils and explicit_lls and "issue_leaders" not in present_f:
+                explicit_ils = list(explicit_lls)
             row_cat = cat
             cand_cat_name = str(cand.get("category_name") or "").strip()
             if cand_cat_name and not existing_code_str:
@@ -7000,6 +8358,9 @@ async def sup_import_confirm(import_id: int, request: Request):
                 ).scalar()
                 if matched_cid:
                     row_cat = get_category_row(conn, int(matched_cid)) or cat
+            cand_extra = dict(cand.get("extra") or {}) if isinstance(cand.get("extra"), dict) else {}
+            if "_source_row" in cand_extra and "_import_id" not in cand_extra:
+                cand_extra["_import_id"] = int(import_id)
             payload = {
                 "title": cand.get("title"),
                 "l1_name": cand.get("l1_name") or cand.get("l1_cat") or "",
@@ -7028,9 +8389,14 @@ async def sup_import_confirm(import_id: int, request: Request):
                     or cand.get("_lead_custom")
                     or body.get("_lead_leaders_explicit")
                 ),
+                "progress_note": cand.get("progress_note"),
+                "progress_pct": cand.get("progress_pct"),
+                "report_status": cand.get("report_status"),
+                "completed_date": cand.get("completed_date"),
                 "included": True,
                 "remark": "",
-                "extra": cand.get("extra") or {},
+                "extra": cand_extra,
+                "_from_sheet": True,
                 "_import_partial": bool(existing_code_str),
                 "_present_fields": present_f,
             }

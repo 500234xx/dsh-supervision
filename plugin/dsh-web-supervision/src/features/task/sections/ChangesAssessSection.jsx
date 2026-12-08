@@ -152,8 +152,12 @@ export function ChangesAssessSection({
                     <div className="q-section-head">
                         <span className="q-section-title">{`变更记录 · ${changes.length} 次`}</span>
                     </div>
-                    {changes.map((c) => (
-                        <div key={c.id} className="sup-branch-card">
+                    {changes.map((c, idx) => (
+                        <div
+                            key={c.id}
+                            className="sup-branch-card sup-stagger-item"
+                            style={{ '--sup-i': idx }}
+                        >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <div className="q-cell-meta">
                                     <span className="sup-meta-seg">{c.dept_name || '承办支线'}</span>
@@ -195,8 +199,12 @@ export function ChangesAssessSection({
                     <div className="q-section-head">
                         <span className="q-section-title">{`考核记录 · ${assessments.length} 次`}</span>
                     </div>
-                    {assessments.map((a) => (
-                        <div key={a.id} className="sup-branch-card">
+                    {assessments.map((a, idx) => (
+                        <div
+                            key={a.id}
+                            className="sup-branch-card sup-stagger-item"
+                            style={{ '--sup-i': idx }}
+                        >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <div className="q-cell-meta">
                                     <span>{uName(a.created_by)} 发起于 {fmtTime(a.created_at)}</span>

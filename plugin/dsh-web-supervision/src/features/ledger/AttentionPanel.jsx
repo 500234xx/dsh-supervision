@@ -43,8 +43,12 @@ export function AttentionPanel({
                             <span className="q-section-title">待核对导入批次 · {pendingImports.length} 批</span>
                         </div>
                         <div className="sup-flat-list">
-                            {pendingImports.map((imp) => (
-                                <div key={imp.id} className="sup-todo-row" style={{ cursor: 'default' }}>
+                            {pendingImports.map((imp, idx) => (
+                                <div
+                                    key={imp.id}
+                                    className="sup-todo-row sup-stagger-item"
+                                    style={{ cursor: 'default', '--sup-i': idx }}
+                                >
                                     <div style={{ minWidth: 0 }}>
                                         <div className="q-cell-title">{imp.filename}</div>
                                         <div className="q-cell-meta">
@@ -79,8 +83,12 @@ export function AttentionPanel({
                             desc="当前各承办部门周期进展填报质量良好。"
                         />
                     ) : (
-                        groupedAttention.map((grp) => (
-                            <div key={grp.task_id} className="sup-branch-card">
+                        groupedAttention.map((grp, idx) => (
+                            <div
+                                key={grp.task_id}
+                                className="sup-branch-card sup-stagger-item"
+                                style={{ '--sup-i': idx }}
+                            >
                                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                                     <div style={{ minWidth: 0 }}>
                                         <div className="q-cell-meta">

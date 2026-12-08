@@ -27,7 +27,7 @@ export function reportItemCount(row) {
 }
 
 export function reportCanUrge(row) {
-    return row?.status !== 'submitted' && reportItemCount(row) > 0;
+    return row?.status !== 'submitted' && row?.status !== 'merged' && reportItemCount(row) > 0;
 }
 
 export function MReportList({
@@ -37,6 +37,7 @@ export function MReportList({
     me,
     loading,
     isInspector,
+    companyReadonly = false,
     onOpenEditor,
     onUrgeSingle,
     urgingId,
@@ -81,7 +82,7 @@ export function MReportList({
                             </div>
                             <div className="q-cell-meta">
                                 <span className="sup-meta-seg">{pText}</span>
-                                {row.urged_at && row.status !== 'submitted' ? (
+                                {row.urged_at && row.status !== 'submitted' && row.status !== 'merged' ? (
                                     <span className="sup-meta-seg">
                                         <StatusDot tone="warn" label="已催办" />
                                     </span>
@@ -95,27 +96,67 @@ export function MReportList({
                 key: 'counts',
                 title: '归集事项（主办 / 配合）',
                 priority: 2,
-                width: '20%',
-                render: (row) =>
-                    reportItemCount(row) === 0 ? (
-                        <span className="q-subtle q-nowrap" data-testid={`sup-mr-empty-items-${row.id}`}>本期无督办事项</span>
-                    ) : (
-                        <span className="q-nowrap">
-                            主办 <b className="q-mono">{row.resp_count || 0}</b> 项 · 配合{' '}
-                            <b className="q-mono">{row.coop_count || 0}</b> 项
-                        </span>
-                    ),
+                width: '25%',
+                render: (row) => {
+                    const itemCnt = reportItemCount(row);
+                    if (itemCnt === 0) {
+                        return (
+                            <span className="q-subtle q-nowrap" data-testid={`sup-mr-empty-items-${row.id}`}>
+                                本期无督办事项
+                            </span>
+                        );
+                    }
+                    const totalProg = Number(row.total_progress_count ?? itemCnt) || 0;
+                    const filledProg = Number(row.filled_progress_count ?? 0) || 0;
+                    const totalSec = Number(row.total_sections_count ?? 4) || 4;
+                    const filledSec = Number(row.filled_sections_count ?? 0) || 0;
+                    const denom = totalProg + totalSec;
+                    const fillPct =
+                        denom > 0 ? Math.min(100, Math.round(((filledProg + filledSec) / denom) * 100)) : 0;
+
+                    return (
+                        <div className="sup-mr-prog-cell">
+                            <span className="q-nowrap">
+                                主办 <b className="q-mono">{row.resp_count || 0}</b> 项 · 配合{' '}
+                                <b className="q-mono">{row.coop_count || 0}</b> 项
+                            </span>
+                            <div className="q-cell-meta" data-testid={`sup-mr-fill-meta-${row.id}`}>
+                                {`已填 ${filledProg}/${totalProg} 项进展 · 正文 ${filledSec}/${totalSec} 章`}
+                            </div>
+                            <div
+                                className="sup-mr-mini-track"
+                                role="progressbar"
+                                aria-valuenow={fillPct}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-label="填报完成度"
+                            >
+                                <div
+                                    className="sup-mr-mini-fill"
+                                    style={{
+                                        width: `${fillPct}%`,
+                                        transition: 'width var(--q-dur-2) var(--q-ease)',
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    );
+                },
             },
             {
                 key: 'status',
                 title: '状态',
-                width: '14%',
+                width: '13%',
                 render: (row) => {
-                    const meta = MREPORT_STATUS_META[row.status] || { label: row.status, tone: 'idle' };
+                    const meta =
+                        MREPORT_STATUS_META[row.status] ||
+                        (row.status === 'pending_head'
+                            ? { label: '待主任签发', tone: 'warn' }
+                            : { label: row.status, tone: 'idle' });
                     return (
                         <div>
                             <StatusDot tone={meta.tone} label={meta.label} />
-                            {row.reject_reason && row.status === 'rejected' ? (
+                            {row.reject_reason && (row.status === 'rejected' || row.status === 'editing') ? (
                                 <div className="q-cell-meta">退回：{row.reject_reason}</div>
                             ) : null}
                         </div>
@@ -126,11 +167,13 @@ export function MReportList({
                 key: 'version',
                 title: '版本与提交信息',
                 priority: 3,
-                width: '24%',
+                width: '22%',
                 render: (row) => (
                     <div className="q-cell-meta">
                         <span className="sup-meta-seg q-mono">v{row.version || 1}</span>
-                        {row.submitted_at ? (
+                        {row.status === 'merged' && row.merged_at ? (
+                            <span className="sup-meta-seg">合并于 {fmtTime(row.merged_at)}</span>
+                        ) : row.submitted_at ? (
                             <span className="sup-meta-seg">{uName(row.submitted_by)} 提交于 {fmtTime(row.submitted_at)}</span>
                         ) : row.updated_at ? (
                             <span className="sup-meta-seg">{uName(row.updated_by)} 保存于 {fmtTime(row.updated_at)}</span>
@@ -175,13 +218,22 @@ export function MReportList({
                             onClick={() => onOpenEditor(row.id)}
                             data-testid={`sup-mr-open-${row.id}`}
                         >
-                            {canUserEditMReport(me, row.dept_id, row.status) ? '编写' : '查阅'}
+                            {!companyReadonly &&
+                            row.can_edit !== false &&
+                            row.status === 'pending_head' &&
+                            (isInspector || (me?.dept_head_of || []).includes(Number(row.dept_id)))
+                                ? '审签'
+                                : !companyReadonly &&
+                                    row.can_edit !== false &&
+                                    canUserEditMReport(me, row.dept_id, row.status)
+                                  ? '编写'
+                                  : '查阅'}
                         </Button>
                     </div>
                 ),
             },
         ],
-        [isInspector, me, myDeptSet, onOpenEditor, onUrgeSingle, urgingId],
+        [companyReadonly, isInspector, me, myDeptSet, onOpenEditor, onUrgeSingle, urgingId],
     );
 
     return (

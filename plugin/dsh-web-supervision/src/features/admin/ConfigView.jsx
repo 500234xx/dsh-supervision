@@ -10,7 +10,7 @@ export function ConfigView() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="sup-view-body-config">
-            <div className="sup-subhead">
+            <div className="sup-subhead sup-stagger-item" style={{ '--sup-i': 0 }}>
                 <div className="sup-title-with-help">
                     <Segmented
                         items={[
@@ -26,9 +26,11 @@ export function ConfigView() {
                 </div>
             </div>
 
-            {tab === 'categories' ? <CategoryConfigPanel /> : null}
-            {tab === 'dict' ? <DictConfigPanel /> : null}
-            {tab === 'templates' ? <TemplateSection canEdit /> : null}
+            <div key={tab} className="sup-stagger-item" style={{ '--sup-i': 1 }}>
+                {tab === 'categories' ? <CategoryConfigPanel /> : null}
+                {tab === 'dict' ? <DictConfigPanel /> : null}
+                {tab === 'templates' ? <TemplateSection canEdit /> : null}
+            </div>
         </div>
     );
 }

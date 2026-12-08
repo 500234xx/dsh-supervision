@@ -142,6 +142,7 @@ export function CalendarPanel({
                             type="button"
                             className="sup-cal-cell"
                             data-active={selectedDueDate === c.iso ? 'true' : undefined}
+                            data-today={bounds.today === c.iso ? 'true' : undefined}
                             onClick={() => onSelectDueDate?.(c.iso)}
                         >
                             <span className="q-mono">{c.day}</span>

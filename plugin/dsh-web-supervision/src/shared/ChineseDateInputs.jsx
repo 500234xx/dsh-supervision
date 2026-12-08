@@ -1,6 +1,7 @@
 // 青衡纯中文日期、月份与 ISO 周次选择控件（彻底取代原生英文 date/month 输入框）
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import * as QinghengUi from '@dsh-web/ui';
 import { Button, Icon, IconButton, useToast } from '@dsh-web/ui';
 import { todayIsoCn } from '../lib/status.js';
 
@@ -294,16 +295,19 @@ export function DatePickerCn({
     const effTestId = testId || dataTestId;
     const portalTarget = getPortalTarget();
     const hasInvalid = invalid || Boolean(inputError);
+    const TextInput = QinghengUi['Input'] || 'input';
 
     return (
         <div ref={wrapRef} className={`sup-date-picker ${className}`.trim()}>
             <div className="sup-date-picker__box">
-                <input
+                <TextInput
                     type="text"
                     inputMode="text"
                     disabled={disabled}
-                    aria-invalid={hasInvalid ? 'true' : undefined}
-                    className={`q-input ${size === 'sm' ? 'q-input--sm' : ''} sup-date-picker__input`.trim()}
+                    {...(QinghengUi['Input']
+                        ? { invalid: hasInvalid, size }
+                        : { 'aria-invalid': hasInvalid ? 'true' : undefined })}
+                    className="sup-date-picker__input"
                     value={draft}
                     placeholder={placeholder}
                     onFocus={() => !disabled && setOpen(true)}
@@ -312,27 +316,25 @@ export function DatePickerCn({
                     data-testid={effTestId}
                 />
                 {allowClear && (value || draft) && !disabled ? (
-                    <button
-                        type="button"
+                    <IconButton
+                        size="sm"
+                        icon="x"
+                        label="清空日期"
                         className="sup-date-picker__clear"
-                        aria-label="清空日期"
                         onClick={(e) => {
                             e.stopPropagation();
                             commitIso('');
                         }}
-                    >
-                        <Icon name="x" size={13} />
-                    </button>
+                    />
                 ) : null}
-                <button
-                    type="button"
+                <IconButton
+                    size="sm"
+                    icon="calendar"
+                    label="展开中文日历"
                     disabled={disabled}
                     className="sup-date-picker__btn"
-                    aria-label="展开中文日历"
                     onClick={() => !disabled && setOpen((p) => !p)}
-                >
-                    <Icon name="calendar" size={15} />
-                </button>
+                />
             </div>
             {inputError ? (
                 <div className="sup-date-picker__error" role="alert">
@@ -436,6 +438,8 @@ export function DatePickerCn({
     );
 }
 
+export const DateInputCn = DatePickerCn;
+
 export function MonthPickerCn({
     value = '',
     onChange,
@@ -472,15 +476,17 @@ export function MonthPickerCn({
                 disabled={disabled}
                 onClick={() => onChange?.(stepYearMonth(effYm, -1))}
             />
-            <button
-                type="button"
+            <Button
+                size="sm"
+                variant="ghost"
+                icon="calendar"
                 disabled={disabled}
                 className="sup-period-stepper__trigger"
+                data-open={open ? 'true' : undefined}
                 onClick={() => !disabled && setOpen((p) => !p)}
             >
-                <Icon name="calendar" size={14} />
-                <span>{`${curY}年${curM}月`}</span>
-            </button>
+                {`${curY}年${curM}月`}
+            </Button>
             <IconButton
                 icon="chevronRight"
                 size="sm"
@@ -601,15 +607,17 @@ export function WeekPickerCn({
                     disabled={disabled}
                     onClick={() => onChange?.(stepIsoWeek(effWeek, -1))}
                 />
-                <button
-                    type="button"
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="calendar"
                     disabled={disabled}
                     className="sup-period-stepper__trigger"
+                    data-open={open ? 'true' : undefined}
                     onClick={() => !disabled && setOpen((p) => !p)}
                 >
-                    <Icon name="calendar" size={14} />
-                    <span>{formatIsoWeekCompact(effWeek)}</span>
-                </button>
+                    {formatIsoWeekCompact(effWeek)}
+                </Button>
                 <IconButton
                     icon="chevronRight"
                     size="sm"

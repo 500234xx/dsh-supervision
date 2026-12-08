@@ -52,8 +52,12 @@ export function AttachmentsSection({ detail, onPreview }) {
                 <span className="q-section-title">佐证附件 · {allFiles.length} 份</span>
             </div>
             <div className="sup-flat-list">
-                {allFiles.map((att) => (
-                    <div key={att.id} className="sup-todo-row" style={{ cursor: 'default' }}>
+                {allFiles.map((att, idx) => (
+                    <div
+                        key={att.id}
+                        className="sup-todo-row sup-stagger-item"
+                        style={{ cursor: 'default', '--sup-i': idx }}
+                    >
                         <div style={{ minWidth: 0 }}>
                             <div className="q-cell-title">{att.file_name}</div>
                             <div className="q-cell-meta">

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, DataTable, StatusDot } from '@dsh-web/ui';
+import { Button, CheckControl, DataTable, StatusDot, Tag } from '@dsh-web/ui';
 import {
     daysUntil,
     getActiveCoopLagDepts,
@@ -33,6 +33,12 @@ export function LedgerTable({
             selectedIds &&
             rowIds.every((id) => selectedIds.has(id)),
     );
+    const someSelected = Boolean(
+        canBatchSelect &&
+            rowIds.length > 0 &&
+            selectedIds &&
+            rowIds.some((id) => selectedIds.has(id)),
+    );
 
     const columns = useMemo(() => {
         const base = [];
@@ -41,36 +47,35 @@ export function LedgerTable({
                 key: 'select',
                 className: 'q-col-check',
                 title: (
-                    <label
-                        className="q-check sup-check-cell"
+                    <div
+                        className="sup-check-cell"
                         onClick={(e) => e.stopPropagation()}
                         title="全选当前筛选结果"
                     >
-                        <input
-                            type="checkbox"
+                        <CheckControl
                             checked={allSelected}
-                            onChange={(e) => onToggleSelectAll?.(e.target.checked, rowIds)}
-                            aria-label="全选当前列表任务"
-                            data-testid="sup-ledger-select-all"
+                            indeterminate={someSelected && !allSelected}
+                            onChange={(val) => onToggleSelectAll?.(val, rowIds)}
+                            label="全选当前列表任务"
+                            testId="sup-ledger-select-all"
                         />
-                    </label>
+                    </div>
                 ),
                 width: 40,
                 render: (row) => {
                     const checked = Boolean(selectedIds?.has(row.id));
                     return (
-                        <label
-                            className="q-check sup-check-cell"
+                        <div
+                            className="sup-check-cell"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <input
-                                type="checkbox"
+                            <CheckControl
                                 checked={checked}
-                                onChange={(e) => onToggleSelect?.(row.id, e.target.checked)}
-                                aria-label={`选择任务 ${displayCode(row)}`}
-                                data-testid={`sup-ledger-sel-${row.id}`}
+                                onChange={(val) => onToggleSelect?.(row.id, val)}
+                                label={`选择任务 ${displayCode(row)}`}
+                                testId={`sup-ledger-sel-${row.id}`}
                             />
-                        </label>
+                        </div>
                     );
                 },
             });
@@ -79,6 +84,8 @@ export function LedgerTable({
             {
                 key: 'title',
                 title: '事项',
+                className: 'q-col-main',
+                minWidth: 280,
                 render: (row) => {
                     const shown = displayCode(row);
                     const cls = isInspector
@@ -156,20 +163,67 @@ export function LedgerTable({
                     const stMeta = resolveTaskStatusMeta(row, today);
                     const holdText = formatHoldSummary(row);
                     const coopLag = getActiveCoopLagDepts(row);
+                    const pct =
+                        row.progress_pct != null
+                            ? Math.max(0, Math.min(100, Math.round(Number(row.progress_pct) || 0)))
+                            : null;
+                    const msTotal =
+                        Number(
+                            row.milestone_total_count ??
+                                (Array.isArray(row.milestones) ? row.milestones.length : 0),
+                        ) || 0;
+                    const msDone =
+                        Number(
+                            row.milestone_done_count ??
+                                (Array.isArray(row.milestones)
+                                    ? row.milestones.filter((m) => m?.done).length
+                                    : 0),
+                        ) || 0;
+                    const msOverdue = Boolean(row.milestone_overdue);
                     return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                             <div className="sup-status-line">
                                 <StatusDot tone={stMeta.tone} label={stMeta.label} />
-                                {row.progress_pct != null && row.stage !== 'archived' ? (
-                                    <span className="q-subtle q-mono">
-                                        {Math.round(row.progress_pct)}%
+                                {pct != null && row.stage !== 'archived' ? (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                        <span
+                                            className="sup-mr-mini-track"
+                                            style={{ display: 'block', width: 56 }}
+                                            aria-hidden="true"
+                                        >
+                                            <span
+                                                className="sup-mr-mini-fill"
+                                                style={{ display: 'block', width: `${pct}%` }}
+                                            />
+                                        </span>
+                                        <span className="q-subtle q-mono">{pct}%</span>
                                     </span>
                                 ) : null}
+                                {msTotal > 0 ? (
+                                    <Tag
+                                        className="sup-milestone-badge"
+                                        tone={msOverdue ? 'warn' : msDone >= msTotal ? 'ok' : undefined}
+                                    >
+                                        {`节点 ${msDone}/${msTotal}`}
+                                    </Tag>
+                                ) : null}
                             </div>
+                            {msOverdue && stMeta.label !== '里程碑滞后' ? (
+                                <div>
+                                    <StatusDot tone="warn" label="里程碑滞后" />
+                                </div>
+                            ) : null}
                             {holdText ? <div className="q-cell-meta">{holdText}</div> : null}
                             {coopLag.length > 0 ? (
                                 <div>
-                                    <StatusDot tone="warn" label={`配合滞后：${coopLag.join('、')}`} />
+                                    <StatusDot
+                                        tone="warn"
+                                        label={
+                                            coopLag.length > 2
+                                                ? `配合滞后：${coopLag.slice(0, 2).join('、')}等${coopLag.length}个部门`
+                                                : `配合滞后：${coopLag.join('、')}`
+                                        }
+                                    />
                                 </div>
                             ) : null}
                         </div>
@@ -211,7 +265,7 @@ export function LedgerTable({
             },
         );
         return base;
-    }, [allSelected, canBatchSelect, deptNames, isInspector, onOpenTask, onToggleSelect, onToggleSelectAll, rowIds, selectedIds, today, todoTaskIds]);
+    }, [allSelected, canBatchSelect, deptNames, isInspector, onOpenTask, onToggleSelect, onToggleSelectAll, rowIds, selectedIds, someSelected, today, todoTaskIds]);
 
     return (
         <DataTable

@@ -19,6 +19,7 @@ from app.auth_org import (
     _is_inspector,
     _my_dept_roles,
     _org_map,
+    _real_names_map,
     _require_browser,
     _require_inspector,
     _user_member_depts,
@@ -29,6 +30,7 @@ from app.db import _jload_list, _now_iso, _safe_date, engine, format_display_cod
 from app.llm import LLMServiceError, call_gateway_json
 from app.task_actions import current_natural_period
 from app.mreports import (
+    _can_edit_mreport_status,
     _default_tpl_for_period_type,
     _mr_editable,
     _mr_guard_stats,
@@ -40,6 +42,7 @@ from app.mreports import (
     normalize_period_type,
 )
 from app.tasks_flow import (
+    _COMPOUND_ALL_DEPTS_RE,
     _get_import,
     get_dept_abbrev_map,
     resolve_dept_names,
@@ -230,16 +233,35 @@ def _snap_to_verbatim_segment(
 def _filter_explicit_depts_in_text(
     dept_ids: list[int], item_text: str, aliases_by_id: dict[int, set[str]]
 ) -> list[int]:
-    """硬规则 4 二次护栏：仅该事项自身原文明确写出具体部门全称/简称（或明确写「各部门/全体部门」）才保留，杜绝把「相关部门、中心」脑补为默认部门。"""
+    """硬规则 4 二次护栏：仅该事项自身原文明确写出具体部门全称/简称（或明确写「各部门/各中心/各部门、中心/全体部门/所有部门」）才保留，杜绝把「相关部门、中心」脑补为默认部门。"""
     if not dept_ids or not item_text:
         return []
-    if any(kw in item_text for kw in ("各部门", "全体部门")):
+    if _COMPOUND_ALL_DEPTS_RE.search(item_text) or (
+        "各部门" in item_text and "各中心" in item_text
+    ):
         return dept_ids
+
+    has_each_bu = "各部门" in item_text
+    has_each_zx = "各中心" in item_text
+    any_bu_in_org = any(
+        any(nm.endswith("部") for nm in names) for names in aliases_by_id.values()
+    )
+    any_zx_in_org = any(
+        any(nm.endswith("中心") for nm in names) for names in aliases_by_id.values()
+    )
+
     kept = []
     for did in dept_ids:
         names = aliases_by_id.get(did, set())
         if any(nm and nm in item_text for nm in names):
             kept.append(did)
+            continue
+        if has_each_bu and (not any_bu_in_org or any(nm.endswith("部") for nm in names)):
+            kept.append(did)
+            continue
+        if has_each_zx and (not any_zx_in_org or any(nm.endswith("中心") for nm in names)):
+            kept.append(did)
+            continue
     return kept
 
 
@@ -698,11 +720,14 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
     preview_only = bool((body or {}).get("preview_only", False))
 
     with engine.connect() as conn:
-        iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
-        pt_col = ", i.period_type" if "period_type" in iss_cols else ""
+        insp = sa.inspect(conn)
+        iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
+        extra_iss_cols = "".join(
+            f", i.{c}" for c in ("period_type", "stats_from", "stats_to") if c in iss_cols
+        )
         mr = conn.execute(
             text(
-                f"SELECT m.*, i.month, i.template_id{pt_col}, d.name AS dept_name"
+                f"SELECT m.*, i.month, i.template_id{extra_iss_cols}, d.name AS dept_name"
                 " FROM sup_mreports m"
                 " JOIN sup_mreport_issues i ON i.id = m.issue_id"
                 " JOIN departments d ON d.id = m.dept_id"
@@ -714,17 +739,107 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
-        if mr["status"] == "submitted":
-            return JSONResponse({"error": "已提交归档的报告不可重新生成"}, status_code=409)
+        st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
+        if not st_ok:
+            return JSONResponse({"error": st_err}, status_code=409)
 
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
         meta = format_period_meta(pt, mr["month"])
+        iss_sf = str(mr.get("stats_from") or "")
+        iss_st = str(mr.get("stats_to") or "")
         cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
+        tpl_markers: dict = {}
+        if mr.get("template_id") and insp.has_table("sup_mreport_templates"):
+            tpl_cols = {c["name"] for c in insp.get_columns("sup_mreport_templates")}
+            if "markers" in tpl_cols:
+                raw_mk = conn.execute(
+                    text("SELECT markers FROM sup_mreport_templates WHERE id = :i"),
+                    {"i": mr["template_id"]},
+                ).scalar()
+                if raw_mk:
+                    try:
+                        parsed_mk = json.loads(raw_mk) if isinstance(raw_mk, str) else raw_mk
+                        if isinstance(parsed_mk, dict):
+                            tpl_markers = parsed_mk
+                    except Exception:
+                        tpl_markers = {}
         sec_names = list(cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"])
-        branches = get_dept_mreport_branches(conn, mr["dept_id"], mr["month"], period_type=pt)
-        stats_line = _mr_stats_sentence(conn, mr["dept_id"], mr["month"], period_type=pt)
+        branches = get_dept_mreport_branches(
+            conn,
+            mr["dept_id"],
+            mr["month"],
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+        stats_line = _mr_stats_sentence(
+            conn,
+            mr["dept_id"],
+            mr["month"],
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+        collected_inputs_raw = []
+        if insp.has_table("sup_mreport_inputs"):
+            collected_inputs_raw = [
+                dict(r)
+                for r in conn.execute(
+                    text(
+                        "SELECT assignee, status, task_updates, next_plan_note"
+                        " FROM sup_mreport_inputs"
+                        " WHERE mreport_id = :m AND status IN ('submitted', 'adopted')"
+                        " ORDER BY id"
+                    ),
+                    {"m": int(report_id)},
+                )
+                .mappings()
+                .all()
+            ]
 
-    zero_tasks = len(branches) == 0
+    rnames = _real_names_map() if collected_inputs_raw else {}
+    input_notes_by_tid: dict[tuple[str, int], str] = {}
+    input_notes_by_code: dict[tuple[str, str], str] = {}
+    collected_executor_inputs: list[dict] = []
+    for ir in collected_inputs_raw:
+        un = str(ir.get("assignee") or "")
+        tus = _jload_list(ir.get("task_updates"))
+        np_note = str(ir.get("next_plan_note") or "").strip()
+        for tu in tus:
+            if not isinstance(tu, dict):
+                continue
+            p_txt = str(tu.get("progress_note") or "").strip()
+            if not p_txt:
+                continue
+            rk_u = "coop" if str(tu.get("kind") or "") == "coop" else "resp"
+            if tu.get("task_id"):
+                try:
+                    input_notes_by_tid[(rk_u, int(tu["task_id"]))] = p_txt
+                except (TypeError, ValueError):
+                    pass
+            cd_u = str(tu.get("_code") or "").strip()
+            if cd_u:
+                input_notes_by_code[(rk_u, cd_u)] = p_txt
+        collected_executor_inputs.append(
+            {
+                "assignee": rnames.get(un, un) if un else "经办人",
+                "task_updates": [
+                    {
+                        "display_code": str(tu.get("display_code") or ""),
+                        "title": str(tu.get("title") or ""),
+                        "kind": str(tu.get("kind") or "resp"),
+                        "progress_note": str(tu.get("progress_note") or "").strip(),
+                    }
+                    for tu in tus
+                    if isinstance(tu, dict) and str(tu.get("progress_note") or "").strip()
+                ],
+                "next_plan_note": np_note,
+            }
+        )
+
+    zero_tasks = len(branches) == 0 and not any(
+        x["task_updates"] or x["next_plan_note"] for x in collected_executor_inputs
+    )
     code_to_display = {b["code"]: b["display_code"] for b in branches if b.get("code")}
 
     manual_notes: dict[tuple[str, str], str] = {}
@@ -747,6 +862,12 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             " / ".join(x for x in (b["raw_l1"], b["raw_l2"], b["l3_name"]) if x)
             or b["category_name"]
         )
+        eff_prog = (
+            manual_notes.get((b["line_kind"], b["code"]))
+            or input_notes_by_tid.get((b["line_kind"], int(b["task_id"])))
+            or input_notes_by_code.get((b["line_kind"], b["code"]))
+            or b["progress_note"]
+        )
         entry = {
             "display_code": b["display_code"],
             "classify": cls_key,
@@ -756,13 +877,32 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             "deadline": b["deadline"],
             "status": b["status_label"],
             "progress_pct": b["progress_pct"],
-            "progress_note": manual_notes.get((b["line_kind"], b["code"])) or b["progress_note"],
+            "progress_note": eff_prog,
         }
         if b["line_kind"] == "resp":
             resp_grouped.setdefault(cls_key, []).append(entry)
         else:
             entry["resp_dept"] = b["resp_dept_label"]
             coop_items.append(entry)
+
+    style_ref: dict[str, str] | str | None = None
+    raw_sample_secs = cfg.get("sample_sections") or tpl_markers.get("sample_sections")
+    if isinstance(raw_sample_secs, dict):
+        cleaned_samples = {
+            str(k).strip(): str(v).strip()
+            for k, v in raw_sample_secs.items()
+            if str(k or "").strip() and str(v or "").strip()
+        }
+        if cleaned_samples:
+            style_ref = cleaned_samples
+    elif isinstance(raw_sample_secs, str) and raw_sample_secs.strip():
+        style_ref = raw_sample_secs.strip()
+    if not style_ref:
+        raw_style_str = str(
+            cfg.get("style_sample") or tpl_markers.get("style_sample") or ""
+        ).strip()
+        if raw_style_str:
+            style_ref = raw_style_str
 
     period_word = "周度" if pt == "weekly" else "月度"
     prompt_ctx = {
@@ -774,7 +914,18 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         "resp_tasks_by_l1_l2_l3": resp_grouped,
         "coop_tasks": coop_items,
     }
+    if collected_executor_inputs:
+        prompt_ctx["collected_executor_inputs"] = collected_executor_inputs
+    if style_ref:
+        prompt_ctx["style_reference_sample"] = style_ref
     custom_prompt_hint = str(cfg.get("prompt") or "").strip()
+    style_clause = (
+        "【范文句式与结构参考（严禁照抄范文事实与数字）】：输入 style_reference_sample 提供了标杆范文的句式节奏、分段结构与公文表达风格；"
+        "请模仿其行文节奏与结构层次，但所有具体任务进展、业务事实与量化数字必须 100% 源自本部门当前真实任务数据，"
+        "严禁照抄或借用范文中的任何数字、指标、项目名称或虚构事实！\n"
+        if style_ref
+        else ""
+    )
 
     org_title = get_org_name()
     if zero_tasks:
@@ -785,7 +936,8 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             "2. 第二章简要引导补充下一阶段日常重点工作计划；\n"
             "3. 第三章（工作提醒）与第四章（存在问题及建议）直接填写「无。」；\n"
             "4. 严禁编造任何虚假任务或数字，严禁输出任何方括号占位符（如 [Ⅰ级分类名称]、[××方面]、[具体内容] 等）！\n"
-            f"5. 严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(sec_names, ensure_ascii=False)}。"
+            + (f"5. {style_clause}" if style_clause else "")
+            + f"严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(sec_names, ensure_ascii=False)}。"
         )
     else:
         sys_prompt = (
@@ -794,7 +946,8 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             "2. 第二章（工作计划）按 `1.××方面` 分块、下辖 `（1）...（2）...` 列出具体推进节点与量化目标；\n"
             "3. 第三章（工作提醒）与第四章（存在问题及建议）若数据中无明确滞后风险或问题，直接填「无。」；\n"
             "4. 严禁输出任何 `[Ⅰ级分类名称]` 等方括号模板占位符，严禁裸露 12 位内部随机串（如需点单号仅可用 `DB-YYYY-NNN`），严禁编造给定数据之外的虚假任务或数字；\n"
-            + (f"5. 补充模板要求：{custom_prompt_hint}\n" if custom_prompt_hint else "")
+            + (f"5. {style_clause}" if style_clause else "")
+            + (f"6. 补充模板要求：{custom_prompt_hint}\n" if custom_prompt_hint else "")
             + f"严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(sec_names, ensure_ascii=False)}。"
         )
 

@@ -1,9 +1,23 @@
 import React, { useState } from 'react';
-import { Button, IconButton, StatusDot, useToast } from '@dsh-web/ui';
+import { Button, IconButton, InlineNotice, StatusDot, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { useSupData } from '../../../app/DataProvider.jsx';
 import { displayCode, uName, uSerialNames } from '../../../lib/helpers.js';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
+
+function parseSyncHint(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    if (typeof raw === 'string') {
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
 
 export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask, onReloadDetail }) {
     const toast = useToast();
@@ -30,6 +44,18 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
         .map((l) => l.dept_name || deptNames?.[l.dept_id])
         .filter(Boolean)
         .join('、');
+
+    const firstActionDeptId = (detail.my_actions || [])[0]?.dept_id;
+    const firstActionBranch =
+        firstActionDeptId != null
+            ? (detail.lines || []).find((l) => Number(l.dept_id) === Number(firstActionDeptId))
+            : null;
+    const myActionAlreadyShowsHint = Boolean(
+        parseSyncHint(firstActionBranch?.mreport_sync_hint || (detail.my_actions || [])[0]?.mreport_sync_hint)?.suggest_done,
+    );
+    const mismatchHintLines = (detail.lines || [])
+        .map((ln) => ({ line: ln, hint: parseSyncHint(ln.mreport_sync_hint) }))
+        .filter(({ hint }) => Boolean(hint?.suggest_done));
 
     const handleBindLink = async (code, itemObj) => {
         try {
@@ -60,6 +86,22 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
 
     return (
         <>
+            {!myActionAlreadyShowsHint && mismatchHintLines.length > 0 ? (
+                <InlineNotice
+                    tone="warn"
+                    title="周月报进展已提示办结，请同步更新台账状态"
+                    testId="sup-mreport-sync-hint"
+                >
+                    {mismatchHintLines
+                        .map(({ line, hint }) => {
+                            const dName = line.dept_name || deptNames?.[line.dept_id] || '承办支线';
+                            const pLbl = hint.period_label ? `（${hint.period_label}）` : '';
+                            return `${dName}${pLbl}：${hint.note || '周月报已填报完成'}，请执行人在台账填报单中同步提报 100% / 已完成进入销项签批。`;
+                        })
+                        .join(' ')}
+                </InlineNotice>
+            ) : null}
+
             <section className="sup-section-card" data-testid="sup-overview-card">
                 <div className="q-section-head">
                     <span className="q-section-title">基础信息</span>
@@ -138,8 +180,13 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
                     </div>
                     {links.length > 0 ? (
                         <div className="sup-flat-list">
-                            {links.map((lk) => (
-                                <div key={lk.code} className="sup-todo-row" onClick={() => onOpenOtherTask(lk.task_id)}>
+                            {links.map((lk, idx) => (
+                                <div
+                                    key={lk.code}
+                                    className="sup-todo-row sup-stagger-item"
+                                    style={{ '--sup-i': idx }}
+                                    onClick={() => onOpenOtherTask(lk.task_id)}
+                                >
                                     <div style={{ minWidth: 0, flex: 1 }}>
                                         <div className="q-cell-title">{lk.title}</div>
                                         <div className="q-cell-meta">

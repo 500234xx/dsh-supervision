@@ -1,6 +1,6 @@
 // 领导与巡检「待我处理」统一抽屉（多选勾选一键批量处理）与本周任务级应办穿透抽屉
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Drawer, EmptyState, Icon, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
+import { Button, CheckControl, CollapseBox, Drawer, EmptyState, Icon, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
@@ -20,6 +20,8 @@ const TODO_KIND_LABELS = {
     leader_report_review: '审阅阶段汇报',
     directive: '最新工作要求',
     mr_urge: '周月报催办',
+    mreport_signoff: '周月报审签',
+    mreport_input: '周月报素材',
 };
 
 export function DueApprovalDrawer({
@@ -37,6 +39,7 @@ export function DueApprovalDrawer({
     const {
         reload,
         openMReportEditor,
+        openMReportInput,
         ackingDirectiveId,
         ackDirective,
         ackingCoopKey,
@@ -240,6 +243,17 @@ export function DueApprovalDrawer({
         }
     };
 
+    const handleOpenTodoTarget = (td) => {
+        onClose?.();
+        if ((td.kind === 'mr_urge' || td.kind === 'mreport_signoff') && td.mreport_id) {
+            openMReportEditor?.(td.mreport_id);
+        } else if (td.kind === 'mreport_input' && td.mreport_id) {
+            openMReportInput?.(td);
+        } else if (td.task_id) {
+            onOpenTask?.(td.task_id);
+        }
+    };
+
     const renderTodoRow = (td, idx) => {
         const shownCode = displayCode(td);
         const kindLabel =
@@ -252,37 +266,33 @@ export function DueApprovalDrawer({
 
         return (
             <div
-                key={`${td.kind}-${td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.task_id || idx}`}
-                className="sup-todo-row"
-                onClick={() => {
-                    onClose();
-                    if (td.kind === 'mr_urge' && td.mreport_id) {
-                        openMReportEditor(td.mreport_id);
-                    } else if (td.task_id) {
-                        onOpenTask(td.task_id);
-                    }
-                }}
+                key={`${td.kind}-${td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.input_id || td.mreport_id || td.task_id || idx}`}
+                className="sup-todo-row sup-stagger-item"
+                style={{ '--sup-i': idx }}
+                onClick={() => handleOpenTodoTarget(td)}
             >
                 <div
                     style={{ display: 'flex', alignItems: 'center', paddingRight: 4, flexShrink: 0 }}
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <input
-                        type="checkbox"
-                        className="q-checkbox"
+                    <CheckControl
                         checked={checked}
                         disabled={!batchSpec}
                         title={batchSpec ? undefined : '该事项需选择对象或填写信息，请点击右侧按钮处理'}
-                        aria-label={batchSpec ? `勾选处理 ${td.title || ''}` : `需逐条处理 ${td.title || ''}`}
-                        data-testid={td.step_id ? `sup-due-check-${td.step_id}` : batchSpec ? `sup-due-check-${batchSpec.key}` : undefined}
-                        onChange={(e) => batchSpec && toggleSelectKey(batchSpec.key, e.target.checked)}
+                        label={batchSpec ? `勾选处理 ${td.title || ''}` : `需逐条处理 ${td.title || ''}`}
+                        testId={td.step_id ? `sup-due-check-${td.step_id}` : batchSpec ? `sup-due-check-${batchSpec.key}` : undefined}
+                        onChange={(val) => batchSpec && toggleSelectKey(batchSpec.key, val)}
                     />
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="q-cell-title">
                         {td.kind === 'mr_urge'
                             ? `${td.dept_name || ''} ${td.month || ''} 工作汇报待提交`
-                            : td.title}
+                            : td.kind === 'mreport_signoff'
+                              ? td.title || `${td.dept_name || ''} ${td.period || td.month || ''} 汇报待您审签上报`
+                              : td.kind === 'mreport_input'
+                                ? td.title || `${td.dept_name || ''} 征集本期周月报进展与下期计划素材`
+                                : td.title}
                     </div>
                     <div className="q-cell-meta">
                         {shownCode ? <span className="q-mono">{shownCode}</span> : null}
@@ -339,14 +349,20 @@ export function DueApprovalDrawer({
                     ) : null}
                     <Button
                         size="sm"
-                        variant={td.score_required ? 'primary' : 'secondary'}
-                        onClick={() => {
-                            onClose();
-                            if (td.kind === 'mr_urge' && td.mreport_id) openMReportEditor(td.mreport_id);
-                            else if (td.task_id) onOpenTask(td.task_id);
-                        }}
+                        variant={
+                            td.score_required || td.kind === 'mreport_signoff' || td.kind === 'mreport_input'
+                                ? 'primary'
+                                : 'secondary'
+                        }
+                        onClick={() => handleOpenTodoTarget(td)}
                     >
-                        {td.score_required ? '去评定' : '详情 / 处理'}
+                        {td.score_required
+                            ? '去评定'
+                            : td.kind === 'mreport_signoff'
+                              ? '去审签'
+                              : td.kind === 'mreport_input'
+                                ? '填报素材'
+                                : '详情 / 处理'}
                     </Button>
                 </div>
             </div>
@@ -579,7 +595,9 @@ export function DueApprovalDrawer({
                                         onClick={() => toggleGroup(grp.key)}
                                     >
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                            <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={15} />
+                                            <span className="sup-chevron-rot" data-expanded={expanded ? 'true' : undefined}>
+                                                <Icon name="chevronRight" size={15} />
+                                            </span>
                                             <span style={{ fontWeight: 600 }}>{grp.categoryName}</span>
                                             <span className="q-subtle">待处理 {grp.rows.length} 单</span>
                                         </div>
@@ -601,7 +619,11 @@ export function DueApprovalDrawer({
                                             </Button>
                                         </div>
                                     </div>
-                                    {expanded ? <div className="sup-flat-list">{grp.rows.map(renderTodoRow)}</div> : null}
+                                    <CollapseBox open={expanded}>
+                                        <div className="sup-flat-list" style={{ marginTop: 8 }}>
+                                            {grp.rows.map(renderTodoRow)}
+                                        </div>
+                                    </CollapseBox>
                                 </div>
                             );
                         })}
@@ -643,7 +665,9 @@ export function DueApprovalDrawer({
                                     onClick={() => toggleGroup(grp.key)}
                                 >
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                        <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={15} />
+                                        <span className="sup-chevron-rot" data-expanded={expanded ? 'true' : undefined}>
+                                            <Icon name="chevronRight" size={15} />
+                                        </span>
                                         <span style={{ fontWeight: 600 }}>{grp.categoryName}</span>
                                         <span className="q-subtle">
                                             已办 {grp.reportedCount}/{grp.rows.length} 单
@@ -658,7 +682,11 @@ export function DueApprovalDrawer({
                                         </Button>
                                     </div>
                                 </div>
-                                {expanded ? <div className="sup-flat-list">{grp.rows.map(renderCycleRow)}</div> : null}
+                                <CollapseBox open={expanded}>
+                                    <div className="sup-flat-list" style={{ marginTop: 8 }}>
+                                        {grp.rows.map(renderCycleRow)}
+                                    </div>
+                                </CollapseBox>
                             </div>
                         );
                     })}

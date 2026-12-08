@@ -262,7 +262,7 @@ def test_dept_admin_can_submit_mreport_while_outsider_gets_403():
          patch.object(mreports, "_is_sup_admin", return_value=False), \
          patch.object(mreports, "_is_admin", return_value=False):
         ok_res = asyncio.run(mreports.sup_mreport_submit(11, req))
-    assert ok_res == {"ok": True}
+    assert ok_res["ok"] is True
     with eng.connect() as conn:
         mr = conn.execute(text("SELECT status, submitted_by FROM sup_mreports WHERE id = 11")).mappings().first()
         assert mr["status"] == "submitted"

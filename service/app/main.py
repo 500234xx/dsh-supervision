@@ -8,6 +8,7 @@
 """
 
 import datetime
+import inspect
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -69,11 +70,29 @@ from app.help_kb import sup_help_asset, sup_help_docs, sup_help_qa
 from app.mreports import (
     sup_mreport_detail,
     sup_mreport_export,
+    sup_mreport_export_all_words_zip,
+    sup_mreport_export_master_docx,
+    sup_mreport_export_merged_xlsx,
+    sup_mreport_fulfillment_check,
+    sup_mreport_import_docx,
+    sup_mreport_inputs_adopt,
+    sup_mreport_inputs_list,
+    sup_mreport_inputs_request,
+    sup_mreport_inputs_submit,
+    sup_mreport_master_ai_draft,
+    sup_mreport_master_sections_save,
+    sup_mreport_merge_execute,
+    sup_mreport_merge_preview,
+    sup_mreport_period_config_update,
     sup_mreport_reject,
     sup_mreport_save,
+    sup_mreport_snapshot_download,
+    sup_mreport_snapshot_rollback,
+    sup_mreport_snapshots_list,
     sup_mreport_submit,
     sup_mreport_template_create,
     sup_mreport_template_delete,
+    sup_mreport_template_parse_docx,
     sup_mreport_template_update,
     sup_mreport_templates,
     sup_mreport_urge,
@@ -131,6 +150,47 @@ from app.tasks_flow import (
 )
 
 
+def _sup_export_briefing_proxy(request: Request):
+    from app.cockpit import sup_export_briefing_tasks
+
+    return sup_export_briefing_tasks(request)
+
+
+async def _admin_get_mreport_policy_proxy(request: Request):
+    from app.auth_org import admin_get_mreport_policy
+
+    res = admin_get_mreport_policy(request)
+    return (await res) if inspect.isawaitable(res) else res
+
+
+async def _admin_put_mreport_policy_proxy(request: Request):
+    from app.auth_org import admin_put_mreport_policy
+
+    res = admin_put_mreport_policy(request)
+    return (await res) if inspect.isawaitable(res) else res
+
+
+async def _sup_branch_coop_note_proxy(task_id: int, dept_id: int, request: Request):
+    from app.tasks_flow import sup_branch_coop_note
+
+    res = sup_branch_coop_note(task_id, dept_id, request)
+    return (await res) if inspect.isawaitable(res) else res
+
+
+async def _sup_branch_milestones_ai_proxy(task_id: int, dept_id: int, request: Request):
+    from app.tasks_flow import sup_branch_milestones_ai
+
+    res = sup_branch_milestones_ai(task_id, dept_id, request)
+    return (await res) if inspect.isawaitable(res) else res
+
+
+async def _sup_dept_batch_reassign_proxy(dept_id: int, request: Request):
+    from app.tasks_flow import sup_dept_batch_reassign
+
+    res = sup_dept_batch_reassign(dept_id, request)
+    return (await res) if inspect.isawaitable(res) else res
+
+
 def _register_routes() -> None:
     """挂载业务路由：根路径（容器直连）与 /services/supervision（Hub 代理）双前缀一致。"""
     routes = [
@@ -153,6 +213,8 @@ def _register_routes() -> None:
         ("/api/admin/users/{username}/department", admin_set_user_dept, ["PUT"]),
         ("/api/admin/departments/{dept_id}/roles", admin_set_dept_roles, ["PUT"]),
         ("/api/admin/org/qc-policy", admin_set_qc_policy, ["PUT"]),
+        ("/api/admin/org/mreport-policy", _admin_get_mreport_policy_proxy, ["GET"]),
+        ("/api/admin/org/mreport-policy", _admin_put_mreport_policy_proxy, ["PUT"]),
         ("/api/admin/org/dept-aliases", admin_get_dept_aliases, ["GET"]),
         ("/api/admin/org/dept-aliases", admin_put_dept_aliases, ["PUT"]),
         ("/api/admin/org/inspectors", admin_set_inspectors, ["PUT"]),
@@ -169,6 +231,7 @@ def _register_routes() -> None:
         # 身份、部门与任务生命周期（1.1 → 1.2 → 2.1 → 2.2 → 2.3）
         ("/api/supervision/me", sup_me, ["GET"]),
         ("/api/supervision/depts", sup_depts, ["GET"]),
+        ("/api/supervision/depts/{dept_id}/batch-reassign", _sup_dept_batch_reassign_proxy, ["POST"]),
         ("/api/supervision/tasks", sup_tasks, ["GET"]),
         ("/api/supervision/tasks", sup_create_task, ["POST"]),
         ("/api/supervision/tasks/batch-delete", sup_batch_delete_tasks, ["POST"]),
@@ -177,9 +240,11 @@ def _register_routes() -> None:
         ("/api/supervision/tasks/{task_id}", sup_delete_task, ["DELETE"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/assign", sup_branch_assign, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/coop-ack", sup_branch_coop_ack, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/coop-note", _sup_branch_coop_note_proxy, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/return-inspector", sup_branch_return_inspector, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/transfer-dept", sup_branch_transfer_dept, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/plan", sup_branch_plan, ["POST"]),
+        ("/api/supervision/tasks/{task_id}/branches/{dept_id}/milestones-ai", _sup_branch_milestones_ai_proxy, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/report", sup_branch_report_submit, ["POST"]),
         ("/api/supervision/tasks/{task_id}/branches/{dept_id}/report-ai-draft", sup_branch_report_ai_draft, ["POST"]),
         ("/api/supervision/tasks/{task_id}/link-candidates", sup_link_candidates, ["GET"]),
@@ -203,18 +268,37 @@ def _register_routes() -> None:
         ("/api/supervision/cockpit/qa", sup_cockpit_qa, ["POST"]),
         ("/api/supervision/stats", sup_stats, ["GET"]),
         ("/api/supervision/export/tasks", sup_export_tasks, ["GET"]),
+        ("/api/supervision/export/briefing", _sup_export_briefing_proxy, ["GET"]),
         # 场景自闭环「督办助手」图文帮助知识库（速查卡 / 实机截图 / 图文检索问答）
         ("/api/supervision/help/docs", sup_help_docs, ["GET"]),
         ("/api/supervision/help/qa", sup_help_qa, ["POST"]),
         ("/api/supervision/help/assets/{filename}", sup_help_asset, ["GET"]),
         ("/api/supervision/help/assets/{filename:path}", sup_help_asset, ["GET"]),
-        # 周月报（免锁直编 + 主办/配合双表 + 分类 AI 汇编）
+        # 周月报（免锁直编 + 主办/配合双表 + 分类 AI 汇编 + 母版套打 + 跨部门合并与期次快照）
+        ("/api/supervision/mreport/templates/parse-docx", sup_mreport_template_parse_docx, ["POST"]),
         ("/api/supervision/mreport/templates", sup_mreport_templates, ["GET"]),
         ("/api/supervision/mreport/templates", sup_mreport_template_create, ["POST"]),
         ("/api/supervision/mreport/templates/{template_id}", sup_mreport_template_update, ["PUT"]),
         ("/api/supervision/mreport/templates/{template_id}", sup_mreport_template_delete, ["DELETE"]),
+        ("/api/supervision/mreport/period-config", sup_mreport_period_config_update, ["PUT"]),
+        ("/api/supervision/mreport/fulfillment-check", sup_mreport_fulfillment_check, ["GET"]),
+        ("/api/supervision/mreport/master-ai-draft", sup_mreport_master_ai_draft, ["POST"]),
+        ("/api/supervision/mreport/master-sections", sup_mreport_master_sections_save, ["PUT"]),
+        ("/api/supervision/mreport/export-master-docx", sup_mreport_export_master_docx, ["GET"]),
+        ("/api/supervision/mreport/merge-preview", sup_mreport_merge_preview, ["GET"]),
+        ("/api/supervision/mreport/merge", sup_mreport_merge_execute, ["POST"]),
+        ("/api/supervision/mreport/export-merged-xlsx", sup_mreport_export_merged_xlsx, ["GET"]),
+        ("/api/supervision/mreport/export-all-words", sup_mreport_export_all_words_zip, ["GET"]),
+        ("/api/supervision/mreport/snapshots", sup_mreport_snapshots_list, ["GET"]),
+        ("/api/supervision/mreport/snapshots/{snapshot_id}/rollback", sup_mreport_snapshot_rollback, ["POST"]),
+        ("/api/supervision/mreport/snapshots/{snapshot_id}/download", sup_mreport_snapshot_download, ["GET"]),
         ("/api/supervision/mreport/urge-all", sup_mreport_urge_batch, ["POST"]),
         ("/api/supervision/mreports", sup_mreports_list, ["GET"]),
+        ("/api/supervision/mreports/{report_id}/inputs", sup_mreport_inputs_list, ["GET"]),
+        ("/api/supervision/mreports/{report_id}/inputs/request", sup_mreport_inputs_request, ["POST"]),
+        ("/api/supervision/mreports/{report_id}/inputs/submit", sup_mreport_inputs_submit, ["POST"]),
+        ("/api/supervision/mreports/{report_id}/inputs/adopt", sup_mreport_inputs_adopt, ["POST"]),
+        ("/api/supervision/mreports/{report_id}/import-docx", sup_mreport_import_docx, ["POST"]),
         ("/api/supervision/mreports/{report_id}", sup_mreport_detail, ["GET"]),
         ("/api/supervision/mreports/{report_id}", sup_mreport_save, ["PUT"]),
         ("/api/supervision/mreports/{report_id}/urge", sup_mreport_urge, ["POST"]),

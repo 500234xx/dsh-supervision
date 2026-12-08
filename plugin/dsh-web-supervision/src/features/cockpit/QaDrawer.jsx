@@ -1,6 +1,6 @@
 // 顶栏滑出全角色「督办助手」右侧抽屉（集成功能使用指南图文问答、分角色速查卡与管理层台账智能问数）
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Drawer, EmptyState, InlineNotice, Input, Modal, SearchInput, Segmented, Skeleton } from '@dsh-web/ui';
+import { Button, Drawer, EmptyState, InlineNotice, Input, Modal, SearchInput, Segmented, Skeleton, StatusDot } from '@dsh-web/ui';
 import { rewriteSupGatewayUrl, sanitizeErrorMessage, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode } from '../../lib/helpers.js';
@@ -95,7 +95,7 @@ function renderCodeAndCites(text, keyPrefix, codeMap, onOpenTask) {
                 <code
                     key={`${keyPrefix}-c-${idx}`}
                     className="q-mono"
-                    style={{ padding: '1px 5px', borderRadius: 4, background: 'var(--q-bg)' }}
+                    style={{ padding: '1px 5px', borderRadius: 'var(--q-r-sm)', background: 'var(--q-bg)' }}
                 >
                     {rawTok}
                 </code>,
@@ -602,15 +602,16 @@ export function QaDrawer({
                         <>
                             <div className="sup-qa-win__presets">
                                 {guidePresets.map((pq) => (
-                                    <button
+                                    <Button
                                         key={pq}
-                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
                                         className="sup-qa-chip"
                                         disabled={guideBusy}
                                         onClick={() => askGuide(pq)}
                                     >
                                         {pq}
-                                    </button>
+                                    </Button>
                                 ))}
                             </div>
 
@@ -638,7 +639,11 @@ export function QaDrawer({
                                         <div className="sup-qa-turn__q">{turn.q}</div>
                                         <div className="sup-qa-turn">
                                             {turn.pending ? (
-                                                <div className="q-subtle">正在检索督办使用指南知识库并匹配界面配图…</div>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                                    <StatusDot tone="active" label="正在检索督办使用指南知识库并匹配界面配图…" />
+                                                    <Skeleton width="84%" height={13} />
+                                                    <Skeleton width="62%" height={13} />
+                                                </div>
                                             ) : turn.err ? (
                                                 <InlineNotice
                                                     tone="danger"
@@ -737,6 +742,7 @@ export function QaDrawer({
                                     <SearchInput
                                         value={faqQuery}
                                         onChange={setFaqQuery}
+                                        className="sup-search sup-search--full"
                                         placeholder="检索高频问题关键字（如：撤回重填、五列附表、双轨编号、403）…"
                                     />
                                     {filteredFaq.length === 0 ? (
@@ -749,7 +755,7 @@ export function QaDrawer({
                                                     variant="secondary"
                                                     icon="message"
                                                     onClick={() => {
-                                                        if (faqQuery.trim()) setInputVal(faqQuery.trim());
+                                                        if (faqQuery.trim()) setGuideInput(faqQuery.trim());
                                                         setUserPickedMode('guide');
                                                     }}
                                                 >
@@ -759,7 +765,11 @@ export function QaDrawer({
                                         />
                                     ) : (
                                         filteredFaq.map((fq, idx) => (
-                                            <article key={fq.id || idx} className="sup-help-faq-card">
+                                            <article
+                                                key={fq.id || idx}
+                                                className="sup-help-faq-card sup-stagger-item"
+                                                style={{ '--sup-i': idx }}
+                                            >
                                                 <div className="sup-help-faq-card__q">
                                                     <span className="sup-help-step__num">{`Q${idx + 1}`}</span>
                                                     <span>{fq.question}</span>
@@ -783,7 +793,11 @@ export function QaDrawer({
                                     )}
                                 </div>
                             ) : activeCardObj ? (
-                                <div className="sup-help-role-card" data-testid={`sup-help-card-${activeCardObj.id}`}>
+                                <div
+                                    key={activeCardObj.id}
+                                    className="sup-help-role-card sup-view-stage"
+                                    data-testid={`sup-help-card-${activeCardObj.id}`}
+                                >
                                     <div className="sup-help-role-card__hero">
                                         <div className="sup-help-role-card__head">
                                             <div>
@@ -808,8 +822,12 @@ export function QaDrawer({
                                     <section className="sup-help-section">
                                         <div className="sup-help-section__title">核心操作步骤</div>
                                         <div className="sup-help-steps">
-                                            {(activeCardObj.steps || []).map((st) => (
-                                                <div key={st.step_no} className="sup-help-step">
+                                            {(activeCardObj.steps || []).map((st, sIdx) => (
+                                                <div
+                                                    key={st.step_no}
+                                                    className="sup-help-step sup-stagger-item"
+                                                    style={{ '--sup-i': sIdx }}
+                                                >
                                                     <span className="sup-help-step__num">{st.step_no}</span>
                                                     <div className="sup-help-step__body">
                                                         <div className="sup-help-step__title">{st.title}</div>
@@ -854,15 +872,16 @@ export function QaDrawer({
                         <>
                             <div className="sup-qa-win__presets">
                                 {LEDGER_PRESET_QUESTIONS.map((pq) => (
-                                    <button
+                                    <Button
                                         key={pq}
-                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
                                         className="sup-qa-chip"
                                         disabled={ledgerBusy}
                                         onClick={() => askLedger(pq)}
                                     >
                                         {pq}
-                                    </button>
+                                    </Button>
                                 ))}
                             </div>
 
@@ -876,7 +895,11 @@ export function QaDrawer({
                                         <div className="sup-qa-turn__q">{turn.q}</div>
                                         <div className="sup-qa-turn">
                                             {turn.pending ? (
-                                                <div className="q-subtle">正在结合实时台账生成统计与穿透分析…</div>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                                    <StatusDot tone="active" label="正在结合实时台账生成统计与穿透分析…" />
+                                                    <Skeleton width="88%" height={13} />
+                                                    <Skeleton width="56%" height={13} />
+                                                </div>
                                             ) : turn.err ? (
                                                 <InlineNotice
                                                     tone="danger"

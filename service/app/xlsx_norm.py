@@ -16,10 +16,14 @@ from openpyxl.utils.datetime import from_excel
 
 _DATE_HINTS = ("时限", "日期", "时间", "下达", "交办", "期限")
 _STATUS_PCT = re.compile(
-    r"^(推进中|已完成|未开始|滞后|暂停|终止)\s*"
-    r"(\d{1,3}(?:\.\d+)?)\s*%?$")
+    r"^(推进中|已完成|已销项|未开始|滞后|延期|暂停|终止)\s*"
+    r"(\d{1,3}(?:\.\d+)?)\s*%?$"
+)
 
 _PCT_HINTS = ("进度", "%", "完成率")
+_L1_GROUP_HEADERS = frozenset({"任务名称", "Ⅰ级分类", "一级分类", "I级分类"})
+_SUB_GROUP_HEADERS = frozenset({"任务序号", "分项指标", "Ⅱ级分类", "二级分类", "II级分类"})
+_GROUP_INHERIT_HEADERS = _L1_GROUP_HEADERS | _SUB_GROUP_HEADERS
 
 
 def _col_hidden(ws, idx: int) -> bool:
@@ -86,7 +90,22 @@ def normalize_xlsx(data: bytes) -> list[dict]:
             i for i, h in enumerate(headers)
             if any(k in h for k in _PCT_HINTS)
         }
+        l1_group_cols = {
+            i for i, h in enumerate(headers) if h in _L1_GROUP_HEADERS
+        }
+        sub_group_cols = {
+            i for i, h in enumerate(headers) if h in _SUB_GROUP_HEADERS
+        }
+        inherit_cols = l1_group_cols | sub_group_cols
+        substantive_cols = [
+            i
+            for i, h in enumerate(headers)
+            if i not in inherit_cols and h != "序号"
+        ]
+        last_group_vals: dict[int, object] = {}
+
         rows = []
+        row_numbers = []
         for r in range(header_row + 1, max_r + 1):
             cells = []
             for i, c in enumerate(keep_cols):
@@ -104,8 +123,43 @@ def normalize_xlsx(data: bytes) -> list[dict]:
                         and 0 < v <= 1:
                     v = round(v * 100, 2)
                 cells.append(v)
-            if any(v not in (None, "") for v in cells):
-                rows.append(cells)
+            non_empty_idxs = [
+                i for i, v in enumerate(cells) if v not in (None, "")
+            ]
+            if not non_empty_idxs:
+                continue
+            # 跳过纵向合并跨行表头或分页重复表头行
+            if len(non_empty_idxs) >= 2 and all(
+                str(cells[i]).strip() == headers[i] for i in non_empty_idxs
+            ):
+                continue
+            # 分组/分类列向下继承（仅当其他实质业务列非空时才向下填充空分组格）
+            if inherit_cols:
+                has_substantive = (
+                    any(cells[i] not in (None, "") for i in substantive_cols)
+                    if substantive_cols
+                    else True
+                )
+                if has_substantive:
+                    l1_changed = False
+                    for i in sorted(l1_group_cols):
+                        if cells[i] not in (None, ""):
+                            prev = last_group_vals.get(i)
+                            if prev is not None and str(cells[i]).strip() != str(prev).strip():
+                                l1_changed = True
+                            last_group_vals[i] = cells[i]
+                        elif i in last_group_vals:
+                            cells[i] = last_group_vals[i]
+                    if l1_changed:
+                        for si in sub_group_cols:
+                            last_group_vals.pop(si, None)
+                    for i in sorted(sub_group_cols):
+                        if cells[i] not in (None, ""):
+                            last_group_vals[i] = cells[i]
+                        elif i in last_group_vals:
+                            cells[i] = last_group_vals[i]
+            rows.append(cells)
+            row_numbers.append(r)
         # 6) 完成状态列的"推进中80%"拆成状态 + 形象进度；
         #    该列没有任何带数字的值时不造空列
         for hi, h in enumerate(headers):
@@ -127,5 +181,9 @@ def normalize_xlsx(data: bytes) -> list[dict]:
             break
         if rows:
             out.append({
-                "sheet": ws.title, "headers": headers, "rows": rows})
+                "sheet": ws.title,
+                "headers": headers,
+                "rows": rows,
+                "row_numbers": row_numbers,
+            })
     return out

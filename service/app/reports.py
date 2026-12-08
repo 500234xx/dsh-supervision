@@ -2,6 +2,8 @@
 
 import asyncio
 import datetime
+import json
+import re
 import sys
 import threading
 
@@ -11,6 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
+    _has_company_readonly_view,
     _has_leader_role,
     _inspectors,
     _is_admin,
@@ -34,7 +37,15 @@ from app.db import (
     today_cn,
 )
 from app.llm import LLMServiceError, llm_check_report
-from app.task_actions import current_natural_period
+from app.task_actions import (
+    _ensure_v32_ledger_cols,
+    apply_milestone_updates,
+    compute_no_progress_fuse_state,
+    current_natural_period,
+    evaluate_branch_state,
+    restore_saved_draft_to_open_report,
+    summarize_milestones,
+)
 from app.tasks_flow import (
     VALID_STATUSES,
     _attachments_by_entity,
@@ -107,12 +118,14 @@ def _run_report_cycle(today: datetime.date) -> dict:
     created = 0
     with engine.begin() as conn:
         insp = sa.inspect(conn)
+        td_cols_cycle = _ensure_v32_ledger_cols(conn)
         rep_cols = {c["name"] for c in insp.get_columns("sup_reports")} if insp.has_table("sup_reports") else set()
+        sd_sel_cycle = ", d.saved_draft" if "saved_draft" in td_cols_cycle else ""
 
         active_branches = conn.execute(
             text(
                 "SELECT d.task_id, d.dept_id, d.freq, d.score, d.progress_note,"
-                " d.report_status, d.progress_pct, t.activated_at, t.created_at"
+                f" d.report_status, d.progress_pct{sd_sel_cycle}, t.activated_at, t.created_at"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
                 " WHERE t.stage = 'active' AND d.kind = 'resp' AND d.line_status = 'active'"
@@ -169,7 +182,7 @@ def _run_report_cycle(today: datetime.date) -> dict:
                 raw_pp = prior["progress_pct"] if (prior and prior.get("progress_pct") is not None) else br.get("progress_pct")
                 carry_pp = int(round(float(raw_pp))) if raw_pp is not None else None
 
-            _insert_open_report_row(
+            new_cycle_rid = _insert_open_report_row(
                 conn,
                 rep_cols=rep_cols,
                 task_id=br["task_id"],
@@ -182,6 +195,14 @@ def _run_report_cycle(today: datetime.date) -> dict:
                 progress_note=carry_pn,
                 progress_pct=carry_pp,
             )
+            if br.get("saved_draft"):
+                restore_saved_draft_to_open_report(
+                    conn,
+                    task_id=br["task_id"],
+                    dept_id=br["dept_id"],
+                    report_id=new_cycle_rid,
+                    raw_saved_draft=br.get("saved_draft"),
+                )
             created += 1
 
         # 若某已结束周期的 open 提醒单其实同周期内已有其他已提交填报，自动作废该冗余空单，绝不误判逾期
@@ -457,6 +478,66 @@ def sup_attention(request: Request):
                     " ORDER BY e.id DESC LIMIT 50"
                 )
             ).mappings().all()
+        ms_rows = []
+        insp_att = sa.inspect(conn)
+        if insp_att.has_table("sup_task_depts"):
+            td_att_cols = {c["name"] for c in insp_att.get_columns("sup_task_depts")}
+            if "milestones" in td_att_cols:
+                ms_rows = conn.execute(
+                    text(
+                        "SELECT d.id AS line_id, d.task_id, d.dept_id, d.kind AS branch_kind,"
+                        " d.line_status, d.executor, d.milestones,"
+                        " t.title, t.code, t.stage AS task_stage,"
+                        " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                        " t.seq_no AS task_seq_no, t.seq AS task_seq"
+                        " FROM sup_task_depts d"
+                        " JOIN sup_tasks t ON t.id = d.task_id"
+                        " WHERE t.stage != 'archived' AND d.kind = 'resp'"
+                        " AND d.milestones IS NOT NULL AND d.milestones != '' AND d.milestones != '[]'"
+                        " ORDER BY d.id DESC"
+                    )
+                ).mappings().all()
+
+    today_att_iso = today_cn().isoformat()
+    milestone_items = []
+    for mr in ms_rows:
+        b_st = evaluate_branch_state(mr, task_stage=mr["task_stage"], today_iso=today_att_iso)
+        ms_info = summarize_milestones(mr.get("milestones"), today_att_iso, branch_done=b_st["done"])
+        if not ms_info["milestone_overdue"]:
+            continue
+        disp = format_display_code(
+            {
+                "id": mr["task_id"],
+                "seq_no": mr.get("task_seq_no") or mr.get("task_seq"),
+                "assign_date": mr.get("task_assign_date"),
+                "created_at": mr.get("task_created_at"),
+            }
+        )
+        dnm = dept_names.get(mr["dept_id"], f"#{mr['dept_id']}")
+        ex_u = str(mr.get("executor") or "")
+        ex_nm = real_names.get(ex_u, ex_u) if ex_u else "待指派"
+        od_desc = "、".join(
+            f"「{m['title']}」（节点时限 {m['due_date']}）"
+            for m in ms_info["overdue_milestones"]
+        )
+        op_txt = f"{dnm}（{ex_nm}）阶段里程碑滞后未完成：{od_desc}"
+        milestone_items.append(
+            {
+                "id": f"ms-{mr['line_id']}",
+                "task_id": mr["task_id"],
+                "code": mr["code"],
+                "display_code": disp,
+                "title": mr["title"],
+                "dept_id": mr["dept_id"],
+                "dept_name": dnm,
+                "branch_kind": "resp",
+                "has_issue": True,
+                "category": "阶段里程碑超期",
+                "opinion": op_txt,
+                "note": f"[阶段里程碑超期] {op_txt}",
+                "created_at": today_att_iso,
+            }
+        )
 
     event_items = []
     for ev in ev_rows:
@@ -499,7 +580,7 @@ def sup_attention(request: Request):
         )
 
     return {
-        "items": event_items + [
+        "items": event_items + milestone_items + [
             {
                 **dict(r),
                 "display_code": format_display_code(
@@ -543,9 +624,14 @@ def _submit_single_report(
     attachments: list | None = None,
     offline_reported: bool = False,
     no_progress: bool = False,
+    completed_date: str = "",
+    has_completed_date: bool = False,
+    fuse_triggered: bool = False,
+    fuse_opinion: str = "",
+    updated_milestones: list[dict] | None = None,
 ) -> tuple[str, int, str]:
     """提交单条支线周期填报并生成本线审批链，返回 (new_rep_status, step_count, qc_payload)。
-    - no_progress=True：本周期无新进展，免往上推、免审批、免质检，直接 status='done' 闭环本期；
+    - no_progress=True：本周期无新进展，免往上推、免审批，直接 status='done' 闭环本期（若命中防躺平熔断则同步写预警）；
     - offline_reported=True：已线下向领导汇报，免 AI 空话套话检测，线上正常走本中心负责人→分管领导签批。
     """
     all_lines = _task_lines(conn, task_row["id"])
@@ -556,6 +642,7 @@ def _submit_single_report(
 
     insp = sa.inspect(conn)
     rep_cols = {c["name"] for c in insp.get_columns("sup_reports")} if insp.has_table("sup_reports") else set()
+    td_cols = _ensure_v32_ledger_cols(conn)
     extra_flag_sql = ""
     extra_flag_params: dict = {}
     if "offline_reported" in rep_cols:
@@ -564,6 +651,21 @@ def _submit_single_report(
     if "no_progress" in rep_cols:
         extra_flag_sql += ", no_progress = :no_prog"
         extra_flag_params["no_prog"] = bool(no_progress)
+    if "completed_date" in rep_cols and has_completed_date:
+        extra_flag_sql += ", completed_date = :comp_d"
+        extra_flag_params["comp_d"] = completed_date or None
+    td_cd_sql = ""
+    td_cd_params: dict = {}
+    if "completed_date" in td_cols and has_completed_date:
+        td_cd_sql += ", completed_date = :comp_d"
+        td_cd_params["comp_d"] = completed_date or None
+    if "saved_draft" in td_cols:
+        td_cd_sql += ", saved_draft = NULL"
+    if not no_progress and "mreport_sync_hint" in td_cols:
+        td_cd_sql += ", mreport_sync_hint = NULL"
+    if updated_milestones is not None and "milestones" in td_cols:
+        td_cd_sql += ", milestones = :upd_ms"
+        td_cd_params["upd_ms"] = json.dumps(updated_milestones, ensure_ascii=False)
 
     now_iso = _now_iso()
     today_iso = today_cn().isoformat()
@@ -603,7 +705,7 @@ def _submit_single_report(
                 "UPDATE sup_task_depts SET"
                 " executor = COALESCE(executor, :u),"
                 " progress_note = :n,"
-                " report_status = :rs"
+                f" report_status = :rs{td_cd_sql}"
                 " WHERE id = :lid"
             ),
             {
@@ -611,6 +713,7 @@ def _submit_single_report(
                 "n": eff_note,
                 "rs": keep_line_rs,
                 "lid": line_row["id"],
+                **td_cd_params,
             },
         )
         _save_attachments(
@@ -627,6 +730,22 @@ def _submit_single_report(
                 text("DELETE FROM sup_report_checks WHERE report_id = :r"),
                 {"r": report_row["id"]},
             )
+            if fuse_triggered:
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_report_checks"
+                        " (report_id, task_id, has_issue, category, opinion, created_at)"
+                        " VALUES (:r, :t, :h, :c, :o, :now)"
+                    ),
+                    {
+                        "r": report_row["id"],
+                        "t": task_row["id"],
+                        "h": True,
+                        "c": "无进展熔断预警",
+                        "o": (fuse_opinion or f"无进展熔断预警：{eff_note}")[:2000],
+                        "now": now_iso,
+                    },
+                )
         recompute_task_aggregates(conn, task_row["id"])
         return "done", 0, ""
 
@@ -715,7 +834,7 @@ def _submit_single_report(
             " executor = COALESCE(executor, :u),"
             " progress_pct = COALESCE(:pct, progress_pct),"
             " progress_note = :n,"
-            " report_status = :rs"
+            f" report_status = :rs{td_cd_sql}"
             " WHERE id = :lid"
         ),
         {
@@ -724,6 +843,7 @@ def _submit_single_report(
             "n": note,
             "rs": status,
             "lid": line_row["id"],
+            **td_cd_params,
         },
     )
     _save_attachments(
@@ -788,16 +908,40 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
         "无新进展",
     )
 
+    no_progress_reason = str(body.get("no_progress_reason") or "").strip()
+    has_ms_updates = (
+        ("milestone_updates" in body and body.get("milestone_updates") is not None)
+        or ("milestones" in body and body.get("milestones") is not None)
+    )
+    raw_ms_updates = (
+        body.get("milestone_updates")
+        if ("milestone_updates" in body and body.get("milestone_updates") is not None)
+        else (body.get("milestones") if has_ms_updates else None)
+    )
+
+    has_completed_date = "completed_date" in body and body.get("completed_date") is not None
+    completed_date = str(body.get("completed_date") or "").strip() if has_completed_date else ""
+    if completed_date and not (
+        re.fullmatch(r"\d{4}-\d{2}-\d{2}", completed_date) and _safe_date(completed_date)
+    ):
+        return None, JSONResponse({"error": "实际完成时间须为 YYYY-MM-DD 有效日期"}, status_code=400)
+
     if no_progress:
+        eff_np_note = no_progress_reason or note
         return {
             "status": "推进中",
-            "note": note,
+            "note": eff_np_note,
+            "no_progress_reason": eff_np_note,
             "pct": None,
             "delay": "",
             "attachments": attachments,
             "sync_linked": sync_linked,
             "offline_reported": False,
             "no_progress": True,
+            "completed_date": completed_date,
+            "has_completed_date": has_completed_date,
+            "milestone_updates": raw_ms_updates,
+            "has_milestone_updates": has_ms_updates,
         }, None
 
     if status not in VALID_STATUSES:
@@ -819,12 +963,17 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
     return {
         "status": status,
         "note": note,
+        "no_progress_reason": "",
         "pct": pct,
         "delay": delay,
         "attachments": attachments,
         "sync_linked": sync_linked,
         "offline_reported": offline_reported,
         "no_progress": False,
+        "completed_date": completed_date,
+        "has_completed_date": has_completed_date,
+        "milestone_updates": raw_ms_updates,
+        "has_milestone_updates": has_ms_updates,
     }, None
 
 
@@ -842,9 +991,16 @@ def _sync_linked_reports_in_tx(
     qc_jobs: list[tuple[int, int, str]],
     offline_reported: bool = False,
     no_progress: bool = False,
+    completed_date: str = "",
+    has_completed_date: bool = False,
 ) -> list[str]:
     synced_codes: list[str] = []
     linked_list = _linked_tasks_for_code(conn, task["code"])
+    td_cols = (
+        {c["name"] for c in sa.inspect(conn).get_columns("sup_task_depts")}
+        if sa.inspect(conn).has_table("sup_task_depts")
+        else set()
+    )
     for lk in linked_list:
         ot = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": lk["task_id"]}
@@ -891,6 +1047,8 @@ def _sync_linked_reports_in_tx(
                     attachments=attachments,
                     offline_reported=offline_reported,
                     no_progress=no_progress,
+                    completed_date=completed_date,
+                    has_completed_date=has_completed_date,
                 )
                 if o_qc:
                     qc_jobs.append((ot["id"], orep["id"], o_qc))
@@ -900,13 +1058,15 @@ def _sync_linked_reports_in_tx(
         else:
             eff_n = note or NO_PROGRESS_LABELS.get(oline.get("freq") or "weekly", "本周无进展") if no_progress else note
             eff_rs = (oline.get("report_status") or "推进中") if no_progress else status
+            cd_sql = ", completed_date = :comp_d" if ("completed_date" in td_cols and has_completed_date) else ""
+            cd_p = {"comp_d": completed_date or None} if cd_sql else {}
             conn.execute(
                 text(
                     "UPDATE sup_task_depts SET progress_note = :n,"
                     " progress_pct = COALESCE(:p, progress_pct),"
-                    " report_status = :rs WHERE id = :lid"
+                    f" report_status = :rs{cd_sql} WHERE id = :lid"
                 ),
-                {"n": eff_n, "p": pct, "rs": eff_rs, "lid": oline["id"]},
+                {"n": eff_n, "p": pct, "rs": eff_rs, "lid": oline["id"], **cd_p},
             )
             recompute_task_aggregates(conn, ot["id"])
             synced_codes.append(ot["code"])
@@ -942,6 +1102,8 @@ async def sup_report_submit(report_id: int, request: Request):
     sync_linked = parsed["sync_linked"]
     offline_reported = parsed["offline_reported"]
     no_progress = parsed["no_progress"]
+    completed_date = parsed["completed_date"]
+    has_completed_date = parsed["has_completed_date"]
 
     member_depts = _user_member_depts(actor) | _my_dept_roles(actor)
     is_insp = _is_inspector(actor)
@@ -1006,6 +1168,41 @@ async def sup_report_submit(report_id: int, request: Request):
         if not no_progress and cat_fields.get("progress_pct", True) and pct is None:
             pct = 100.0 if status == "已完成" else (line.get("progress_pct") or 0.0)
 
+        fuse_triggered = False
+        fuse_opinion = ""
+        if no_progress:
+            consec_np, fuse_active, fuse_hint = compute_no_progress_fuse_state(
+                conn, task, line, today_cn()
+            )
+            if fuse_active:
+                reason_txt = str(parsed.get("no_progress_reason") or note or "").strip()
+                if len(reason_txt) < 5 or reason_txt in (
+                    "本周无进展",
+                    "本月无进展",
+                    "本季无进展",
+                    "无新进展",
+                ):
+                    return JSONResponse(
+                        {
+                            "error": fuse_hint
+                            or "当前已连续无进展或临期进度偏低，请填写不少于 5 字的具体原因说明",
+                            "code": "NO_PROGRESS_REASON_REQUIRED",
+                            "fuse_triggered": True,
+                            "consecutive_no_progress": consec_np,
+                        },
+                        status_code=400,
+                    )
+                fuse_triggered = True
+                fuse_opinion = f"{fuse_hint}；执行人原因说明：{reason_txt}"
+
+        updated_ms = None
+        if parsed.get("has_milestone_updates"):
+            updated_ms, ms_err = apply_milestone_updates(
+                line.get("milestones"), parsed.get("milestone_updates")
+            )
+            if ms_err:
+                return JSONResponse({"error": ms_err}, status_code=400)
+
         try:
             new_status, step_cnt, qc_payload = _submit_single_report(
                 conn,
@@ -1020,6 +1217,11 @@ async def sup_report_submit(report_id: int, request: Request):
                 attachments=attachments,
                 offline_reported=offline_reported,
                 no_progress=no_progress,
+                completed_date=completed_date,
+                has_completed_date=has_completed_date,
+                fuse_triggered=fuse_triggered,
+                fuse_opinion=fuse_opinion,
+                updated_milestones=updated_ms,
             )
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=409)
@@ -1040,6 +1242,8 @@ async def sup_report_submit(report_id: int, request: Request):
                 qc_jobs=qc_jobs,
                 offline_reported=offline_reported,
                 no_progress=no_progress,
+                completed_date=completed_date,
+                has_completed_date=has_completed_date,
             )
 
     if qc_jobs:
@@ -1050,6 +1254,7 @@ async def sup_report_submit(report_id: int, request: Request):
         "status": new_status,
         "steps": step_cnt,
         "no_progress": no_progress,
+        "fuse_triggered": fuse_triggered,
         "offline_reported": offline_reported,
         "synced_codes": synced_codes,
     }
@@ -1072,6 +1277,8 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
     sync_linked = parsed["sync_linked"]
     offline_reported = parsed["offline_reported"]
     no_progress = parsed["no_progress"]
+    completed_date = parsed["completed_date"]
+    has_completed_date = parsed["has_completed_date"]
 
     member_depts = _user_member_depts(actor)
     dept_roles_me = _my_dept_roles(actor)
@@ -1124,6 +1331,41 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
             )
             line = {**dict(line), "line_status": "active"}
 
+        fuse_triggered = False
+        fuse_opinion = ""
+        if no_progress:
+            consec_np, fuse_active, fuse_hint = compute_no_progress_fuse_state(
+                conn, task, line, today_cn()
+            )
+            if fuse_active:
+                reason_txt = str(parsed.get("no_progress_reason") or note or "").strip()
+                if len(reason_txt) < 5 or reason_txt in (
+                    "本周无进展",
+                    "本月无进展",
+                    "本季无进展",
+                    "无新进展",
+                ):
+                    return JSONResponse(
+                        {
+                            "error": fuse_hint
+                            or "当前已连续无进展或临期进度偏低，请填写不少于 5 字的具体原因说明",
+                            "code": "NO_PROGRESS_REASON_REQUIRED",
+                            "fuse_triggered": True,
+                            "consecutive_no_progress": consec_np,
+                        },
+                        status_code=400,
+                    )
+                fuse_triggered = True
+                fuse_opinion = f"{fuse_hint}；执行人原因说明：{reason_txt}"
+
+        updated_ms = None
+        if parsed.get("has_milestone_updates"):
+            updated_ms, ms_err = apply_milestone_updates(
+                line.get("milestones"), parsed.get("milestone_updates")
+            )
+            if ms_err:
+                return JSONResponse({"error": ms_err}, status_code=400)
+
         rep = conn.execute(
             text(
                 "SELECT * FROM sup_reports"
@@ -1146,6 +1388,14 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
                 p_end=p_end,
                 now_iso=_now_iso(),
             )
+            if line.get("saved_draft"):
+                restore_saved_draft_to_open_report(
+                    conn,
+                    task_id=task_id,
+                    dept_id=dept_id,
+                    report_id=new_rid,
+                    raw_saved_draft=line.get("saved_draft"),
+                )
             rep = conn.execute(
                 text("SELECT * FROM sup_reports WHERE id = :i"), {"i": new_rid}
             ).mappings().first()
@@ -1169,6 +1419,11 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
                 attachments=attachments,
                 offline_reported=offline_reported,
                 no_progress=no_progress,
+                completed_date=completed_date,
+                has_completed_date=has_completed_date,
+                fuse_triggered=fuse_triggered,
+                fuse_opinion=fuse_opinion,
+                updated_milestones=updated_ms,
             )
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=409)
@@ -1189,6 +1444,8 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
                 qc_jobs=qc_jobs,
                 offline_reported=offline_reported,
                 no_progress=no_progress,
+                completed_date=completed_date,
+                has_completed_date=has_completed_date,
             )
 
     if qc_jobs:
@@ -1199,6 +1456,7 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         "status": new_status,
         "steps": step_cnt,
         "no_progress": no_progress,
+        "fuse_triggered": fuse_triggered,
         "offline_reported": offline_reported,
         "synced_codes": synced_codes,
     }
@@ -1269,19 +1527,28 @@ async def sup_report_withdraw(report_id: int, request: Request):
             )
 
         if line is not None:
+            rep_cols_w = {c["name"] for c in sa.inspect(conn).get_columns("sup_reports")}
+            td_cols_w = {c["name"] for c in sa.inspect(conn).get_columns("sup_task_depts")}
+            sel_cd_sql = ", completed_date" if "completed_date" in rep_cols_w else ""
             prev_done = conn.execute(
                 text(
-                    "SELECT report_status, progress_note, progress_pct FROM sup_reports"
+                    f"SELECT report_status, progress_note, progress_pct{sel_cd_sql} FROM sup_reports"
                     " WHERE task_id = :t AND dept_id = :d AND id != :rid"
                     " AND submitted_at IS NOT NULL AND status != 'voided'"
                     " ORDER BY id DESC LIMIT 1"
                 ),
                 {"t": rep["task_id"], "d": rep["dept_id"], "rid": report_id},
             ).mappings().first()
+            upd_cd_sql = ", completed_date = :cd" if "completed_date" in td_cols_w else ""
+            upd_cd_p = (
+                {"cd": (prev_done.get("completed_date") or None) if prev_done else None}
+                if upd_cd_sql
+                else {}
+            )
             conn.execute(
                 text(
                     "UPDATE sup_task_depts SET"
-                    " progress_pct = :pct, progress_note = :pn, report_status = :rs"
+                    f" progress_pct = :pct, progress_note = :pn, report_status = :rs{upd_cd_sql}"
                     " WHERE id = :lid"
                 ),
                 {
@@ -1289,6 +1556,7 @@ async def sup_report_withdraw(report_id: int, request: Request):
                     "pn": (prev_done["progress_note"] or "") if prev_done else "",
                     "rs": (prev_done["report_status"] or "推进中") if prev_done else "推进中",
                     "lid": line["id"],
+                    **upd_cd_p,
                 },
             )
         recompute_task_aggregates(conn, task["id"])
@@ -1362,6 +1630,9 @@ def sup_reports(request: Request):
             is_admin_view=is_adm,
             member_depts=my_member_depts,
             is_leader_user=is_ldr_user,
+        ) and not (
+            (request.query_params.get("scope") == "company" or request.query_params.get("view_mode") == "company")
+            and _has_company_readonly_view(name)
         ):
             continue
         disp = format_display_code(
@@ -1390,6 +1661,7 @@ def sup_reports(request: Request):
                 "progress_note": r["progress_note"] or "",
                 "progress_pct": r["progress_pct"],
                 "delay_note": r["delay_note"] or "",
+                "completed_date": str(r.get("completed_date") or ""),
                 "submitted_by": r["submitted_by"] or "",
                 "submitted_at": str(r["submitted_at"] or ""),
                 "created_at": str(r.get("created_at") or ""),
@@ -1412,13 +1684,16 @@ def sup_report_detail(report_id: int, request: Request):
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": r["task_id"]}
         ).mappings().first()
         lines = _task_lines(conn, r["task_id"]) if task else []
-        if not task or not _task_visible(
-            task,
-            name,
-            _inspectors(),
-            _my_dept_roles(name),
-            {l["dept_id"] for l in lines},
-            _task_people(task, lines),
+        if not task or (
+            not _task_visible(
+                task,
+                name,
+                _inspectors(),
+                _my_dept_roles(name),
+                {l["dept_id"] for l in lines},
+                _task_people(task, lines),
+            )
+            and not _has_company_readonly_view(name, conn=conn)
         ):
             return JSONResponse({"error": "填报单不存在"}, status_code=404)
         steps = conn.execute(
@@ -1432,6 +1707,7 @@ def sup_report_detail(report_id: int, request: Request):
     disp = format_display_code(task)
     return {
         **dict(r),
+        "completed_date": str(r.get("completed_date") or ""),
         "task_code": task["code"],
         "display_code": disp,
         "task_display_code": disp,

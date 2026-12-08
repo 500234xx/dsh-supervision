@@ -5,6 +5,7 @@ import {
     DropdownMenu,
     EmptyState,
     MetricStrip,
+    Segmented,
     TableSkeleton,
     useHostTheme,
 } from '@dsh-web/ui';
@@ -30,9 +31,13 @@ export function CockpitView() {
         reload,
         openTask,
         setCockpitQaCtx,
+        canCompanyReadonlyView,
+        companyViewMode,
+        setCompanyViewMode,
     } = useSupData();
     const hostTheme = useHostTheme();
-    const cacheKey = me?.username || '__anon__';
+    const isCompanyReadonlyActive = Boolean(canCompanyReadonlyView && companyViewMode === 'company');
+    const cacheKey = `${me?.username || '__anon__'}:${isCompanyReadonlyActive ? 'company' : 'mine'}`;
 
     const [ds, setDs] = useState(() => _cockpitCache.get(cacheKey) || null);
     const [loading, setLoading] = useState(() => !_cockpitCache.has(cacheKey));
@@ -53,7 +58,9 @@ export function CockpitView() {
         }
         setErr(null);
         try {
-            const data = await supApi('/cockpit/dataset');
+            const data = await supApi(
+                isCompanyReadonlyActive ? '/cockpit/dataset?view_mode=company' : '/cockpit/dataset',
+            );
             _cockpitCache.set(cacheKey, data);
             setDs(data);
         } catch (e) {
@@ -61,9 +68,12 @@ export function CockpitView() {
         } finally {
             setLoading(false);
         }
-    }, [cacheKey]);
+    }, [cacheKey, isCompanyReadonlyActive]);
 
     useEffect(() => {
+        if (_cockpitCache.has(cacheKey)) {
+            setDs(_cockpitCache.get(cacheKey));
+        }
         loadDataset({ silent: _cockpitCache.has(cacheKey) });
     }, [loadDataset, refreshTick, cacheKey]);
 
@@ -77,7 +87,11 @@ export function CockpitView() {
         return set;
     }, [ds?.categories, hiddenCatIds]);
 
-    const effectiveViewMode = ds?.scope_type === 'leader' ? 'mine' : 'all';
+    const effectiveViewMode = isCompanyReadonlyActive
+        ? 'all'
+        : ds?.scope_type === 'leader'
+          ? 'mine'
+          : 'all';
 
     const effectiveScopeDeptId =
         drillDeptId ||
@@ -88,7 +102,7 @@ export function CockpitView() {
         setCockpitQaCtx({
             viewMode: effectiveViewMode,
             roleMode,
-            scope: drillDeptId ? 'dept' : ds?.scope_type,
+            scope: drillDeptId ? 'dept' : isCompanyReadonlyActive ? 'company' : ds?.scope_type,
             deptId: effectiveScopeDeptId,
             filter: {
                 roleMode,
@@ -99,6 +113,7 @@ export function CockpitView() {
     }, [
         setCockpitQaCtx,
         effectiveViewMode,
+        isCompanyReadonlyActive,
         roleMode,
         drillDeptId,
         ds?.scope_type,
@@ -439,15 +454,33 @@ export function CockpitView() {
                     )}
                 </div>
 
-                <DropdownMenu
-                    align="right"
-                    trigger={
-                        <Button size="sm" variant="secondary" icon="filter">
-                            {`统计类别（${visibleCatIds.size}）`}
-                        </Button>
-                    }
-                    items={catToggleMenu}
-                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {canCompanyReadonlyView ? (
+                        <Segmented
+                            items={[
+                                { value: 'mine', label: '我的分管与下达', testId: 'sup-company-scope-mine' },
+                                { value: 'company', label: '全公司总览（只读）', testId: 'sup-company-scope-all' },
+                            ]}
+                            value={companyViewMode}
+                            onChange={(next) => {
+                                setDrillLeader(null);
+                                setDrillDeptId(null);
+                                setCompanyViewMode(next);
+                            }}
+                            testId="sup-company-scope-switch"
+                        />
+                    ) : null}
+
+                    <DropdownMenu
+                        align="right"
+                        trigger={
+                            <Button size="sm" variant="secondary" icon="filter">
+                                {`统计类别（${visibleCatIds.size}）`}
+                            </Button>
+                        }
+                        items={catToggleMenu}
+                    />
+                </div>
             </div>
 
             <div className="sup-metrics-cockpit-wrap">
@@ -459,13 +492,13 @@ export function CockpitView() {
             </div>
 
             {/* 第一主视觉区：最高频使用的「领导/部门履约排行」+「本周期应办/未办督导榜」 */}
-            <div className="sup-ck-grid">
+            <div className="sup-ck-grid sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <RankingPanel
                     tasks={baseScopedTasks}
                     depts={ds?.departments || []}
                     leaders={ds?.leaders || []}
                     today={ds?.bounds?.today || ''}
-                    canSwitchDim={ds?.scope_type === 'company'}
+                    canSwitchDim={ds?.scope_type === 'company' || isCompanyReadonlyActive}
                     rankDim={rankDim}
                     onRankDimChange={(v) => {
                         setRankDim(v);
@@ -504,7 +537,7 @@ export function CockpitView() {
             </div>
 
             {/* 第二分析区：任务类别构成 + 近 12 周办结趋势 + 本月到期日历（每一项均可点击弹出明细） */}
-            <div className="sup-ck-grid-3">
+            <div className="sup-ck-grid-3 sup-stagger-item" style={{ '--sup-i': 2 }}>
                 <CategoryDonutPanel
                     tasks={baseScopedTasks}
                     categories={ds?.categories || []}

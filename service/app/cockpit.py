@@ -3,6 +3,7 @@
 import asyncio
 import calendar as _cal
 import datetime
+import io
 import json
 import re
 from urllib.parse import quote
@@ -10,11 +11,13 @@ from urllib.parse import quote
 import sqlalchemy as sa
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
+from openpyxl import load_workbook
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
     PRODUCT_NAME,
     UNASSIGNED_DEPT_LABEL,
+    _has_company_readonly_view,
     _has_leader_role,
     _inspectors,
     _is_admin,
@@ -47,9 +50,17 @@ from app.task_actions import (
     current_natural_period,
     evaluate_branch_state,
     evaluate_task_state,
+    parse_optional_json_dict,
     period_bounds_for_date,
+    summarize_milestones,
 )
-from app.tasks_flow import _my_todos, get_dept_abbrev_map, line_leaders
+from app.tasks_flow import (
+    _my_todos,
+    get_dept_abbrev_map,
+    get_dept_short_map,
+    line_leaders,
+    shorten_dept_name,
+)
 
 
 def _aggregate_by_dept(tasks: list[dict], depts: list[dict]) -> list[dict]:
@@ -468,11 +479,11 @@ def build_weekly_tasks(
     return weekly_tasks
 
 
-def _collect_cockpit_slice(username: str) -> dict:
+def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = False) -> dict:
     """构建两级驾驶舱一屏六区完整切片：
     - 全盘任务严格以唯一固定 `code` 去重（1 单 = 1 项），included=false 自动排除；
     - 部门排行与部门中心驾驶舱严格分离 `resp`（主办履约）与 `coop`（配合协同）两本账，绝不混加；
-    - 分管领导同时携带 `is_my_lead` 标记，支持前端 0 延迟切换 `[我分管/牵头的 | 全公司总览]`。
+    - 分管领导默认实施严格 本人下达 ∪ 本人牵头 视野隔离；仅在显式开通 company_readonly_view 且传 view_mode=company 时开放全公司只读监督视野。
     """
     today = today_cn()
     today_iso = today.isoformat()
@@ -497,7 +508,9 @@ def _collect_cockpit_slice(username: str) -> dict:
     real_names = _real_names_map()
 
     inspectors = _inspectors()
+    has_crv = bool((members_map.get(username) or {}).get("company_readonly_view"))
     is_comp = bool((username in inspectors) or _is_sup_admin(username) or _is_admin(username))
+    is_readonly_comp = bool(not is_comp and force_company_readonly and has_crv)
     is_leader_role = _has_leader_role(username)
     my_mgmt_depts = _my_head_depts(username) | _my_admin_depts(username) | _my_supervisor_depts(username)
     my_member_depts = _user_member_depts(username)
@@ -585,7 +598,7 @@ def _collect_cockpit_slice(username: str) -> dict:
         if is_task_leader:
             break
 
-    if is_comp:
+    if is_comp or is_readonly_comp:
         scope_type = "company"
         default_leader_filter = "all"
     elif is_leader_role or is_task_leader:
@@ -676,6 +689,18 @@ def _collect_cockpit_slice(username: str) -> dict:
             is_coop_b = str(l.get("kind") or "resp") == "coop"
             br_lls = [] if is_coop_b else line_leaders(l)
             eff_lls = [] if is_coop_b else (br_lls if br_lls else list(issue_leaders))
+            ms_info = (
+                {
+                    "milestones": [],
+                    "milestone_total_count": 0,
+                    "milestone_done_count": 0,
+                    "milestone_overdue": False,
+                    "next_milestone": None,
+                }
+                if is_coop_b
+                else summarize_milestones(l.get("milestones"), today_iso, branch_done=b_st["done"])
+            )
+            coop_note_val = str(l.get("coop_note") or "") if is_coop_b else ""
             b_item = {
                 "dept_id": l["dept_id"] if l["dept_id"] in dept_names else 0,
                 "dept_name": resolved_dept_tag,
@@ -695,8 +720,18 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "freq": "" if is_coop_b else (l.get("freq") or "weekly"),
                 "standard": "" if is_coop_b else (l.get("standard") or l.get("accept_criteria") or ""),
                 "progress_pct": None if is_coop_b else l.get("progress_pct"),
-                "progress_note": "" if is_coop_b else (l.get("progress_note") or ""),
+                "progress_note": coop_note_val if is_coop_b else (l.get("progress_note") or ""),
+                "coop_note": coop_note_val,
+                "coop_note_by": str(l.get("coop_note_by") or "") if is_coop_b else "",
+                "coop_note_at": str(l.get("coop_note_at") or "") if is_coop_b else "",
+                "mreport_sync_hint": None if is_coop_b else parse_optional_json_dict(l.get("mreport_sync_hint")),
+                "milestones": ms_info["milestones"],
+                "milestone_total_count": ms_info["milestone_total_count"],
+                "milestone_done_count": ms_info["milestone_done_count"],
+                "milestone_overdue": ms_info["milestone_overdue"],
+                "next_milestone": ms_info["next_milestone"],
                 "report_status": "" if is_coop_b else (l.get("report_status") or "推进中"),
+                "completed_date": "" if is_coop_b else str(l.get("completed_date") or ""),
                 "score": "" if is_coop_b else (l.get("score") or ""),
                 "acked_at": str(l.get("acked_at") or ""),
                 "acked_by": l.get("acked_by") or "",
@@ -733,6 +768,25 @@ def _collect_cockpit_slice(username: str) -> dict:
             task_eff_leaders = list(issue_leaders)
         coop_lead_leaders: list[str] = []
         lead_leader_names = [real_names.get(u, u) for u in task_lead_leaders]
+        resp_comp_dates = [b["completed_date"] for b in resp_branches if b.get("completed_date")]
+        task_comp_date = (
+            max(resp_comp_dates)
+            if resp_comp_dates
+            else (date_str_cn(tr.get("archived_at")) if t_done else "")
+        )
+        t_ms_total = sum(int(b.get("milestone_total_count") or 0) for b in resp_branches)
+        t_ms_done = sum(int(b.get("milestone_done_count") or 0) for b in resp_branches)
+        t_ms_overdue = bool((not t_done) and any(b.get("milestone_overdue") for b in resp_branches))
+        t_next_cands = [
+            b["next_milestone"]
+            for b in resp_branches
+            if b.get("next_milestone")
+        ]
+        t_next_ms = (
+            sorted(t_next_cands, key=lambda x: (x.get("due_date") or "9999-99-99"))[0]
+            if t_next_cands
+            else None
+        )
 
         tasks_out.append(
             {
@@ -764,6 +818,10 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "overdue_resp_depts": overdue_resp,
                 "coop_lag_depts": coop_lag,
                 "lagging_coop_depts": coop_lag,
+                "milestone_total_count": t_ms_total,
+                "milestone_done_count": t_ms_done,
+                "milestone_overdue": t_ms_overdue,
+                "next_milestone": t_next_ms,
                 "progress_pct": tr.get("progress_pct"),
                 "resp_progress_pct": tr.get("progress_pct"),
                 "coop_progress_pct": tr.get("coop_progress_pct"),
@@ -774,6 +832,7 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "activated_at": date_str_cn(tr.get("activated_at") or tr.get("created_at")),
                 "archived_at": date_str_cn(tr.get("archived_at")),
                 "archived_date": date_str_cn(tr.get("archived_at")),
+                "completed_date": task_comp_date,
                 "lead_leaders": task_lead_leaders,
                 "effective_leaders": task_eff_leaders,
                 "lead_leader_names": lead_leader_names,
@@ -948,6 +1007,7 @@ def _collect_cockpit_slice(username: str) -> dict:
                     "standard": (ln.get("standard") or ln.get("accept_criteria") or "") if ln else "",
                     "progress_pct": rp["progress_pct"],
                     "progress_note": rp["progress_note"] or "",
+                    "completed_date": str(rp.get("completed_date") or ""),
                     "offline_reported": bool(rp.get("offline_reported")),
                     "no_progress": bool(rp.get("no_progress")),
                     "my_step_id": rep_step_for_me.get(rp["id"]),
@@ -1000,6 +1060,7 @@ def _collect_cockpit_slice(username: str) -> dict:
                 "standard": ln.get("standard") or ln.get("accept_criteria") or "",
                 "progress_pct": ln.get("progress_pct"),
                 "progress_note": ln.get("progress_note") or "",
+                "completed_date": str(ln.get("completed_date") or ""),
                 "offline_reported": False,
                 "no_progress": False,
                 "my_step_id": None,
@@ -1035,6 +1096,8 @@ def _collect_cockpit_slice(username: str) -> dict:
     return {
         "scope_type": scope_type,
         "default_leader_filter": default_leader_filter,
+        "company_readonly_view": has_crv,
+        "readonly_supervision": is_readonly_comp,
         "scope_org_name": scope_label,
         "product_name": PRODUCT_NAME,
         "unassigned_dept_label": UNASSIGNED_DEPT_LABEL,
@@ -1117,10 +1180,14 @@ def sup_cockpit_dataset(request: Request):
     name, err = _require_user(request)
     if err:
         return err
-    ds = _collect_cockpit_slice(name)
     req_scope = request.query_params.get("scope")
     view_mode = request.query_params.get("view_mode")
     want_dept = request.query_params.get("dept_id")
+    want_company_ro = bool(
+        (view_mode == "company" or req_scope == "company")
+        and _has_company_readonly_view(name)
+    )
+    ds = _collect_cockpit_slice(name, force_company_readonly=want_company_ro)
 
     tasks = ds["tasks"]
     if view_mode == "mine" and ds["scope_type"] in ("leader", "company"):
@@ -1215,6 +1282,8 @@ def sup_cockpit_dataset(request: Request):
             if k not in ("rep_rows_all", "step_rows_all", "change_rows_all")
         },
         "scope": "dept" if req_scope == "dept" or ds["scope_type"] == "dept" else ds["scope_type"],
+        "view_mode": "company" if want_company_ro else (view_mode or ""),
+        "readonly_supervision": bool(ds.get("readonly_supervision")),
         "tasks": tasks,
         "branches": flat_branches,
         "dept_summary": scoped_dept_summary,
@@ -1805,6 +1874,214 @@ def sup_export_tasks(request: Request):
     fn_suffix = f"cat-{cat_id}" if cat_id else "all"
     ascii_fn = f"supervision-ledger-{fn_suffix}.xlsx"
     utf8_fn = quote(f"重点工作督办台账-{fn_suffix}.xlsx", safe="")
+    return Response(
+        xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "content-disposition": f"attachment; filename={ascii_fn}; filename*=UTF-8''{utf8_fn}",
+        },
+    )
+
+
+def sup_export_briefing_tasks(request: Request):
+    """导出周月例会重点工作督办通报台账 Excel（按调用者驾驶舱可见域严格过滤，支持 week / 7d / since_date 标绿时间窗）。"""
+    username, err = _require_user(request)
+    if err:
+        return err
+    cat_id = request.query_params.get("category_id")
+    if cat_id and not str(cat_id).isdigit():
+        return JSONResponse({"error": "category_id 参数格式非法"}, status_code=400)
+
+    highlight_window = (request.query_params.get("highlight_window") or "week").strip().lower()
+    if highlight_window not in ("week", "7d", "since_date"):
+        return JSONResponse(
+            {"error": "highlight_window 参数非法（仅支持 week / 7d / since_date）"},
+            status_code=400,
+        )
+    since_date_raw = (request.query_params.get("since_date") or "").strip()
+    if highlight_window == "since_date":
+        if not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", since_date_raw) and _safe_date(since_date_raw)):
+            return JSONResponse(
+                {"error": "highlight_window=since_date 时须提供合法的 YYYY-MM-DD 格式 since_date"},
+                status_code=400,
+            )
+    elif since_date_raw and not (
+        re.fullmatch(r"\d{4}-\d{2}-\d{2}", since_date_raw) and _safe_date(since_date_raw)
+    ):
+        return JSONResponse({"error": "since_date 参数须为合法的 YYYY-MM-DD 日期"}, status_code=400)
+
+    req_scope = (request.query_params.get("scope") or "").strip().lower()
+    view_mode = (request.query_params.get("view_mode") or "").strip().lower()
+    want_company_ro = bool(
+        (req_scope == "company" or view_mode == "company")
+        and _has_company_readonly_view(username)
+    )
+    slice_data = _collect_cockpit_slice(username, force_company_readonly=want_company_ro)
+    all_cats = slice_data.get("categories") or []
+    vis_tasks = list(slice_data.get("tasks") or [])
+
+    if cat_id:
+        cat_obj = next((c for c in all_cats if int(c["id"]) == int(cat_id)), None)
+        if not cat_obj:
+            return JSONResponse({"error": "任务类别不存在"}, status_code=404)
+        vis_tasks = [t for t in vis_tasks if int(t["category_id"]) == int(cat_id)]
+        raw_cname = re.sub(r"^\d{4}年", "", str(cat_obj.get("name") or "").strip())
+        if raw_cname.endswith("任务"):
+            cat_title_prefix = f"{raw_cname[:-2]}督办台账"
+        elif "台账" in raw_cname:
+            cat_title_prefix = raw_cname
+        elif "督办" in raw_cname:
+            cat_title_prefix = f"{raw_cname}台账"
+        else:
+            cat_title_prefix = f"{raw_cname}督办台账"
+    else:
+        cat_title_prefix = "周月例会重点部署工作督办台账"
+
+    t_ids_filter = request.query_params.get("ids")
+    if t_ids_filter is not None:
+        wanted_ids = {
+            int(tok.strip())
+            for tok in str(t_ids_filter).split(",")
+            if tok.strip().isdigit()
+        }
+        vis_tasks = [t for t in vis_tasks if int(t["id"]) in wanted_ids]
+
+    vis_tasks.sort(key=lambda x: (int(x.get("seq_no") or x["id"]), int(x["id"])))
+
+    latest_dir_by_tid: dict[int, str] = {}
+    vis_tids = [int(t["id"]) for t in vis_tasks]
+    if vis_tids:
+        with engine.connect() as conn:
+            if sa.inspect(conn).has_table("sup_directives"):
+                for dr in conn.execute(
+                    text(
+                        "SELECT task_id, text FROM sup_directives"
+                        " WHERE task_id IN :ids ORDER BY id ASC"
+                    ).bindparams(bindparam("ids", expanding=True)),
+                    {"ids": vis_tids},
+                ).mappings().all():
+                    d_txt = str(dr.get("text") or "").strip()
+                    if d_txt:
+                        latest_dir_by_tid[int(dr["task_id"])] = d_txt
+
+    ref_today = today_cn()
+    win_phrase: str | None = None
+    if highlight_window == "7d":
+        ws_iso = (ref_today - datetime.timedelta(days=6)).isoformat()
+        we_iso = ref_today.isoformat()
+        win_phrase = "近7天更新进度"
+    elif highlight_window == "since_date":
+        ws_iso = since_date_raw
+        we_iso = max(ref_today.isoformat(), since_date_raw)
+        win_phrase = f"{since_date_raw}以来更新进度"
+    else:
+        week_start_d = ref_today - datetime.timedelta(days=ref_today.weekday())
+        week_end_d = week_start_d + datetime.timedelta(days=6)
+        ws_iso = week_start_d.isoformat()
+        we_iso = week_end_d.isoformat()
+
+    reps_by_tid: dict[int, list] = {}
+    for rp in slice_data.get("rep_rows_all") or []:
+        if rp.get("status") == "voided" or rp.get("report_status") == "已作废":
+            continue
+        reps_by_tid.setdefault(int(rp["task_id"]), []).append(rp)
+
+    org = _org_map()
+    short_map = get_dept_short_map(org_depts=org["departments"])
+    rows_data: list[dict] = []
+    for idx, t in enumerate(vis_tasks, start=1):
+        tid = int(t["id"])
+        resp_brs = t.get("resp_branches") or []
+        vis_resp_dids = {int(b["dept_id"]) for b in resp_brs if b.get("dept_id")}
+        t_reps = [
+            rp
+            for rp in reps_by_tid.get(tid, [])
+            if not vis_resp_dids or not rp.get("dept_id") or int(rp["dept_id"]) in vis_resp_dids
+        ]
+        updated_wk = any(
+            rp.get("submitted_at") and (ws_iso <= date_str_cn(rp.get("submitted_at")) <= we_iso)
+            for rp in t_reps
+        )
+
+        br_notes = [
+            (b, str(b.get("progress_note") or "").strip())
+            for b in resp_brs
+            if str(b.get("progress_note") or "").strip()
+        ]
+        if len(resp_brs) <= 1:
+            prog_str = br_notes[0][1] if br_notes else str(t.get("progress") or "").strip()
+        elif br_notes:
+            if len({nt for _, nt in br_notes}) == 1 and len(br_notes) == len(resp_brs):
+                prog_str = br_notes[0][1]
+            else:
+                prog_str = "\n".join(
+                    f"【{shorten_dept_name(b.get('dept_name') or '', short_map=short_map)}】{nt}"
+                    for b, nt in br_notes
+                )
+        else:
+            prog_str = str(t.get("progress") or "").strip()
+
+        br_cds = [
+            str(b.get("completed_date") or "").strip()
+            for b in resp_brs
+            if str(b.get("completed_date") or "").strip()
+        ]
+        rep_cds = [
+            str(rp.get("completed_date") or "").strip()
+            for rp in t_reps
+            if str(rp.get("completed_date") or "").strip()
+        ]
+        comp_date = (
+            max(br_cds)
+            if br_cds
+            else (
+                rep_cds[-1]
+                if rep_cds
+                else (
+                    str(t.get("completed_date") or "")
+                    or (str(t.get("archived_date") or "") if t.get("done") else "")
+                )
+            )
+        )
+
+        lead_str = "、".join(t.get("lead_leader_names") or t.get("issue_leader_names") or [])
+        st_str = "已完成" if t.get("done") else (t.get("status") or "推进中")
+        rows_data.append(
+            {
+                "seq": idx,
+                "assign_date": t.get("assign_date") or "",
+                "title": t.get("title") or "",
+                "lead_leader": lead_str,
+                "resp_dept": t.get("resp_dept_label") or "",
+                "deadline": t.get("deadline") or "",
+                "completed_date": comp_date,
+                "progress": prog_str,
+                "status": st_str,
+                "progress_pct": t.get("progress_pct"),
+                "latest_directive": latest_dir_by_tid.get(tid, ""),
+                "updated_this_week": bool(updated_wk),
+            }
+        )
+
+    from app.xexport import export_briefing_ledger_xlsx
+
+    xlsx_bytes = export_briefing_ledger_xlsx(
+        rows_data,
+        reference_date=ref_today,
+        title_prefix=cat_title_prefix,
+    )
+    if win_phrase:
+        wb_patch = load_workbook(io.BytesIO(xlsx_bytes))
+        ws_patch = wb_patch.active
+        cur_a2 = str(ws_patch["A2"].value or "")
+        if "本周更新进度" in cur_a2:
+            ws_patch["A2"].value = cur_a2.replace("本周更新进度", win_phrase, 1)
+            out_buf = io.BytesIO()
+            wb_patch.save(out_buf)
+            xlsx_bytes = out_buf.getvalue()
+    ymd = ref_today.strftime("%Y%m%d")
+    ascii_fn = f"supervision-briefing-{ymd}.xlsx"
+    utf8_fn = quote(f"周月例会重点工作督办通报台账-{ymd}.xlsx", safe="")
     return Response(
         xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

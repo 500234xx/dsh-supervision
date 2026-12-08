@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { EmptyState, getChartTokens } from '@dsh-web/ui';
+import { Button, EmptyState, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
 
 export function CategoryDonutPanel({
@@ -126,15 +126,16 @@ export function CategoryDonutPanel({
                     />
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {data.map((d) => (
-                            <button
+                            <Button
                                 key={d.id}
-                                type="button"
+                                size="sm"
+                                variant="secondary"
                                 className="sup-pill-btn"
                                 onClick={() => onSelectCategory?.(Number(d.id))}
                                 data-testid={`sup-ck-cat-pill-${d.id}`}
                             >
                                 {`${d.name} (${d.value})`}
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 </>

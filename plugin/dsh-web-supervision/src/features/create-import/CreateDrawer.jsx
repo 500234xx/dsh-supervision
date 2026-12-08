@@ -2,11 +2,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Button,
+    CollapseBox,
     Combobox,
     Drawer,
     Field,
+    Icon,
+    IconButton,
     Input,
     PersonPicker,
+    SuggestInput,
     Tag,
     Textarea,
     useConfirm,
@@ -16,7 +20,7 @@ import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { confirmDiscardDirty } from '../../lib/helpers.js';
 import { FREQ_OPTIONS, todayIsoCn } from '../../lib/status.js';
-import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
+import { DateInputCn, DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from '../task/CustomFieldsGrid.jsx';
@@ -221,6 +225,14 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 catFields.lead_leader !== false
                     ? (cfg.lead_leaders !== undefined ? cfg.lead_leaders : getDefaultLeaders(did))
                     : [];
+            const cleanMs = (cfg.milestones || [])
+                .filter((m) => String(m?.title || '').trim())
+                .map((m, idx) => ({
+                    id: m.id || `m${idx + 1}`,
+                    title: String(m.title || '').trim(),
+                    due_date: m.due_date || '',
+                    done: false,
+                }));
             branchLeadersPayload[String(did)] = leadList;
             branchConfigsPayload[String(did)] = {
                 lead_leaders: leadList,
@@ -228,6 +240,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 deadline: cfg.deadline || '',
                 freq: cfg.freq || defaultFreq,
                 standard: catFields.standard !== false ? (cfg.standard || '').trim() : '',
+                ...(cleanMs.length > 0 ? { milestones: cleanMs } : {}),
             };
             return {
                 dept_id: did,
@@ -238,6 +251,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 ...(catFields.standard !== false && cfg.standard?.trim()
                     ? { standard: cfg.standard.trim() }
                     : {}),
+                ...(cleanMs.length > 0 ? { milestones: cleanMs } : {}),
             };
         };
 
@@ -358,55 +372,44 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 </div>
 
                 {catFields.l1_l2_l3 !== false ? (
-                    <>
-                        <datalist id="sup-create-l1-list">
-                            {l1Suggestions.map((s) => <option key={s} value={s} />)}
-                        </datalist>
-                        <datalist id="sup-create-l2-list">
-                            {l2Suggestions.map((s) => <option key={s} value={s} />)}
-                        </datalist>
-                        <datalist id="sup-create-l3-list">
-                            {l3Suggestions.map((s) => <option key={s} value={s} />)}
-                        </datalist>
-                        <div className="sup-kv-grid">
-                            <Field label="Ⅰ级分类">
-                                <Input
-                                    list="sup-create-l1-list"
-                                    value={l1}
-                                    onChange={(e) => {
-                                        setL1(e.target.value);
-                                        setDirty(true);
-                                    }}
-                                    placeholder="选择或输入Ⅰ级分类"
-                                    data-testid="sup-create-l1"
-                                />
-                            </Field>
-                            <Field label="Ⅱ级分类">
-                                <Input
-                                    list="sup-create-l2-list"
-                                    value={l2}
-                                    onChange={(e) => {
-                                        setL2(e.target.value);
-                                        setDirty(true);
-                                    }}
-                                    placeholder="选择或输入Ⅱ级分类"
-                                    data-testid="sup-create-l2"
-                                />
-                            </Field>
-                            <Field label="Ⅲ级分类（可选）">
-                                <Input
-                                    list="sup-create-l3-list"
-                                    value={l3}
-                                    onChange={(e) => {
-                                        setL3(e.target.value);
-                                        setDirty(true);
-                                    }}
-                                    placeholder="选择或输入Ⅲ级分类"
-                                    data-testid="sup-create-l3"
-                                />
-                            </Field>
-                        </div>
-                    </>
+                    <div className="sup-kv-grid">
+                        <Field label="Ⅰ级分类">
+                            <SuggestInput
+                                options={l1Suggestions}
+                                value={l1}
+                                onChange={(val) => {
+                                    setL1(val);
+                                    setDirty(true);
+                                }}
+                                placeholder="选择或输入Ⅰ级分类"
+                                testId="sup-create-l1"
+                            />
+                        </Field>
+                        <Field label="Ⅱ级分类">
+                            <SuggestInput
+                                options={l2Suggestions}
+                                value={l2}
+                                onChange={(val) => {
+                                    setL2(val);
+                                    setDirty(true);
+                                }}
+                                placeholder="选择或输入Ⅱ级分类"
+                                testId="sup-create-l2"
+                            />
+                        </Field>
+                        <Field label="Ⅲ级分类（可选）">
+                            <SuggestInput
+                                options={l3Suggestions}
+                                value={l3}
+                                onChange={(val) => {
+                                    setL3(val);
+                                    setDirty(true);
+                                }}
+                                placeholder="选择或输入Ⅲ级分类"
+                                testId="sup-create-l3"
+                            />
+                        </Field>
+                    </div>
                 ) : null}
 
                 <Field label="任务内容" required>
@@ -481,64 +484,153 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                 onClick={() => setShowAdvancedPrefill((p) => !p)}
                                 data-testid="sup-create-toggle-prefill"
                             >
-                                {showAdvancedPrefill ? '收起支线预填' : '展开预填执行人/标准'}
+                                <span
+                                    style={{
+                                        display: 'inline-flex',
+                                        transition: 'transform var(--sup-dur-fast, 160ms) var(--sup-ease-spring, ease)',
+                                        transform: showAdvancedPrefill ? 'rotate(180deg)' : 'none',
+                                    }}
+                                    aria-hidden="true"
+                                >
+                                    <Icon name="chevronDown" size={14} />
+                                </span>
+                                <span>{showAdvancedPrefill ? '收起支线预填' : '展开预填执行人/标准'}</span>
                             </Button>
                         </div>
-                        {showAdvancedPrefill
-                            ? selectedBranches.map(({ did, tag }) => {
-                                  const dName = deptsById[did]?.name || `#${did}`;
-                                  const cfg = branchConfigs[did] || {};
-                                  const isCoopBranch = tag === '配合';
-                                  return (
-                                      <div key={`${tag}-${did}`} className="sup-branch-card">
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                              <Tag>{tag}</Tag>
-                                              <span style={{ fontWeight: 600 }}>{dName}</span>
-                                          </div>
-                                          <div className="sup-kv-grid">
-                                              <Field label={isCoopBranch ? '配合人员（可选预填）' : '具体执行人（可选预填）'}>
-                                                  <PersonPicker
-                                                      users={personList}
-                                                      preferDeptName={dName}
-                                                      value={cfg.executor || ''}
-                                                      onChange={(v) => updateBranchCfg(did, { executor: v })}
-                                                      placeholder="留空由部门负责人/管理员指派"
-                                                      testId={`sup-create-exec-${did}`}
-                                                  />
-                                              </Field>
-                                              {!isCoopBranch ? (
-                                                  <>
-                                                      <Field label="支线完成时限（可选）">
-                                                          <DatePickerCn
-                                                              value={cfg.deadline || ''}
-                                                              onChange={(v) => updateBranchCfg(did, { deadline: v })}
-                                                              testId={`sup-create-dl-${did}`}
-                                                          />
-                                                      </Field>
-                                                      <Field label="反馈频率">
-                                                          <Combobox
-                                                              value={cfg.freq || defaultFreq}
-                                                              onChange={(v) => updateBranchCfg(did, { freq: v })}
-                                                              options={FREQ_OPTIONS}
-                                                          />
-                                                      </Field>
-                                                  </>
-                                              ) : null}
-                                          </div>
-                                          {!isCoopBranch && catFields.standard !== false ? (
-                                              <Field label="本支线完成标准（可选预填）">
-                                                  <Textarea
-                                                      rows={2}
-                                                      value={cfg.standard || ''}
-                                                      onChange={(e) => updateBranchCfg(did, { standard: e.target.value })}
-                                                      placeholder="可选预填量化交付标准，或留空交由执行人确认完成标准…"
-                                                  />
-                                              </Field>
-                                          ) : null}
-                                      </div>
-                                  );
-                              })
-                            : null}
+                        <CollapseBox open={showAdvancedPrefill} testId="sup-create-prefill-collapse">
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 2 }}>
+                                {selectedBranches.map(({ did, tag }) => {
+                                    const dName = deptsById[did]?.name || `#${did}`;
+                                    const cfg = branchConfigs[did] || {};
+                                    const isCoopBranch = tag === '配合';
+                                    return (
+                                        <div key={`${tag}-${did}`} className="sup-branch-card">
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <Tag>{tag}</Tag>
+                                                <span style={{ fontWeight: 600 }}>{dName}</span>
+                                            </div>
+                                            <div className="sup-kv-grid">
+                                                <Field label={isCoopBranch ? '配合人员（可选预填）' : '具体执行人（可选预填）'}>
+                                                    <PersonPicker
+                                                        users={personList}
+                                                        preferDeptName={dName}
+                                                        value={cfg.executor || ''}
+                                                        onChange={(v) => updateBranchCfg(did, { executor: v })}
+                                                        placeholder="留空由部门负责人/管理员指派"
+                                                        testId={`sup-create-exec-${did}`}
+                                                    />
+                                                </Field>
+                                                {!isCoopBranch ? (
+                                                    <>
+                                                        <Field label="支线完成时限（可选）">
+                                                            <DatePickerCn
+                                                                value={cfg.deadline || ''}
+                                                                onChange={(v) => updateBranchCfg(did, { deadline: v })}
+                                                                testId={`sup-create-dl-${did}`}
+                                                            />
+                                                        </Field>
+                                                        <Field label="反馈频率">
+                                                            <Combobox
+                                                                value={cfg.freq || defaultFreq}
+                                                                onChange={(v) => updateBranchCfg(did, { freq: v })}
+                                                                options={FREQ_OPTIONS}
+                                                            />
+                                                        </Field>
+                                                    </>
+                                                ) : null}
+                                            </div>
+                                            {!isCoopBranch && catFields.standard !== false ? (
+                                                <Field label="本支线完成标准（可选预填）">
+                                                    <Textarea
+                                                        rows={2}
+                                                        value={cfg.standard || ''}
+                                                        onChange={(e) => updateBranchCfg(did, { standard: e.target.value })}
+                                                        placeholder="可选预填量化交付标准，或留空交由执行人确认完成标准…"
+                                                    />
+                                                </Field>
+                                            ) : null}
+                                            {!isCoopBranch ? (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                                        <span className="q-subtle">阶段里程碑节点（可选预填）</span>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            icon="plus"
+                                                            onClick={() => {
+                                                                const curMs = cfg.milestones || [];
+                                                                updateBranchCfg(did, {
+                                                                    milestones: [
+                                                                        ...curMs,
+                                                                        {
+                                                                            id: `m${Date.now()}_${curMs.length + 1}`,
+                                                                            title: '',
+                                                                            due_date: cfg.deadline || deadline || '',
+                                                                            done: false,
+                                                                        },
+                                                                    ],
+                                                                });
+                                                            }}
+                                                            data-testid={`sup-create-ms-add-${did}`}
+                                                        >
+                                                            添加阶段节点
+                                                        </Button>
+                                                    </div>
+                                                    {(cfg.milestones || []).length > 0 ? (
+                                                        <div className="sup-milestone-list">
+                                                            {(cfg.milestones || []).map((ms, mIdx) => (
+                                                                <div
+                                                                    key={ms.id || mIdx}
+                                                                    className="sup-milestone-row"
+                                                                    style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                                                                >
+                                                                    <div style={{ flex: '1 1 200px', minWidth: 150 }}>
+                                                                        <Input
+                                                                            size="sm"
+                                                                            value={ms.title || ''}
+                                                                            onChange={(e) => {
+                                                                                const nextMs = (cfg.milestones || []).map((item, i) =>
+                                                                                    i === mIdx ? { ...item, title: e.target.value } : item,
+                                                                                );
+                                                                                updateBranchCfg(did, { milestones: nextMs });
+                                                                            }}
+                                                                            placeholder={`阶段节点 #${mIdx + 1} 交付目标…`}
+                                                                        />
+                                                                    </div>
+                                                                    <div style={{ width: 164 }}>
+                                                                        <DateInputCn
+                                                                            size="sm"
+                                                                            value={ms.due_date || ''}
+                                                                            onChange={(v) => {
+                                                                                const nextMs = (cfg.milestones || []).map((item, i) =>
+                                                                                    i === mIdx ? { ...item, due_date: v || '' } : item,
+                                                                                );
+                                                                                updateBranchCfg(did, { milestones: nextMs });
+                                                                            }}
+                                                                            allowClear
+                                                                            placeholder="节点时限"
+                                                                        />
+                                                                    </div>
+                                                                    <IconButton
+                                                                        size="sm"
+                                                                        icon="trash"
+                                                                        label="移除阶段节点"
+                                                                        onClick={() => {
+                                                                            const nextMs = (cfg.milestones || []).filter((_, i) => i !== mIdx);
+                                                                            updateBranchCfg(did, { milestones: nextMs });
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </CollapseBox>
                     </div>
                 ) : null}
 

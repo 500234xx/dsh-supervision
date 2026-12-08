@@ -68,7 +68,9 @@ export const SCORE_TIERS = ['优秀', '良好', '合格', '未完成'];
 export const MREPORT_STATUS_META = {
     draft: { label: '草稿待编', tone: 'idle' },
     editing: { label: '编写中', tone: 'active' },
+    pending_head: { label: '待主任签发', tone: 'warn' },
     submitted: { label: '已提交', tone: 'done' },
+    merged: { label: '已合并', tone: 'done' },
     rejected: { label: '已退回', tone: 'danger' },
 };
 
@@ -131,7 +133,11 @@ export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
         return { tone: 'done', label: task.score ? `已归档 · ${task.score}` : '已归档' };
     }
     if (isTaskRespOverdue(task)) {
-        const depts = (task.overdue_resp_depts || []).join('、');
+        const list = (task.overdue_resp_depts || []).filter(Boolean);
+        const depts =
+            list.length > 2
+                ? `${list.slice(0, 2).join('、')}等${list.length}个部门`
+                : list.join('、');
         return { tone: 'danger', label: depts ? `超期 · ${depts}` : '主办超期' };
     }
     if (task.status === '延期') {
@@ -142,6 +148,9 @@ export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
     }
     if (task.stage === 'pending_accept') {
         return { tone: 'idle', label: task.held_label || '待承接' };
+    }
+    if (task.milestone_overdue === true) {
+        return { tone: 'warn', label: '里程碑滞后' };
     }
     if (isTaskDueSoon(task, refToday)) {
         return { tone: 'warn', label: '临期推进' };
@@ -181,6 +190,9 @@ export function resolveBranchStatusMeta(branch, taskStage) {
         return branch.kind === 'coop'
             ? { tone: 'warn', label: '配合滞后' }
             : { tone: 'danger', label: '超期未结' };
+    }
+    if (branch.milestone_overdue === true) {
+        return { tone: 'warn', label: '里程碑滞后' };
     }
     if (branch.report_status === '延期') {
         return { tone: 'warn', label: '延期' };

@@ -34,6 +34,7 @@ export function LedgerView() {
         loading,
         loadError,
         reload,
+        companyViewMode,
         openTask,
         openCreate,
         openImport,
@@ -53,6 +54,8 @@ export function LedgerView() {
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
     const [batchDeleting, setBatchDeleting] = useState(false);
+    const [highlightWindow, setHighlightWindow] = useState('7d');
+    const [highlightSinceDate, setHighlightSinceDate] = useState('');
 
     const isInspector = Boolean(me?.inspector);
     const canBatchDelete = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
@@ -249,16 +252,44 @@ export function LedgerView() {
         return segs;
     }, [attention.length, pendingImports.length]);
 
-    const handleExport = () => {
+    const buildExportQueryParams = ({ forBriefing = false } = {}) => {
         const params = new URLSearchParams();
+        if (companyViewMode === 'company') {
+            params.set('scope', 'company');
+        }
         if (catFilter !== 'all') {
             params.set('category_id', String(catFilter));
         }
-        if (kw || deptId || statusTab !== 'all' || finishFrom || finishTo || windowMode !== 'all') {
+        if (validSelectedIds.size > 0) {
+            params.set('ids', [...validSelectedIds].join(','));
+        } else if (kw || deptId || statusTab !== 'all' || finishFrom || finishTo || windowMode !== 'all') {
             params.set('ids', filteredRows.length > 0 ? filteredRows.map((r) => r.id).join(',') : 'none');
         }
+        if (forBriefing) {
+            const hw = highlightWindow || '7d';
+            params.set('highlight_window', hw);
+            if (hw === 'since_date') {
+                if (!highlightSinceDate) {
+                    toast?.('请先选择上会通报标绿起始日期', 'danger');
+                    return null;
+                }
+                params.set('since_date', highlightSinceDate);
+            }
+        }
         const qs = params.toString();
-        window.open(buildSupDownloadUrl(`/export/tasks${qs ? `?${qs}` : ''}`), '_blank', 'noopener');
+        return qs ? `?${qs}` : '';
+    };
+
+    const handleExport = () => {
+        const queryParams = buildExportQueryParams({ forBriefing: false });
+        if (queryParams == null) return;
+        window.open(buildSupDownloadUrl(`/export/tasks${queryParams}`), '_blank', 'noopener');
+    };
+
+    const handleExportBriefing = () => {
+        const queryParams = buildExportQueryParams({ forBriefing: true });
+        if (queryParams == null) return;
+        window.open(buildSupDownloadUrl(`/export/briefing${queryParams}`), '_blank', 'noopener');
     };
 
     const handleDiscardDraft = async (impId) => {
@@ -329,10 +360,11 @@ export function LedgerView() {
                         />
                     ) : (
                         <div className="sup-flat-list">
-                            {(pendingImports || []).map((imp) => (
+                            {(pendingImports || []).map((imp, idx) => (
                                 <div
                                     key={imp.id}
-                                    className="sup-todo-row"
+                                    className="sup-todo-row sup-stagger-item"
+                                    style={{ '--sup-i': idx }}
                                     data-testid={`sup-draft-row-${imp.id}`}
                                     onClick={() => openImport({ importId: imp.id })}
                                 >
@@ -380,10 +412,17 @@ export function LedgerView() {
                         deptOptions={deptOptions}
                         filteredCount={filteredRows.length}
                         selectedCount={validSelectedIds.size}
+                        selectedIds={validSelectedIds}
                         canBatchDelete={canBatchDelete}
                         onClearSelection={() => setSelectedIds(new Set())}
                         onBatchDelete={() => setBatchDeleteOpen(true)}
+                        highlightWindow={highlightWindow}
+                        onHighlightWindowChange={setHighlightWindow}
+                        highlightSinceDate={highlightSinceDate}
+                        onHighlightSinceDateChange={setHighlightSinceDate}
+                        companyViewMode={companyViewMode}
                         onExport={handleExport}
+                        onExportBriefing={handleExportBriefing}
                         onReset={resetFilters}
                     />
 

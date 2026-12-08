@@ -8,6 +8,7 @@ import {
     IconButton,
     Input,
     Modal,
+    NumberStepper,
     SearchInput,
     useToast,
 } from '@dsh-web/ui';
@@ -208,11 +209,11 @@ export function DictConfigPanel() {
                     <Input value={l3} onChange={(e) => setL3(e.target.value)} placeholder="如：智能运检" />
                 </Field>
                 <Field label="排序号">
-                    <Input
-                        type="number"
+                    <NumberStepper
                         value={sortNo}
-                        onChange={(e) => setSortNo(e.target.value)}
-                        style={{ width: 96 }}
+                        onChange={setSortNo}
+                        step={10}
+                        testId="sup-dict-sort-no"
                     />
                 </Field>
                 <Button type="submit" variant="primary" icon="plus" busy={busy}>
@@ -231,7 +232,8 @@ export function DictConfigPanel() {
                 value={kw}
                 onChange={setKw}
                 placeholder="筛选Ⅰ级、Ⅱ级或Ⅲ级分类名称…"
-                style={{ width: 280 }}
+                className="sup-search"
+                data-testid="sup-dict-search"
             />
 
             <DataTable
@@ -269,10 +271,11 @@ export function DictConfigPanel() {
                         <Input value={editL3} onChange={(e) => setEditL3(e.target.value)} />
                     </Field>
                     <Field label="排序号">
-                        <Input
-                            type="number"
+                        <NumberStepper
                             value={editSortNo}
-                            onChange={(e) => setEditSortNo(e.target.value)}
+                            onChange={setEditSortNo}
+                            step={10}
+                            testId="sup-dict-edit-sort-no"
                         />
                     </Field>
                 </div>

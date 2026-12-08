@@ -180,7 +180,7 @@ export function CockpitDrillDrawer({
                             value={kw}
                             onChange={setKw}
                             placeholder="搜索事项内容…"
-                            style={{ width: 220 }}
+                            className="sup-search"
                             data-testid="sup-ck-drill-search"
                         />
                     </div>
@@ -205,7 +205,7 @@ export function CockpitDrillDrawer({
                         />
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            {filteredRows.map((row) => {
+                            {filteredRows.map((row, idx) => {
                                 const shown = displayCode(row);
                                 const st = resolveTaskStatusMeta(row, today);
                                 const done = isTaskEffectivelyDone(row);
@@ -222,8 +222,12 @@ export function CockpitDrillDrawer({
                                 return (
                                     <div
                                         key={row.id}
-                                        className="sup-branch-card"
-                                        style={{ border: '1px solid var(--q-line-strong)', cursor: 'pointer' }}
+                                        className="sup-branch-card sup-card-interactive sup-stagger-item"
+                                        style={{
+                                            '--sup-i': idx,
+                                            border: '1px solid var(--q-line-strong)',
+                                            cursor: 'pointer',
+                                        }}
                                         onClick={() => {
                                             onClose?.();
                                             onOpenTask?.(row.id);

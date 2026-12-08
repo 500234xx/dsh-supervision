@@ -1,11 +1,11 @@
 // 督办应用主壳（QinghengRoot 主题根 + 吸顶千人千面单主场顶栏 + 全局抽屉调度）
 import React, { useEffect, useState } from 'react';
-import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton } from '@dsh-web/ui';
+import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton, Tag } from '@dsh-web/ui';
 import { sanitizeErrorMessage } from './api.js';
 import { DataProvider, useSupData } from './DataProvider.jsx';
 import { useRoles } from './useRoles.js';
 import { LedgerView } from '../features/ledger/LedgerView.jsx';
-import { TodoView } from '../features/todo/TodoView.jsx';
+import { MReportInputFillModal, TodoView } from '../features/todo/TodoView.jsx';
 import { DeptHomeView } from '../features/dept/DeptHomeView.jsx';
 import { CockpitView } from '../features/cockpit/CockpitView.jsx';
 import { MReportView } from '../features/mreport/MReportView.jsx';
@@ -34,6 +34,7 @@ function ShellInner({ t }) {
     const {
         me,
         loading,
+        revalidating,
         loadError,
         scopeDenied,
         unauthorized,
@@ -51,11 +52,15 @@ function ShellInner({ t }) {
         closeTaskList,
         activeMReportId,
         closeMReportEditor,
+        activeMReportInputTodo,
+        closeMReportInput,
         jumpMReportId,
         qaOpen,
         openQa,
         closeQa,
         cockpitQaCtx,
+        canCompanyReadonlyView,
+        companyViewMode,
     } = useSupData();
 
     const roleProfile = useRoles(me);
@@ -180,6 +185,12 @@ function ShellInner({ t }) {
                             testId="sup-patrol-switch"
                         />
                     ) : null}
+
+                    {canCompanyReadonlyView && companyViewMode === 'company' ? (
+                        <Tag tone="brand" data-testid="sup-company-readonly-tag">
+                            全公司只读监督视角
+                        </Tag>
+                    ) : null}
                 </div>
 
                 <div className="sup-head__right">
@@ -254,16 +265,23 @@ function ShellInner({ t }) {
                         </>
                     ) : null}
                 </div>
+                {revalidating ? (
+                    <div className="sup-reval-track" aria-hidden="true">
+                        <div className="sup-reval-bar" />
+                    </div>
+                ) : null}
             </header>
 
             <main className={`sup-body ${effectiveView === 'cockpit' ? 'sup-body--full' : ''}`.trim()}>
-                {effectiveView === 'ledger' ? <LedgerView /> : null}
-                {effectiveView === 'dept' ? <DeptHomeView /> : null}
-                {effectiveView === 'todo' ? <TodoView onNavigateMReport={() => setSubView('mreport')} /> : null}
-                {effectiveView === 'cockpit' ? <CockpitView /> : null}
-                {effectiveView === 'mreport' ? <MReportView /> : null}
-                {effectiveView === 'config' ? <ConfigView /> : null}
-                {effectiveView === 'manage' ? <OrgAdminView /> : null}
+                <div key={effectiveView} className="sup-view-stage">
+                    {effectiveView === 'ledger' ? <LedgerView /> : null}
+                    {effectiveView === 'dept' ? <DeptHomeView /> : null}
+                    {effectiveView === 'todo' ? <TodoView onNavigateMReport={() => setSubView('mreport')} /> : null}
+                    {effectiveView === 'cockpit' ? <CockpitView /> : null}
+                    {effectiveView === 'mreport' ? <MReportView /> : null}
+                    {effectiveView === 'config' ? <ConfigView /> : null}
+                    {effectiveView === 'manage' ? <OrgAdminView /> : null}
+                </div>
             </main>
 
             <QaDrawer
@@ -282,6 +300,13 @@ function ShellInner({ t }) {
                     onClose={closeMReportEditor}
                     onSavedList={reload}
                     onOpenTask={openTask}
+                />
+            ) : null}
+
+            {activeMReportInputTodo ? (
+                <MReportInputFillModal
+                    todo={activeMReportInputTodo}
+                    onClose={closeMReportInput}
                 />
             ) : null}
 

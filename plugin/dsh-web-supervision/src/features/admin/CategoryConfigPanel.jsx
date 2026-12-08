@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
     Button,
+    CollapseBox,
     Combobox,
     Field,
     HelpTip,
@@ -211,7 +212,7 @@ export function CategoryConfigPanel() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {(cats || []).map((cat) => {
+                {(cats || []).map((cat, idx) => {
                     const fields = cat.config?.fields || {};
                     const freq = cat.config?.default_freq || 'weekly';
                     const mgroup =
@@ -223,7 +224,11 @@ export function CategoryConfigPanel() {
                             : 'meeting';
                     const customFields = cat.config?.custom_fields || [];
                     return (
-                        <div key={cat.id} className="sup-branch-card">
+                        <div
+                            key={cat.id}
+                            className="sup-branch-card sup-stagger-item"
+                            style={{ '--sup-i': idx }}
+                        >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                     <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)' }}>{cat.name}</span>
@@ -271,15 +276,23 @@ export function CategoryConfigPanel() {
                                             testId={`sup-cat-mgroup-${cat.code}`}
                                         />
                                     </div>
-                                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--q-fs-body-sm)' }}>
+                                    <div className="sup-switch-label">
                                         <Switch
                                             checked={cat.enabled !== false}
                                             disabled={busyId === cat.id}
                                             onChange={(v) => patchCat(cat, { enabled: v })}
                                             label="启用该类别"
                                         />
-                                        <span>启用</span>
-                                    </label>
+                                        <span
+                                            onClick={() => {
+                                                if (busyId !== cat.id) {
+                                                    patchCat(cat, { enabled: cat.enabled === false });
+                                                }
+                                            }}
+                                        >
+                                            启用
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
 
@@ -425,7 +438,7 @@ export function CategoryConfigPanel() {
                             />
                         </Field>
                     </div>
-                    {cfType === 'select' ? (
+                    <CollapseBox open={cfType === 'select'} testId="sup-cf-options-collapse">
                         <Field label="下拉单选候选项" required>
                             <EditableListTable
                                 items={cfOptions}
@@ -437,11 +450,11 @@ export function CategoryConfigPanel() {
                                 testId="sup-cf-options"
                             />
                         </Field>
-                    ) : null}
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    </CollapseBox>
+                    <div className="sup-switch-label">
                         <Switch checked={cfRequired} onChange={setCfRequired} label="设为必填扩展字段" />
-                        <span style={{ fontSize: 'var(--q-fs-body-sm)' }}>立项时必填</span>
-                    </label>
+                        <span onClick={() => setCfRequired((v) => !v)}>立项时必填</span>
+                    </div>
                 </div>
             </Modal>
         </div>

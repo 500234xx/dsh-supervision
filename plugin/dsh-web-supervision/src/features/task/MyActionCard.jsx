@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Field, InlineNotice, Switch, Tabs, Tag, Textarea, useToast } from '@dsh-web/ui';
+import { Button, CollapseBox, Field, InlineNotice, Switch, Tabs, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { AssignForm } from './actions/AssignForm.jsx';
 import { PlanForm } from './actions/PlanForm.jsx';
@@ -25,6 +25,20 @@ const ACTION_TITLES = {
     review_leader_report: '审阅牵头领导阶段汇报',
     ack_directive: '签收领导最新要求',
 };
+
+function parseMreportSyncHint(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    if (typeof raw === 'string') {
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
 
 function CoopAckForm({ taskId, action, onDone }) {
     const toast = useToast();
@@ -124,8 +138,11 @@ function LeaderReportReviewForm({ action, onDone, onPreviewAttachment }) {
                 />
             </Field>
 
-            {reply.trim() ? (
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 'var(--q-fs-body-sm)' }}>
+            <CollapseBox open={Boolean(reply.trim())}>
+                <div
+                    className="sup-switch-label"
+                    onClick={() => setSyncDir((prev) => !prev)}
+                >
                     <Switch
                         checked={syncDir}
                         onChange={setSyncDir}
@@ -133,8 +150,8 @@ function LeaderReportReviewForm({ action, onDone, onPreviewAttachment }) {
                         testId="sup-lr-sync-directive"
                     />
                     <span>将批复意见同步转为最新工作要求下发至牵头领导、部门负责人、具体执行人与督办专责</span>
-                </label>
-            ) : null}
+                </div>
+            </CollapseBox>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <Button
@@ -169,6 +186,8 @@ export function MyActionCard({
     const idx = Math.min(Number(activeIdx) || 0, actions.length - 1);
     const cur = actions[idx];
     const catFields = detail.category_config?.fields || {};
+    const activeBranch = (detail.lines || []).find((l) => Number(l.dept_id) === Number(cur.dept_id)) || null;
+    const activeSyncHint = parseMreportSyncHint(activeBranch?.mreport_sync_hint || cur.mreport_sync_hint);
     const finishAndClose = () => (onCloseAfterAction ? onCloseAfterAction(cur.dept_id) : onDone());
 
     return (
@@ -200,6 +219,17 @@ export function MyActionCard({
                 <InlineNotice tone="danger" title={cur.kind === 'returned_reassign' ? '部门退回原因' : '退回修改意见'}>
                     {cur.bounced_by_name ? `${cur.bounced_by_name}：` : ''}
                     {cur.bounced_comment}
+                </InlineNotice>
+            ) : null}
+
+            {activeSyncHint?.suggest_done ? (
+                <InlineNotice
+                    tone="warn"
+                    title="周月报进展已提示办结，请同步更新台账状态"
+                    testId="sup-mreport-sync-hint"
+                >
+                    {activeSyncHint.period_label ? `在「${activeSyncHint.period_label}」统稿回写中，` : ''}
+                    {`本支线进展已提示办结${activeSyncHint.note ? `（${activeSyncHint.note}）` : ''}，但台账仍处于在办状态，请核实后提报 100% / 已完成进入销项签批。`}
                 </InlineNotice>
             ) : null}
 
@@ -248,6 +278,7 @@ export function MyActionCard({
                     key={`plan-${cur.dept_id}`}
                     taskId={detail.id}
                     action={cur}
+                    branchLine={activeBranch}
                     catFields={catFields}
                     initialLinks={detail.links || []}
                     onDone={onDone}
@@ -261,6 +292,7 @@ export function MyActionCard({
                     key={`report-${cur.dept_id}-${cur.report_id || 'instant'}`}
                     taskId={detail.id}
                     action={cur}
+                    branchLine={activeBranch}
                     catFields={catFields}
                     linkedTasks={detail.links || []}
                     priorReport={

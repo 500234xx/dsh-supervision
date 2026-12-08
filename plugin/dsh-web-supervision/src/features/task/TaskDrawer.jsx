@@ -1,6 +1,6 @@
 // 任务详情抽屉（4 阶段流转可视化进度条 + 头部显式外露二级动作与删除任务按钮）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Drawer, EmptyState, Icon, TableSkeleton, Timeline } from '@dsh-web/ui';
+import { Button, Drawer, EmptyState, Icon, StatusDot, TableSkeleton, Timeline } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { STAGE_LABELS } from '../../lib/status.js';
@@ -87,7 +87,7 @@ function TaskStageBar({ detail }) {
                             {state === 'done' ? (
                                 <Icon name="checkCircle" size={14} />
                             ) : state === 'current' ? (
-                                <Icon name="clock" size={14} />
+                                <StatusDot tone="active" />
                             ) : (
                                 <span className="q-mono">{i + 1}</span>
                             )}
@@ -112,6 +112,7 @@ export function TaskDrawer({ taskId, onClose }) {
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [directiveOpen, setDirectiveOpen] = useState(false);
     const [leaderReportOpen, setLeaderReportOpen] = useState(false);
+    const [leaderReportPrefill, setLeaderReportPrefill] = useState('');
     const [changeOpen, setChangeOpen] = useState(false);
     const [assessOpen, setAssessOpen] = useState(false);
     const [previewAtt, setPreviewAtt] = useState(null);
@@ -185,6 +186,36 @@ export function TaskDrawer({ taskId, onClose }) {
     }, [me, detail, isInspector, isAdmin]);
 
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
+
+    const canSynthesizeLeaderReport = Boolean(
+        detail &&
+            detail.stage !== 'archived' &&
+            (detail.issue_leaders || []).length > 0 &&
+            (detail.can_leader_report || isInspector),
+    );
+
+    const handleSynthesizeLeaderReport = useCallback(() => {
+        if (!detail) return;
+        const allLines = detail.lines || [];
+        const respCnt = allLines.filter((l) => l.kind === 'resp').length;
+        const coopCnt = allLines.filter((l) => l.kind !== 'resp').length;
+        const doneCnt = allLines.filter(
+            (l) => l.line_status === 'line_completed' || l.line_status === 'archived' || l.line_status === 'coop_acked',
+        ).length;
+        const linesOut = [
+            `整体推进概况：共涉及主办 ${respCnt} 个部门${coopCnt > 0 ? `、配合 ${coopCnt} 个部门` : ''}（已完结/协同到位 ${doneCnt} 个）。`,
+        ];
+        for (const ln of allLines) {
+            const tag = ln.kind === 'resp' ? '主办' : '配合';
+            const pct = ln.kind === 'resp' && ln.progress_pct != null ? `（${Math.round(ln.progress_pct)}%）` : '';
+            const note = String(
+                (ln.kind === 'coop' ? ln.coop_note || ln.progress_note : ln.progress_note) || '',
+            ).trim();
+            linesOut.push(`【${tag}·${ln.dept_name}】${note || '推进中（待更新本期进展）'}${pct}`);
+        }
+        setLeaderReportPrefill(linesOut.join('\n'));
+        setLeaderReportOpen(true);
+    }, [detail]);
 
     const eyebrow = detail ? (
         <span>
@@ -313,8 +344,11 @@ export function TaskDrawer({ taskId, onClose }) {
 
                         <BranchesSection
                             detail={detail}
+                            me={me}
                             isInspector={isInspector}
                             canViewQc={Boolean(detail.can_view_qc)}
+                            canSynthesizeLeaderReport={canSynthesizeLeaderReport}
+                            onSynthesizeLeaderReport={handleSynthesizeLeaderReport}
                             onReloadDetail={handleActionDone}
                             onPreviewAttachment={setPreviewAtt}
                         />
@@ -324,6 +358,8 @@ export function TaskDrawer({ taskId, onClose }) {
                             createOpen={directiveOpen}
                             onCloseCreate={() => setDirectiveOpen(false)}
                             leaderReportOpen={leaderReportOpen}
+                            prefillSummary={leaderReportPrefill}
+                            onClearPrefill={() => setLeaderReportPrefill('')}
                             onCloseLeaderReport={() => setLeaderReportOpen(false)}
                             onReload={() => handleCloseAfterAction()}
                         />

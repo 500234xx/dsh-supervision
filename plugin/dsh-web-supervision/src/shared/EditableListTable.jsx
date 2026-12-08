@@ -44,7 +44,7 @@ export function EditableListTable({
 
     return (
         <div className="sup-edit-table-wrap" data-testid={testId}>
-            <table className="sup-edit-table">
+            <table className="sup-edit-table q-table q-table--compact">
                 <thead>
                     <tr>
                         <th className="sup-col-prefix">{prefixHeader}</th>
@@ -53,45 +53,57 @@ export function EditableListTable({
                     </tr>
                 </thead>
                 <tbody>
-                    {list.map((val, idx) => (
-                        <tr key={idx}>
-                            <td className="sup-col-prefix">
-                                <span className="q-mono q-muted">{getPrefix(idx)}</span>
-                            </td>
-                            <td>
-                                <Input
-                                    value={val}
-                                    onChange={(e) => updateAt(idx, e.target.value)}
-                                    placeholder={placeholder}
-                                />
-                            </td>
-                            <td className="sup-col-act">
-                                <div className="q-actions">
-                                    <IconButton
-                                        icon="chevronUp"
-                                        label="上移"
-                                        size="sm"
-                                        disabled={idx === 0}
-                                        onClick={() => moveAt(idx, -1)}
-                                    />
-                                    <IconButton
-                                        icon="chevronDown"
-                                        label="下移"
-                                        size="sm"
-                                        disabled={idx === list.length - 1}
-                                        onClick={() => moveAt(idx, 1)}
-                                    />
-                                    <IconButton
-                                        icon="trash"
-                                        label="删除"
-                                        size="sm"
-                                        disabled={list.length <= minItems}
-                                        onClick={() => removeAt(idx)}
-                                    />
-                                </div>
+                    {list.length === 0 ? (
+                        <tr>
+                            <td colSpan={3} style={{ textAlign: 'center', padding: '14px 12px' }}>
+                                <span className="q-subtle">暂无配置条目，请点击下方按钮添加</span>
                             </td>
                         </tr>
-                    ))}
+                    ) : (
+                        list.map((val, idx) => (
+                            <tr
+                                key={idx}
+                                className="q-row sup-stagger-item"
+                                style={{ '--sup-i': idx }}
+                            >
+                                <td className="sup-col-prefix">
+                                    <span className="q-mono q-muted">{getPrefix(idx)}</span>
+                                </td>
+                                <td>
+                                    <Input
+                                        value={val}
+                                        onChange={(e) => updateAt(idx, e.target.value)}
+                                        placeholder={placeholder}
+                                    />
+                                </td>
+                                <td className="sup-col-act">
+                                    <div className="q-actions">
+                                        <IconButton
+                                            icon="chevronUp"
+                                            label="上移"
+                                            size="sm"
+                                            disabled={idx === 0}
+                                            onClick={() => moveAt(idx, -1)}
+                                        />
+                                        <IconButton
+                                            icon="chevronDown"
+                                            label="下移"
+                                            size="sm"
+                                            disabled={idx === list.length - 1}
+                                            onClick={() => moveAt(idx, 1)}
+                                        />
+                                        <IconButton
+                                            icon="trash"
+                                            label="删除"
+                                            size="sm"
+                                            disabled={list.length <= minItems}
+                                            onClick={() => removeAt(idx)}
+                                        />
+                                    </div>
+                                </td>
+                            </tr>
+                        ))
+                    )}
                 </tbody>
             </table>
             <div>

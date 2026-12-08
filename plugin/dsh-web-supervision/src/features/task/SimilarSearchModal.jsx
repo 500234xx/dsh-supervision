@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Button, EmptyState, InlineNotice, Modal, SearchInput, Tag, useToast } from '@dsh-web/ui';
+import { Button, EmptyState, InlineNotice, Modal, SearchInput, TableSkeleton, Tag, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { displayCode } from '../../lib/helpers.js';
 
@@ -65,15 +65,17 @@ export function SimilarSearchModal({
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <SearchInput
-                        value={kw}
-                        onChange={(v) => {
-                            setKw(v);
-                            fetchCandidates(v);
-                        }}
-                        placeholder="按事项名称或分类检索本部门可见任务…"
-                        style={{ flex: 1 }}
-                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                        <SearchInput
+                            value={kw}
+                            onChange={(v) => {
+                                setKw(v);
+                                fetchCandidates(v);
+                            }}
+                            placeholder="按事项名称或分类检索本部门可见任务…"
+                            className="sup-search sup-search--full"
+                        />
+                    </div>
                     <Button variant="secondary" busy={aiBusy} onClick={handleAiRecommend}>
                         智能初选推荐
                     </Button>
@@ -108,14 +110,20 @@ export function SimilarSearchModal({
                     )
                 ) : null}
 
-                {!loading && items.length === 0 ? (
+                {loading ? (
+                    <TableSkeleton rows={3} />
+                ) : items.length === 0 ? (
                     <EmptyState icon="inbox" title="暂无可关联任务" desc="仅展示您所属或所辖部门可见范围内的督办事项。" />
                 ) : (
                     <div className="sup-flat-list" style={{ maxHeight: 320, overflowY: 'auto' }}>
-                        {items.map((it) => {
+                        {items.map((it, idx) => {
                             const picked = selectedSet.has(it.code);
                             return (
-                                <div key={it.code} className="sup-todo-row" style={{ cursor: 'default' }}>
+                                <div
+                                    key={it.code}
+                                    className="sup-todo-row sup-stagger-item"
+                                    style={{ cursor: 'default', '--sup-i': idx }}
+                                >
                                     <div style={{ minWidth: 0, flex: 1 }}>
                                         <div className="q-cell-title">{it.title}</div>
                                         <div className="q-cell-meta">

@@ -1,11 +1,14 @@
 // 督办 2.1 组织与权限中心（源头直改零外部组织树依赖：督办成员与业务归口配置 + Excel 批量导入导出 + 全局视野策略）
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
+    CheckControl,
+    CollapseBox,
     Combobox,
     DataTable,
     EmptyState,
     Field,
+    FileDropzone,
     HelpTip,
     IconButton,
     Input,
@@ -14,6 +17,7 @@ import {
     SearchInput,
     Segmented,
     StatusDot,
+    SuggestInput,
     Switch,
     TableSkeleton,
     Tag,
@@ -39,10 +43,14 @@ const DEFAULT_ROLE_OPTIONS = [
     { value: 'executor', label: '承办人' },
 ];
 
+let _aliasRowSeq = 0;
+function stampAliasRows(rows = []) {
+    return (rows || []).map((r) => (r && r._key ? r : { ...r, _key: `al-${++_aliasRowSeq}` }));
+}
+
 export function OrgAdminView() {
     const { me, reload } = useSupData();
     const toast = useToast();
-    const excelInputRef = useRef(null);
 
     const [orgData, setOrgData] = useState(() => _orgAdminCache.orgData);
     const [membersSnap, setMembersSnap] = useState(() => _orgAdminCache.membersSnap);
@@ -51,6 +59,7 @@ export function OrgAdminView() {
 
     const [memberFilter, setMemberFilter] = useState('all'); // 'all' | 'configured' | 'unassigned'
     const [memberKw, setMemberKw] = useState('');
+    const [importModalOpen, setImportModalOpen] = useState(false);
     const [importBusy, setImportBusy] = useState(false);
 
     const [editModal, setEditModal] = useState(null);
@@ -61,20 +70,28 @@ export function OrgAdminView() {
     const [newDeptName, setNewDeptName] = useState('');
     const [deptBusy, setDeptBusy] = useState(false);
 
-    const [aliasRows, setAliasRows] = useState(() => _orgAdminCache.deptAliasesData?.rows || []);
+    const [aliasRows, setAliasRows] = useState(() =>
+        stampAliasRows(_orgAdminCache.deptAliasesData?.rows || []),
+    );
     const [aliasDraftInput, setAliasDraftInput] = useState({});
     const [aliasBusy, setAliasBusy] = useState(false);
+
+    const [requireHeadSignoff, setRequireHeadSignoff] = useState(() =>
+        Boolean(_orgAdminCache.orgData?.mreport_policy?.require_head_signoff),
+    );
+    const [mreportPolicyBusy, setMreportPolicyBusy] = useState(false);
 
     const loadAll = useCallback(async ({ silent = false } = {}) => {
         if (!silent && !_orgAdminCache.orgData) {
             setLoading(true);
         }
         try {
-            const [oRes, mRes, dRes, alRes] = await Promise.all([
+            const [oRes, mRes, dRes, alRes, mrPolRes] = await Promise.all([
                 rootApi('/org'),
                 rootApi('/admin/members'),
                 rootApi('/admin/directory'),
                 rootApi('/admin/org/dept-aliases').catch(() => null),
+                rootApi('/admin/org/mreport-policy').catch(() => null),
             ]);
             const nextUsers = buildPersonOptions(dRes.users || mRes.members || [], oRes.departments || [], {
                 respectScope: false,
@@ -85,9 +102,16 @@ export function OrgAdminView() {
             setOrgData(oRes);
             setMembersSnap(mRes);
             setAdminUsers(nextUsers);
+            setRequireHeadSignoff(
+                Boolean(
+                    mrPolRes?.require_head_signoff ??
+                        oRes?.mreport_policy?.require_head_signoff,
+                ),
+            );
             if (alRes && Array.isArray(alRes.rows)) {
-                _orgAdminCache.deptAliasesData = alRes;
-                setAliasRows(alRes.rows);
+                const stamped = stampAliasRows(alRes.rows);
+                _orgAdminCache.deptAliasesData = { ...alRes, rows: stamped };
+                setAliasRows(stamped);
             }
         } catch (err) {
             toast?.(err.message || '加载督办成员与归口数据失败', 'danger');
@@ -131,7 +155,7 @@ export function OrgAdminView() {
             if (memberFilter === 'configured' && !m.configured) return false;
             if (memberFilter === 'unassigned' && Boolean(m.dept_tag)) return false;
             if (q) {
-                const hay = `${m.username || ''} ${m.display_name || ''} ${m.dept_tag || ''} ${(m.roles_zh || []).join(' ')} ${(m.leader_dept_names || []).join(' ')}`.toLowerCase();
+                const hay = `${m.username || ''} ${m.display_name || ''} ${m.dept_tag || ''} ${(m.roles_zh || []).join(' ')} ${(m.leader_dept_names || []).join(' ')} ${m.company_readonly_view ? '全局只读监督' : ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
@@ -144,9 +168,8 @@ export function OrgAdminView() {
         window.open(url, '_blank', 'noopener');
     };
 
-    const handleImportExcel = async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
+    const handleImportExcelFiles = async (files) => {
+        const file = files?.[0];
         if (!file) return;
         setImportBusy(true);
         try {
@@ -159,6 +182,7 @@ export function OrgAdminView() {
             const deptHint = res.created_depts?.length
                 ? `，自动新增部门中心：${res.created_depts.join('、')}`
                 : '';
+            setImportModalOpen(false);
             toast?.(`成功批量导入 ${res.imported || 0} 名成员配置${deptHint}`);
             await refreshBoth();
         } catch (err) {
@@ -175,6 +199,7 @@ export function OrgAdminView() {
             dept_tag: row.dept_tag || '',
             roles: [...(row.roles || [])],
             leader_dept_ids: [...(row.leader_dept_ids || [])].map(Number),
+            company_readonly_view: Boolean(row.company_readonly_view),
         });
     };
 
@@ -196,6 +221,7 @@ export function OrgAdminView() {
                     dept_tag: String(editModal.dept_tag || '').trim(),
                     roles: nextRoles,
                     leader_dept_ids: hasLeaderRole ? (editModal.leader_dept_ids || []) : [],
+                    company_readonly_view: Boolean(editModal.company_readonly_view),
                 },
             });
             toast?.(
@@ -235,6 +261,32 @@ export function OrgAdminView() {
             await refreshBoth();
         } catch (err) {
             toast?.(err.message || '保存督办管理员失败', 'danger');
+        }
+    };
+
+    const handleToggleMreportPolicy = async (next) => {
+        if (mreportPolicyBusy) return;
+        const boolNext = Boolean(next);
+        setMreportPolicyBusy(true);
+        setRequireHeadSignoff(boolNext);
+        try {
+            const res = await rootApi('/admin/org/mreport-policy', {
+                method: 'PUT',
+                body: { require_head_signoff: boolNext },
+            });
+            const saved = Boolean(res?.require_head_signoff ?? boolNext);
+            setRequireHeadSignoff(saved);
+            toast?.(
+                saved
+                    ? '已启用周月报部门负责人审签关（部门管理员提交后进入待主任签发）'
+                    : '已切换为部门管理员可直报模式（仍可按需呈主任审签）',
+            );
+            await refreshBoth();
+        } catch (err) {
+            setRequireHeadSignoff(!boolNext);
+            toast?.(err.message || '保存周月报审签策略失败', 'danger');
+        } finally {
+            setMreportPolicyBusy(false);
         }
     };
 
@@ -342,23 +394,25 @@ export function OrgAdminView() {
                 });
             }
         }
-        setAliasRows(nextRows);
+        setAliasRows(stampAliasRows(nextRows));
         toast?.('已带入当前部门自动派生的无歧义简称建议，请核对后点击保存');
     };
 
     const handleAddAliasRow = () => {
         const used = new Set((aliasRows || []).map((r) => r.dept_name).filter(Boolean));
         const unused = enabledDeptOptions.find((o) => !used.has(o.value))?.value || '';
-        setAliasRows((prev) => [
-            ...(prev || []),
-            {
-                dept_name: unused,
-                aliases: [],
-                short_name: '',
-                derived_aliases: [],
-                derived_short_name: unused,
-            },
-        ]);
+        setAliasRows((prev) =>
+            stampAliasRows([
+                ...(prev || []),
+                {
+                    dept_name: unused,
+                    aliases: [],
+                    short_name: '',
+                    derived_aliases: [],
+                    derived_short_name: unused,
+                },
+            ]),
+        );
     };
 
     const handleSaveDeptAliases = async () => {
@@ -375,8 +429,9 @@ export function OrgAdminView() {
                 method: 'PUT',
                 body: { rows: cleanedRows },
             });
-            _orgAdminCache.deptAliasesData = res;
-            setAliasRows(res.rows || []);
+            const stamped = stampAliasRows(res.rows || []);
+            _orgAdminCache.deptAliasesData = { ...res, rows: stamped };
+            setAliasRows(stamped);
             setAliasDraftInput({});
             toast?.('已保存部门简称与周月报短名映射配置');
         } catch (err) {
@@ -422,11 +477,14 @@ export function OrgAdminView() {
                 title: '督办角色',
                 render: (row) => (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        {row.roles_zh?.length ? (
+                        {row.roles_zh?.length || row.company_readonly_view ? (
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                                {row.roles_zh.map((rz) => (
+                                {(row.roles_zh || []).map((rz) => (
                                     <Tag key={rz}>{rz}</Tag>
                                 ))}
+                                {row.company_readonly_view ? (
+                                    <Tag tone="brand">全局只读监督</Tag>
+                                ) : null}
                             </div>
                         ) : (
                             <span className="q-subtle">未指定角色</span>
@@ -548,6 +606,157 @@ export function OrgAdminView() {
         [adminUsers],
     );
 
+    const aliasColumns = useMemo(
+        () => [
+            {
+                key: 'dept_name',
+                title: '目标归口部门',
+                width: '24%',
+                render: (row) => (
+                    <Combobox
+                        value={row.dept_name || ''}
+                        options={enabledDeptOptions}
+                        onChange={(val) =>
+                            setAliasRows((prev) =>
+                                prev.map((item) =>
+                                    item._key === row._key ? { ...item, dept_name: val } : item,
+                                ),
+                            )
+                        }
+                        placeholder="选择归口部门"
+                    />
+                ),
+            },
+            {
+                key: 'aliases',
+                title: '纪要常用简称',
+                render: (row) => {
+                    const rKey = row._key;
+                    const draftVal = aliasDraftInput[rKey] || '';
+                    const addAliasChip = () => {
+                        const token = draftVal.trim();
+                        if (!token) return;
+                        setAliasRows((prev) =>
+                            prev.map((item) =>
+                                item._key === rKey
+                                    ? {
+                                          ...item,
+                                          aliases: item.aliases?.includes(token)
+                                              ? item.aliases
+                                              : [...(item.aliases || []), token],
+                                      }
+                                    : item,
+                            ),
+                        );
+                        setAliasDraftInput((prev) => ({ ...prev, [rKey]: '' }));
+                    };
+                    return (
+                        <div className="sup-alias-chips">
+                            {(row.aliases || []).map((al) => (
+                                <Tag
+                                    key={al}
+                                    onRemove={() =>
+                                        setAliasRows((prev) =>
+                                            prev.map((item) =>
+                                                item._key === rKey
+                                                    ? {
+                                                          ...item,
+                                                          aliases: (item.aliases || []).filter(
+                                                              (x) => x !== al,
+                                                          ),
+                                                      }
+                                                    : item,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    {al}
+                                </Tag>
+                            ))}
+                            {(row.derived_aliases || [])
+                                .filter((da) => !(row.aliases || []).includes(da))
+                                .slice(0, 3)
+                                .map((da) => (
+                                    <Tag key={`drv-${da}`} tone="idle">
+                                        {`自动:${da}`}
+                                    </Tag>
+                                ))}
+                            <div className="sup-alias-add">
+                                <Input
+                                    size="sm"
+                                    value={draftVal}
+                                    onChange={(e) =>
+                                        setAliasDraftInput((prev) => ({
+                                            ...prev,
+                                            [rKey]: e.target.value,
+                                        }))
+                                    }
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            addAliasChip();
+                                        }
+                                    }}
+                                    placeholder="输入简称后回车"
+                                />
+                                <Button size="sm" variant="ghost" icon="plus" onClick={addAliasChip}>
+                                    添加
+                                </Button>
+                            </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                key: 'short_name',
+                title: '周月报短名',
+                width: '22%',
+                render: (row) => (
+                    <Input
+                        value={row.short_name || ''}
+                        onChange={(e) =>
+                            setAliasRows((prev) =>
+                                prev.map((item) =>
+                                    item._key === row._key
+                                        ? { ...item, short_name: e.target.value }
+                                        : item,
+                                ),
+                            )
+                        }
+                        placeholder={
+                            row.derived_short_name
+                                ? `自动：${row.derived_short_name}`
+                                : '填写周月报短名'
+                        }
+                    />
+                ),
+            },
+            {
+                key: 'actions',
+                title: '操作',
+                align: 'center',
+                width: 76,
+                isActions: true,
+                alwaysShowActions: true,
+                render: (row) => (
+                    <div className="q-actions">
+                        <IconButton
+                            icon="trash"
+                            label="删除映射行"
+                            size="sm"
+                            onClick={() =>
+                                setAliasRows((prev) =>
+                                    prev.filter((item) => item._key !== row._key),
+                                )
+                            }
+                        />
+                    </div>
+                ),
+            },
+        ],
+        [aliasDraftInput, enabledDeptOptions],
+    );
+
     if (loading && !orgData) return <TableSkeleton rows={5} />;
     if (!orgData) {
         return (
@@ -562,21 +771,13 @@ export function OrgAdminView() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }} data-testid="sup-view-body-manage">
-            <section className="sup-panel" data-testid="sup-admin-members-panel">
+            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 0 }} data-testid="sup-admin-members-panel">
                 <div className="sup-panel__head">
                     <div className="sup-title-with-help">
                         <div className="sup-panel__title">督办成员与部门中心配置</div>
                         <HelpTip text="仅从平台底座 /ops 同步获授本场景权限的在用实名账号（不在 /ops 授权范围的外部账号自动过滤）；支持按人编辑部门中心、分管范围与督办角色，或下载标准 Excel 模板一键批量导入「账号 | 姓名 | 部门中心 | 督办角色」。" />
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <input
-                            ref={excelInputRef}
-                            type="file"
-                            accept=".xlsx,.xlsm"
-                            style={{ display: 'none' }}
-                            onChange={handleImportExcel}
-                            data-testid="sup-admin-members-file-input"
-                        />
                         <Button
                             size="sm"
                             variant="secondary"
@@ -591,7 +792,7 @@ export function OrgAdminView() {
                             variant="secondary"
                             icon="upload"
                             busy={importBusy}
-                            onClick={() => excelInputRef.current?.click()}
+                            onClick={() => setImportModalOpen(true)}
                             data-testid="sup-admin-members-import-btn"
                         >
                             批量导入 Excel
@@ -615,7 +816,7 @@ export function OrgAdminView() {
                             value={memberKw}
                             onChange={setMemberKw}
                             placeholder="搜索账号、姓名、部门中心或角色…"
-                            style={{ width: 280 }}
+                            className="sup-search"
                             data-testid="sup-admin-members-search"
                         />
                     </div>
@@ -632,7 +833,7 @@ export function OrgAdminView() {
                 />
             </section>
 
-            <section className="sup-panel">
+            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <div className="sup-title-with-help">
                     <div className="sup-panel__title">全局督办角色配置</div>
                     <HelpTip text="设置督办专责（全公司台账立项/维护/巡检）及督办场景管理员；任务下达领导与牵头领导均在立项与导入时直接按需选用，所有领导平等仅查看本人下达或牵头的任务。" />
@@ -661,9 +862,41 @@ export function OrgAdminView() {
                         </Field>
                     ) : null}
                 </div>
+                <div
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                        paddingTop: 10,
+                        borderTop: '1px solid var(--q-line)',
+                    }}
+                    data-testid="sup-admin-mreport-policy-card"
+                >
+                    <div className="sup-title-with-help">
+                        <div className="sup-switch-label">
+                            <Switch
+                                checked={requireHeadSignoff}
+                                disabled={mreportPolicyBusy}
+                                onChange={handleToggleMreportPolicy}
+                                label="周月报启用部门负责人审签关"
+                                testId="sup-admin-mreport-signoff-switch"
+                            />
+                            <span onClick={() => !mreportPolicyBusy && handleToggleMreportPolicy(!requireHeadSignoff)}>
+                                周月报启用部门负责人审签关
+                            </span>
+                        </div>
+                        <HelpTip text="开启后，部门管理员提交周月报将先进入「待主任签发」状态，由本部门负责人审阅签发后正式上报汇总；关闭时部门管理员可直接提交（仍保留「呈主任审签」可选动作）。" />
+                    </div>
+                    <StatusDot
+                        tone={requireHeadSignoff ? 'active' : 'idle'}
+                        label={requireHeadSignoff ? '当前：须经部门负责人签发上报' : '当前：部门管理员可直报（支持可选呈签）'}
+                    />
+                </div>
             </section>
 
-            <section className="sup-panel" data-testid="sup-admin-qc-policy-panel">
+            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 2 }} data-testid="sup-admin-qc-policy-panel">
                 <div className="sup-title-with-help">
                     <div className="sup-panel__title">空话套话质量检测模块可见范围配置</div>
                     <HelpTip text="勾选允许查看 AI「质量诊断 · 空话套话」提示块的角色（未勾选角色在任务详情与驾驶舱均隐藏诊断提示）。" />
@@ -681,23 +914,19 @@ export function OrgAdminView() {
                         const curRoles = orgData.qc_policy?.roles || ['inspector', 'sup_admin', 'dept_head'];
                         const checked = curRoles.includes(rk.key);
                         return (
-                            <label
+                            <CheckControl
                                 key={rk.key}
-                                className="q-check"
-                                data-testid={`sup-admin-qc-role-${rk.key}`}
+                                checked={checked}
+                                onChange={(next) => {
+                                    const nextRoles = next
+                                        ? [...new Set([...curRoles, rk.key])]
+                                        : curRoles.filter((x) => x !== rk.key);
+                                    handleSaveQcPolicy({ roles: nextRoles });
+                                }}
+                                testId={`sup-admin-qc-role-${rk.key}`}
                             >
-                                <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={(e) => {
-                                        const nextRoles = e.target.checked
-                                            ? [...new Set([...curRoles, rk.key])]
-                                            : curRoles.filter((x) => x !== rk.key);
-                                        handleSaveQcPolicy({ roles: nextRoles });
-                                    }}
-                                />
-                                <span>{rk.label}</span>
-                            </label>
+                                {rk.label}
+                            </CheckControl>
                         );
                     })}
                 </div>
@@ -713,7 +942,7 @@ export function OrgAdminView() {
                 </Field>
             </section>
 
-            <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <section className="sup-stagger-item" style={{ '--sup-i': 3, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div className="sup-subhead">
                     <div className="sup-title-with-help">
                         <div className="q-section-title">业务归口部门与三角色配置</div>
@@ -741,7 +970,7 @@ export function OrgAdminView() {
                 />
             </section>
 
-            <section className="sup-panel" data-testid="sup-admin-dept-aliases-panel">
+            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 4 }} data-testid="sup-admin-dept-aliases-panel">
                 <div className="sup-panel__head">
                     <div className="sup-title-with-help">
                         <div className="sup-panel__title">部门简称与报表短名映射</div>
@@ -777,143 +1006,69 @@ export function OrgAdminView() {
                         </Button>
                     </div>
                 </div>
-                <div className="sup-edit-table-wrap">
-                    <table className="sup-edit-table">
-                        <thead>
-                            <tr>
-                                <th style={{ width: '24%' }}>目标归口部门</th>
-                                <th>纪要常用简称</th>
-                                <th style={{ width: '22%' }}>周月报短名</th>
-                                <th className="sup-col-act--center">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(aliasRows || []).map((row, rIdx) => {
-                                const draftVal = aliasDraftInput[rIdx] || '';
-                                const addAliasChip = () => {
-                                    const token = draftVal.trim();
-                                    if (!token) return;
-                                    setAliasRows((prev) =>
-                                        prev.map((item, idx) =>
-                                            idx === rIdx
-                                                ? {
-                                                    ...item,
-                                                    aliases: item.aliases?.includes(token)
-                                                        ? item.aliases
-                                                        : [...(item.aliases || []), token],
-                                                }
-                                                : item,
-                                        ),
-                                    );
-                                    setAliasDraftInput((prev) => ({ ...prev, [rIdx]: '' }));
-                                };
-                                return (
-                                    <tr key={`${row.dept_name || 'row'}-${rIdx}`}>
-                                        <td>
-                                            <Combobox
-                                                value={row.dept_name || ''}
-                                                options={enabledDeptOptions}
-                                                onChange={(val) =>
-                                                    setAliasRows((prev) =>
-                                                        prev.map((item, idx) =>
-                                                            idx === rIdx ? { ...item, dept_name: val } : item,
-                                                        ),
-                                                    )
-                                                }
-                                                placeholder="选择归口部门"
-                                            />
-                                        </td>
-                                        <td>
-                                            <div className="sup-alias-chips">
-                                                {(row.aliases || []).map((al) => (
-                                                    <Tag
-                                                        key={al}
-                                                        onRemove={() =>
-                                                            setAliasRows((prev) =>
-                                                                prev.map((item, idx) =>
-                                                                    idx === rIdx
-                                                                        ? {
-                                                                            ...item,
-                                                                            aliases: (item.aliases || []).filter(
-                                                                                (x) => x !== al,
-                                                                            ),
-                                                                        }
-                                                                        : item,
-                                                                ),
-                                                            )
-                                                        }
-                                                    >
-                                                        {al}
-                                                    </Tag>
-                                                ))}
-                                                {(row.derived_aliases || [])
-                                                    .filter((da) => !(row.aliases || []).includes(da))
-                                                    .slice(0, 3)
-                                                    .map((da) => (
-                                                        <Tag key={`drv-${da}`} tone="idle">
-                                                            {`自动:${da}`}
-                                                        </Tag>
-                                                    ))}
-                                                <div className="sup-alias-add">
-                                                    <Input
-                                                        value={draftVal}
-                                                        onChange={(e) =>
-                                                            setAliasDraftInput((prev) => ({
-                                                                ...prev,
-                                                                [rIdx]: e.target.value,
-                                                            }))
-                                                        }
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter') {
-                                                                e.preventDefault();
-                                                                addAliasChip();
-                                                            }
-                                                        }}
-                                                        placeholder="输入简称后回车"
-                                                        style={{ width: 136 }}
-                                                    />
-                                                    <Button size="sm" variant="ghost" icon="plus" onClick={addAliasChip}>
-                                                        添加
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <Input
-                                                value={row.short_name || ''}
-                                                onChange={(e) =>
-                                                    setAliasRows((prev) =>
-                                                        prev.map((item, idx) =>
-                                                            idx === rIdx
-                                                                ? { ...item, short_name: e.target.value }
-                                                                : item,
-                                                        ),
-                                                    )
-                                                }
-                                                placeholder={
-                                                    row.derived_short_name
-                                                        ? `自动：${row.derived_short_name}`
-                                                        : '填写周月报短名'
-                                                }
-                                            />
-                                        </td>
-                                        <td className="sup-col-act--center">
-                                            <IconButton
-                                                icon="trash"
-                                                label="删除映射行"
-                                                size="sm"
-                                                onClick={() =>
-                                                    setAliasRows((prev) => prev.filter((_, idx) => idx !== rIdx))
-                                                }
-                                            />
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                <DataTable
+                    columns={aliasColumns}
+                    rows={aliasRows || []}
+                    rowKey="_key"
+                    compact
+                    emptyTitle="暂未配置自定义部门简称映射"
+                    emptyDesc="点击右上角「一键带入建议行」可自动带入无歧义部门简称建议。"
+                    emptyAction={
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="spark"
+                            onClick={handleBringSuggestedAliases}
+                        >
+                            一键带入建议行
+                        </Button>
+                    }
+                    ariaLabel="部门简称与报表短名映射表"
+                    testId="sup-admin-dept-aliases-table"
+                />
             </section>
+
+            <Modal
+                open={importModalOpen}
+                size="s"
+                title="批量导入成员归口与角色"
+                onClose={() => !importBusy && setImportModalOpen(false)}
+                testId="sup-admin-members-import-modal"
+                footer={
+                    <>
+                        <Button
+                            variant="secondary"
+                            icon="download"
+                            disabled={importBusy}
+                            onClick={handleDownloadTemplate}
+                            data-testid="sup-admin-members-modal-template-btn"
+                        >
+                            下载 4 列标准模板
+                        </Button>
+                        <div style={{ flex: 1 }} />
+                        <Button
+                            variant="ghost"
+                            disabled={importBusy}
+                            onClick={() => setImportModalOpen(false)}
+                        >
+                            关闭
+                        </Button>
+                    </>
+                }
+            >
+                <FileDropzone
+                    accept=".xlsx,.xlsm"
+                    disabled={importBusy}
+                    label={
+                        importBusy
+                            ? '正在校验并导入成员归口配置…'
+                            : '拖拽或选择 4 列标准成员配置 Excel（.xlsx）'
+                    }
+                    hint="列格式：账号 | 姓名 | 部门中心 | 督办角色；新部门中心将自动创建并启用"
+                    onFiles={handleImportExcelFiles}
+                    testId="sup-admin-members-dropzone"
+                />
+            </Modal>
 
             <Modal
                 open={Boolean(editModal)}
@@ -954,13 +1109,14 @@ export function OrgAdminView() {
                             label="所属部门中心（dept_tag）"
                             helpTip="直接输入或点选部门中心名称；若尚不存在将自动创建并启用，留空则归入「待分配归口」。"
                         >
-                            <Input
+                            <SuggestInput
                                 value={editModal.dept_tag}
-                                onChange={(e) =>
-                                    setEditModal((prev) => ({ ...prev, dept_tag: e.target.value }))
+                                onChange={(val) =>
+                                    setEditModal((prev) => ({ ...prev, dept_tag: val }))
                                 }
+                                options={deptTagSuggestions}
                                 placeholder="如：综合管理部、技术发展部"
-                                data-testid="sup-admin-member-dept-input"
+                                testId="sup-admin-member-dept-input"
                             />
                         </Field>
 
@@ -968,16 +1124,17 @@ export function OrgAdminView() {
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                                 <span className="q-subtle">已有部门快选：</span>
                                 {deptTagSuggestions.map((dt) => (
-                                    <button
+                                    <Button
                                         key={dt}
-                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
                                         className="sup-pill-btn"
                                         onClick={() =>
                                             setEditModal((prev) => ({ ...prev, dept_tag: dt }))
                                         }
                                     >
                                         {dt}
-                                    </button>
+                                    </Button>
                                 ))}
                             </div>
                         ) : null}
@@ -988,33 +1145,32 @@ export function OrgAdminView() {
                                     const checked = (editModal.roles || []).includes(ro.value);
                                     const disabled = ro.value === 'sup_admin' && !me?.platform_admin;
                                     return (
-                                        <label
+                                        <CheckControl
                                             key={ro.value}
-                                            className="q-check"
-                                            data-testid={`sup-admin-member-role-${ro.value}`}
+                                            checked={checked}
+                                            disabled={disabled}
+                                            onChange={(next) => {
+                                                setEditModal((prev) => {
+                                                    const cur = prev.roles || [];
+                                                    const nextRoles = next
+                                                        ? [...new Set([...cur, ro.value])]
+                                                        : cur.filter((x) => x !== ro.value);
+                                                    return { ...prev, roles: nextRoles };
+                                                });
+                                            }}
+                                            testId={`sup-admin-member-role-${ro.value}`}
                                         >
-                                            <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                disabled={disabled}
-                                                onChange={(e) => {
-                                                    setEditModal((prev) => {
-                                                        const cur = prev.roles || [];
-                                                        const next = e.target.checked
-                                                            ? [...new Set([...cur, ro.value])]
-                                                            : cur.filter((x) => x !== ro.value);
-                                                        return { ...prev, roles: next };
-                                                    });
-                                                }}
-                                            />
-                                            <span>{ro.label}</span>
-                                        </label>
+                                            {ro.label}
+                                        </CheckControl>
                                     );
                                 })}
                             </div>
                         </Field>
 
-                        {(editModal.roles || []).includes('leader') ? (
+                        <CollapseBox
+                            open={(editModal?.roles || []).includes('leader')}
+                            testId="sup-admin-member-leader-collapse"
+                        >
                             <Field
                                 label="分管部门中心（可多选，可选）"
                                 helpTip="用于新建或导入任务选中对应部门中心时自动建议其牵头领导；不授予未参办任务的越权查看视野，大领导可全部不选。"
@@ -1029,31 +1185,42 @@ export function OrgAdminView() {
                                             const did = Number(d.id);
                                             const checked = (editModal.leader_dept_ids || []).includes(did);
                                             return (
-                                                <label
+                                                <CheckControl
                                                     key={did}
-                                                    className="q-check"
-                                                    data-testid={`sup-admin-member-leader-dept-${did}`}
+                                                    checked={checked}
+                                                    onChange={(next) => {
+                                                        setEditModal((prev) => {
+                                                            const cur = (prev.leader_dept_ids || []).map(Number);
+                                                            const nextIds = next
+                                                                ? [...new Set([...cur, did])]
+                                                                : cur.filter((x) => x !== did);
+                                                            return { ...prev, leader_dept_ids: nextIds };
+                                                        });
+                                                    }}
+                                                    testId={`sup-admin-member-leader-dept-${did}`}
                                                 >
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={checked}
-                                                        onChange={(e) => {
-                                                            setEditModal((prev) => {
-                                                                const cur = (prev.leader_dept_ids || []).map(Number);
-                                                                const next = e.target.checked
-                                                                    ? [...new Set([...cur, did])]
-                                                                    : cur.filter((x) => x !== did);
-                                                                return { ...prev, leader_dept_ids: next };
-                                                            });
-                                                        }}
-                                                    />
-                                                    <span>{d.name}</span>
-                                                </label>
+                                                    {d.name}
+                                                </CheckControl>
                                             );
                                         })}
                                 </div>
                             </Field>
-                        ) : null}
+                        </CollapseBox>
+
+                        <Field
+                            label="跨部门全局只读监督视野"
+                            helpTip="开启后，该账号无需绑定各部门角色或介入日常审批流，即可在指挥驾驶舱、督办台账与周月报工作台切换只读总览全公司数据。"
+                        >
+                            <CheckControl
+                                checked={Boolean(editModal.company_readonly_view)}
+                                onChange={(next) =>
+                                    setEditModal((p) => ({ ...p, company_readonly_view: next }))
+                                }
+                                testId="sup-admin-member-company-readonly"
+                            >
+                                授予全公司只读监督视野（免介入日常审批，可只读总览全公司驾驶舱、台账与周月报）
+                            </CheckControl>
+                        </Field>
                     </div>
                 ) : null}
             </Modal>

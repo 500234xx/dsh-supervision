@@ -1,6 +1,6 @@
 // 驾驶舱高频面板：本周各部门应办 / 已办 / 未办实时督导榜（按任务维度统计）
 import React, { useMemo } from 'react';
-import { EmptyState, StatusDot, Tag } from '@dsh-web/ui';
+import { Button, EmptyState, StatusDot, Tag } from '@dsh-web/ui';
 
 export function CycleDeptPanel({
     weeklyTasks = [],
@@ -172,8 +172,9 @@ export function CycleDeptPanel({
 
                                 <div className="sup-rank-row__right">
                                     {r.undue > 0 ? (
-                                        <button
-                                            type="button"
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
                                             className="sup-pill-btn sup-pill-btn--warn"
                                             onClick={(e) => {
                                                 e.stopPropagation();
@@ -182,7 +183,7 @@ export function CycleDeptPanel({
                                             data-testid={`sup-ck-cycle-undue-${r.deptId}`}
                                         >
                                             {`未办 ${r.undue}`}
-                                        </button>
+                                        </Button>
                                     ) : (
                                         <span className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>已清零</span>
                                     )}

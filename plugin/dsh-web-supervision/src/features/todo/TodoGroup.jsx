@@ -34,7 +34,21 @@ function describeTodoMeta(item) {
             parts.push({ text: `本周期至 ${item.period_end}` });
         }
     } else if (item.kind === 'mr_urge') {
-        parts.push({ tone: 'warn', text: `${item.month} 期部门汇报催办` });
+        parts.push({ tone: 'warn', text: `${item.month || item.period || ''} 期部门汇报催办`.trim() });
+    } else if (item.kind === 'mreport_signoff') {
+        parts.push({
+            tone: 'warn',
+            text: `${item.period || item.month || ''} 期部门汇报待主任签发`.trim(),
+        });
+    } else if (item.kind === 'mreport_input') {
+        const cnt = Array.isArray(item.task_updates) ? item.task_updates.length : 0;
+        parts.push({
+            tone: 'active',
+            text:
+                cnt > 0
+                    ? `${item.period || item.month || ''} 期周月报素材征集 · ${cnt} 项关联工作`.trim()
+                    : `${item.period || item.month || ''} 期周月报素材征集`.trim(),
+        });
     } else if (item.kind === 'directive') {
         parts.push({ text: `${uName(item.author)}下达最新要求` });
     } else if (item.role) {
@@ -52,6 +66,8 @@ function actionLabelFor(item) {
     if (item.kind === 'branch_returned') return '改派部门';
     if (item.kind === 'report_fill') return '填报进展';
     if (item.kind === 'mr_urge') return '去编写';
+    if (item.kind === 'mreport_signoff') return '去审签';
+    if (item.kind === 'mreport_input') return '填报素材';
     if (item.kind === 'directive') return '知晓';
     return '处理';
 }
@@ -78,19 +94,24 @@ export function TodoGroup({
             <div className="sup-todo-list">
                 {items.map((item, idx) => {
                     const meta = describeTodoMeta(item);
-                    const key = `${item.kind}-${item.task_id || 'mr'}-${item.step_id || item.report_id || item.directive_id || item.dept_id || idx}`;
+                    const key = `${item.kind}-${item.task_id || item.mreport_id || 'mr'}-${item.step_id || item.report_id || item.directive_id || item.input_id || item.dept_id || idx}`;
                     const mainTitle =
                         item.kind === 'mr_urge'
                             ? `${item.dept_name || ''} ${item.month || ''} 工作汇报待提交`
-                            : item.title;
+                            : item.kind === 'mreport_signoff'
+                              ? item.title || `${item.dept_name || ''} ${item.period || item.month || ''} 汇报待您审签上报`
+                              : item.kind === 'mreport_input'
+                                ? item.title || `${item.dept_name || ''} 征集本期周月报进展与下期计划素材`
+                                : item.title;
 
                     return (
                         <div
                             key={key}
-                            className="sup-todo-row"
+                            className="sup-todo-row sup-stagger-item"
+                            style={{ '--sup-i': idx }}
                             role="button"
                             tabIndex={0}
-                            data-testid={`sup-todo-row-${item.task_id || item.mreport_id || idx}`}
+                            data-testid={`sup-todo-row-${item.task_id || item.mreport_id || item.input_id || idx}`}
                             onClick={() => onItemClick(item)}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') onItemClick(item);

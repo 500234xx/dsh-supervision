@@ -7,10 +7,12 @@ import {
     EmptyState,
     Field,
     FileDropzone,
+    Icon,
     InlineNotice,
     Input,
     instanceApiUrl,
     Modal,
+    SearchInput,
     Segmented,
     TableSkeleton,
     Textarea,
@@ -781,10 +783,11 @@ export function ImportDrawer({
                 }
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <Input
+                    <SearchInput
                         value={libQuery}
-                        onChange={(e) => setLibQuery(e.target.value)}
+                        onChange={setLibQuery}
                         placeholder="搜索资料库文件名或目录（支持 .docx / .pdf / .ofd / .md / .xlsx）"
+                        className="sup-search sup-search--full"
                         data-testid="sup-import-library-search"
                     />
                     {libErr ? (
@@ -802,67 +805,57 @@ export function ImportDrawer({
                         />
                     ) : (
                         <div
-                            style={{
-                                maxHeight: 340,
-                                overflowY: 'auto',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 4,
-                                padding: 6,
-                                border: '1px solid var(--q-line)',
-                                borderRadius: 'var(--q-r-md)',
-                                background: 'var(--q-bg)',
-                            }}
+                            className="sup-lib-list"
+                            role="listbox"
+                            aria-label="个人资料库文件列表"
                             data-testid="sup-import-library-list"
                         >
-                            {filteredLibFiles.map((item) => {
+                            {filteredLibFiles.map((item, idx) => {
                                 const active = item.path === selectedLibPath;
+                                const normPath = String(item.path || '').replace(/\\/g, '/');
+                                const slashIdx = normPath.lastIndexOf('/');
+                                const folderMeta = slashIdx > 0 ? normPath.slice(0, slashIdx) : '资料库根目录';
                                 return (
                                     <button
                                         key={item.path}
                                         type="button"
+                                        role="option"
+                                        aria-selected={active}
+                                        data-active={active ? 'true' : 'false'}
+                                        className={`sup-lib-row sup-stagger-item${active ? ' is-active' : ''}`}
+                                        style={{ '--sup-i': idx }}
                                         onClick={() => setSelectedLibPath(item.path)}
                                         onDoubleClick={() => handleConfirmLibraryPick(item)}
-                                        style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: 12,
-                                            width: '100%',
-                                            padding: '8px 10px',
-                                            textAlign: 'left',
-                                            borderRadius: 'var(--q-r-sm)',
-                                            border: active
-                                                ? '1px solid var(--q-brand)'
-                                                : '1px solid transparent',
-                                            background: active ? 'var(--q-brand-subtle)' : 'transparent',
-                                            color: 'var(--q-text-1)',
-                                            font: 'inherit',
-                                            cursor: 'pointer',
-                                        }}
+                                        title={item.path}
                                         data-testid="sup-import-library-row"
                                     >
-                                        <span
-                                            style={{
-                                                flex: 1,
-                                                minWidth: 0,
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
-                                                fontWeight: active ? 600 : 400,
-                                            }}
-                                            title={item.path}
-                                        >
-                                            {item.path}
+                                        <span className="sup-lib-row__icon" aria-hidden="true">
+                                            <Icon name="fileText" size={16} />
                                         </span>
-                                        <span
-                                            className="q-subtle q-mono"
-                                            style={{
-                                                flex: 'none',
-                                                whiteSpace: 'nowrap',
-                                                fontVariantNumeric: 'tabular-nums',
-                                            }}
-                                        >
+                                        <span className="sup-lib-row__main" style={{ flex: 1, minWidth: 0 }}>
+                                            <span
+                                                className="q-cell-title"
+                                                style={{
+                                                    display: 'block',
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    whiteSpace: 'nowrap',
+                                                }}
+                                            >
+                                                {item.name}
+                                            </span>
+                                            <span
+                                                className="q-cell-meta"
+                                                style={{
+                                                    overflow: 'hidden',
+                                                    textOverflow: 'ellipsis',
+                                                    whiteSpace: 'nowrap',
+                                                }}
+                                            >
+                                                {folderMeta}
+                                            </span>
+                                        </span>
+                                        <span className="q-subtle q-mono">
                                             {item.size > 0 ? formatBytes(item.size) : '0 B'}
                                         </span>
                                     </button>

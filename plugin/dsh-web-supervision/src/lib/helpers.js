@@ -163,6 +163,33 @@ export function buildTaskTimeline(detail) {
                 comment: ev.comment || '',
                 tone: 'active',
             });
+        } else if (ev.action === 'mreport_sync') {
+            events.push({
+                id: `brev-${ev.id}`,
+                time: ev.created_at,
+                actor: uName(ev.actor),
+                summary: `${ev.from_dept_name ? `「${ev.from_dept_name}」` : ''}周月报统稿校准`,
+                comment: ev.comment || '',
+                tone: 'active',
+            });
+        } else if (ev.action === 'coop_note') {
+            events.push({
+                id: `brev-${ev.id}`,
+                time: ev.created_at,
+                actor: uName(ev.actor),
+                summary: `${ev.from_dept_name ? `「${ev.from_dept_name}」` : ''}更新配合协同记录`,
+                comment: ev.comment || '',
+                tone: 'active',
+            });
+        } else if (ev.action === 'batch_reassign') {
+            events.push({
+                id: `brev-${ev.id}`,
+                time: ev.created_at,
+                actor: uName(ev.actor),
+                summary: `${ev.from_dept_name ? `「${ev.from_dept_name}」` : ''}批量移交执行人`,
+                comment: ev.comment || '',
+                tone: 'active',
+            });
         }
     }
 
@@ -244,10 +271,12 @@ export function formatHoldSummary(task) {
         return `当前：${hi.display_name}${hi.action ? ` · ${hi.action}` : ''}`;
     }
     if (task.held_by) {
-        const names = String(task.held_by)
+        const list = String(task.held_by)
             .split('、')
             .map((u) => uName(u.trim()))
-            .join('、');
+            .filter(Boolean);
+        const names =
+            list.length > 3 ? `${list.slice(0, 3).join('、')}等${list.length}人` : list.join('、');
         return `当前：${names}${task.held_label ? ` · ${task.held_label}` : ''}`;
     }
     if (task.stage === 'pending_accept') {

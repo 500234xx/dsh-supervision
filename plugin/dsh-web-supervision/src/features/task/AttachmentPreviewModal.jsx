@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, DocumentSurface, EmptyState, Modal, useToast } from '@dsh-web/ui';
+import { Button, DocumentSurface, EmptyState, Modal, TableSkeleton, useToast } from '@dsh-web/ui';
 import {
     buildSupDownloadUrl,
     resolveSupBase,
@@ -125,8 +125,11 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
                     ) : null}
                 </div>
             ) : loading ? (
-                <div className="q-subtle" style={{ padding: '32px 0', textAlign: 'center' }}>
-                    正在加载《{attachment.file_name || '附件'}》在线版式视图…
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
+                    <div className="q-subtle" style={{ textAlign: 'center' }}>
+                        正在加载《{attachment.file_name || '附件'}》在线版式视图…
+                    </div>
+                    <TableSkeleton rows={5} />
                 </div>
             ) : loadErr ? (
                 <EmptyState

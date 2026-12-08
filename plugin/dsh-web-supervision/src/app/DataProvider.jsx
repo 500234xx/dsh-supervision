@@ -34,9 +34,15 @@ export function DataProvider({ children }) {
     const [importState, setImportState] = useState(null); // null | { importId?, categoryId?, initialMinutesText?, initialMinutesTitle?, fromScenarioIntent? }
     const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
     const [activeMReportId, setActiveMReportId] = useState(null);
+    const [activeMReportInputTodo, setActiveMReportInputTodo] = useState(null);
     const [jumpMReportId, setJumpMReportId] = useState(null);
     const [qaOpen, setQaOpen] = useState(false);
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
+    const [companyViewMode, setCompanyViewModeState] = useState('mine'); // 'mine' | 'company'
+    const canCompanyReadonlyView = Boolean(me?.company_readonly_view);
+    const setCompanyViewMode = useCallback((next) => {
+        setCompanyViewModeState(next === 'company' ? 'company' : 'mine');
+    }, []);
 
     // 监听工作台跨场景动作意图（智能会议纪要 -> 纪要智能识文立项），读取后立即清理 sessionStorage 防重复触发
     const consumeMinutesIntent = useCallback((rawIntent) => {
@@ -104,11 +110,12 @@ export function DataProvider({ children }) {
 
         try {
             await warmSupSession();
+            const tasksPath = companyViewMode === 'company' ? '/tasks?scope=company' : '/tasks';
             const [rMe, rCats, rDict, rTasks, rTodos, rStats, rDepts, rDir] = await Promise.allSettled([
                 supApi('/me'),
                 supApi('/categories'),
                 supApi('/dict'),
-                supApi('/tasks'),
+                supApi(tasksPath),
                 supApi('/todos'),
                 supApi('/stats'),
                 supApi('/depts'),
@@ -143,6 +150,9 @@ export function DataProvider({ children }) {
             const meVal = rMe.value;
             hydratedRef.current = true;
             setMe(meVal);
+            if (!meVal?.company_readonly_view && companyViewMode === 'company') {
+                setCompanyViewModeState('mine');
+            }
 
             if (rCats.status === 'fulfilled') setCats(rCats.value.categories || []);
             if (rDict.status === 'fulfilled') setDictItems(rDict.value.items || []);
@@ -198,7 +208,7 @@ export function DataProvider({ children }) {
                 setRevalidating(false);
             }
         }
-    }, []);
+    }, [companyViewMode]);
 
     useEffect(() => {
         reload();
@@ -324,6 +334,11 @@ export function DataProvider({ children }) {
                 if (id) setActiveMReportId(Number(id));
             },
             closeMReportEditor: () => setActiveMReportId(null),
+            activeMReportInputTodo,
+            openMReportInput: (todo) => {
+                if (todo && todo.mreport_id) setActiveMReportInputTodo(todo);
+            },
+            closeMReportInput: () => setActiveMReportInputTodo(null),
             jumpMReportId,
             setJumpMReportId,
             qaOpen,
@@ -331,6 +346,9 @@ export function DataProvider({ children }) {
             closeQa: () => setQaOpen(false),
             cockpitQaCtx,
             setCockpitQaCtx,
+            canCompanyReadonlyView,
+            companyViewMode,
+            setCompanyViewMode,
         }),
         [
             me,
@@ -362,9 +380,13 @@ export function DataProvider({ children }) {
             importState,
             taskListModal,
             activeMReportId,
+            activeMReportInputTodo,
             jumpMReportId,
             qaOpen,
             cockpitQaCtx,
+            canCompanyReadonlyView,
+            companyViewMode,
+            setCompanyViewMode,
         ],
     );
 

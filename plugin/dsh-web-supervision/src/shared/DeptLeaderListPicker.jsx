@@ -83,7 +83,7 @@ export function DeptLeaderListPicker({
 
             {(selectedIds || []).length > 0 ? (
                 <div className="sup-dept-leader-list">
-                    {selectedIds.map((rawId) => {
+                    {selectedIds.map((rawId, idx) => {
                         const did = Number(rawId);
                         const dept = deptsById[did];
                         const deptName = dept?.name || `#${did}`;
@@ -91,7 +91,8 @@ export function DeptLeaderListPicker({
                         return (
                             <div
                                 key={did}
-                                className="sup-dept-leader-row"
+                                className="sup-dept-leader-row sup-stagger-item"
+                                style={{ '--sup-i': idx }}
                                 data-testid={`${testIdPrefix}-row-${did}`}
                             >
                                 <div className="sup-dept-leader-row__dept">

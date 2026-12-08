@@ -2,11 +2,342 @@
 
 import calendar as _cal
 import datetime
+import json
+import re
 
 import sqlalchemy as sa
 from sqlalchemy import text
 
-from app.db import _jload_list, _now_iso, _safe_date, date_str_cn, today_cn
+from app.db import _jload_dict, _jload_list, _now_iso, _safe_date, date_str_cn, today_cn
+
+
+V32_TASK_DEPT_TEXT_COLS = (
+    "coop_note",
+    "coop_note_by",
+    "coop_note_at",
+    "milestones",
+    "saved_draft",
+    "mreport_sync_hint",
+)
+
+
+def _ensure_v32_ledger_cols(conn) -> set[str]:
+    """确保 sup_task_depts 具备 v2.4.0 (0032) 新增文本列（兼容未跑 Alembic 迁移的内存 SQLite 单测）。"""
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_task_depts"):
+        return set()
+    cols = {c["name"] for c in insp.get_columns("sup_task_depts")}
+    for col in V32_TASK_DEPT_TEXT_COLS:
+        if col not in cols:
+            conn.execute(text(f"ALTER TABLE sup_task_depts ADD COLUMN {col} TEXT"))
+            cols.add(col)
+    return cols
+
+
+def parse_milestones_col(raw_val) -> list[dict]:
+    """安全解析 sup_task_depts.milestones JSON 数组列。"""
+    if not raw_val:
+        return []
+    arr = raw_val if isinstance(raw_val, list) else _jload_list(raw_val)
+    out: list[dict] = []
+    for idx, item in enumerate(arr, start=1):
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or item.get("name") or "").strip()
+        if not title:
+            continue
+        due_date = str(item.get("due_date") or item.get("deadline") or "").strip()
+        done = bool(item.get("done", False))
+        out.append(
+            {
+                "id": str(item.get("id") or f"m{idx}").strip() or f"m{idx}",
+                "title": title,
+                "due_date": due_date,
+                "done": done,
+                "done_at": str(item.get("done_at") or "").strip() if done else "",
+            }
+        )
+    return out
+
+
+def normalize_milestones(raw_val) -> tuple[list[dict], str | None]:
+    """校验并规整阶段里程碑节点数组：[{id, title, due_date, done, done_at}]。"""
+    if raw_val is None or raw_val == "":
+        return [], None
+    if isinstance(raw_val, str):
+        try:
+            parsed = json.loads(raw_val)
+        except Exception:
+            return [], "阶段里程碑须为合法的 JSON 数组"
+        raw_list = parsed
+    else:
+        raw_list = raw_val
+    if not isinstance(raw_list, list):
+        return [], "阶段里程碑参数须为数组"
+
+    cleaned: list[dict] = []
+    seen_ids: set[str] = set()
+    now_s = _now_iso()
+    for idx, item in enumerate(raw_list, start=1):
+        if not isinstance(item, dict):
+            return [], f"第 {idx} 个里程碑节点格式非法"
+        title = str(item.get("title") or item.get("name") or "").strip()
+        due_date = str(item.get("due_date") or item.get("deadline") or "").strip()
+        if not title and not due_date:
+            continue
+        if not title:
+            return [], f"第 {idx} 个里程碑节点缺少节点目标说明"
+        if due_date and not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_date) and _safe_date(due_date)):
+            return [], f"里程碑「{title}」节点时限须为 YYYY-MM-DD 有效日期：{due_date}"
+        base_id = str(item.get("id") or f"m{idx}").strip() or f"m{idx}"
+        mid = base_id
+        suffix = 2
+        while mid in seen_ids:
+            mid = f"{base_id}_{suffix}"
+            suffix += 1
+        seen_ids.add(mid)
+        done = bool(item.get("done", False))
+        done_at = str(item.get("done_at") or "").strip() if done else ""
+        if done and not done_at:
+            done_at = now_s
+        cleaned.append(
+            {
+                "id": mid,
+                "title": title[:300],
+                "due_date": due_date,
+                "done": done,
+                "done_at": done_at,
+            }
+        )
+    return cleaned, None
+
+
+def apply_milestone_updates(
+    existing_raw,
+    updates_raw,
+    *,
+    now_iso: str | None = None,
+) -> tuple[list[dict] | None, str | None]:
+    """在周期填报提交时勾选/更新阶段里程碑节点完成状态。"""
+    if updates_raw is None:
+        return None, None
+    now_s = now_iso or _now_iso()
+    if isinstance(updates_raw, dict):
+        cur = parse_milestones_col(existing_raw)
+        for k, v in updates_raw.items():
+            mid = str(k or "").strip()
+            done_flag = bool(v.get("done") if isinstance(v, dict) else v)
+            for m in cur:
+                if m["id"] == mid:
+                    if done_flag and not m["done"]:
+                        m["done_at"] = now_s
+                    elif not done_flag:
+                        m["done_at"] = ""
+                    m["done"] = done_flag
+        return cur, None
+    if not isinstance(updates_raw, list):
+        return None, "milestone_updates 须为数组"
+    # 若直接传入带 title 的完整里程碑清单，走完整规整校验
+    if updates_raw and all(isinstance(x, dict) and str(x.get("title") or "").strip() for x in updates_raw):
+        return normalize_milestones(updates_raw)
+    cur = parse_milestones_col(existing_raw)
+    by_id = {m["id"]: m for m in cur}
+    for item in updates_raw:
+        if not isinstance(item, dict):
+            return None, "milestone_updates 元素须为对象"
+        mid = str(item.get("id") or "").strip()
+        if not mid or mid not in by_id:
+            continue
+        done_flag = bool(item.get("done", False))
+        target = by_id[mid]
+        if done_flag and not target["done"]:
+            target["done_at"] = str(item.get("done_at") or now_s)
+        elif not done_flag:
+            target["done_at"] = ""
+        target["done"] = done_flag
+    return cur, None
+
+
+def summarize_milestones(
+    raw_val,
+    today_iso: str | None = None,
+    *,
+    branch_done: bool = False,
+) -> dict:
+    """计算支线里程碑完成计数、下一节点与里程碑超期预警状态。"""
+    ms = parse_milestones_col(raw_val)
+    t_iso = today_iso or today_cn().isoformat()
+    total = len(ms)
+    done_cnt = sum(1 for m in ms if m.get("done"))
+    overdue_ms = [
+        m
+        for m in ms
+        if (not branch_done)
+        and (not m.get("done"))
+        and m.get("due_date")
+        and _safe_date(m["due_date"])
+        and m["due_date"] < t_iso
+    ]
+    undone_sorted = sorted(
+        [m for m in ms if not m.get("done")],
+        key=lambda x: (x.get("due_date") or "9999-99-99"),
+    )
+    return {
+        "milestones": ms,
+        "milestone_total_count": total,
+        "milestone_done_count": done_cnt,
+        "milestone_overdue": len(overdue_ms) > 0,
+        "overdue_milestones": overdue_ms,
+        "next_milestone": undone_sorted[0] if undone_sorted else None,
+    }
+
+
+def parse_optional_json_dict(raw_val) -> dict | None:
+    if not raw_val:
+        return None
+    d = raw_val if isinstance(raw_val, dict) else _jload_dict(raw_val)
+    return d if d else None
+
+
+def restore_saved_draft_to_open_report(
+    conn,
+    *,
+    task_id: int,
+    dept_id: int,
+    report_id: int,
+    raw_saved_draft,
+) -> bool:
+    """将变更/专责直改前暂存的填报草稿与原佐证附件无损恢复并改绑至新生成的 open 填报单。"""
+    draft = parse_optional_json_dict(raw_saved_draft)
+    if not draft or draft.get("restored_report_id"):
+        return False
+    insp = sa.inspect(conn)
+    rep_cols = (
+        {c["name"] for c in insp.get_columns("sup_reports")}
+        if insp.has_table("sup_reports")
+        else set()
+    )
+    sets = [
+        "report_status = COALESCE(NULLIF(report_status, ''), :rs)",
+        "progress_note = CASE WHEN progress_note IS NULL OR progress_note = '' THEN :pn ELSE progress_note END",
+        "progress_pct = COALESCE(progress_pct, :pp)",
+    ]
+    params: dict = {
+        "rs": str(draft.get("report_status") or "推进中"),
+        "pn": str(draft.get("progress_note") or ""),
+        "pp": draft.get("progress_pct"),
+        "rid": int(report_id),
+    }
+    if "delay_note" in rep_cols:
+        sets.append(
+            "delay_note = CASE WHEN delay_note IS NULL OR delay_note = '' THEN :dn ELSE delay_note END"
+        )
+        params["dn"] = str(draft.get("delay_note") or "")
+    if "completed_date" in rep_cols and draft.get("completed_date"):
+        sets.append("completed_date = COALESCE(NULLIF(completed_date, ''), :cd)")
+        params["cd"] = str(draft["completed_date"])
+    conn.execute(
+        text(f"UPDATE sup_reports SET {', '.join(sets)} WHERE id = :rid AND status = 'open'"),
+        params,
+    )
+
+    att_ids = [int(x) for x in (draft.get("attachment_ids") or []) if str(x).isdigit()]
+    if att_ids and insp.has_table("sup_attachments"):
+        conn.execute(
+            text(
+                "UPDATE sup_attachments SET entity_id = :rid"
+                " WHERE task_id = :tid AND entity_type = 'report' AND id IN :aids"
+            ).bindparams(sa.bindparam("aids", expanding=True)),
+            {"rid": int(report_id), "tid": int(task_id), "aids": att_ids},
+        )
+
+    draft["restored_report_id"] = int(report_id)
+    td_cols = _ensure_v32_ledger_cols(conn)
+    if "saved_draft" in td_cols:
+        conn.execute(
+            text(
+                "UPDATE sup_task_depts SET saved_draft = :sd"
+                " WHERE task_id = :tid AND dept_id = :did"
+            ),
+            {
+                "sd": json.dumps(draft, ensure_ascii=False),
+                "tid": int(task_id),
+                "did": int(dept_id),
+            },
+        )
+    return True
+
+
+def compute_no_progress_fuse_state(
+    conn,
+    task_row,
+    line_row,
+    today_d: datetime.date | None = None,
+) -> tuple[int, bool, str]:
+    """计算支线「本周/本月无进展」防躺平熔断状态：(prev_consecutive_no_progress, fuse_active, fuse_hint)。
+    严格兼容首次填报（progress_pct is None 且 prev_consecutive == 0 时始终免理由一键通过）：
+    - (a) 前序最近已交填报已为无进展（prev_consecutive_no_progress >= 1，即连续第 2+ 次无进展）；
+    - (b) line.progress_pct 非空且 < 50%，同时距完成时限 <= 3 天（或已超期且曾有已交填报）。
+    """
+    if not line_row or str(line_row.get("kind") or "resp") == "coop":
+        return 0, False, ""
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_reports"):
+        return 0, False, ""
+    rep_cols = {c["name"] for c in insp.get_columns("sup_reports")}
+    np_sel = ", no_progress" if "no_progress" in rep_cols else ""
+    priors = conn.execute(
+        text(
+            f"SELECT id, report_status, progress_note, progress_pct{np_sel}"
+            " FROM sup_reports"
+            " WHERE task_id = :t AND dept_id = :d"
+            " AND submitted_at IS NOT NULL AND status != 'voided'"
+            " ORDER BY id DESC"
+        ),
+        {"t": task_row["id"], "d": line_row["dept_id"]},
+    ).mappings().all()
+
+    consecutive = 0
+    np_statuses = {"本周无进展", "本月无进展", "本季无进展", "无新进展"}
+    for pr in priors:
+        is_np = bool(pr.get("no_progress")) or str(pr.get("report_status") or "").strip() in np_statuses
+        if is_np:
+            consecutive += 1
+        else:
+            break
+
+    if consecutive >= 1:
+        return (
+            consecutive,
+            True,
+            f"本支线已连续 {consecutive} 期提报无新进展，本次为连续第 {consecutive + 1} 次，请说明具体卡点原因",
+        )
+
+    raw_pct = line_row.get("progress_pct")
+    dl_str = str(line_row.get("deadline") or task_row.get("deadline") or "").strip()
+    dl_date = _safe_date(dl_str)
+    ref_d = today_d or today_cn()
+    if raw_pct is not None and dl_date is not None:
+        try:
+            pct_val = float(raw_pct)
+        except (TypeError, ValueError):
+            pct_val = None
+        if pct_val is not None and pct_val < 50.0:
+            days_left = (dl_date - ref_d).days
+            if 0 <= days_left <= 3:
+                return (
+                    consecutive,
+                    True,
+                    f"距完成时限（{dl_str}）仅剩 {days_left} 天且当前进度仅 {pct_val:g}%，提报无进展须填写原因说明",
+                )
+            if days_left < 0 and len(priors) >= 1:
+                return (
+                    consecutive,
+                    True,
+                    f"已逾完成时限（{dl_str}）且当前进度仅 {pct_val:g}%，提报无进展须填写原因说明",
+                )
+
+    return consecutive, False, ""
 
 
 def evaluate_branch_state(
@@ -21,7 +352,7 @@ def evaluate_branch_state(
     is_coop = str(branch.get("kind") or "resp") == "coop"
     eff_status = "archived" if task_stage == "archived" else raw_status
     if is_coop:
-        done = task_stage == "archived" or raw_status in ("coop_acked", "line_completed", "archived")
+        done = task_stage == "archived" or raw_status in ("coop_acked", "active", "line_completed", "archived")
         overdue = False
     else:
         done = task_stage == "archived" or raw_status in ("line_completed", "archived")
@@ -676,6 +1007,7 @@ def build_my_actions(
                         prefill_note=dl.get("standard") or "",
                         prefill_deadline=dl.get("deadline") or task.get("deadline") or "",
                         prefill_freq=dl.get("freq") or task.get("feedback_freq") or "weekly",
+                        prefill_milestones=dl.get("milestones") or [],
                     )
                 )
 
@@ -837,6 +1169,13 @@ def build_my_actions(
                         last_pct=last_pct,
                         periods_count=len(branch_open_sorted),
                         late_count=sum(1 for rp in branch_open_sorted if rp.get("late")),
+                        attachments=latest_open.get("attachments") or primary_rep.get("attachments") or [],
+                        draft_restored=bool(dl.get("draft_restored")),
+                        milestones=dl.get("milestones") or [],
+                        mreport_sync_hint=dl.get("mreport_sync_hint"),
+                        consecutive_no_progress=int(dl.get("consecutive_no_progress") or 0),
+                        no_progress_fuse_active=bool(dl.get("no_progress_fuse_active")),
+                        no_progress_fuse_hint=str(dl.get("no_progress_fuse_hint") or ""),
                         open_reports=[
                             {
                                 "id": rp["id"],
@@ -881,6 +1220,13 @@ def build_my_actions(
                         last_pct=last_pct,
                         periods_count=0,
                         late_count=0,
+                        attachments=[],
+                        draft_restored=bool(dl.get("draft_restored")),
+                        milestones=dl.get("milestones") or [],
+                        mreport_sync_hint=dl.get("mreport_sync_hint"),
+                        consecutive_no_progress=int(dl.get("consecutive_no_progress") or 0),
+                        no_progress_fuse_active=bool(dl.get("no_progress_fuse_active")),
+                        no_progress_fuse_hint=str(dl.get("no_progress_fuse_hint") or ""),
                         open_reports=[],
                     )
                 )

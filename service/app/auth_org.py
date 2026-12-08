@@ -166,7 +166,7 @@ def format_member_roles_zh(roles: list[str]) -> list[str]:
 
 
 def _ensure_sup_members_table(conn) -> None:
-    """确保 sup_members 表存在（兼容未跑 Alembic 的内存 SQLite 单元测试环境）。"""
+    """确保 sup_members 表及 company_readonly_view 字段存在（兼容未跑 Alembic 的内存 SQLite 单元测试环境）。"""
     insp = sa.inspect(conn)
     if not insp.has_table("sup_members"):
         conn.execute(
@@ -177,9 +177,19 @@ def _ensure_sup_members_table(conn) -> None:
                 " unit_tag TEXT NOT NULL DEFAULT '',"
                 " dept_tag TEXT NOT NULL DEFAULT '',"
                 " roles TEXT NOT NULL DEFAULT '[]',"
+                " company_readonly_view BOOLEAN NOT NULL DEFAULT FALSE,"
                 " updated_by TEXT,"
                 " updated_at TEXT"
                 ")"
+            )
+        )
+        return
+    cols = {c["name"] for c in insp.get_columns("sup_members")}
+    if "company_readonly_view" not in cols:
+        conn.execute(
+            text(
+                "ALTER TABLE sup_members"
+                " ADD COLUMN company_readonly_view BOOLEAN NOT NULL DEFAULT FALSE"
             )
         )
 
@@ -432,6 +442,14 @@ def _platform_directory(force: bool = False) -> dict | None:
     return _DIR_CACHE["data"]
 
 
+def _coerce_bool_col(val) -> bool:
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return False
+    return str(val).strip().lower() in ("1", "true", "yes", "t")
+
+
 def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
     """读取督办自身数据库维护的「督办成员与归口配置表（sup_members）」。"""
     out: dict[str, dict] = {}
@@ -440,9 +458,16 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
         insp = sa.inspect(c)
         if not insp.has_table("sup_members"):
             return
+        sm_cols = {col["name"] for col in insp.get_columns("sup_members")}
+        crv_sel = (
+            "company_readonly_view"
+            if "company_readonly_view" in sm_cols
+            else "0 AS company_readonly_view"
+        )
         rows = c.execute(
             text(
-                "SELECT username, display_name, unit_tag, dept_tag, roles, updated_by, updated_at"
+                "SELECT username, display_name, unit_tag, dept_tag, roles,"
+                f" {crv_sel}, updated_by, updated_at"
                 " FROM sup_members"
             )
         ).mappings().all()
@@ -457,6 +482,7 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
                 "unit_tag": str(r["unit_tag"] or "").strip(),
                 "dept_tag": str(r["dept_tag"] or "").strip(),
                 "roles": [str(x).strip() for x in raw_roles if str(x).strip()],
+                "company_readonly_view": _coerce_bool_col(r.get("company_readonly_view")),
                 "updated_by": str(r["updated_by"] or ""),
                 "updated_at": str(r["updated_at"] or ""),
             }
@@ -470,6 +496,15 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
     except Exception as exc:
         _fail_loud_auth_db("读取督办成员配置", exc)
     return out
+
+
+def _has_company_readonly_view(username: str, *, conn=None) -> bool:
+    """判定账号是否显式开通「全公司只读监督视野」（仅依据 sup_members.company_readonly_view，严禁读 platform_roles.principal）。"""
+    un = str(username or "").strip()
+    if not un:
+        return False
+    m = _load_sup_members_map(conn=conn).get(un)
+    return bool(m and m.get("company_readonly_view"))
 
 
 def _real_names_map() -> dict[str, str]:
@@ -887,9 +922,10 @@ def _upsert_member_in_tx(
     actor_is_platform_admin: bool,
     now_iso: str,
     leader_dept_ids: list[int] | None = None,
+    company_readonly_view: bool | None = None,
 ) -> bool:
     """在单事务内原子写入 sup_members 并同步映射 departments / user_departments / dept_roles / platform_roles。
-    支持同时维护该成员担任分管领导的多部门中心列表（leader_dept_ids）。返回是否新建了部门中心。
+    支持同时维护该成员担任分管领导的多部门中心列表（leader_dept_ids）与全公司只读监督视野开关。返回是否新建了部门中心。
     """
     _ensure_sup_members_table(conn)
     existing_sup_adm = bool(
@@ -910,23 +946,46 @@ def _upsert_member_in_tx(
         key=lambda c: ROLE_ORDER_INDEX.get(c, 99),
     )
 
-    conn.execute(
-        text(
-            "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles, updated_by, updated_at)"
-            " VALUES (:u, :dn, '', :dt, :rs, :by, :now)"
-            " ON CONFLICT (username) DO UPDATE SET"
-            " display_name = :dn, unit_tag = '', dept_tag = :dt,"
-            " roles = :rs, updated_by = :by, updated_at = :now"
-        ),
-        {
-            "u": username,
-            "dn": display_name,
-            "dt": dept_tag,
-            "rs": json.dumps(eff_roles, ensure_ascii=False),
-            "by": actor,
-            "now": now_iso,
-        },
-    )
+    if company_readonly_view is None:
+        conn.execute(
+            text(
+                "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles,"
+                " company_readonly_view, updated_by, updated_at)"
+                " VALUES (:u, :dn, '', :dt, :rs, FALSE, :by, :now)"
+                " ON CONFLICT (username) DO UPDATE SET"
+                " display_name = :dn, unit_tag = '', dept_tag = :dt,"
+                " roles = :rs, updated_by = :by, updated_at = :now"
+            ),
+            {
+                "u": username,
+                "dn": display_name,
+                "dt": dept_tag,
+                "rs": json.dumps(eff_roles, ensure_ascii=False),
+                "by": actor,
+                "now": now_iso,
+            },
+        )
+    else:
+        conn.execute(
+            text(
+                "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles,"
+                " company_readonly_view, updated_by, updated_at)"
+                " VALUES (:u, :dn, '', :dt, :rs, :crv, :by, :now)"
+                " ON CONFLICT (username) DO UPDATE SET"
+                " display_name = :dn, unit_tag = '', dept_tag = :dt,"
+                " roles = :rs, company_readonly_view = :crv,"
+                " updated_by = :by, updated_at = :now"
+            ),
+            {
+                "u": username,
+                "dn": display_name,
+                "dt": dept_tag,
+                "rs": json.dumps(eff_roles, ensure_ascii=False),
+                "crv": bool(company_readonly_view),
+                "by": actor,
+                "now": now_iso,
+            },
+        )
 
     created_dept = False
     did: int | None = None
@@ -1078,11 +1137,13 @@ def _org_map():
     inspectors = sorted({r.username for r in proles if r.role == "inspector"})
     sup_admins = sorted({r.username for r in proles if r.role == "sup_admin"})
     qc_policy = _get_qc_policy()
+    mreport_policy = _get_mreport_policy()
     return {
         "departments": list(by_dept.values()),
         "inspectors": inspectors,
         "sup_admins": sup_admins,
         "qc_policy": qc_policy,
+        "mreport_policy": mreport_policy,
         "unassigned_dept_label": UNASSIGNED_DEPT_LABEL,
         "product_name": PRODUCT_NAME,
     }
@@ -1493,6 +1554,7 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
             "roles_zh": format_member_roles_zh(role_codes),
             "leader_dept_ids": ldr_ids,
             "leader_dept_names": ldr_names,
+            "company_readonly_view": bool(sm.get("company_readonly_view", False)),
             "configured": configured,
             "dept_path": dept_tag or ref_dept,
             "dept_paths": [dept_tag] if dept_tag else ([ref_dept] if ref_dept else []),
@@ -1602,6 +1664,18 @@ async def admin_upsert_member(username: str, request: Request):
                 except (TypeError, ValueError):
                     return JSONResponse({"error": "leader_dept_ids 包含无效部门 ID"}, status_code=400)
 
+    crv_arg: bool | None = None
+    if "company_readonly_view" in body:
+        raw_crv = body.get("company_readonly_view")
+        if isinstance(raw_crv, bool):
+            crv_arg = raw_crv
+        elif raw_crv in (0, 1, "0", "1", "true", "false", "True", "False"):
+            crv_arg = _coerce_bool_col(raw_crv)
+        elif raw_crv is None:
+            crv_arg = False
+        else:
+            return JSONResponse({"error": "company_readonly_view 须为布尔值"}, status_code=400)
+
     pdir = _platform_directory() or {}
     iu = next((u for u in (pdir.get("users") or []) if u.get("username") == target_u), None) or {}
     display_name = str(body.get("display_name") or iu.get("real_name") or target_u).strip()
@@ -1623,6 +1697,7 @@ async def admin_upsert_member(username: str, request: Request):
                 actor_is_platform_admin=is_plat_adm,
                 now_iso=now_iso,
                 leader_dept_ids=leader_dept_ids,
+                company_readonly_view=crv_arg,
             )
             ldr_rows = conn.execute(
                 text(
@@ -1633,6 +1708,12 @@ async def admin_upsert_member(username: str, request: Request):
                 ),
                 {"u": target_u},
             ).all()
+            eff_crv = _coerce_bool_col(
+                conn.execute(
+                    text("SELECT company_readonly_view FROM sup_members WHERE username = :u"),
+                    {"u": target_u},
+                ).scalar()
+            )
     except PermissionError as exc:
         return JSONResponse({"error": str(exc)}, status_code=403)
 
@@ -1649,6 +1730,7 @@ async def admin_upsert_member(username: str, request: Request):
             "roles_zh": format_member_roles_zh(roles),
             "leader_dept_ids": [int(r.id) for r in ldr_rows],
             "leader_dept_names": [str(r.name) for r in ldr_rows],
+            "company_readonly_view": eff_crv,
         },
     }
 
@@ -2467,3 +2549,94 @@ def admin_put_dept_aliases(request: Request, body: dict):
             )
         payload = _build_dept_aliases_payload(conn)
     return {"ok": True, **payload}
+
+
+def _get_mreport_policy(*, conn=None) -> dict:
+    """读取周月报部门主任签发开关策略（默认 false 保持既有部门管理员直接上报兼容）。"""
+
+    def _read_on(c) -> bool:
+        insp = sa.inspect(c)
+        if not insp.has_table("sup_settings"):
+            return False
+        raw = c.execute(
+            text(
+                "SELECT value FROM sup_settings"
+                " WHERE key = 'mreport_require_head_signoff' LIMIT 1"
+            )
+        ).scalar()
+        return _coerce_bool_col(raw)
+
+    try:
+        flag = _read_on(conn) if conn is not None else False
+        if conn is None:
+            with engine.connect() as c_new:
+                flag = _read_on(c_new)
+    except Exception as exc:
+        _fail_loud_auth_db("读取周月报签发策略", exc)
+    return {"require_head_signoff": bool(flag)}
+
+
+def admin_get_mreport_policy(request: Request):
+    """查询周月报部门主任签发开关策略（GET /api/admin/org/mreport-policy）。"""
+    _, err = _require_admin(request)
+    if err:
+        return err
+    pol = _get_mreport_policy()
+    return {"ok": True, **pol, "mreport_policy": pol}
+
+
+async def admin_put_mreport_policy(request: Request, body: dict | None = None):
+    """保存周月报部门主任签发开关策略（PUT /api/admin/org/mreport-policy）。"""
+    _, br_err = _require_browser(request)
+    if br_err:
+        return br_err
+    actor, err = _require_admin(request)
+    if err:
+        return err
+    if body is None:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体必须为 JSON 对象"}, status_code=400)
+
+    key_name = (
+        "require_head_signoff"
+        if "require_head_signoff" in body
+        else ("mreport_require_head_signoff" if "mreport_require_head_signoff" in body else "")
+    )
+    if not key_name:
+        return JSONResponse({"error": "缺少 require_head_signoff 布尔参数"}, status_code=400)
+    raw_val = body.get(key_name)
+    if isinstance(raw_val, bool):
+        flag = raw_val
+    elif raw_val in (0, 1, "0", "1", "true", "false", "True", "False"):
+        flag = _coerce_bool_col(raw_val)
+    else:
+        return JSONResponse({"error": "require_head_signoff 必须为布尔值"}, status_code=400)
+
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        if not sa.inspect(conn).has_table("sup_settings"):
+            conn.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS sup_settings ("
+                    " key TEXT PRIMARY KEY,"
+                    " value TEXT NOT NULL DEFAULT '',"
+                    " updated_by TEXT,"
+                    " updated_at TEXT"
+                    ")"
+                )
+            )
+        conn.execute(
+            text(
+                "INSERT INTO sup_settings (key, value, updated_by, updated_at)"
+                " VALUES ('mreport_require_head_signoff', :v, :u, :now)"
+                " ON CONFLICT (key) DO UPDATE SET"
+                " value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = :now"
+            ),
+            {"v": "true" if flag else "false", "u": actor, "now": now_iso},
+        )
+    pol = {"require_head_signoff": flag}
+    return {"ok": True, **pol, "mreport_policy": pol}

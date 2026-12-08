@@ -4,14 +4,19 @@ import {
     Button,
     Combobox,
     EmptyState,
+    Field,
     greetingNow,
     MetricStrip,
+    Modal,
     SearchInput,
     Segmented,
     StatusDot,
     TableSkeleton,
     Tag,
+    Textarea,
+    useToast,
 } from '@dsh-web/ui';
+import { supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
 import {
@@ -24,6 +29,205 @@ import {
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { TodoGroup } from './TodoGroup.jsx';
+
+function normalizeInputTaskUpdates(rawList) {
+    let arr = rawList;
+    if (typeof arr === 'string') {
+        try {
+            arr = JSON.parse(arr);
+        } catch {
+            arr = [];
+        }
+    }
+    if (!Array.isArray(arr)) return [];
+    return arr.map((u) => ({
+        ...u,
+        progress_note: String(u?.progress_note ?? u?.note ?? u?.col5 ?? ''),
+    }));
+}
+
+export function MReportInputFillModal({ todo, onClose }) {
+    const { me, reload } = useSupData();
+    const toast = useToast();
+    const [inputTaskUpdates, setInputTaskUpdates] = useState([]);
+    const [inputNextPlan, setInputNextPlan] = useState('');
+    const [inputSubmitBusy, setInputSubmitBusy] = useState(false);
+
+    useEffect(() => {
+        if (!todo) {
+            setInputTaskUpdates([]);
+            setInputNextPlan('');
+            return undefined;
+        }
+        let cancelled = false;
+        const initialTasks = normalizeInputTaskUpdates(todo.task_updates);
+        setInputTaskUpdates(initialTasks);
+        setInputNextPlan(String(todo.next_plan_note || ''));
+
+        if (initialTasks.length === 0 && todo.mreport_id) {
+            (async () => {
+                try {
+                    const res = await supApi(`/mreports/${todo.mreport_id}/inputs`);
+                    if (cancelled) return;
+                    const list = res?.inputs || res?.items || [];
+                    const matched = list.find(
+                        (inp) =>
+                            (todo.input_id && Number(inp.id) === Number(todo.input_id)) ||
+                            (me?.username && inp.assignee === me.username),
+                    );
+                    if (matched) {
+                        const hydratedTasks = normalizeInputTaskUpdates(matched.task_updates);
+                        if (hydratedTasks.length > 0) {
+                            setInputTaskUpdates((prev) => (prev.length === 0 ? hydratedTasks : prev));
+                        }
+                        if (matched.next_plan_note) {
+                            setInputNextPlan((prev) => prev || String(matched.next_plan_note));
+                        }
+                    }
+                } catch {
+                    // 使用待办摘要内已携带的初始字段继续填报
+                }
+            })();
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, [todo, me?.username]);
+
+    const handleClose = () => {
+        if (inputSubmitBusy) return;
+        onClose?.();
+    };
+
+    const handleSubmit = async () => {
+        if (!todo?.mreport_id) return;
+        setInputSubmitBusy(true);
+        try {
+            await supApi(`/mreports/${todo.mreport_id}/inputs/submit`, {
+                method: 'POST',
+                body: {
+                    input_id: todo.input_id,
+                    task_updates: inputTaskUpdates.map((u) => ({
+                        ...u,
+                        progress_note: String(u.progress_note || '').trim(),
+                    })),
+                    next_plan_note: inputNextPlan.trim(),
+                },
+            });
+            toast?.('已回传部门周月报素材');
+            onClose?.();
+            await reload?.();
+        } catch (err) {
+            toast?.(err.message || '回传周月报素材失败', 'danger');
+        } finally {
+            setInputSubmitBusy(false);
+        }
+    };
+
+    return (
+        <Modal
+            open={Boolean(todo)}
+            onClose={handleClose}
+            size="m"
+            title={todo?.title || '提报本期周月报进展与下期计划素材'}
+            testId="sup-mr-input-fill-modal"
+            footer={
+                <>
+                    <Button variant="ghost" disabled={inputSubmitBusy} onClick={handleClose}>
+                        取消
+                    </Button>
+                    <Button
+                        variant="primary"
+                        icon="check"
+                        busy={inputSubmitBusy}
+                        onClick={handleSubmit}
+                        data-testid="sup-mr-input-submit-btn"
+                    >
+                        回传素材
+                    </Button>
+                </>
+            }
+        >
+            {todo ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                        {todo.dept_name ? (
+                            <span className="sup-meta-seg">
+                                <Tag tone="brand">{todo.dept_name}</Tag>
+                            </span>
+                        ) : null}
+                        {todo.period || todo.month ? (
+                            <span className="sup-meta-seg q-mono">{`${todo.period || todo.month} 期`}</span>
+                        ) : null}
+                        <span className="sup-meta-seg">
+                            回传后将供本部门综合员一键采纳入稿并参与报告初稿提炼
+                        </span>
+                    </div>
+
+                    {inputTaskUpdates.length > 0 ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div className="q-section-title">本周期我承办的关联重点工作进展</div>
+                            {inputTaskUpdates.map((u, idx) => {
+                                const codeText = displayCode(u);
+                                const isCoop = u.kind === 'coop';
+                                return (
+                                    <div
+                                        key={u.task_id || u._code || idx}
+                                        className="sup-input-card"
+                                        data-testid={`sup-mr-input-card-${u.task_id || idx}`}
+                                    >
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: 8,
+                                                flexWrap: 'wrap',
+                                            }}
+                                        >
+                                            <Tag tone={isCoop ? undefined : 'brand'}>{isCoop ? '配合' : '主办'}</Tag>
+                                            {codeText ? <span className="q-mono q-subtle">{codeText}</span> : null}
+                                            <span className="q-cell-title" style={{ flex: '1 1 200px' }}>
+                                                {u.title || u.col3 || '关联督办工作'}
+                                            </span>
+                                        </div>
+                                        <Textarea
+                                            rows={2}
+                                            value={u.progress_note || ''}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setInputTaskUpdates((prev) =>
+                                                    prev.map((row, rIdx) =>
+                                                        rIdx === idx ? { ...row, progress_note: val } : row,
+                                                    ),
+                                                );
+                                            }}
+                                            placeholder="请填写本周期实际进展、完成节点或协同支撑成效…"
+                                            data-testid={`sup-mr-input-task-${u.task_id || idx}`}
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <div className="q-subtle">
+                            当前暂无绑定到您名下的在办督办支线，可直接填写下方下期工作计划与重点建议要点。
+                        </div>
+                    )}
+
+                    <Field label="下期工作计划与重点建议要点">
+                        <Textarea
+                            rows={3}
+                            value={inputNextPlan}
+                            onChange={(e) => setInputNextPlan(e.target.value)}
+                            placeholder="请分条填写下期工作计划要点、本期亮点成效或需部门协调解决的问题…"
+                            data-testid="sup-mr-input-next-plan"
+                        />
+                    </Field>
+                </div>
+            ) : null}
+        </Modal>
+    );
+}
 
 export function TodoView({ onNavigateMReport }) {
     const {
@@ -39,6 +243,7 @@ export function TodoView({ onNavigateMReport }) {
         ackCoopBranch,
         openTask,
         openMReportEditor,
+        openMReportInput,
         setJumpMReportId,
     } = useSupData();
     const today = todayIsoCn();
@@ -63,11 +268,11 @@ export function TodoView({ onNavigateMReport }) {
                 const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) continue;
             }
-            if (td.kind && td.kind.endsWith('_approve')) {
+            if ((td.kind && td.kind.endsWith('_approve')) || td.kind === 'mreport_signoff') {
                 decide.push(td);
             } else if (td.kind === 'directive') {
                 ack.push(td);
-            } else if (td.kind === 'report_fill') {
+            } else if (td.kind === 'report_fill' || td.kind === 'mreport_input') {
                 periodFill.push(td);
             } else {
                 planOrOther.push(td);
@@ -157,13 +362,17 @@ export function TodoView({ onNavigateMReport }) {
     }, [myLedgerList, ledgerStageFilter, ledgerKindFilter, ledgerCatFilter, kw, windowMode, finishFrom, finishTo, today]);
 
     const handleItemClick = (item) => {
-        if (item.kind === 'mr_urge' && item.mreport_id) {
+        if ((item.kind === 'mr_urge' || item.kind === 'mreport_signoff') && item.mreport_id) {
             if (openMReportEditor) {
                 openMReportEditor(item.mreport_id);
             } else {
                 setJumpMReportId(item.mreport_id);
                 onNavigateMReport?.();
             }
+            return;
+        }
+        if (item.kind === 'mreport_input' && item.mreport_id) {
+            openMReportInput?.(item);
             return;
         }
         if (item.task_id) {
@@ -197,7 +406,7 @@ export function TodoView({ onNavigateMReport }) {
         return <TableSkeleton rows={5} />;
     }
 
-    const renderLedgerEntryRow = ({ task: t, branch: b }) => {
+    const renderLedgerEntryRow = ({ task: t, branch: b }, idx = 0) => {
         const shown = displayCode(t);
         const deptLabel = b ? deptNames?.[b.dept_id] || '' : '';
         const dl = b?.deadline || t.deadline || '';
@@ -210,7 +419,8 @@ export function TodoView({ onNavigateMReport }) {
         return (
             <div
                 key={`ledger-${t.id}`}
-                className="sup-todo-row"
+                className="sup-todo-row sup-stagger-item"
+                style={{ '--sup-i': idx }}
                 role="button"
                 tabIndex={0}
                 data-testid={`sup-undertaken-row-${t.id}`}
@@ -315,7 +525,7 @@ export function TodoView({ onNavigateMReport }) {
                     value={kw}
                     onChange={setKw}
                     placeholder="搜索事项内容…"
-                    style={{ width: 260 }}
+                    className="sup-search"
                     data-testid="sup-todo-search"
                 />
             </div>
@@ -449,7 +659,7 @@ export function TodoView({ onNavigateMReport }) {
                         />
                     ) : (
                         <div className="sup-todo-list">
-                            {filteredLedger.map((entry) => renderLedgerEntryRow(entry))}
+                            {filteredLedger.map((entry, idx) => renderLedgerEntryRow(entry, idx))}
                         </div>
                     )}
                 </section>

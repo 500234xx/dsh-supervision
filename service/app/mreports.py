@@ -1,10 +1,13 @@
 """督办 2.5 双周期（月报+周报）自动幂等就绪、1:1 国企公文四章正文与标准五列合并附表协同工具。"""
 
+import asyncio
+import base64
 import calendar as _cal
 import datetime
 import json
 import os
 import re
+import urllib.parse
 
 import sqlalchemy as sa
 from fastapi import Request
@@ -25,16 +28,54 @@ from app.auth_org import (
     _require_inspector_or_admin,
     _require_user,
     _user_member_depts,
+    get_org_name,
 )
 from app.db import (
+    CN_TZ,
     _jload_dict,
     _jload_list,
     _now_iso,
+    _safe_date,
     engine,
     format_display_code,
     today_cn,
 )
+from app.doc_extract import sanitize_filename
+from app.llm import LLMServiceError, call_gateway_json
+from app.mreport_docx_tpl import (
+    decode_markers,
+    normalise_markers,
+    normalize_task_match_key,
+    parse_docx_template_llm,
+    parse_docx_template_rules,
+    parse_filled_department_docx,
+    render_mreport_with_docx_template,
+)
+from app.mreport_merge import (
+    build_all_words_zip_bytes,
+    build_baseline_master_sections,
+    build_merged_workbook_bytes,
+    build_period_fulfillment_check,
+    build_period_merge_preview,
+    compute_mreport_fill_counts,
+    create_issue_snapshot,
+    ensure_v32_mreport_schema,
+    execute_period_merge,
+    extract_issue_merge_meta,
+    get_snapshot_record,
+    list_issue_snapshots,
+    resolve_effective_stats_window,
+    rollback_issue_snapshot,
+    sync_report_progress_to_ledger,
+)
 from app.tasks_flow import get_dept_short_map, shorten_dept_name
+from app.xexport import (
+    MASTER_MREPORT_SECTION_TITLES,
+    clean_chapter_title,
+    export_master_mreport_docx,
+    export_mreport_docx,
+    normalize_master_sections,
+)
 
 _OFFICIAL_5COL_HEADERS = [
     "Ⅰ级分类",
@@ -206,20 +247,43 @@ def _default_tpl_for_period_type(period_type: str) -> dict:
     )
 
 
-def _mr_template_cfg(
+def _mr_template_record(
     conn, template_id: int | None, period_type: str = "monthly"
 ) -> dict:
+    """读取模板配置、Word 母版 Base64 及识别锚点（兼容未跑 0031 迁移的轻量测试表）。"""
     fallback = _default_tpl_for_period_type(period_type)
-    if template_id and sa.inspect(conn).has_table("sup_mreport_templates"):
+    insp = sa.inspect(conn)
+    if template_id and insp.has_table("sup_mreport_templates"):
         row = conn.execute(
-            text("SELECT config FROM sup_mreport_templates WHERE id = :i"),
+            text("SELECT * FROM sup_mreport_templates WHERE id = :i"),
             {"i": template_id},
         ).mappings().first()
         if row:
-            loaded = _jload_dict(row["config"])
-            if loaded:
-                return loaded
-    return fallback
+            loaded = _jload_dict(row.get("config")) or fallback
+            raw_markers = row.get("markers")
+            markers = (
+                decode_markers(raw_markers)
+                if raw_markers
+                else decode_markers(loaded.get("markers"))
+            )
+            return {
+                "config": loaded,
+                "docx_filename": str(row.get("docx_filename") or ""),
+                "docx_data": str(row.get("docx_data") or ""),
+                "markers": markers,
+            }
+    return {
+        "config": fallback,
+        "docx_filename": "",
+        "docx_data": "",
+        "markers": normalise_markers(None),
+    }
+
+
+def _mr_template_cfg(
+    conn, template_id: int | None, period_type: str = "monthly"
+) -> dict:
+    return _mr_template_record(conn, template_id, period_type=period_type)["config"]
 
 
 def _ensure_default_templates_in_tx(conn) -> None:
@@ -318,15 +382,22 @@ def get_dept_mreport_branches(
     month: str = "",
     *,
     period_type: str | None = None,
+    stats_from: str = "",
+    stats_to: str = "",
 ) -> list[dict]:
-    """按固定任务编号（code）拉取本部门全部主办与配合支线（含未纳入驾驶舱统计的一般任务，兼容月报与周报窗口）。"""
+    """按固定任务编号（code）拉取本部门全部主办与配合支线（兼容月报、周报与自定义例会实绩统计窗口，配合支线优先读取 coop_note）。"""
     pt = normalize_period_type(period_type, month)
     meta = format_period_meta(pt, month) if month else None
+    insp = sa.inspect(conn)
+    td_cols = {c["name"] for c in insp.get_columns("sup_task_depts")} if insp.has_table("sup_task_depts") else set()
+    coop_sel = ", d.coop_note AS line_coop_note" if "coop_note" in td_cols else ""
+    exec_sel = ", d.executor AS line_executor" if "executor" in td_cols else ""
 
     sql = (
         "SELECT d.kind AS line_kind, d.line_status, d.standard AS line_standard,"
         " d.deadline AS line_deadline, d.progress_pct AS line_pct,"
-        " d.progress_note AS line_note, d.report_status AS line_rep_status,"
+        " d.progress_note AS line_note, d.report_status AS line_rep_status"
+        f"{coop_sel}{exec_sel},"
         " t.*, c.name AS category_name, c.code AS category_code, c.config AS category_config"
         " FROM sup_task_depts d"
         " JOIN sup_tasks t ON t.id = d.task_id"
@@ -334,7 +405,22 @@ def get_dept_mreport_branches(
         " WHERE d.dept_id = :d"
     )
     params: dict = {"d": dept_id}
-    if month and pt == "weekly" and meta and meta["start_date"]:
+    custom_win = resolve_effective_stats_window(stats_from, stats_to, meta)
+    if custom_win is not None:
+        eff_sd, eff_ed = custom_win
+        sql += (
+            " AND ((COALESCE(t.assign_date, '') = '' OR SUBSTR(t.assign_date, 1, 10) <= :ed)"
+            "  AND (t.stage != 'archived'"
+            "   OR SUBSTR(COALESCE(t.archived_at, ''), 1, 10) BETWEEN :sd AND :ed"
+            "   OR EXISTS ("
+            "     SELECT 1 FROM sup_reports r WHERE r.task_id = t.id AND r.dept_id = :d"
+            "     AND r.status != 'voided'"
+            "     AND SUBSTR(COALESCE(r.submitted_at, ''), 1, 10) BETWEEN :sd AND :ed"
+            "   )))"
+        )
+        params["sd"] = eff_sd
+        params["ed"] = eff_ed
+    elif month and pt == "weekly" and meta and meta["start_date"]:
         sql += (
             " AND (t.stage != 'archived'"
             "  OR SUBSTR(COALESCE(t.archived_at, ''), 1, 10) BETWEEN :sd AND :ed"
@@ -362,7 +448,7 @@ def get_dept_mreport_branches(
 
     rows = conn.execute(text(sql), params).mappings().all()
     resp_dept_names: dict[int, list[str]] = {}
-    if sa.inspect(conn).has_table("departments"):
+    if insp.has_table("departments"):
         for rr in conn.execute(
             text(
                 "SELECT l.task_id, dp.name FROM sup_task_depts l"
@@ -383,11 +469,15 @@ def get_dept_mreport_branches(
             ),
             {"t": r["id"], "d": dept_id},
         ).mappings().first()
-        note = (
-            (latest_rep["progress_note"] if latest_rep else "")
-            or r["line_note"]
-            or ""
-        )
+        coop_note_txt = str(r.get("line_coop_note") or "").strip()
+        if r["line_kind"] == "coop" and coop_note_txt:
+            note = coop_note_txt
+        else:
+            note = (
+                (latest_rep["progress_note"] if latest_rep else "")
+                or r["line_note"]
+                or ""
+            )
         pct = (
             latest_rep["progress_pct"]
             if latest_rep and latest_rep["progress_pct"] is not None
@@ -430,6 +520,8 @@ def get_dept_mreport_branches(
                 "group_kind": group_kind,
                 "line_kind": r["line_kind"],
                 "line_status": r["line_status"],
+                "executor": str(r.get("line_executor") or "").strip(),
+                "coop_note": coop_note_txt,
                 "resp_dept_label": "、".join(resp_full_list),
                 "resp_short_label": "、".join(resp_short_list),
                 "deadline": r["line_deadline"] or r.get("deadline") or "",
@@ -451,10 +543,15 @@ def _mr_fill_tables(
     prev_tables: list | None = None,
     *,
     period_type: str | None = None,
+    preserve_empty_saved: bool = False,
+    stats_from: str = "",
+    stats_to: str = "",
 ) -> list[dict]:
     """按唯一不可变 _code 生成官方五列合并附表（彻底去掉裸露的「任务编号」列，保留已保存行内编辑）。"""
     pt = normalize_period_type(period_type, month)
-    branches = get_dept_mreport_branches(conn, dept_id, month, period_type=pt)
+    branches = get_dept_mreport_branches(
+        conn, dept_id, month, period_type=pt, stats_from=stats_from, stats_to=stats_to
+    )
     short_map = get_dept_short_map(conn=conn)
 
     prev_rows_by_code: dict[tuple[str, str], dict] = {}
@@ -549,43 +646,51 @@ def _mr_fill_tables(
                 or default_col4
             )
 
+            has_saved_col5_key = bool(
+                saved_row
+                and any(k in saved_row for k in ("col5", "工作进展", "配合进展"))
+            )
             saved_prog = str(
                 saved_row.get("col5")
                 or saved_row.get("工作进展")
                 or saved_row.get("配合进展")
                 or ""
             ).strip()
-            prog_txt = saved_prog or b["progress_note"]
-            if not saved_prog:
-                if (
-                    b["progress_pct"] is not None
-                    and prog_txt
-                    and f"{int(b['progress_pct'])}%" not in prog_txt
-                ):
-                    prog_txt = f"{prog_txt}（{int(b['progress_pct'])}%）"
-                elif b["progress_pct"] is not None and not prog_txt:
-                    prog_txt = f"形象进度 {int(b['progress_pct'])}%"
-            col5 = prog_txt
+            if preserve_empty_saved and has_saved_col5_key and not saved_prog:
+                col5 = ""
+            else:
+                prog_txt = saved_prog or b["progress_note"]
+                if not saved_prog:
+                    if (
+                        b["progress_pct"] is not None
+                        and prog_txt
+                        and f"{int(b['progress_pct'])}%" not in prog_txt
+                    ):
+                        prog_txt = f"{prog_txt}（{int(b['progress_pct'])}%）"
+                    elif b["progress_pct"] is not None and not prog_txt:
+                        prog_txt = f"形象进度 {int(b['progress_pct'])}%"
+                col5 = prog_txt
 
-            rows.append(
-                {
-                    "_code": b["code"],
-                    "display_code": b["display_code"],
-                    "task_id": b["task_id"],
-                    "group_kind": b["group_kind"],
-                    "status_label": b["status_label"],
-                    "col1": col1,
-                    "col2": col2,
-                    "col3": col3,
-                    "col4": col4,
-                    "col5": col5,
-                    "Ⅰ级分类": col1,
-                    "Ⅱ级分类": col2,
-                    "任务内容": col3,
-                    "牵头部门（中心）": col4,
-                    "工作进展": col5,
-                }
-            )
+            row_item = {
+                "_code": b["code"],
+                "display_code": b["display_code"],
+                "task_id": b["task_id"],
+                "group_kind": b["group_kind"],
+                "status_label": b["status_label"],
+                "col1": col1,
+                "col2": col2,
+                "col3": col3,
+                "col4": col4,
+                "col5": col5,
+                "Ⅰ级分类": col1,
+                "Ⅱ级分类": col2,
+                "任务内容": col3,
+                "牵头部门（中心）": col4,
+                "工作进展": col5,
+            }
+            if "sync_pct" in saved_row and saved_row["sync_pct"] is not None:
+                row_item["sync_pct"] = saved_row["sync_pct"]
+            rows.append(row_item)
 
         out.append(
             {
@@ -616,14 +721,22 @@ def _fmt_status_breakdown(items: list[dict]) -> str:
 
 
 def _mr_stats_sentence(
-    conn, dept_id: int, month: str, *, period_type: str | None = None
+    conn,
+    dept_id: int,
+    month: str,
+    *,
+    period_type: str | None = None,
+    stats_from: str = "",
+    stats_to: str = "",
 ) -> str:
     """平台直算第一章统计导语：
     - 若本部门本期关联任务数为 0，严格返回空串 ""（严禁输出 0 项冗余导语或占位符）；
     - 对有任务部门，贴合国企公文真实口径分条统计会议/临时部署与年度重点工作（及配合事项），末句落（详见附表）。
     """
     pt = normalize_period_type(period_type, month)
-    branches = get_dept_mreport_branches(conn, dept_id, month, period_type=pt)
+    branches = get_dept_mreport_branches(
+        conn, dept_id, month, period_type=pt, stats_from=stats_from, stats_to=stats_to
+    )
     if not branches:
         return ""
 
@@ -741,7 +854,11 @@ def ensure_period_mreports(
     if existing_issue:
         issue_id = int(existing_issue["id"])
         eff_tpl_id = existing_issue.get("template_id") or tpl_id
+        iss_sf = str(existing_issue.get("stats_from") or "")
+        iss_st = str(existing_issue.get("stats_to") or "")
     else:
+        iss_sf = ""
+        iss_st = ""
         ins_cols = ["month"]
         ins_params: dict = {"month": norm_key}
         if "period_type" in iss_cols:
@@ -769,7 +886,9 @@ def ensure_period_mreports(
         )
         eff_tpl_id = tpl_id
 
-    cfg = _mr_template_cfg(conn, eff_tpl_id, period_type=pt)
+    tpl_rec = _mr_template_record(conn, eff_tpl_id, period_type=pt)
+    cfg = tpl_rec["config"]
+    tpl_sec_bodies = (tpl_rec.get("markers") or {}).get("section_bodies") or cfg.get("section_bodies") or {}
     dept_cols = {c["name"] for c in insp.get_columns("departments")}
     order_sql = "ORDER BY sort_no, id" if "sort_no" in dept_cols else "ORDER BY id"
     depts = conn.execute(
@@ -792,15 +911,43 @@ def ensure_period_mreports(
         if d["id"] in have_depts:
             continue
         tables = _mr_fill_tables(
-            conn, cfg, d["id"], norm_key, d["name"], period_type=pt
+            conn,
+            cfg,
+            d["id"],
+            norm_key,
+            d["name"],
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
         )
         sections = {s: "" for s in secs_list}
-        stats = _mr_stats_sentence(conn, d["id"], norm_key, period_type=pt)
+        if isinstance(tpl_sec_bodies, dict) and tpl_sec_bodies:
+            for s_idx, s_name in enumerate(secs_list):
+                if s_idx == 0:
+                    continue
+                seed_txt = str(tpl_sec_bodies.get(s_name) or "").strip()
+                if not seed_txt:
+                    s_bare = clean_chapter_title(s_name)
+                    for bk, bv in tpl_sec_bodies.items():
+                        if clean_chapter_title(bk) == s_bare and str(bv or "").strip():
+                            seed_txt = str(bv).strip()
+                            break
+                if seed_txt:
+                    sections[s_name] = seed_txt
+        stats = _mr_stats_sentence(
+            conn, d["id"], norm_key, period_type=pt, stats_from=iss_sf, stats_to=iss_st
+        )
         if secs_list and stats:
             sections[secs_list[0]] = stats
 
         m_ins_cols = ["issue_id", "dept_id", "status"]
         m_params: dict = {"issue_id": issue_id, "dept_id": d["id"], "status": "draft"}
+        if "month" in mr_cols:
+            m_ins_cols.append("month")
+            m_params["month"] = norm_key
+        if "period_type" in mr_cols:
+            m_ins_cols.append("period_type")
+            m_params["period_type"] = pt
         if "sections" in mr_cols:
             m_ins_cols.append("sections")
             m_params["sections"] = json.dumps(sections, ensure_ascii=False)
@@ -835,6 +982,96 @@ def _mr_editable(request: Request, mr) -> str | None:
     return None
 
 
+def _strip_data_url_b64(raw_b64: str) -> str:
+    txt = str(raw_b64 or "").strip()
+    if txt.startswith("data:") and ";base64," in txt:
+        txt = txt.split(";base64,", 1)[1].strip()
+    return txt
+
+
+def _decode_docx_b64(raw_b64: str) -> bytes:
+    clean_b64 = _strip_data_url_b64(raw_b64)
+    if not clean_b64:
+        raise ValueError("未提供 Word 文件内容")
+    try:
+        return base64.b64decode(clean_b64, validate=False)
+    except Exception as exc:
+        raise ValueError("Word 文件 Base64 编码格式非法") from exc
+
+
+async def _extract_uploaded_docx(
+    request: Request,
+) -> tuple[str, bytes, dict, JSONResponse | None]:
+    """统一支持 multipart/form-data 上传文件与 JSON {file_name, file_data} Base64 上传。"""
+    ctype = str((getattr(request, "headers", None) or {}).get("content-type") or "").lower()
+    if "multipart/form-data" in ctype and hasattr(request, "form"):
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            return "", b"", {}, JSONResponse({"error": "请上传 .docx 文件"}, status_code=400)
+        fname = sanitize_filename(
+            getattr(upload, "filename", ""), fallback="uploaded.docx"
+        )
+        data = await upload.read()
+        raw_llm = str(form.get("use_llm") or "").strip().lower()
+        return fname, bytes(data or b""), {"use_llm": raw_llm in ("1", "true", "yes")}, None
+
+    try:
+        body = await request.json()
+    except Exception:
+        return "", b"", {}, JSONResponse({"error": "请求体须为合法 JSON 或 multipart 表单"}, status_code=400)
+    if not isinstance(body, dict):
+        return "", b"", {}, JSONResponse({"error": "请求体格式非法"}, status_code=400)
+
+    fname = sanitize_filename(
+        body.get("file_name") or body.get("filename"), fallback="uploaded.docx"
+    )
+    raw_b64 = str(body.get("file_data") or body.get("docx_data") or "").strip()
+    try:
+        data = _decode_docx_b64(raw_b64)
+    except ValueError as exc:
+        return "", b"", {}, JSONResponse({"error": str(exc)}, status_code=400)
+    return fname, data, {"use_llm": bool(body.get("use_llm", False))}, None
+
+
+async def sup_mreport_template_parse_docx(request: Request):
+    """解析公文 Word 母版（use_llm=False 走确定性规则嗅探；use_llm=True 走大模型原文逐字防幻觉识别，严守 Fail-Loud）。"""
+    _, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    _, err = _require_inspector_or_admin(request)
+    if err:
+        return err
+
+    fname, docx_bytes, opts, f_err = await _extract_uploaded_docx(request)
+    if f_err is not None:
+        return f_err
+
+    use_llm = bool(opts.get("use_llm"))
+    try:
+        parsed = (
+            parse_docx_template_llm(docx_bytes)
+            if use_llm
+            else parse_docx_template_rules(docx_bytes)
+        )
+    except LLMServiceError as exc:
+        return JSONResponse(
+            {"error": exc.message, "code": "llm_error"},
+            status_code=exc.status_code,
+        )
+    except ValueError as exc:
+        return JSONResponse(
+            {"error": str(exc), "code": "bad_template"},
+            status_code=422 if use_llm else 400,
+        )
+
+    return {
+        "ok": True,
+        "file_name": fname,
+        **parsed,
+    }
+
+
 def sup_mreport_templates(request: Request):
     _, err = _require_user(request)
     if err:
@@ -848,17 +1085,35 @@ def sup_mreport_templates(request: Request):
 
     items = []
     for r in rows:
+        row_dict = dict(r)
+        raw_docx_b64 = str(row_dict.pop("docx_data", None) or "").strip()
+        raw_docx_fn = str(row_dict.get("docx_filename") or "").strip()
+        docx_fn = (
+            sanitize_filename(raw_docx_fn, fallback="template.docx")
+            if raw_docx_fn
+            else ""
+        )
+        cfg = _jload_dict(row_dict.get("config"))
+        raw_markers = row_dict.get("markers")
+        markers = (
+            decode_markers(raw_markers)
+            if raw_markers
+            else (decode_markers(cfg.get("markers")) if cfg.get("markers") else normalise_markers(None))
+        )
         pt = str(
-            r.get("period_type")
-            or ("weekly" if "周报" in str(r.get("name") or "") else "monthly")
+            row_dict.get("period_type")
+            or ("weekly" if "周报" in str(row_dict.get("name") or "") else "monthly")
         )
         if want_pt in ("monthly", "weekly") and pt != want_pt:
             continue
         items.append(
             {
-                **dict(r),
+                **row_dict,
                 "period_type": pt,
-                "config": _jload_dict(r["config"]),
+                "config": cfg,
+                "has_docx": bool(raw_docx_b64),
+                "docx_filename": docx_fn if raw_docx_b64 else "",
+                "markers": markers,
             }
         )
     return {"templates": items}
@@ -883,37 +1138,106 @@ def _mr_cfg_err(cfg) -> str | None:
     return None
 
 
+def _prepare_template_docx_and_markers(body: dict) -> tuple[str | None, str | None, dict | None, str | None]:
+    """校验并归一化模板新建/编辑请求中的 docx_filename, docx_data, markers（含 sample_sections）。"""
+    docx_fn: str | None = None
+    docx_b64: str | None = None
+    markers_obj: dict | None = None
+
+    if "docx_data" in body:
+        raw_d = str(body.get("docx_data") or "").strip()
+        if raw_d == "":
+            docx_b64 = ""
+            docx_fn = ""
+        else:
+            clean_b64 = _strip_data_url_b64(raw_d)
+            try:
+                docx_bytes = _decode_docx_b64(clean_b64)
+                parsed = parse_docx_template_rules(docx_bytes)
+            except ValueError as exc:
+                return None, None, None, str(exc)
+            docx_b64 = clean_b64
+            docx_fn = sanitize_filename(
+                body.get("docx_filename"), fallback="template.docx"
+            )
+            if "markers" not in body or not body.get("markers"):
+                markers_obj = parsed["markers"]
+
+    if "docx_filename" in body and docx_b64 != "":
+        raw_fn_val = str(body.get("docx_filename") or "").strip()
+        fn_val = (
+            sanitize_filename(raw_fn_val, fallback="template.docx")
+            if raw_fn_val
+            else ""
+        )
+        if docx_fn is None:
+            docx_fn = fn_val
+
+    if "markers" in body and body.get("markers") is not None:
+        raw_m = body.get("markers")
+        if isinstance(raw_m, dict):
+            markers_obj = normalise_markers(raw_m)
+        elif isinstance(raw_m, str):
+            markers_obj = decode_markers(raw_m)
+        else:
+            return None, None, None, "markers 字段须为对象"
+
+    if "sample_sections" in body and body.get("sample_sections") is not None:
+        markers_obj = normalise_markers(markers_obj)
+        markers_obj["sample_sections"] = body["sample_sections"]
+
+    return docx_fn, docx_b64, markers_obj, None
+
+
 async def sup_mreport_template_create(request: Request):
     actor, err = _require_inspector_or_admin(request)
     if err:
         return err
     body = await request.json()
-    bad = _mr_cfg_err(body.get("config"))
+    cfg_in = dict(body.get("config") or {}) if isinstance(body.get("config"), dict) else body.get("config")
+    bad = _mr_cfg_err(cfg_in)
     if bad:
         return JSONResponse({"error": bad}, status_code=400)
     tname = str(body.get("name") or "").strip()
     if not tname:
         return JSONResponse({"error": "模板名称不能为空"}, status_code=400)
+    docx_fn, docx_b64, markers_obj, d_err = _prepare_template_docx_and_markers(body)
+    if d_err:
+        return JSONResponse({"error": d_err}, status_code=400)
+
     pt = normalize_period_type(body.get("period_type"))
+    if body.get("sample_sections") is not None and "sample_sections" not in cfg_in:
+        cfg_in["sample_sections"] = body["sample_sections"]
     with engine.begin() as conn:
         tpl_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_templates")}
+        if markers_obj is not None and "markers" not in tpl_cols:
+            cfg_in["markers"] = markers_obj
         cols = ["name", "config", "created_by", "created_at"]
         params: dict = {
             "name": tname,
-            "config": json.dumps(body["config"], ensure_ascii=False),
+            "config": json.dumps(cfg_in, ensure_ascii=False),
             "created_by": actor,
             "created_at": _now_iso(),
         }
         if "period_type" in tpl_cols:
             cols.append("period_type")
             params["period_type"] = pt
+        if docx_fn is not None and "docx_filename" in tpl_cols:
+            cols.append("docx_filename")
+            params["docx_filename"] = docx_fn or None
+        if docx_b64 is not None and "docx_data" in tpl_cols:
+            cols.append("docx_data")
+            params["docx_data"] = docx_b64 or None
+        if markers_obj is not None and "markers" in tpl_cols:
+            cols.append("markers")
+            params["markers"] = json.dumps(markers_obj, ensure_ascii=False)
         c_sql = ", ".join(cols)
         v_sql = ", ".join(f":{c}" for c in cols)
         tid = conn.execute(
             text(f"INSERT INTO sup_mreport_templates ({c_sql}) VALUES ({v_sql}) RETURNING id"),
             params,
         ).scalar()
-    return {"ok": True, "id": tid, "period_type": pt}
+    return {"ok": True, "id": tid, "period_type": pt, "has_docx": bool(docx_b64)}
 
 
 async def sup_mreport_template_update(template_id: int, request: Request):
@@ -921,6 +1245,10 @@ async def sup_mreport_template_update(template_id: int, request: Request):
     if err:
         return err
     body = await request.json()
+    docx_fn, docx_b64, markers_obj, d_err = _prepare_template_docx_and_markers(body)
+    if d_err:
+        return JSONResponse({"error": d_err}, status_code=400)
+
     sets, params = [], {"i": template_id}
     if "name" in body:
         tname = str(body.get("name") or "").strip()
@@ -928,20 +1256,36 @@ async def sup_mreport_template_update(template_id: int, request: Request):
             return JSONResponse({"error": "模板名称不能为空"}, status_code=400)
         sets.append("name = :n")
         params["n"] = tname
+    cfg_in = None
     if "config" in body:
-        bad = _mr_cfg_err(body.get("config"))
+        cfg_in = dict(body["config"]) if isinstance(body.get("config"), dict) else body.get("config")
+        bad = _mr_cfg_err(cfg_in)
         if bad:
             return JSONResponse({"error": bad}, status_code=400)
-        sets.append("config = :c")
-        params["c"] = json.dumps(body["config"], ensure_ascii=False)
+        if body.get("sample_sections") is not None and "sample_sections" not in cfg_in:
+            cfg_in["sample_sections"] = body["sample_sections"]
     if "enabled" in body:
         sets.append("enabled = :e")
         params["e"] = bool(body.get("enabled"))
     with engine.begin() as conn:
         tpl_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_templates")}
+        if cfg_in is not None:
+            if markers_obj is not None and "markers" not in tpl_cols:
+                cfg_in["markers"] = markers_obj
+            sets.append("config = :c")
+            params["c"] = json.dumps(cfg_in, ensure_ascii=False)
         if "period_type" in body and "period_type" in tpl_cols:
             sets.append("period_type = :pt")
             params["pt"] = normalize_period_type(body.get("period_type"))
+        if docx_fn is not None and "docx_filename" in tpl_cols:
+            sets.append("docx_filename = :dfn")
+            params["dfn"] = docx_fn or None
+        if docx_b64 is not None and "docx_data" in tpl_cols:
+            sets.append("docx_data = :dd")
+            params["dd"] = docx_b64 or None
+        if markers_obj is not None and "markers" in tpl_cols:
+            sets.append("markers = :mk")
+            params["mk"] = json.dumps(markers_obj, ensure_ascii=False)
         if not sets:
             return JSONResponse({"error": "无可更新字段"}, status_code=400)
         n = conn.execute(
@@ -989,6 +1333,154 @@ def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
     return see_all, my_depts
 
 
+def _check_company_readonly_view(conn, username: str) -> bool:
+    """仅从 sup_members.company_readonly_view 读取全公司只读监督视野开关（严禁读取 platform_roles.principal）。"""
+    un = str(username or "").strip()
+    if not un:
+        return False
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_members"):
+        return False
+    cols = {c["name"] for c in insp.get_columns("sup_members")}
+    if "company_readonly_view" not in cols:
+        return False
+    val = conn.execute(
+        text("SELECT company_readonly_view FROM sup_members WHERE username = :u LIMIT 1"),
+        {"u": un},
+    ).scalar()
+    if val is None or val is False:
+        return False
+    if isinstance(val, (int, float)):
+        return bool(val)
+    return str(val).strip().lower() in ("1", "true", "yes", "t", "on")
+
+
+def _get_require_head_signoff(conn) -> bool:
+    """读取周月报是否强制启用部门负责人审签关（sup_settings['mreport_require_head_signoff']，默认 false）。"""
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_settings"):
+        return False
+    cols = {c["name"] for c in insp.get_columns("sup_settings")}
+    if "key" in cols and "value" in cols:
+        raw = conn.execute(
+            text("SELECT value FROM sup_settings WHERE key = 'mreport_require_head_signoff' LIMIT 1")
+        ).scalar()
+    elif "k" in cols and "v" in cols:
+        raw = conn.execute(
+            text("SELECT v FROM sup_settings WHERE k = 'mreport_require_head_signoff' LIMIT 1")
+        ).scalar()
+    else:
+        return False
+    return str(raw or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _get_dept_role_flags(conn, dept_id: int, username: str) -> tuple[bool, bool]:
+    """查询用户在指定部门的 (is_head, is_admin) 角色布尔对。"""
+    un = str(username or "").strip()
+    if not un or not sa.inspect(conn).has_table("dept_roles"):
+        return False, False
+    roles = {
+        str(r)
+        for r in conn.execute(
+            text("SELECT role FROM dept_roles WHERE dept_id = :d AND username = :u"),
+            {"d": int(dept_id), "u": un},
+        )
+        .scalars()
+        .all()
+    }
+    return ("head" in roles), ("admin" in roles)
+
+
+def _is_dept_manager_or_inspector(
+    conn, dept_id: int, username: str, *, is_insp_or_sup: bool | None = None
+) -> bool:
+    insp_flag = (
+        is_insp_or_sup
+        if is_insp_or_sup is not None
+        else (_is_inspector(username) or _is_sup_admin(username) or _is_admin(username))
+    )
+    if insp_flag:
+        return True
+    is_head, is_adm = _get_dept_role_flags(conn, dept_id, username)
+    return is_head or is_adm
+
+
+def _can_edit_mreport_status(
+    conn, actor: str, mr, *, is_insp_or_sup: bool | None = None
+) -> tuple[bool, str | None]:
+    """校验当前报告状态是否允许 actor 编辑正文/附表：
+    - submitted / merged：一律锁定（409）；
+    - pending_head：仅本部门负责人（head）或督办专责/管理员可调整或签发，综合员/普通成员锁定（409）；
+    - draft / editing / rejected：可编辑。
+    """
+    st = str(mr.get("status") or "draft")
+    if st in ("submitted", "merged"):
+        return False, "已提交或已合并归档的报告不可直接修改（需专责退回后修改）"
+    if st == "pending_head":
+        insp_flag = (
+            is_insp_or_sup
+            if is_insp_or_sup is not None
+            else (_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+        )
+        is_head, _ = _get_dept_role_flags(conn, int(mr["dept_id"]), actor)
+        if not (is_head or insp_flag):
+            return False, "当前报告正待部门负责人审签，如需修改请先由部门负责人退回"
+    return True, None
+
+
+def _parse_deadline_dt(raw_deadline: str) -> datetime.datetime | None:
+    s = str(raw_deadline or "").strip()
+    if not s:
+        return None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        try:
+            d = datetime.date.fromisoformat(s)
+            return datetime.datetime(d.year, d.month, d.day, 18, 0, 0, tzinfo=CN_TZ)
+        except ValueError:
+            return None
+    try:
+        norm = s[:-1] + "+00:00" if s.endswith("Z") else s
+        dt = datetime.datetime.fromisoformat(norm)
+        return dt.astimezone(CN_TZ) if dt.tzinfo is not None else dt.replace(tzinfo=CN_TZ)
+    except ValueError:
+        return None
+
+
+def _compute_deadline_countdown(
+    submit_deadline: str, now_dt: datetime.datetime | None = None
+) -> tuple[float | None, bool]:
+    dt = _parse_deadline_dt(submit_deadline)
+    if dt is None:
+        return None, False
+    ref = now_dt or datetime.datetime.now(CN_TZ)
+    hours = round((dt - ref).total_seconds() / 3600.0, 1)
+    return hours, bool(hours < 0)
+
+
+def _build_unsubmitted_urge_text(
+    *,
+    period_label: str,
+    doc_title: str,
+    submit_deadline: str,
+    countdown_hours: float | None,
+    unsubmitted_names: list[str],
+) -> str:
+    if not unsubmitted_names:
+        return f"【督办通报】{period_label}《{doc_title}》全部应报部门（中心）均已按期提交完毕。"
+    dl_clause = ""
+    if submit_deadline and countdown_hours is not None:
+        if countdown_hours < 0:
+            dl_clause = f"（截止时间：{submit_deadline}，已逾时 {abs(countdown_hours):.1f} 小时）"
+        else:
+            dl_clause = f"（截止时间：{submit_deadline}，剩余 {countdown_hours:.1f} 小时）"
+    elif submit_deadline:
+        dl_clause = f"（截止时间：{submit_deadline}）"
+    return (
+        f"【督办通报提醒】截至目前，{period_label}《{doc_title}》尚有 {len(unsubmitted_names)} 个有重点工作任务的部门（中心）未完成报送"
+        f"{dl_clause}：{'、'.join(unsubmitted_names)}。请上述部门抓紧核实进展并完成线上审签提交。"
+    )
+
+
 def _mr_version_sets(
     conn,
     new_ver: int,
@@ -1032,15 +1524,63 @@ def sup_mreports_list(request: Request):
     if v_err or not norm_key:
         return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
 
+    q_sf = str(request.query_params.get("stats_from") or "").strip()
+    q_st = str(request.query_params.get("stats_to") or "").strip()
+    if q_sf and _safe_date(q_sf) is None:
+        return JSONResponse({"error": "stats_from 日期格式须为 YYYY-MM-DD"}, status_code=400)
+    if q_st and _safe_date(q_st) is None:
+        return JSONResponse({"error": "stats_to 日期格式须为 YYYY-MM-DD"}, status_code=400)
+    if q_sf and q_st and q_sf[:10] > q_st[:10]:
+        return JSONResponse({"error": "实绩统计起日不能晚于统计止日"}, status_code=400)
+
+    scope_q = str(request.query_params.get("scope") or "").strip().lower()
     meta = format_period_meta(pt, norm_key)
     see_all, my_depts = _mr_visible_scope(name)
+    edit_scope_depts = (
+        _my_dept_roles(name)
+        | _user_member_depts(name)
+        | _my_supervisor_depts(name)
+    )
+    is_insp_or_sup = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
 
     with engine.begin() as conn:
         ensure_period_mreports(conn, pt, norm_key, actor="system")
+        has_ro_company = _check_company_readonly_view(conn, name)
+        readonly_supervision = bool(has_ro_company and scope_q == "company" and not see_all)
+        eff_see_all = see_all or (has_ro_company and scope_q == "company")
+        req_signoff = _get_require_head_signoff(conn)
+
         insp = sa.inspect(conn)
         iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
         dept_cols = {c["name"] for c in insp.get_columns("departments")}
         sort_expr = "d.sort_no" if "sort_no" in dept_cols else "m.dept_id"
+
+        if "period_type" in iss_cols:
+            issue_row = conn.execute(
+                text("SELECT * FROM sup_mreport_issues WHERE period_type = :pt AND month = :m LIMIT 1"),
+                {"pt": pt, "m": norm_key},
+            ).mappings().first()
+        else:
+            issue_row = conn.execute(
+                text("SELECT * FROM sup_mreport_issues WHERE month = :m LIMIT 1"),
+                {"m": norm_key},
+            ).mappings().first()
+        issue_meta = extract_issue_merge_meta(issue_row)
+        eff_sf = q_sf[:10] if q_sf else issue_meta["stats_from"]
+        eff_st = q_st[:10] if q_st else issue_meta["stats_to"]
+        issue_meta_out = {
+            **issue_meta,
+            "stats_from": eff_sf,
+            "stats_to": eff_st,
+        }
+        countdown_hours, is_past_deadline = _compute_deadline_countdown(
+            issue_meta_out["submit_deadline"]
+        )
+
+        tpl_cfg = _mr_template_cfg(
+            conn, issue_row.get("template_id") if issue_row else None, period_type=pt
+        )
+        secs_order = tpl_cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
 
         pt_col = ", i.period_type" if "period_type" in iss_cols else ""
         sql = (
@@ -1060,15 +1600,55 @@ def sup_mreports_list(request: Request):
 
         items = []
         for r in rows:
-            if not (see_all or r["dept_id"] in my_depts):
+            if not (eff_see_all or r["dept_id"] in my_depts):
                 continue
             branches = get_dept_mreport_branches(
-                conn, r["dept_id"], norm_key, period_type=pt
+                conn,
+                r["dept_id"],
+                norm_key,
+                period_type=pt,
+                stats_from=eff_sf,
+                stats_to=eff_st,
             )
             resp_cnt = sum(1 for b in branches if b["line_kind"] == "resp")
             coop_cnt = sum(1 for b in branches if b["line_kind"] == "coop")
             task_cnt = resp_cnt + coop_cnt
             is_mine = bool(r["dept_id"] in my_depts)
+            can_edit_item = bool(
+                (is_insp_or_sup or (r["dept_id"] in edit_scope_depts))
+                and _can_edit_mreport_status(
+                    conn, name, r, is_insp_or_sup=is_insp_or_sup
+                )[0]
+            )
+
+            eff_tables = _jload_list(r.get("tables"))
+            eff_secs = _jload_dict(r.get("sections"))
+            if r["status"] not in ("submitted", "merged"):
+                eff_tables = _mr_fill_tables(
+                    conn,
+                    tpl_cfg,
+                    r["dept_id"],
+                    norm_key,
+                    r["dept_name"],
+                    prev_tables=eff_tables,
+                    period_type=pt,
+                    preserve_empty_saved=(r["status"] != "draft"),
+                    stats_from=eff_sf,
+                    stats_to=eff_st,
+                )
+                stats_s = _mr_stats_sentence(
+                    conn,
+                    r["dept_id"],
+                    norm_key,
+                    period_type=pt,
+                    stats_from=eff_sf,
+                    stats_to=eff_st,
+                )
+                eff_secs = _mr_guard_stats(
+                    eff_secs, stats_s, secs_order[0] if secs_order else None
+                )
+            fill_counts = compute_mreport_fill_counts(eff_secs, eff_tables, secs_order)
+
             items.append(
                 {
                     **dict(r),
@@ -1079,6 +1659,7 @@ def sup_mreports_list(request: Request):
                     "doc_title": meta["doc_title"],
                     "doc_subtitle": meta["doc_subtitle"],
                     "is_my_dept": is_mine,
+                    "can_edit": can_edit_item,
                     "version": int(r.get("version") or 1),
                     "updated_by": r.get("updated_by") or "",
                     "updated_at": str(r.get("updated_at") or ""),
@@ -1086,8 +1667,24 @@ def sup_mreports_list(request: Request):
                     "resp_count": resp_cnt,
                     "coop_count": coop_cnt,
                     "task_count": task_cnt,
+                    **issue_meta_out,
+                    **fill_counts,
                 }
             )
+
+    unsubmitted_names = [
+        str(x["dept_name"])
+        for x in items
+        if x["task_count"] > 0 and x.get("status") not in ("submitted", "merged")
+    ]
+    pending_head_cnt = sum(1 for x in items if x.get("status") == "pending_head")
+    urge_text = _build_unsubmitted_urge_text(
+        period_label=meta["period_label"],
+        doc_title=meta["doc_title"],
+        submit_deadline=issue_meta_out["submit_deadline"],
+        countdown_hours=countdown_hours,
+        unsubmitted_names=unsubmitted_names,
+    )
 
     items.sort(
         key=lambda x: (
@@ -1104,6 +1701,15 @@ def sup_mreports_list(request: Request):
         "period_label": meta["period_label"],
         "doc_title": meta["doc_title"],
         "doc_subtitle": meta["doc_subtitle"],
+        **issue_meta_out,
+        "countdown_hours": countdown_hours,
+        "is_past_deadline": is_past_deadline,
+        "require_head_signoff": req_signoff,
+        "readonly_supervision": readonly_supervision,
+        "pending_head_count": pending_head_cnt,
+        "unsubmitted_count": len(unsubmitted_names),
+        "unsubmitted_depts": unsubmitted_names,
+        "unsubmitted_urge_text": urge_text,
         "items": items,
     }
 
@@ -1114,14 +1720,25 @@ def sup_mreport_detail(report_id: int, request: Request):
     if err:
         return err
     with engine.connect() as conn:
+        iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
+        extra_iss_sel = "".join(
+            f" i.{col},"
+            for col in (
+                "period_type",
+                "merged_at",
+                "merged_by",
+                "merged_stale",
+                "merged_stale_reason",
+                "submit_deadline",
+                "stats_from",
+                "stats_to",
+            )
+            if col in iss_cols
+        )
         mr = conn.execute(
             text(
                 "SELECT m.*, i.month, i.template_id,"
-                + (
-                    " i.period_type,"
-                    if "period_type" in {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
-                    else ""
-                )
+                + extra_iss_sel
                 + " d.name AS dept_name"
                 " FROM sup_mreports m"
                 " JOIN sup_mreport_issues i ON i.id = m.issue_id"
@@ -1133,14 +1750,27 @@ def sup_mreport_detail(report_id: int, request: Request):
         if not mr:
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         see_all, my_depts = _mr_visible_scope(name)
-        if not (see_all or mr["dept_id"] in my_depts):
+        has_ro_company = _check_company_readonly_view(conn, name)
+        if not (see_all or has_ro_company or mr["dept_id"] in my_depts):
             return JSONResponse({"error": "无权查看该部门报告"}, status_code=404)
+
+        iss_sf = str(mr.get("stats_from") or "")
+        iss_st = str(mr.get("stats_to") or "")
+        req_signoff = _get_require_head_signoff(conn)
+        is_head, is_dept_adm = _get_dept_role_flags(conn, int(mr["dept_id"]), name)
+        is_insp_or_sup = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
+        can_edit_detail = bool(
+            _mr_editable(request, mr)
+            and _can_edit_mreport_status(conn, name, mr)[0]
+        )
+        can_signoff = bool(is_head or is_insp_or_sup)
+        readonly_sup = bool(has_ro_company and not see_all and mr["dept_id"] not in my_depts)
 
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
         meta = format_period_meta(pt, mr["month"])
         cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
         stored_tables = _jload_list(mr["tables"])
-        if mr["status"] != "submitted":
+        if mr["status"] not in ("submitted", "merged"):
             stored_tables = _mr_fill_tables(
                 conn,
                 cfg,
@@ -1149,16 +1779,44 @@ def sup_mreport_detail(report_id: int, request: Request):
                 mr["dept_name"],
                 prev_tables=stored_tables,
                 period_type=pt,
+                preserve_empty_saved=(mr["status"] != "draft"),
+                stats_from=iss_sf,
+                stats_to=iss_st,
             )
         branches_cnt = len(
-            get_dept_mreport_branches(conn, mr["dept_id"], mr["month"], period_type=pt)
+            get_dept_mreport_branches(
+                conn,
+                mr["dept_id"],
+                mr["month"],
+                period_type=pt,
+                stats_from=iss_sf,
+                stats_to=iss_st,
+            )
         )
-        stats = _mr_stats_sentence(conn, mr["dept_id"], mr["month"], period_type=pt)
+        stats = _mr_stats_sentence(
+            conn,
+            mr["dept_id"],
+            mr["month"],
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
         default_secs = _default_tpl_for_period_type(pt)["sections"]
         secs_order = cfg.get("sections") or default_secs
         sections = _mr_guard_stats(
             _jload_dict(mr["sections"]), stats, secs_order[0] if secs_order else None
         )
+        fill_counts = compute_mreport_fill_counts(sections, stored_tables, secs_order)
+        issue_meta = {
+            "issue_id": int(mr["issue_id"]),
+            "merged_at": str(mr.get("merged_at") or ""),
+            "merged_by": str(mr.get("merged_by") or ""),
+            "merged_stale": bool(mr.get("merged_stale") or False),
+            "merged_stale_reason": str(mr.get("merged_stale_reason") or ""),
+            "submit_deadline": str(mr.get("submit_deadline") or ""),
+            "stats_from": iss_sf,
+            "stats_to": iss_st,
+        }
     return {
         **dict(mr),
         "period_type": pt,
@@ -1168,6 +1826,11 @@ def sup_mreport_detail(report_id: int, request: Request):
         "doc_title": meta["doc_title"],
         "doc_subtitle": meta["doc_subtitle"],
         "task_count": branches_cnt,
+        "can_edit": can_edit_detail,
+        "can_signoff": can_signoff,
+        "can_request_inputs": bool(is_head or is_dept_adm or is_insp_or_sup),
+        "require_head_signoff": req_signoff,
+        "readonly_supervision": readonly_sup,
         "version": int(mr.get("version") or 1),
         "updated_by": mr.get("updated_by") or "",
         "updated_at": str(mr.get("updated_at") or ""),
@@ -1176,6 +1839,8 @@ def sup_mreport_detail(report_id: int, request: Request):
         "tables": stored_tables,
         "section_order": secs_order,
         "stats": stats,
+        **issue_meta,
+        **fill_counts,
     }
 
 
@@ -1213,10 +1878,14 @@ def _check_mr_base_version(mr, raw_base_version) -> JSONResponse | None:
 
 def _load_mreport_with_issue(conn, report_id: int):
     iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
-    pt_col = ", i.period_type" if "period_type" in iss_cols else ""
+    extra_cols = "".join(
+        f", i.{c}"
+        for c in ("period_type", "stats_from", "stats_to", "submit_deadline")
+        if c in iss_cols
+    )
     return conn.execute(
         text(
-            f"SELECT m.*, i.month, i.template_id{pt_col} FROM sup_mreports m"
+            f"SELECT m.*, i.month, i.template_id{extra_cols} FROM sup_mreports m"
             " JOIN sup_mreport_issues i ON i.id = m.issue_id WHERE m.id = :i"
         ),
         {"i": report_id},
@@ -1240,8 +1909,9 @@ async def sup_mreport_save(report_id: int, request: Request):
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
-        if mr["status"] == "submitted":
-            return JSONResponse({"error": "已提交归档的报告不可直接修改（需专责退回后修改）"}, status_code=409)
+        st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
+        if not st_ok:
+            return JSONResponse({"error": st_err}, status_code=409)
         conflict_resp = _check_mr_base_version(mr, body.get("base_version"))
         if conflict_resp is not None:
             return conflict_resp
@@ -1249,7 +1919,14 @@ async def sup_mreport_save(report_id: int, request: Request):
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
         cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
         secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
-        stats = _mr_stats_sentence(conn, mr["dept_id"], mr["month"], period_type=pt)
+        stats = _mr_stats_sentence(
+            conn,
+            mr["dept_id"],
+            mr["month"],
+            period_type=pt,
+            stats_from=str(mr.get("stats_from") or ""),
+            stats_to=str(mr.get("stats_to") or ""),
+        )
         guarded = _mr_guard_stats(
             sections, stats, secs_order[0] if secs_order else None
         )
@@ -1293,6 +1970,230 @@ async def sup_mreport_save(report_id: int, request: Request):
     }
 
 
+def _build_task_import_alt_keys(conn, tables: list) -> dict[int, list[str]]:
+    """为导入源分解表拆单任务收集候选同源文本键（如 0320 分解表中同行的『工作要求』与『重点工作任务分解』），
+    使历史线下导出的 Word 附表（以『工作要求』为第 3 列）在 import-docx 时也能精确匹配回填。"""
+    tids: set[int] = set()
+    for tb in tables or []:
+        if not isinstance(tb, dict):
+            continue
+        for row in tb.get("rows") or []:
+            if isinstance(row, dict) and row.get("task_id"):
+                try:
+                    tids.add(int(row["task_id"]))
+                except (TypeError, ValueError):
+                    pass
+    if not tids:
+        return {}
+
+    insp = sa.inspect(conn)
+    if not insp.has_table("sup_tasks"):
+        return {}
+    t_cols = {c["name"] for c in insp.get_columns("sup_tasks")}
+    if "extra" not in t_cols:
+        return {}
+
+    ph = ", ".join(f":t{i}" for i in range(len(tids)))
+    t_params = {f"t{i}": tid for i, tid in enumerate(sorted(tids))}
+    task_rows = conn.execute(
+        text(f"SELECT id, extra FROM sup_tasks WHERE id IN ({ph})"),
+        t_params,
+    ).mappings().all()
+
+    has_imports = insp.has_table("sup_imports") and "normalized" in {
+        c["name"] for c in insp.get_columns("sup_imports")
+    }
+    imp_sheets_cache: dict[int, list] = {}
+    alt_keys: dict[int, list[str]] = {}
+
+    for tr in task_rows:
+        tid = int(tr["id"])
+        ext = _jload_dict(tr.get("extra"))
+        if not ext:
+            continue
+        cands: list[str] = []
+        for k, v in ext.items():
+            if not str(k).startswith("_") and isinstance(v, str) and len(v.strip()) >= 4:
+                nk = normalize_task_match_key(v)
+                if nk and nk not in cands:
+                    cands.append(nk)
+
+        s_row = ext.get("_source_row")
+        imp_id = ext.get("_import_id") or ext.get("import_id")
+        if has_imports and s_row and imp_id:
+            try:
+                s_row_int = int(s_row)
+                imp_id_int = int(imp_id)
+            except (TypeError, ValueError):
+                s_row_int = 0
+                imp_id_int = 0
+            if s_row_int > 0 and imp_id_int > 0:
+                if imp_id_int not in imp_sheets_cache:
+                    raw_norm = conn.execute(
+                        text("SELECT normalized FROM sup_imports WHERE id = :i"),
+                        {"i": imp_id_int},
+                    ).scalar()
+                    imp_sheets_cache[imp_id_int] = _jload_list(raw_norm)
+                for sh in imp_sheets_cache[imp_id_int]:
+                    if not isinstance(sh, dict):
+                        continue
+                    rnums = sh.get("row_numbers") or []
+                    hdrs = [str(h or "").strip() for h in (sh.get("headers") or [])]
+                    rows_arr = sh.get("rows") or []
+                    title_col_indices = [
+                        ci
+                        for ci, h in enumerate(hdrs)
+                        if any(
+                            kw in h
+                            for kw in ("工作要求", "重点工作任务分解", "任务内容", "具体事项", "工作任务")
+                        )
+                    ]
+                    for r_pos, rn in enumerate(rnums):
+                        if rn == s_row_int and r_pos < len(rows_arr):
+                            r_cells = rows_arr[r_pos] or []
+                            cols_to_check = title_col_indices or list(range(len(r_cells)))
+                            for ci in cols_to_check:
+                                if 0 <= ci < len(r_cells) and r_cells[ci]:
+                                    nk = normalize_task_match_key(str(r_cells[ci]))
+                                    if nk and len(nk) >= 4 and nk not in cands:
+                                        cands.append(nk)
+        if cands:
+            alt_keys[tid] = cands
+
+    return alt_keys
+
+
+async def sup_mreport_import_docx(report_id: int, request: Request):
+    """从线下填报的部门公文 .docx 导入四章正文与五列附表工作进展（col5），递增乐观锁版本。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+
+    fname, docx_bytes, _, f_err = await _extract_uploaded_docx(request)
+    if f_err is not None:
+        return f_err
+
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        mr = _load_mreport_with_issue(conn, report_id)
+        if not mr:
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
+        if not _mr_editable(request, mr):
+            return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
+        st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
+        if not st_ok:
+            return JSONResponse({"error": st_err}, status_code=409)
+
+        dept_name = ""
+        if sa.inspect(conn).has_table("departments"):
+            dept_name = str(
+                conn.execute(
+                    text("SELECT name FROM departments WHERE id = :d"),
+                    {"d": mr["dept_id"]},
+                ).scalar()
+                or ""
+            )
+
+        pt = normalize_period_type(mr.get("period_type"), mr["month"])
+        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
+        secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
+        iss_sf = str(mr.get("stats_from") or "")
+        iss_st = str(mr.get("stats_to") or "")
+
+        try:
+            parsed = parse_filled_department_docx(docx_bytes, secs_order)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+        cur_secs = _jload_dict(mr["sections"])
+        matched_sec_cnt = 0
+        for sec_name, body_txt in (parsed.get("sections") or {}).items():
+            if str(body_txt or "").strip():
+                cur_secs[sec_name] = str(body_txt).strip()
+                matched_sec_cnt += 1
+
+        stats = _mr_stats_sentence(
+            conn, mr["dept_id"], mr["month"], period_type=pt, stats_from=iss_sf, stats_to=iss_st
+        )
+        guarded = _mr_guard_stats(
+            cur_secs, stats, secs_order[0] if secs_order else None
+        )
+
+        tables = _mr_fill_tables(
+            conn,
+            cfg,
+            mr["dept_id"],
+            mr["month"],
+            dept_name,
+            prev_tables=_jload_list(mr["tables"]),
+            period_type=pt,
+            preserve_empty_saved=(mr["status"] != "draft"),
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+        prog_map = parsed.get("progress_by_col3") or {}
+        alt_keys_by_tid = _build_task_import_alt_keys(conn, tables) if prog_map else {}
+        matched_prog_cnt = 0
+        for tb in tables:
+            if not isinstance(tb, dict):
+                continue
+            for row in tb.get("rows") or []:
+                if not isinstance(row, dict):
+                    continue
+                c3 = str(row.get("col3") if "col3" in row else (row.get("任务内容") or ""))
+                nk = normalize_task_match_key(c3)
+                matched_val = prog_map.get(nk) if nk else None
+                if matched_val is None and row.get("task_id"):
+                    try:
+                        r_tid = int(row["task_id"])
+                    except (TypeError, ValueError):
+                        r_tid = 0
+                    for alt_nk in alt_keys_by_tid.get(r_tid, ()):
+                        if alt_nk in prog_map:
+                            matched_val = prog_map[alt_nk]
+                            break
+                if matched_val is not None:
+                    row["col5"] = matched_val
+                    row["工作进展"] = matched_val
+                    matched_prog_cnt += 1
+
+        new_ver = int(mr.get("version") or 1) + 1
+        ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
+        sets = [
+            "sections = :s",
+            "tables = :t",
+            "urged_at = NULL",
+            "status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END",
+            *ver_sets,
+        ]
+        params: dict = {
+            "s": json.dumps(guarded, ensure_ascii=False),
+            "t": json.dumps(tables, ensure_ascii=False),
+            "i": report_id,
+            **ver_params,
+        }
+        conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
+        fill_counts = compute_mreport_fill_counts(guarded, tables, secs_order)
+
+    return {
+        "ok": True,
+        "file_name": fname,
+        "version": new_ver,
+        "updated_by": actor,
+        "updated_at": now_iso,
+        "sections": guarded,
+        "tables": tables,
+        "stats": stats,
+        "matched_sections_count": matched_sec_cnt,
+        "updated_sections_count": matched_sec_cnt,
+        "matched_progress_count": matched_prog_cnt,
+        "updated_progress_count": matched_prog_cnt,
+        "matched_rows_count": matched_prog_cnt,
+        "updated_rows_count": matched_prog_cnt,
+        **fill_counts,
+    }
+
+
 def _count_period_branches(conn, dept_id: int, period_key: str, period_type: str) -> int | None:
     """本期承办事项数（主办 + 配合）。相关表不齐时返回 None，催办保持原行为。"""
     insp = sa.inspect(conn)
@@ -1326,7 +2227,7 @@ async def sup_mreport_urge(report_id: int, request: Request):
         mr = _load_report_for_urge(conn, report_id)
         if not mr:
             return JSONResponse({"error": "报告不存在"}, status_code=404)
-        if mr["status"] == "submitted":
+        if mr["status"] in ("submitted", "merged"):
             return JSONResponse({"error": "该部门报告已提交，无需催办"}, status_code=409)
         pk = str(mr.get("issue_month") or "")
         pt = normalize_period_type(mr.get("period_type"), pk)
@@ -1362,7 +2263,7 @@ async def sup_mreport_urge_batch(request: Request):
             "SELECT m.id, m.dept_id, i.month AS issue_month"
             f"{pt_sel} FROM sup_mreports m"
             " JOIN sup_mreport_issues i ON i.id = m.issue_id"
-            " WHERE m.status != 'submitted'"
+            " WHERE m.status NOT IN ('submitted', 'merged')"
         )
         params: dict = {}
         if has_depts:
@@ -1392,8 +2293,48 @@ async def sup_mreport_urge_batch(request: Request):
     return {"ok": True, "urged_count": cnt, "urged": cnt}
 
 
+def _lookup_dept_name(conn, dept_id: int) -> str:
+    if sa.inspect(conn).has_table("departments"):
+        nm = conn.execute(
+            text("SELECT name FROM departments WHERE id = :d"),
+            {"d": int(dept_id)},
+        ).scalar()
+        if nm:
+            return str(nm)
+    return f"部门#{dept_id}"
+
+
 def _execute_mr_reject(conn, report_id: int, mr, actor: str, reason: str) -> dict:
     now_iso = _now_iso()
+    was_merged = str(mr.get("status") or "") == "merged"
+    dept_name = _lookup_dept_name(conn, int(mr["dept_id"]))
+
+    insp = sa.inspect(conn)
+    stale_marked = False
+    stale_reason = ""
+    if insp.has_table("sup_mreport_issues") and mr.get("issue_id"):
+        iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
+        issue = conn.execute(
+            text("SELECT * FROM sup_mreport_issues WHERE id = :i"),
+            {"i": int(mr["issue_id"])},
+        ).mappings().first()
+        if was_merged or bool(issue and issue.get("merged_at")):
+            stale_marked = True
+            stale_reason = f"{dept_name} 已退回重编，请重新合并生成最新总表"
+            iss_sets = []
+            iss_params: dict = {"i": int(mr["issue_id"])}
+            if "merged_stale" in iss_cols:
+                iss_sets.append("merged_stale = :ms")
+                iss_params["ms"] = True
+            if "merged_stale_reason" in iss_cols:
+                iss_sets.append("merged_stale_reason = :msr")
+                iss_params["msr"] = stale_reason
+            if iss_sets:
+                conn.execute(
+                    text(f"UPDATE sup_mreport_issues SET {', '.join(iss_sets)} WHERE id = :i"),
+                    iss_params,
+                )
+
     new_ver = int(mr.get("version") or 1) + 1
     ver_sets, ver_params = _mr_version_sets(
         conn, new_ver, actor, now_iso, reject_reason=reason
@@ -1401,7 +2342,24 @@ def _execute_mr_reject(conn, report_id: int, mr, actor: str, reason: str) -> dic
     sets = ["status = 'rejected'", "submitted_at = NULL", *ver_sets]
     params: dict = {"i": report_id, **ver_params}
     conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
-    return {"ok": True, "status": "rejected", "reject_reason": reason, "version": new_ver}
+
+    if mr.get("issue_id"):
+        create_issue_snapshot(
+            conn,
+            int(mr["issue_id"]),
+            "reject",
+            actor=actor,
+            summary=f"退回 {dept_name} 报告重编：{reason}",
+        )
+
+    return {
+        "ok": True,
+        "status": "rejected",
+        "reject_reason": reason,
+        "version": new_ver,
+        "merged_stale": stale_marked,
+        "merged_stale_reason": stale_reason,
+    }
 
 
 async def sup_mreport_reject(report_id: int, request: Request):
@@ -1426,46 +2384,169 @@ async def sup_mreport_reject(report_id: int, request: Request):
 
 
 async def sup_mreport_submit(report_id: int, request: Request):
-    """部门负责人、部门管理员或督办专责确认提交周月报；督办专责可退回重编。"""
+    """部门周月报提交流转：
+    - action='reject'：督办专责退回已提交/已合并报告重编（触发 merged_stale 失效标记）；
+    - action='return_draft'：部门负责人或专责将待主任签发（pending_head）报告退回综合员修改（不触发 merged_stale）；
+    - action='submit_review'：呈送部门负责人审签（流转至 pending_head）；
+    - action='approve_signoff' / 'submit'：
+      * 当全局开启 mreport_require_head_signoff 且操作人为纯部门管理员（非主任/非专责）时，action='submit' 自动路由至 pending_head；
+      * 否则正式提交上报（submitted）、回写台账（带 mreport_sync 留痕与状态不一致提醒）并留存 submit 快照。
+    """
     actor, err = _require_browser(request)
     if err:
         return err
     body = await request.json()
     action = str(body.get("action") or "submit").strip()
+    if action not in ("submit", "submit_review", "approve_signoff", "return_draft", "reject"):
+        return JSONResponse({"error": f"不支持的提交动作：{action}"}, status_code=400)
+
     with engine.begin() as conn:
         mr = conn.execute(
             text("SELECT * FROM sup_mreports WHERE id = :i"), {"i": report_id}
         ).mappings().first()
         if not mr:
             return JSONResponse({"error": "报告不存在"}, status_code=404)
+
+        is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
         if action == "reject":
-            if not _is_inspector(actor):
-                return JSONResponse({"error": "仅督办专责可退回报告"}, status_code=403)
+            if not is_insp_or_sup:
+                return JSONResponse({"error": "仅督办专责或督办管理员可退回报告"}, status_code=403)
             reason = str(body.get("comment") or body.get("reason") or "").strip()
             if not reason:
                 return JSONResponse({"error": "退回报告必须填写退回原因", "code": "bad_request"}, status_code=400)
             return _execute_mr_reject(conn, report_id, mr, actor, reason)
-        allowed_dept_submitter = bool(
+
+        is_head, is_dept_adm = _get_dept_role_flags(conn, int(mr["dept_id"]), actor)
+        is_head_or_insp = is_head or is_insp_or_sup
+
+        if action == "return_draft":
+            if str(mr.get("status") or "") != "pending_head":
+                return JSONResponse(
+                    {"error": "仅待主任签发状态的报告可执行退回综合员修改"},
+                    status_code=409,
+                )
+            if not is_head_or_insp:
+                return JSONResponse(
+                    {"error": "仅本部门负责人或督办专责可退回待审签报告"},
+                    status_code=403,
+                )
+            reason = str(body.get("comment") or body.get("reason") or "").strip()
+            if not reason:
+                return JSONResponse(
+                    {"error": "退回修改必须填写退回意见", "code": "bad_request"},
+                    status_code=400,
+                )
+            now_iso = _now_iso()
+            new_ver = int(mr.get("version") or 1) + 1
+            ver_sets, ver_params = _mr_version_sets(
+                conn, new_ver, actor, now_iso, reject_reason=reason
+            )
+            sets = ["status = 'editing'", *ver_sets]
             conn.execute(
-                text(
-                    "SELECT 1 FROM dept_roles"
-                    " WHERE dept_id = :d AND role IN ('head', 'admin') AND username = :u LIMIT 1"
-                ),
-                {"d": mr["dept_id"], "u": actor},
-            ).first()
-        )
-        if not (
-            allowed_dept_submitter
-            or _is_inspector(actor)
-            or _is_sup_admin(actor)
-            or _is_admin(actor)
-        ):
-            return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可确认提交报告"}, status_code=403)
+                text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"),
+                {"i": report_id, **ver_params},
+            )
+            return {
+                "ok": True,
+                "status": "editing",
+                "reject_reason": reason,
+                "version": new_ver,
+            }
+
+        if mr["status"] in ("submitted", "merged"):
+            return JSONResponse(
+                {"error": "该部门报告已提交或已合并归档，不可重复提交（需专责退回后重提）"},
+                status_code=409,
+            )
+
+        if action == "submit_review":
+            if not (is_head or is_dept_adm or is_insp_or_sup or bool(_mr_editable(request, mr))):
+                return JSONResponse({"error": "无权呈送该部门报告审签"}, status_code=403)
+        else:
+            if not (is_head or is_dept_adm or is_insp_or_sup):
+                return JSONResponse({"error": "仅本部门负责人、部门管理员或督办专责可确认提交报告"}, status_code=403)
+            if (action == "approve_signoff" or mr["status"] == "pending_head") and not is_head_or_insp:
+                return JSONResponse({"error": "仅本部门负责人或督办专责可签发上报"}, status_code=403)
+
         now_iso = _now_iso()
+        dept_name = _lookup_dept_name(conn, int(mr["dept_id"]))
+        mr_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreports")}
+        stored_tables = _jload_list(mr.get("tables"))
+        period_lbl = ""
+
+        # 若关联期次与任务表齐备，冻结提交时刻的最新附表结构（无损保留全部已编辑 col5）
+        insp = sa.inspect(conn)
+        if mr.get("issue_id") and insp.has_table("sup_mreport_issues"):
+            iss = conn.execute(
+                text("SELECT * FROM sup_mreport_issues WHERE id = :i"),
+                {"i": int(mr["issue_id"])},
+            ).mappings().first()
+            if iss:
+                pt = normalize_period_type(iss.get("period_type"), iss["month"])
+                period_lbl = format_period_meta(pt, iss["month"])["period_label"]
+                iss_sf = str(iss.get("stats_from") or "")
+                iss_st = str(iss.get("stats_to") or "")
+                if all(
+                    insp.has_table(t) for t in ("sup_tasks", "sup_task_depts", "sup_categories")
+                ):
+                    cfg = _mr_template_cfg(conn, iss.get("template_id"), period_type=pt)
+                    has_live_branches = bool(
+                        get_dept_mreport_branches(
+                            conn,
+                            mr["dept_id"],
+                            iss["month"],
+                            period_type=pt,
+                            stats_from=iss_sf,
+                            stats_to=iss_st,
+                        )
+                    )
+                    if has_live_branches or not stored_tables:
+                        stored_tables = _mr_fill_tables(
+                            conn,
+                            cfg,
+                            mr["dept_id"],
+                            iss["month"],
+                            dept_name,
+                            prev_tables=stored_tables,
+                            period_type=pt,
+                            preserve_empty_saved=(mr["status"] != "draft"),
+                            stats_from=iss_sf,
+                            stats_to=iss_st,
+                        )
+
+        route_to_pending_head = (
+            action == "submit_review"
+            or (
+                action == "submit"
+                and not is_head_or_insp
+                and _get_require_head_signoff(conn)
+            )
+        )
         new_ver = int(mr.get("version") or 1) + 1
         ver_sets, ver_params = _mr_version_sets(
             conn, new_ver, actor, now_iso, clear_reject=True
         )
+
+        if route_to_pending_head:
+            sets = [
+                "status = 'pending_head'",
+                "urged_at = NULL",
+                *ver_sets,
+            ]
+            params: dict = {"i": report_id, **ver_params}
+            if "tables" in mr_cols and stored_tables:
+                sets.append("tables = :tbl_frozen")
+                params["tbl_frozen"] = json.dumps(stored_tables, ensure_ascii=False)
+            conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
+            return {
+                "ok": True,
+                "status": "pending_head",
+                "routed_to_head": bool(action == "submit"),
+                "version": new_ver,
+                "synced_count": 0,
+                "status_mismatch_hints": [],
+            }
+
         sets = [
             "status = 'submitted'",
             "urged_at = NULL",
@@ -1473,22 +2554,121 @@ async def sup_mreport_submit(report_id: int, request: Request):
             "submitted_at = :now",
             *ver_sets,
         ]
-        params: dict = {"u": actor, "now": now_iso, "i": report_id, **ver_params}
+        params = {"u": actor, "now": now_iso, "i": report_id, **ver_params}
+        if is_head_or_insp:
+            if "approved_by" in mr_cols:
+                sets.append("approved_by = :aby")
+                params["aby"] = actor
+            if "approved_at" in mr_cols:
+                sets.append("approved_at = :aat")
+                params["aat"] = now_iso
+        if "tables" in mr_cols and stored_tables:
+            sets.append("tables = :tbl_frozen")
+            params["tbl_frozen"] = json.dumps(stored_tables, ensure_ascii=False)
         conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
-    return {"ok": True}
+
+        sync_to_ledger = bool(body.get("sync_to_ledger", True))
+        synced_cnt = 0
+        mismatch_hints: list[dict] = []
+        if sync_to_ledger:
+            synced_cnt, mismatch_hints = sync_report_progress_to_ledger(
+                conn,
+                int(mr["dept_id"]),
+                stored_tables,
+                actor=actor,
+                period_label=period_lbl,
+                return_hints=True,
+            )
+
+        if mr.get("issue_id"):
+            create_issue_snapshot(
+                conn,
+                int(mr["issue_id"]),
+                "submit",
+                actor=actor,
+                summary=f"{dept_name} 提交报告",
+            )
+    return {
+        "ok": True,
+        "status": "submitted",
+        "version": new_ver,
+        "synced_count": synced_cnt,
+        "status_mismatch_hints": mismatch_hints,
+    }
+
+
+def render_single_mreport_docx_in_conn(conn, mr, *, pt: str, meta: dict) -> bytes:
+    """在已打开连接内渲染单份部门公文 Word（若有挂载 .docx 母版则高保真套打，否则走内置标准公文生成器）。"""
+    tpl_rec = _mr_template_record(conn, mr.get("template_id"), period_type=pt)
+    cfg = tpl_rec["config"]
+    secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
+    raw_secs = _jload_dict(mr.get("sections"))
+    tables = _jload_list(mr.get("tables"))
+    iss_sf = str(mr.get("stats_from") or "")
+    iss_st = str(mr.get("stats_to") or "")
+    if mr["status"] not in ("submitted", "merged"):
+        tables = _mr_fill_tables(
+            conn,
+            cfg,
+            mr["dept_id"],
+            mr["month"],
+            mr["dept_name"],
+            prev_tables=tables,
+            period_type=pt,
+            preserve_empty_saved=(mr["status"] != "draft"),
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+        stats = _mr_stats_sentence(
+            conn,
+            mr["dept_id"],
+            mr["month"],
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+        raw_secs = _mr_guard_stats(
+            raw_secs, stats, secs_order[0] if secs_order else None
+        )
+    sections = {s: raw_secs.get(s, "") for s in secs_order}
+
+    raw_tpl_b64 = str(tpl_rec.get("docx_data") or "").strip()
+    if raw_tpl_b64:
+        tpl_bytes = _decode_docx_b64(raw_tpl_b64)
+        return render_mreport_with_docx_template(
+            tpl_bytes,
+            tpl_rec.get("markers"),
+            meta["doc_title"],
+            sections,
+            tables,
+            dept_name=mr["dept_name"],
+            period_subtitle=meta["doc_subtitle"],
+            period_type=pt,
+        )
+
+    return export_mreport_docx(
+        meta["doc_title"],
+        sections,
+        tables,
+        dept_name=mr["dept_name"],
+        period_subtitle=meta["doc_subtitle"],
+        period_type=pt,
+    )
 
 
 def sup_mreport_export(report_id: int, request: Request):
-    """一键导出 1:1 国企标准公文双节版式 Word（竖版 A4 四章正文 + 横版 A4 五列合并附表）。"""
+    """一键导出 1:1 国企标准公文双节版式 Word（优先套打挂载的 .docx 母版，否则内置双节生成）。"""
     name, err = _require_user(request)
     if err:
         return err
     with engine.connect() as conn:
         iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
-        pt_col = ", i.period_type" if "period_type" in iss_cols else ""
+        extra_cols = "".join(
+            f", i.{c}" for c in ("period_type", "stats_from", "stats_to") if c in iss_cols
+        )
         mr = conn.execute(
             text(
-                f"SELECT m.*, i.month, i.template_id{pt_col}, d.name AS dept_name"
+                f"SELECT m.*, i.month, i.template_id{extra_cols}, d.name AS dept_name"
                 " FROM sup_mreports m"
                 " JOIN sup_mreport_issues i ON i.id = m.issue_id"
                 " JOIN departments d ON d.id = m.dept_id"
@@ -1499,44 +2679,1253 @@ def sup_mreport_export(report_id: int, request: Request):
         if not mr:
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         see_all, my_depts = _mr_visible_scope(name)
-        if not (see_all or mr["dept_id"] in my_depts):
+        has_ro_company = _check_company_readonly_view(conn, name)
+        if not (see_all or has_ro_company or mr["dept_id"] in my_depts):
             return JSONResponse({"error": "无权导出该部门报告"}, status_code=404)
 
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
         meta = format_period_meta(pt, mr["month"])
-        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
-        secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
-        raw_secs = _jload_dict(mr["sections"])
-        tables = _jload_list(mr["tables"])
-        if mr["status"] != "submitted":
-            tables = _mr_fill_tables(
-                conn,
-                cfg,
-                mr["dept_id"],
-                mr["month"],
-                mr["dept_name"],
-                prev_tables=tables,
-                period_type=pt,
-            )
-            stats = _mr_stats_sentence(conn, mr["dept_id"], mr["month"], period_type=pt)
-            raw_secs = _mr_guard_stats(
-                raw_secs, stats, secs_order[0] if secs_order else None
-            )
-        sections = {s: raw_secs.get(s, "") for s in secs_order}
+        data = render_single_mreport_docx_in_conn(conn, mr, pt=pt, meta=meta)
 
-    from app.xexport import export_mreport_docx
-
-    data = export_mreport_docx(
-        meta["doc_title"],
-        sections,
-        tables,
-        dept_name=mr["dept_name"],
-        period_subtitle=meta["doc_subtitle"],
-        period_type=pt,
-    )
     prefix = "wreport" if pt == "weekly" else "mreport"
+    safe_cn_doc = sanitize_filename(
+        f"{meta['period_label']}{meta['doc_title']}（{mr['dept_name']}）.docx",
+        fallback=f"{prefix}-{mr['month']}-{report_id}.docx",
+    )
+    cn_fn = urllib.parse.quote(safe_cn_doc)
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"content-disposition": f"attachment; filename={prefix}-{mr['month']}-{report_id}.docx"},
+        headers={
+            "content-disposition": f"attachment; filename={prefix}-{mr['month']}-{report_id}.docx; filename*=UTF-8''{cn_fn}"
+        },
+    )
+
+
+def _require_inspector_read(request: Request):
+    name, err = _require_user(request)
+    if err:
+        return None, err
+    if not (_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)):
+        return None, JSONResponse(
+            {"error": "仅督办专责或督办管理员可查看与导出跨部门合并数据", "code": "INSPECTOR_REQUIRED"},
+            status_code=403,
+        )
+    return name, None
+
+
+def _parse_period_from_query(request: Request) -> tuple[str, str | None, JSONResponse | None]:
+    raw_pt = request.query_params.get("period_type")
+    raw_period = request.query_params.get("period") or request.query_params.get("month")
+    pt = normalize_period_type(raw_pt, raw_period)
+    pk = str(raw_period or "").strip() or default_period_key(pt)
+    norm_key, v_err = validate_period_key(pt, pk)
+    if v_err or not norm_key:
+        return pt, None, JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
+    return pt, norm_key, None
+
+
+def sup_mreport_merge_preview(request: Request):
+    """预览本期跨部门报告进展合并总表（不修改任何数据库状态，幂等就绪期次草稿）。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    pt, norm_key, p_err = _parse_period_from_query(request)
+    if p_err or not norm_key:
+        return p_err
+    rnames = _real_names_map()
+    with engine.begin() as conn:
+        return build_period_merge_preview(conn, pt, norm_key, real_names=rnames)
+
+
+async def sup_mreport_merge_execute(request: Request):
+    """督办专责确认执行本期跨部门周月报合并，锁定为已合并（merged）、同步总表台账并记录 merge 快照。"""
+    _, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body or {}
+    raw_pt = body.get("period_type") or request.query_params.get("period_type")
+    raw_period = (
+        body.get("period")
+        or body.get("month")
+        or request.query_params.get("period")
+        or request.query_params.get("month")
+    )
+    pt = normalize_period_type(raw_pt, raw_period)
+    pk = str(raw_period or "").strip() or default_period_key(pt)
+    norm_key, v_err = validate_period_key(pt, pk)
+    if v_err or not norm_key:
+        return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
+
+    sync_to_ledger = bool(body.get("sync_to_ledger", True))
+    rnames = _real_names_map()
+    with engine.begin() as conn:
+        result, err_msg, status_code = execute_period_merge(
+            conn,
+            pt,
+            norm_key,
+            actor=actor,
+            sync_to_ledger=sync_to_ledger,
+            real_names=rnames,
+        )
+        if err_msg:
+            return JSONResponse({"error": err_msg}, status_code=status_code)
+    return result
+
+
+def sup_mreport_export_merged_xlsx(request: Request):
+    """导出本期多页签合并总任务表 Excel（年度重点工作合并总表 / 例会及临时工作汇总表 / 各部门报送状态 / 可选源分解表回填）。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    pt, norm_key, p_err = _parse_period_from_query(request)
+    if p_err or not norm_key:
+        return p_err
+    rnames = _real_names_map()
+    with engine.begin() as conn:
+        preview = build_period_merge_preview(conn, pt, norm_key, real_names=rnames)
+        xlsx_bytes = build_merged_workbook_bytes(conn, preview)
+
+    safe_xlsx_name = sanitize_filename(
+        f"{preview['period_label']}重点工作合并总表.xlsx",
+        fallback=f"mreport-merged-{norm_key}.xlsx",
+    )
+    cn_name = urllib.parse.quote(safe_xlsx_name)
+    return Response(
+        xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "content-disposition": f"attachment; filename=mreport-merged-{norm_key}.xlsx; filename*=UTF-8''{cn_name}"
+        },
+    )
+
+
+def sup_mreport_export_all_words_zip(request: Request):
+    """一键打包下载本期各部门公文 Word 报告（.zip，中文标准命名）。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    pt, norm_key, p_err = _parse_period_from_query(request)
+    if p_err or not norm_key:
+        return p_err
+    inc_empty = str(request.query_params.get("include_empty") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    with engine.begin() as conn:
+        zip_bytes, meta = build_all_words_zip_bytes(
+            conn, pt, norm_key, include_empty=inc_empty
+        )
+
+    safe_zip_name = sanitize_filename(
+        f"{meta['period_label']}{meta['doc_title']}合集.zip",
+        fallback=f"mreport-words-{norm_key}.zip",
+    )
+    cn_name = urllib.parse.quote(safe_zip_name)
+    return Response(
+        zip_bytes,
+        media_type="application/zip",
+        headers={
+            "content-disposition": f"attachment; filename=mreport-words-{norm_key}.zip; filename*=UTF-8''{cn_name}"
+        },
+    )
+
+
+def sup_mreport_snapshots_list(request: Request):
+    """查询指定期次的历史快照时间线列表。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    raw_issue_id = request.query_params.get("issue_id")
+    rnames = _real_names_map()
+    with engine.begin() as conn:
+        if raw_issue_id and str(raw_issue_id).isdigit():
+            issue_id = int(raw_issue_id)
+            iss = conn.execute(
+                text("SELECT * FROM sup_mreport_issues WHERE id = :i"),
+                {"i": issue_id},
+            ).mappings().first()
+            if not iss:
+                return JSONResponse({"error": "期次不存在"}, status_code=404)
+            pt = normalize_period_type(iss.get("period_type"), iss["month"])
+            norm_key = str(iss["month"])
+        else:
+            pt, norm_key, p_err = _parse_period_from_query(request)
+            if p_err or not norm_key:
+                return p_err
+            issue_id = ensure_period_mreports(conn, pt, norm_key, actor="system")
+
+        items = list_issue_snapshots(conn, int(issue_id), real_names=rnames) if issue_id else []
+
+    return {
+        "period_type": pt,
+        "period": norm_key,
+        "issue_id": issue_id,
+        "snapshots": items,
+        "items": items,
+    }
+
+
+async def sup_mreport_snapshot_rollback(snapshot_id: int, request: Request):
+    """将期次状态一键回滚至指定快照，并自动留存一条 rollback 审计快照。"""
+    _, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        res = rollback_issue_snapshot(conn, int(snapshot_id), actor=actor)
+        if res is None:
+            return JSONResponse({"error": "快照不存在"}, status_code=404)
+    return res
+
+
+def sup_mreport_snapshot_download(snapshot_id: int, request: Request):
+    """下载单条期次快照完整 JSON 备份包。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        rec = get_snapshot_record(conn, int(snapshot_id))
+        if not rec:
+            return JSONResponse({"error": "快照不存在"}, status_code=404)
+        payload = _jload_dict(rec.get("payload"))
+
+    raw_json = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    return Response(
+        raw_json,
+        media_type="application/json; charset=utf-8",
+        headers={
+            "content-disposition": f"attachment; filename=mreport-snapshot-{snapshot_id}.json"
+        },
+    )
+
+
+_INPUT_STATUS_ZH = {
+    "pending": "待填报",
+    "submitted": "已回传",
+    "adopted": "已采纳",
+}
+
+
+def _serialize_mreport_input_row(row, rnames: dict[str, str]) -> dict:
+    assignee = str(row.get("assignee") or "")
+    req_by = str(row.get("requested_by") or "")
+    st = str(row.get("status") or "pending")
+    return {
+        "id": int(row["id"]),
+        "mreport_id": int(row["mreport_id"]),
+        "issue_id": int(row["issue_id"]),
+        "dept_id": int(row["dept_id"]),
+        "assignee": assignee,
+        "assignee_name": rnames.get(assignee, assignee) if assignee else "",
+        "status": st,
+        "status_label": _INPUT_STATUS_ZH.get(st, st),
+        "task_updates": _jload_list(row.get("task_updates")),
+        "next_plan_note": str(row.get("next_plan_note") or ""),
+        "requested_by": req_by,
+        "requested_by_name": rnames.get(req_by, req_by) if req_by else "",
+        "requested_at": str(row.get("requested_at") or ""),
+        "submitted_at": str(row.get("submitted_at") or ""),
+        "adopted_at": str(row.get("adopted_at") or ""),
+    }
+
+
+def _summarize_mreport_inputs(items: list[dict]) -> dict:
+    return {
+        "total": len(items),
+        "pending": sum(1 for x in items if x["status"] == "pending"),
+        "submitted": sum(1 for x in items if x["status"] == "submitted"),
+        "adopted": sum(1 for x in items if x["status"] == "adopted"),
+    }
+
+
+def _list_serialized_mreport_inputs(conn, report_id: int, rnames: dict[str, str]) -> list[dict]:
+    if not sa.inspect(conn).has_table("sup_mreport_inputs"):
+        return []
+    rows = conn.execute(
+        text("SELECT * FROM sup_mreport_inputs WHERE mreport_id = :m ORDER BY id"),
+        {"m": int(report_id)},
+    ).mappings().all()
+    return [_serialize_mreport_input_row(r, rnames) for r in rows]
+
+
+def sup_mreport_inputs_list(report_id: int, request: Request):
+    """P0-4 查询单部门周月报经办人素材征集列表与汇总统计。"""
+    name, err = _require_user(request)
+    if err:
+        return err
+    rnames = _real_names_map()
+    with engine.connect() as conn:
+        mr = _load_mreport_with_issue(conn, report_id)
+        if not mr:
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
+        see_all, my_depts = _mr_visible_scope(name)
+        has_ro_company = _check_company_readonly_view(conn, name)
+        is_assignee = False
+        if sa.inspect(conn).has_table("sup_mreport_inputs"):
+            is_assignee = bool(
+                conn.execute(
+                    text(
+                        "SELECT 1 FROM sup_mreport_inputs"
+                        " WHERE mreport_id = :m AND assignee = :u LIMIT 1"
+                    ),
+                    {"m": int(report_id), "u": name},
+                ).first()
+            )
+        if not (see_all or has_ro_company or mr["dept_id"] in my_depts or is_assignee):
+            return JSONResponse({"error": "无权查看该部门报告素材"}, status_code=404)
+
+        items = _list_serialized_mreport_inputs(conn, report_id, rnames)
+    return {
+        "ok": True,
+        "report_id": int(report_id),
+        "inputs": items,
+        "summary": _summarize_mreport_inputs(items),
+    }
+
+
+async def sup_mreport_inputs_request(report_id: int, request: Request):
+    """P0-4 部门综合员/主任或专责向本部门经办人一键发起周月报素材征集。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+
+    rnames = _real_names_map()
+    is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        mr = _load_mreport_with_issue(conn, report_id)
+        if not mr:
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
+        if not _is_dept_manager_or_inspector(
+            conn, int(mr["dept_id"]), actor, is_insp_or_sup=is_insp_or_sup
+        ):
+            return JSONResponse(
+                {"error": "仅本部门负责人、部门管理员或督办专责可发起素材征集"},
+                status_code=403,
+            )
+        if mr["status"] in ("submitted", "merged"):
+            return JSONResponse(
+                {"error": "该部门报告已提交或合并归档，不可再发起素材征集"},
+                status_code=409,
+            )
+
+        pt = normalize_period_type(mr.get("period_type"), mr["month"])
+        iss_sf = str(mr.get("stats_from") or "")
+        iss_st = str(mr.get("stats_to") or "")
+        branches = get_dept_mreport_branches(
+            conn,
+            int(mr["dept_id"]),
+            str(mr["month"]),
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+
+        raw_assignees = body.get("assignees")
+        assignees: list[str] = []
+        if isinstance(raw_assignees, list) and any(str(a or "").strip() for a in raw_assignees):
+            for a in raw_assignees:
+                un = str(a or "").strip()
+                if un and un not in assignees:
+                    assignees.append(un)
+        else:
+            for b in branches:
+                ex = str(b.get("executor") or "").strip()
+                if ex and ex not in assignees:
+                    assignees.append(ex)
+
+        for un in assignees:
+            my_branches = [b for b in branches if b.get("executor") == un]
+            existing = conn.execute(
+                text(
+                    "SELECT * FROM sup_mreport_inputs"
+                    " WHERE mreport_id = :m AND assignee = :a LIMIT 1"
+                ),
+                {"m": int(report_id), "a": un},
+            ).mappings().first()
+
+            prev_notes_by_tid: dict[int, str] = {}
+            prev_notes_by_code: dict[str, str] = {}
+            if existing:
+                for pu in _jload_list(existing.get("task_updates")):
+                    if not isinstance(pu, dict):
+                        continue
+                    pnt = str(pu.get("progress_note") or "").strip()
+                    if not pnt:
+                        continue
+                    if pu.get("task_id"):
+                        try:
+                            prev_notes_by_tid[int(pu["task_id"])] = pnt
+                        except (TypeError, ValueError):
+                            pass
+                    pcd = str(pu.get("_code") or "").strip()
+                    if pcd:
+                        prev_notes_by_code[pcd] = pnt
+
+            seeded_updates = [
+                {
+                    "task_id": int(b["task_id"]),
+                    "_code": str(b["code"]),
+                    "display_code": str(b["display_code"]),
+                    "kind": str(b["line_kind"]),
+                    "title": str(b["title"]),
+                    "progress_note": (
+                        prev_notes_by_tid.get(int(b["task_id"]))
+                        or prev_notes_by_code.get(str(b["code"]))
+                        or str(b.get("progress_note") or "")
+                    ),
+                }
+                for b in my_branches
+            ]
+
+            if existing:
+                conn.execute(
+                    text(
+                        "UPDATE sup_mreport_inputs"
+                        " SET status = 'pending', task_updates = :tu,"
+                        " requested_by = :rb, requested_at = :ra"
+                        " WHERE id = :id"
+                    ),
+                    {
+                        "tu": json.dumps(seeded_updates, ensure_ascii=False),
+                        "rb": actor,
+                        "ra": now_iso,
+                        "id": int(existing["id"]),
+                    },
+                )
+            else:
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_mreport_inputs"
+                        " (mreport_id, issue_id, dept_id, assignee, status, task_updates,"
+                        "  next_plan_note, requested_by, requested_at)"
+                        " VALUES (:m, :iid, :did, :a, 'pending', :tu, '', :rb, :ra)"
+                    ),
+                    {
+                        "m": int(report_id),
+                        "iid": int(mr["issue_id"]),
+                        "did": int(mr["dept_id"]),
+                        "a": un,
+                        "tu": json.dumps(seeded_updates, ensure_ascii=False),
+                        "rb": actor,
+                        "ra": now_iso,
+                    },
+                )
+
+        items = _list_serialized_mreport_inputs(conn, report_id, rnames)
+    return {
+        "ok": True,
+        "report_id": int(report_id),
+        "requested_count": len(assignees),
+        "inputs": items,
+        "summary": _summarize_mreport_inputs(items),
+    }
+
+
+async def sup_mreport_inputs_submit(report_id: int, request: Request):
+    """P0-4 经办人回传本人负责事项的周月报进展与下期工作计划要点。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体须为合法 JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体格式非法"}, status_code=400)
+
+    raw_updates = body.get("task_updates")
+    if raw_updates is not None and not isinstance(raw_updates, list):
+        return JSONResponse({"error": "task_updates 须为列表"}, status_code=400)
+    next_plan_note = str(body.get("next_plan_note") or "").strip()
+
+    rnames = _real_names_map()
+    is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+    edit_scope_depts = (
+        _my_dept_roles(actor)
+        | _user_member_depts(actor)
+        | _my_supervisor_depts(actor)
+    )
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        mr = _load_mreport_with_issue(conn, report_id)
+        if not mr:
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
+        if mr["status"] in ("submitted", "merged"):
+            return JSONResponse({"error": "该期部门报告已提交归档，不可再回传素材"}, status_code=409)
+
+        req_assignee = str(body.get("assignee") or "").strip()
+        is_mgr = _is_dept_manager_or_inspector(
+            conn, int(mr["dept_id"]), actor, is_insp_or_sup=is_insp_or_sup
+        )
+        if req_assignee and req_assignee != actor:
+            if not is_mgr:
+                return JSONResponse({"error": "不可代他人回传周月报素材"}, status_code=403)
+            target_assignee = req_assignee
+        else:
+            target_assignee = actor
+
+        existing = conn.execute(
+            text(
+                "SELECT * FROM sup_mreport_inputs"
+                " WHERE mreport_id = :m AND assignee = :a LIMIT 1"
+            ),
+            {"m": int(report_id), "a": target_assignee},
+        ).mappings().first()
+
+        pt = normalize_period_type(mr.get("period_type"), mr["month"])
+        branches = get_dept_mreport_branches(
+            conn,
+            int(mr["dept_id"]),
+            str(mr["month"]),
+            period_type=pt,
+            stats_from=str(mr.get("stats_from") or ""),
+            stats_to=str(mr.get("stats_to") or ""),
+        )
+        is_branch_exec = any(b.get("executor") == target_assignee for b in branches)
+        base_editable = bool(is_insp_or_sup or (mr["dept_id"] in edit_scope_depts))
+        if not (existing or is_mgr or is_branch_exec or base_editable):
+            return JSONResponse(
+                {"error": "非本部门成员或任务经办人，无权提交周月报素材"},
+                status_code=403,
+            )
+
+        br_by_tid = {int(b["task_id"]): b for b in branches if b.get("task_id")}
+        br_by_code = {str(b["code"]): b for b in branches if b.get("code")}
+        prev_by_tid: dict[int, dict] = {}
+        prev_by_code: dict[str, dict] = {}
+        if existing:
+            for pu in _jload_list(existing.get("task_updates")):
+                if isinstance(pu, dict):
+                    if pu.get("task_id"):
+                        try:
+                            prev_by_tid[int(pu["task_id"])] = pu
+                        except (TypeError, ValueError):
+                            pass
+                    if pu.get("_code"):
+                        prev_by_code[str(pu["_code"])] = pu
+
+        norm_updates: list[dict] = []
+        for item in raw_updates or []:
+            if not isinstance(item, dict):
+                continue
+            tid_val = None
+            if item.get("task_id") is not None and str(item.get("task_id")).strip() != "":
+                try:
+                    tid_val = int(item["task_id"])
+                except (TypeError, ValueError):
+                    tid_val = None
+            cd_val = str(item.get("_code") or item.get("code") or "").strip()
+            ref_br = (
+                (br_by_tid.get(tid_val) if tid_val is not None else None)
+                or (br_by_code.get(cd_val) if cd_val else None)
+            )
+            ref_prev = (
+                (prev_by_tid.get(tid_val) if tid_val is not None else None)
+                or (prev_by_code.get(cd_val) if cd_val else None)
+                or {}
+            )
+            eff_tid = tid_val if tid_val is not None else (ref_br or {}).get("task_id") or ref_prev.get("task_id")
+            eff_code = cd_val or str((ref_br or {}).get("code") or ref_prev.get("_code") or "")
+            eff_disp = str(
+                item.get("display_code")
+                or (ref_br or {}).get("display_code")
+                or ref_prev.get("display_code")
+                or ""
+            )
+            eff_kind = str(
+                item.get("kind")
+                or (ref_br or {}).get("line_kind")
+                or ref_prev.get("kind")
+                or "resp"
+            )
+            eff_title = str(
+                item.get("title")
+                or (ref_br or {}).get("title")
+                or ref_prev.get("title")
+                or ""
+            )
+            p_note = str(
+                item.get("progress_note")
+                if "progress_note" in item
+                else (item.get("col5") or "")
+            ).strip()
+            norm_updates.append(
+                {
+                    "task_id": int(eff_tid) if eff_tid is not None else None,
+                    "_code": eff_code,
+                    "display_code": eff_disp,
+                    "kind": eff_kind,
+                    "title": eff_title,
+                    "progress_note": p_note,
+                }
+            )
+
+        if existing:
+            conn.execute(
+                text(
+                    "UPDATE sup_mreport_inputs"
+                    " SET status = 'submitted', task_updates = :tu,"
+                    " next_plan_note = :np, submitted_at = :sa"
+                    " WHERE id = :id"
+                ),
+                {
+                    "tu": json.dumps(norm_updates, ensure_ascii=False),
+                    "np": next_plan_note,
+                    "sa": now_iso,
+                    "id": int(existing["id"]),
+                },
+            )
+            row_id = int(existing["id"])
+        else:
+            row_id = int(
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_mreport_inputs"
+                        " (mreport_id, issue_id, dept_id, assignee, status, task_updates,"
+                        "  next_plan_note, requested_by, requested_at, submitted_at)"
+                        " VALUES (:m, :iid, :did, :a, 'submitted', :tu, :np, :rb, :ra, :sa)"
+                        " RETURNING id"
+                    ),
+                    {
+                        "m": int(report_id),
+                        "iid": int(mr["issue_id"]),
+                        "did": int(mr["dept_id"]),
+                        "a": target_assignee,
+                        "tu": json.dumps(norm_updates, ensure_ascii=False),
+                        "np": next_plan_note,
+                        "rb": actor,
+                        "ra": now_iso,
+                        "sa": now_iso,
+                    },
+                ).scalar()
+            )
+
+        saved_row = conn.execute(
+            text("SELECT * FROM sup_mreport_inputs WHERE id = :id"),
+            {"id": row_id},
+        ).mappings().first()
+        serialized = _serialize_mreport_input_row(saved_row, rnames)
+    return {"ok": True, "report_id": int(report_id), "input": serialized}
+
+
+async def sup_mreport_inputs_adopt(report_id: int, request: Request):
+    """P0-4 部门综合员/主任或专责一键采纳经办人回传素材入稿（回填附表 col5 + 可选追加第二章工作计划）。"""
+    actor, err = _require_browser(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+
+    raw_ids = body.get("input_ids")
+    append_next_plan = bool(body.get("append_next_plan", True))
+    rnames = _real_names_map()
+    is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+    now_iso = _now_iso()
+
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        mr = _load_mreport_with_issue(conn, report_id)
+        if not mr:
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
+        if not _is_dept_manager_or_inspector(
+            conn, int(mr["dept_id"]), actor, is_insp_or_sup=is_insp_or_sup
+        ):
+            return JSONResponse(
+                {"error": "仅本部门负责人、部门管理员或督办专责可采纳素材入稿"},
+                status_code=403,
+            )
+        st_ok, st_err = _can_edit_mreport_status(
+            conn, actor, mr, is_insp_or_sup=is_insp_or_sup
+        )
+        if not st_ok:
+            return JSONResponse({"error": st_err}, status_code=409)
+
+        if isinstance(raw_ids, list) and raw_ids:
+            clean_ids = []
+            for x in raw_ids:
+                try:
+                    clean_ids.append(int(x))
+                except (TypeError, ValueError):
+                    pass
+            if not clean_ids:
+                return JSONResponse({"error": "input_ids 参数格式非法"}, status_code=400)
+            ph = ", ".join(f":id{i}" for i in range(len(clean_ids)))
+            id_params = {f"id{i}": cid for i, cid in enumerate(clean_ids)}
+            target_rows = conn.execute(
+                text(
+                    f"SELECT * FROM sup_mreport_inputs WHERE mreport_id = :m"
+                    f" AND id IN ({ph}) AND status IN ('submitted', 'adopted') ORDER BY id"
+                ),
+                {"m": int(report_id), **id_params},
+            ).mappings().all()
+        else:
+            target_rows = conn.execute(
+                text(
+                    "SELECT * FROM sup_mreport_inputs"
+                    " WHERE mreport_id = :m AND status = 'submitted' ORDER BY id"
+                ),
+                {"m": int(report_id)},
+            ).mappings().all()
+
+        if not target_rows:
+            return JSONResponse({"error": "当前暂无待采纳的已回传素材"}, status_code=400)
+
+        dept_name = _lookup_dept_name(conn, int(mr["dept_id"]))
+        pt = normalize_period_type(mr.get("period_type"), mr["month"])
+        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
+        secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
+        iss_sf = str(mr.get("stats_from") or "")
+        iss_st = str(mr.get("stats_to") or "")
+
+        tables = _mr_fill_tables(
+            conn,
+            cfg,
+            int(mr["dept_id"]),
+            str(mr["month"]),
+            dept_name,
+            prev_tables=_jload_list(mr.get("tables")),
+            period_type=pt,
+            preserve_empty_saved=(mr["status"] != "draft"),
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+
+        notes_by_tid: dict[tuple[str, int], list[str]] = {}
+        notes_by_code: dict[tuple[str, str], list[str]] = {}
+        notes_any_tid: dict[int, list[str]] = {}
+        notes_any_code: dict[str, list[str]] = {}
+        plan_additions: list[str] = []
+
+        for tr in target_rows:
+            who_un = str(tr.get("assignee") or "")
+            who_nm = rnames.get(who_un, who_un) if who_un else "经办人"
+            for tu in _jload_list(tr.get("task_updates")):
+                if not isinstance(tu, dict):
+                    continue
+                p_txt = str(tu.get("progress_note") or "").strip()
+                if not p_txt:
+                    continue
+                rk_u = "coop" if str(tu.get("kind") or "") == "coop" else "resp"
+                if tu.get("task_id"):
+                    try:
+                        t_int = int(tu["task_id"])
+                        lst = notes_by_tid.setdefault((rk_u, t_int), [])
+                        if p_txt not in lst:
+                            lst.append(p_txt)
+                        lst_any = notes_any_tid.setdefault(t_int, [])
+                        if p_txt not in lst_any:
+                            lst_any.append(p_txt)
+                    except (TypeError, ValueError):
+                        pass
+                cd_u = str(tu.get("_code") or "").strip()
+                if cd_u:
+                    lst_c = notes_by_code.setdefault((rk_u, cd_u), [])
+                    if p_txt not in lst_c:
+                        lst_c.append(p_txt)
+                    lst_ca = notes_any_code.setdefault(cd_u, [])
+                    if p_txt not in lst_ca:
+                        lst_ca.append(p_txt)
+
+            np_txt = str(tr.get("next_plan_note") or "").strip()
+            if append_next_plan and np_txt:
+                plan_additions.append(f"【{who_nm}】{np_txt}")
+
+        updated_rows_cnt = 0
+        for tb in tables:
+            if not isinstance(tb, dict):
+                continue
+            rk_tb = tb.get("role_kind") or tb.get("kind") or (
+                "coop" if "配合" in str(tb.get("name") or "") else "resp"
+            )
+            for row in tb.get("rows") or []:
+                if not isinstance(row, dict):
+                    continue
+                matched_notes: list[str] | None = None
+                if row.get("task_id"):
+                    try:
+                        r_tid = int(row["task_id"])
+                        matched_notes = notes_by_tid.get((rk_tb, r_tid)) or notes_any_tid.get(r_tid)
+                    except (TypeError, ValueError):
+                        pass
+                if not matched_notes:
+                    r_cd = str(row.get("_code") or "").strip()
+                    if r_cd:
+                        matched_notes = notes_by_code.get((rk_tb, r_cd)) or notes_any_code.get(r_cd)
+                if matched_notes:
+                    merged_txt = "；".join(matched_notes)
+                    row["col5"] = merged_txt
+                    row["工作进展"] = merged_txt
+                    updated_rows_cnt += 1
+
+        cur_secs = _jload_dict(mr.get("sections"))
+        for s_name in secs_order:
+            cur_secs.setdefault(s_name, "")
+        if append_next_plan and plan_additions and secs_order:
+            plan_key = secs_order[1] if len(secs_order) > 1 else secs_order[-1]
+            existing_plan = str(cur_secs.get(plan_key) or "").strip()
+            if existing_plan in ("无", "无。") or ("？？" in existing_plan or "XXX" in existing_plan):
+                existing_plan = ""
+            lines_acc = [ln for ln in existing_plan.splitlines() if ln.strip()] if existing_plan else []
+            for add_ln in plan_additions:
+                if add_ln not in lines_acc:
+                    lines_acc.append(add_ln)
+            cur_secs[plan_key] = "\n".join(lines_acc)
+
+        stats = _mr_stats_sentence(
+            conn,
+            int(mr["dept_id"]),
+            str(mr["month"]),
+            period_type=pt,
+            stats_from=iss_sf,
+            stats_to=iss_st,
+        )
+        guarded = _mr_guard_stats(
+            cur_secs, stats, secs_order[0] if secs_order else None
+        )
+
+        for tr in target_rows:
+            conn.execute(
+                text(
+                    "UPDATE sup_mreport_inputs"
+                    " SET status = 'adopted', adopted_at = :aa WHERE id = :id"
+                ),
+                {"aa": now_iso, "id": int(tr["id"])},
+            )
+
+        new_ver = int(mr.get("version") or 1) + 1
+        ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
+        sets = [
+            "sections = :s",
+            "tables = :t",
+            "urged_at = NULL",
+            "status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END",
+            *ver_sets,
+        ]
+        conn.execute(
+            text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"),
+            {
+                "s": json.dumps(guarded, ensure_ascii=False),
+                "t": json.dumps(tables, ensure_ascii=False),
+                "i": int(report_id),
+                **ver_params,
+            },
+        )
+        all_inputs = _list_serialized_mreport_inputs(conn, report_id, rnames)
+
+    return {
+        "ok": True,
+        "report_id": int(report_id),
+        "adopted_count": len(target_rows),
+        "updated_rows_count": updated_rows_cnt,
+        "version": new_ver,
+        "sections": guarded,
+        "tables": tables,
+        "stats": stats,
+        "inputs": all_inputs,
+        "summary": _summarize_mreport_inputs(all_inputs),
+    }
+
+
+async def sup_mreport_period_config_update(request: Request):
+    """P1-1 & P2-1 配置期次自定义例会实绩统计时间窗（stats_from / stats_to）与报送截稿时间（submit_deadline）。"""
+    _, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体须为合法 JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体格式非法"}, status_code=400)
+
+    raw_pt = body.get("period_type") or request.query_params.get("period_type")
+    raw_period = (
+        body.get("period")
+        or body.get("month")
+        or request.query_params.get("period")
+        or request.query_params.get("month")
+    )
+    pt = normalize_period_type(raw_pt, raw_period)
+    pk = str(raw_period or "").strip() or default_period_key(pt)
+    norm_key, v_err = validate_period_key(pt, pk)
+    if v_err or not norm_key:
+        return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
+
+    sf_in = str(body.get("stats_from") or "").strip() if "stats_from" in body else None
+    st_in = str(body.get("stats_to") or "").strip() if "stats_to" in body else None
+    dl_in = str(body.get("submit_deadline") or "").strip() if "submit_deadline" in body else None
+
+    if sf_in:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", sf_in) or _safe_date(sf_in) is None:
+            return JSONResponse({"error": "stats_from 格式须为合法 YYYY-MM-DD 日期"}, status_code=400)
+    if st_in:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", st_in) or _safe_date(st_in) is None:
+            return JSONResponse({"error": "stats_to 格式须为合法 YYYY-MM-DD 日期"}, status_code=400)
+    if dl_in:
+        if _parse_deadline_dt(dl_in) is None:
+            return JSONResponse(
+                {"error": "submit_deadline 格式须为合法 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM"},
+                status_code=400,
+            )
+
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        issue_id = ensure_period_mreports(conn, pt, norm_key, actor=actor)
+        if not issue_id:
+            return JSONResponse({"error": "期次初始化失败"}, status_code=404)
+
+        cur_iss = conn.execute(
+            text("SELECT * FROM sup_mreport_issues WHERE id = :i"),
+            {"i": int(issue_id)},
+        ).mappings().first()
+        eff_sf = sf_in if sf_in is not None else str((cur_iss or {}).get("stats_from") or "")
+        eff_st = st_in if st_in is not None else str((cur_iss or {}).get("stats_to") or "")
+        eff_dl = dl_in if dl_in is not None else str((cur_iss or {}).get("submit_deadline") or "")
+
+        if eff_sf and eff_st and eff_sf > eff_st:
+            return JSONResponse({"error": "实绩统计起日不能晚于统计止日"}, status_code=400)
+
+        conn.execute(
+            text(
+                "UPDATE sup_mreport_issues"
+                " SET stats_from = :sf, stats_to = :st, submit_deadline = :dl"
+                " WHERE id = :i"
+            ),
+            {
+                "sf": eff_sf or None,
+                "st": eff_st or None,
+                "dl": eff_dl or None,
+                "i": int(issue_id),
+            },
+        )
+
+    countdown_hours, is_past_deadline = _compute_deadline_countdown(eff_dl)
+    return {
+        "ok": True,
+        "issue_id": int(issue_id),
+        "period_type": pt,
+        "period": norm_key,
+        "stats_from": eff_sf,
+        "stats_to": eff_st,
+        "submit_deadline": eff_dl,
+        "countdown_hours": countdown_hours,
+        "is_past_deadline": is_past_deadline,
+    }
+
+
+def sup_mreport_fulfillment_check(request: Request):
+    """P2-1 查询跨期计划兑现核查对比结果（上一周期工作计划与在途重点工作 vs 本期实际进展）。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    pt, norm_key, p_err = _parse_period_from_query(request)
+    if p_err or not norm_key:
+        return p_err
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        return build_period_fulfillment_check(conn, pt, norm_key)
+
+
+_MASTER_PLACEHOLDER_STRIP_RE = re.compile(
+    r"\[[^\]]*(?:分类|名称|占位|填写|示例|待补充|××|XX|此处|任务编号)[^\]]*\]"
+    r"|【[^】]*(?:分类|名称|占位|填写|示例|待补充|××|XX|此处)[^】]*】"
+)
+
+
+def _clean_master_section_text(raw_text: str, code_to_display: dict[str, str]) -> str:
+    txt = str(raw_text or "").strip()
+    if not txt:
+        return ""
+    for raw_c, disp_c in code_to_display.items():
+        if len(raw_c) >= 10 and raw_c in txt:
+            txt = re.sub(re.escape(raw_c), disp_c, txt)
+    txt = _MASTER_PLACEHOLDER_STRIP_RE.sub("", txt)
+    txt = re.sub(r"[ \t]{2,}", " ", txt)
+    txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+    return txt
+
+
+async def sup_mreport_master_ai_draft(request: Request):
+    """P2-1 基于本期各部门已提交报告与全公司重点任务推进总表，调用大模型提炼四章《公司级综合总报告》（严格 Fail-Loud）。"""
+    _, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+
+    raw_pt = body.get("period_type") or request.query_params.get("period_type")
+    raw_period = (
+        body.get("period")
+        or body.get("month")
+        or request.query_params.get("period")
+        or request.query_params.get("month")
+    )
+    pt = normalize_period_type(raw_pt, raw_period)
+    pk = str(raw_period or "").strip() or default_period_key(pt)
+    norm_key, v_err = validate_period_key(pt, pk)
+    if v_err or not norm_key:
+        return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
+
+    rnames = _real_names_map()
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        preview = build_period_merge_preview(conn, pt, norm_key, real_names=rnames)
+        issue_id = preview["issue_id"]
+        if not issue_id:
+            return JSONResponse({"error": "期次记录不存在"}, status_code=404)
+
+        rep_rows = conn.execute(
+            text(
+                "SELECT m.dept_id, m.status, m.sections, d.name AS dept_name"
+                " FROM sup_mreports m"
+                " JOIN departments d ON d.id = m.dept_id"
+                " WHERE m.issue_id = :iid AND d.enabled = true"
+                " AND m.status IN ('submitted', 'merged')"
+                " ORDER BY m.dept_id"
+            ),
+            {"iid": int(issue_id)},
+        ).mappings().all()
+
+    if not rep_rows and preview["total_task_count"] == 0:
+        return JSONResponse(
+            {"error": "当前期次尚无已提交的部门报告或重点工作数据，请待部门提交后再提炼公司总报告"},
+            status_code=409,
+        )
+
+    dept_reports_ctx = [
+        {
+            "department": str(r["dept_name"]),
+            "status": str(r["status"]),
+            "sections": _jload_dict(r.get("sections")),
+        }
+        for r in rep_rows
+    ]
+    all_rows = [*preview["annual_rows"], *preview["meeting_rows"]]
+    code_to_display = {
+        str(r["code"]): str(r["display_code"])
+        for r in all_rows
+        if r.get("code") and r.get("display_code")
+    }
+    tasks_ctx = [
+        {
+            "display_code": r["display_code"],
+            "group_kind": r["group_kind"],
+            "classify": r["classify_label"],
+            "title": r["title"],
+            "resp_dept": r["resp_dept_label"],
+            "coop_dept": r["coop_dept_label"],
+            "deadline": r["deadline"],
+            "progress": r["effective_progress"],
+        }
+        for r in all_rows
+    ]
+
+    org_title = get_org_name()
+    period_word = "周度" if pt == "weekly" else "月度"
+    prompt_ctx = {
+        "organization": org_title,
+        "period_type": pt,
+        "period": norm_key,
+        "period_label": preview["period_label"],
+        "summary_stats": preview["summary"],
+        "submitted_department_reports": dept_reports_ctx,
+        "company_tasks": tasks_ctx,
+    }
+    sys_prompt = (
+        f"你是{org_title}综合督办{period_word}总报告统稿专家。请严格基于各部门已报送汇报与全公司重点任务台账实绩，"
+        f"提炼生成全公司级四章综合总报告正文：\n"
+        "1. 「一、本期总体完成情况」：精准概括全公司重点工作总项数、部门报送覆盖面与整体推进态势（末句可注明详见附表）；\n"
+        "2. 「二、重点亮点工作成效」：按业务板块（可使用 `（一）...` 或 `1.××方面`）提炼各部门最具代表性的实质成效与量化节点；\n"
+        "3. 「三、存在问题与滞后风险」：如实归纳跨部门协同堵点、延期风险或未报送预警，若无明显问题直接填「无。」；\n"
+        "4. 「四、下期重点工作安排」：统筹提炼下一周期全公司重点攻坚方向与督办要求；\n"
+        "5. 严禁编造输入数据之外的虚假事实或数字，严禁输出任何方括号占位符（如 `[××]`），严禁裸露 12 位内部随机编号。\n"
+        f"严格只返回合法 JSON 对象，键名必须完全匹配：{json.dumps(MASTER_MREPORT_SECTION_TITLES, ensure_ascii=False)}。"
+    )
+
+    try:
+        parsed = await asyncio.to_thread(
+            call_gateway_json,
+            sys_prompt,
+            json.dumps(prompt_ctx, ensure_ascii=False),
+            expect_type=dict,
+        )
+    except LLMServiceError as exc:
+        return JSONResponse(
+            {"error": exc.message, "retryable": True},
+            status_code=exc.status_code,
+        )
+
+    if isinstance(parsed.get("master_sections"), dict):
+        parsed = parsed["master_sections"]
+    elif isinstance(parsed.get("sections"), dict):
+        parsed = parsed["sections"]
+
+    norm_secs = normalize_master_sections(parsed)
+    for k in list(norm_secs.keys()):
+        norm_secs[k] = _clean_master_section_text(norm_secs[k], code_to_display)
+
+    if not any(norm_secs.values()):
+        return JSONResponse(
+            {"error": "大模型未返回有效的公司总报告章节内容，请点击重试。", "retryable": True},
+            status_code=422,
+        )
+    if not norm_secs[MASTER_MREPORT_SECTION_TITLES[2]]:
+        norm_secs[MASTER_MREPORT_SECTION_TITLES[2]] = "无。"
+
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        conn.execute(
+            text("UPDATE sup_mreport_issues SET master_sections = :ms WHERE id = :i"),
+            {"ms": json.dumps(norm_secs, ensure_ascii=False), "i": int(issue_id)},
+        )
+
+    return {
+        "ok": True,
+        "issue_id": int(issue_id),
+        "period_type": pt,
+        "period": norm_key,
+        "master_sections": norm_secs,
+        "updated_by": actor,
+    }
+
+
+async def sup_mreport_master_sections_save(request: Request):
+    """P2-1 保存督办专责在线编辑后的《公司级综合总报告》四章正文草稿。"""
+    _, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体须为合法 JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体格式非法"}, status_code=400)
+
+    raw_pt = body.get("period_type") or request.query_params.get("period_type")
+    raw_period = (
+        body.get("period")
+        or body.get("month")
+        or request.query_params.get("period")
+        or request.query_params.get("month")
+    )
+    pt = normalize_period_type(raw_pt, raw_period)
+    pk = str(raw_period or "").strip() or default_period_key(pt)
+    norm_key, v_err = validate_period_key(pt, pk)
+    if v_err or not norm_key:
+        return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
+
+    raw_secs = body.get("master_sections") if "master_sections" in body else body.get("sections")
+    if not isinstance(raw_secs, dict):
+        return JSONResponse({"error": "master_sections 字段须为对象"}, status_code=400)
+
+    norm_secs = normalize_master_sections(raw_secs)
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        issue_id = ensure_period_mreports(conn, pt, norm_key, actor=actor)
+        if not issue_id:
+            return JSONResponse({"error": "期次记录不存在"}, status_code=404)
+        conn.execute(
+            text("UPDATE sup_mreport_issues SET master_sections = :ms WHERE id = :i"),
+            {"ms": json.dumps(norm_secs, ensure_ascii=False), "i": int(issue_id)},
+        )
+
+    return {
+        "ok": True,
+        "issue_id": int(issue_id),
+        "period_type": pt,
+        "period": norm_key,
+        "master_sections": norm_secs,
+        "updated_by": actor,
+    }
+
+
+def sup_mreport_export_master_docx(request: Request):
+    """P2-1 导出标准公文双节版式《公司级综合总报告.docx》（竖版 A4 四章综合正文 + 横版 A4 五列合并总表）。"""
+    _, err = _require_inspector_read(request)
+    if err:
+        return err
+    pt, norm_key, p_err = _parse_period_from_query(request)
+    if p_err or not norm_key:
+        return p_err
+
+    rnames = _real_names_map()
+    org_nm = get_org_name()
+    with engine.begin() as conn:
+        ensure_v32_mreport_schema(conn)
+        preview = build_period_merge_preview(conn, pt, norm_key, real_names=rnames)
+        master_secs = preview.get("master_sections") or {}
+        if not any(str(v or "").strip() for v in master_secs.values()):
+            rep_rows = conn.execute(
+                text(
+                    "SELECT m.sections, d.name AS dept_name"
+                    " FROM sup_mreports m"
+                    " JOIN departments d ON d.id = m.dept_id"
+                    " WHERE m.issue_id = :iid AND d.enabled = true"
+                    " AND m.status IN ('submitted', 'merged')"
+                    " ORDER BY m.dept_id"
+                ),
+                {"iid": int(preview["issue_id"] or 0)},
+            ).mappings().all()
+            dept_reps = [
+                {"dept_name": str(r["dept_name"]), "sections": _jload_dict(r.get("sections"))}
+                for r in rep_rows
+            ]
+            master_secs = build_baseline_master_sections(preview, dept_reps)
+
+        doc_title = "周度工作综合总报告" if pt == "weekly" else "月度工作综合总报告"
+        docx_bytes = export_master_mreport_docx(
+            doc_title,
+            master_secs,
+            annual_rows=preview["annual_rows"],
+            meeting_rows=preview["meeting_rows"],
+            org_name=org_nm,
+            period_subtitle=preview["doc_subtitle"],
+            period_type=pt,
+        )
+
+    safe_doc_name = sanitize_filename(
+        f"{preview['period_label']}公司综合总报告.docx",
+        fallback=f"master-mreport-{norm_key}.docx",
+    )
+    cn_name = urllib.parse.quote(safe_doc_name)
+    return Response(
+        docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "content-disposition": f"attachment; filename=master-mreport-{norm_key}.docx; filename*=UTF-8''{cn_name}"
+        },
     )

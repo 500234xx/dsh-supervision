@@ -1,10 +1,139 @@
-import React, { useState } from 'react';
-import { Button, InlineNotice, StatusDot, Tag, fmtTime, useToast } from '@dsh-web/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+    Button,
+    CollapseBox,
+    DataTable,
+    HelpTip,
+    Icon,
+    InlineNotice,
+    Segmented,
+    StatusDot,
+    Tag,
+    Textarea,
+    fmtTime,
+    useToast,
+} from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { FREQ_LABELS, resolveBranchStatusMeta, todayIsoCn } from '../../../lib/status.js';
 import { uName, uSerialNames } from '../../../lib/helpers.js';
 
-function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onReloadDetail, onPreviewAttachment }) {
+function parseBranchMilestones(raw) {
+    let list = raw;
+    if (typeof list === 'string') {
+        try {
+            list = JSON.parse(list);
+        } catch {
+            list = [];
+        }
+    }
+    if (!Array.isArray(list)) return [];
+    return list.filter((m) => m && String(m.title || '').trim());
+}
+
+function canUserEditCoopBranch(branch, taskStage, me, isInspector) {
+    if (!branch || branch.kind !== 'coop' || taskStage === 'archived') return false;
+    if (branch.can_edit_coop_note) return true;
+    if (isInspector || me?.sup_admin || me?.platform_admin) return true;
+    if (me?.username && branch.executor === me.username) return true;
+    const deptIdNum = Number(branch.dept_id);
+    if ((me?.dept_head_of || []).map(Number).includes(deptIdNum)) return true;
+    if ((me?.dept_admin_of || []).map(Number).includes(deptIdNum)) return true;
+    return false;
+}
+
+function CoopNoteEditorCard({ taskId, branch, isPrimary = false, showDeptHeader = false, onReloadDetail }) {
+    const toast = useToast();
+    const [noteText, setNoteText] = useState(branch.coop_note || '');
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        setNoteText(branch.coop_note || '');
+    }, [branch.coop_note, branch.dept_id]);
+
+    const handleSave = async () => {
+        setSaving(true);
+        try {
+            await supApi(`/tasks/${taskId}/branches/${branch.dept_id}/coop-note`, {
+                method: 'POST',
+                body: {
+                    coop_note: noteText.trim(),
+                    ack_if_pending: true,
+                },
+            });
+            toast?.('已保存配合协同随手记（免审直通本部门周月报）');
+            await onReloadDetail();
+        } catch (err) {
+            toast?.(err.message || '保存配合随手记失败', 'danger');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div
+            style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '10px 12px',
+                background: 'var(--q-bg)',
+                borderRadius: 'var(--q-r-md)',
+                border: '1px solid var(--q-line)',
+            }}
+            data-testid={isPrimary ? 'sup-coop-note-card' : `sup-coop-note-card-${branch.dept_id}`}
+        >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {showDeptHeader ? <Tag>{`配合 · ${branch.dept_name}`}</Tag> : null}
+                    <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
+                        配合协同随手记（免审直通本部门周月报）
+                    </span>
+                    <HelpTip
+                        label="配合随手记说明"
+                        text="免走审批流，保存后自动确认知晓并同步进入本部门周月报配合工作附表，随时可补充更新。"
+                    />
+                </div>
+                {branch.coop_note_at ? (
+                    <span className="q-subtle">
+                        {`${branch.coop_note_by ? uName(branch.coop_note_by) : ''} 更新于 ${fmtTime(branch.coop_note_at)}`}
+                    </span>
+                ) : null}
+            </div>
+            <Textarea
+                rows={2}
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder="记录本部门配合协同工作进展要点（免审即存，自动带入本部门周月报配合附表）…"
+                data-testid={isPrimary ? 'sup-coop-note-input' : `sup-coop-note-input-${branch.dept_id}`}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    busy={saving}
+                    onClick={handleSave}
+                    data-testid={isPrimary ? 'sup-coop-note-save' : `sup-coop-note-save-${branch.dept_id}`}
+                >
+                    保存随手记
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+function BranchCard({
+    taskId,
+    branch,
+    taskStage,
+    catFields,
+    me,
+    isInspector,
+    canViewQc,
+    isPrimaryCoopEditor = false,
+    onReloadDetail,
+    onPreviewAttachment,
+    staggerIndex = 0,
+}) {
     const toast = useToast();
     const [showHistory, setShowHistory] = useState(false);
     const [qcBusyId, setQcBusyId] = useState(null);
@@ -31,8 +160,14 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
     const progText = String(branch.progress_note || '').trim();
 
     if (branch.kind === 'coop') {
+        const canEditCoop = canUserEditCoopBranch(branch, taskStage, me, isInspector);
+        const savedCoopNote = String(branch.coop_note || branch.progress_note || '').trim();
         return (
-            <div className="sup-branch-card" data-testid={`sup-branch-${branch.dept_id}`}>
+            <div
+                className="sup-branch-card sup-stagger-item"
+                style={{ '--sup-i': staggerIndex }}
+                data-testid={`sup-branch-${branch.dept_id}`}
+            >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <Tag>配合</Tag>
@@ -46,12 +181,57 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                     </div>
                     <StatusDot tone={stMeta.tone} label={stMeta.label} />
                 </div>
+                {savedCoopNote && !canEditCoop ? (
+                    <div
+                        style={{
+                            background: 'var(--q-bg)',
+                            padding: '8px 12px',
+                            borderRadius: 'var(--q-r-md)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                        }}
+                    >
+                        <div className="q-cell-meta">
+                            <span>配合协同进展</span>
+                            {branch.coop_note_by ? <span>{`· ${uName(branch.coop_note_by)}`}</span> : null}
+                            {branch.coop_note_at ? <span>{`· ${fmtTime(branch.coop_note_at)}`}</span> : null}
+                        </div>
+                        <div className="q-prose">{savedCoopNote}</div>
+                    </div>
+                ) : null}
+                {canEditCoop ? (
+                    <CoopNoteEditorCard
+                        taskId={taskId}
+                        branch={branch}
+                        isPrimary={isPrimaryCoopEditor}
+                        onReloadDetail={onReloadDetail}
+                    />
+                ) : null}
             </div>
         );
     }
 
+    const msList = parseBranchMilestones(branch.milestones);
+    const msTotal = Number(branch.milestone_total_count ?? msList.length) || 0;
+    const msDone =
+        Number(branch.milestone_done_count ?? msList.filter((m) => m?.done).length) || 0;
+    const msOverdue = Boolean(
+        branch.milestone_overdue ||
+            msList.some((m) => !m?.done && m?.due_date && m.due_date < today),
+    );
+
+    const branchPct =
+        catFields?.progress_pct !== false && branch.progress_pct != null
+            ? Math.max(0, Math.min(100, Math.round(Number(branch.progress_pct) || 0)))
+            : null;
+
     return (
-        <div className="sup-branch-card" data-testid={`sup-branch-${branch.dept_id}`}>
+        <div
+            className="sup-branch-card sup-stagger-item"
+            style={{ '--sup-i': staggerIndex }}
+            data-testid={`sup-branch-${branch.dept_id}`}
+        >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Tag>{branch.kind === 'resp' ? '主办' : '配合'}</Tag>
@@ -59,12 +239,35 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                     {latestRep?.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
                     {latestRep?.no_progress ? <Tag>{latestRep.report_status || '本周无进展'}</Tag> : null}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     {branch.flow_report ? <Tag>在途签批中</Tag> : null}
                     <StatusDot tone={stMeta.tone} label={stMeta.label} />
-                    {catFields?.progress_pct !== false && branch.progress_pct != null ? (
-                        <span className="q-mono" style={{ fontWeight: 600, color: 'var(--q-brand-text)' }}>
-                            {Math.round(branch.progress_pct)}%
+                    {msOverdue && stMeta.label !== '里程碑滞后' ? (
+                        <StatusDot tone="warn" label="里程碑滞后" />
+                    ) : null}
+                    {msTotal > 0 ? (
+                        <Tag
+                            className="sup-milestone-badge"
+                            tone={msOverdue ? 'warn' : msDone >= msTotal ? 'ok' : undefined}
+                        >
+                            {`节点 ${msDone}/${msTotal}`}
+                        </Tag>
+                    ) : null}
+                    {branchPct != null ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                                className="sup-mr-mini-track"
+                                style={{ display: 'block', width: 56 }}
+                                aria-hidden="true"
+                            >
+                                <span
+                                    className="sup-mr-mini-fill"
+                                    style={{ display: 'block', width: `${branchPct}%` }}
+                                />
+                            </span>
+                            <span className="q-mono" style={{ fontWeight: 600, color: 'var(--q-brand-text)' }}>
+                                {branchPct}%
+                            </span>
                         </span>
                     ) : null}
                 </div>
@@ -87,6 +290,29 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                             {progText || <span className="q-subtle">暂未填报进展</span>}
                         </div>
                     </div>
+                </div>
+            ) : null}
+
+            {msList.length > 0 ? (
+                <div className="sup-milestone-list" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {msList.map((ms, mIdx) => {
+                        const isNodeOverdue = !ms.done && ms.due_date && ms.due_date < today;
+                        return (
+                            <div
+                                key={ms.id || mIdx}
+                                className="sup-milestone-row"
+                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+                            >
+                                <StatusDot
+                                    tone={ms.done ? 'done' : isNodeOverdue ? 'warn' : 'idle'}
+                                    label={ms.title}
+                                />
+                                {ms.due_date ? (
+                                    <span className="q-subtle q-mono">{`节点时限 ${ms.due_date}`}</span>
+                                ) : null}
+                            </div>
+                        );
+                    })}
                 </div>
             ) : null}
 
@@ -143,8 +369,19 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                             size="sm"
                             variant="ghost"
                             onClick={() => setShowHistory((p) => !p)}
+                            data-testid={`sup-branch-history-toggle-${branch.dept_id}`}
                         >
-                            {showHistory ? '收起历史填报' : `查看历次填报（${history.length} 次）`}
+                            <span
+                                style={{
+                                    display: 'inline-flex',
+                                    transition: 'transform var(--sup-dur-fast, 160ms) var(--sup-ease-spring, ease)',
+                                    transform: showHistory ? 'rotate(180deg)' : 'none',
+                                }}
+                                aria-hidden="true"
+                            >
+                                <Icon name="chevronDown" size={14} />
+                            </span>
+                            <span>{showHistory ? '收起历史填报' : `查看历次填报（${history.length} 次）`}</span>
                         </Button>
                         {isInspector && canViewQc && latestRep && !latestRep.check?.has_issue && !latestRep.offline_reported && !latestRep.no_progress ? (
                             <Button
@@ -157,7 +394,7 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                             </Button>
                         ) : null}
                     </div>
-                    {showHistory ? (
+                    <CollapseBox open={showHistory} testId={`sup-branch-history-${branch.dept_id}`}>
                         <div className="sup-flat-list" style={{ marginTop: 8 }}>
                             {history.map((rp) => (
                                 <div key={rp.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--q-line)' }}>
@@ -190,25 +427,157 @@ function BranchCard({ branch, taskStage, catFields, isInspector, canViewQc, onRe
                                 </div>
                             ))}
                         </div>
-                    ) : null}
+                    </CollapseBox>
                 </div>
             ) : null}
         </div>
     );
 }
 
-export function BranchesSection({ detail, isInspector, canViewQc = false, onReloadDetail, onPreviewAttachment }) {
+function computeBranchSortRank(ln, taskStage, today) {
+    if (ln.line_status === 'line_completed' || ln.line_status === 'archived' || ln.line_status === 'coop_acked') {
+        return 4;
+    }
+    const isResp = ln.kind === 'resp';
+    const isOverdue = isResp && Boolean(ln.overdue || (ln.deadline && ln.deadline < today));
+    if (isOverdue) return 0;
+    const msList = parseBranchMilestones(ln.milestones);
+    const msOverdue = Boolean(
+        ln.milestone_overdue || msList.some((m) => !m?.done && m?.due_date && m.due_date < today),
+    );
+    const repStatus = ln.current_report?.report_status || ln.report_status || '';
+    if (msOverdue || repStatus === '延期' || repStatus === '滞后' || ln.score === '未完成') {
+        return 1;
+    }
+    const note = String((ln.kind === 'coop' ? ln.coop_note || ln.progress_note : ln.progress_note) || '').trim();
+    if (!note || ln.line_status === 'pending_assign' || ln.line_status === 'pending_plan' || ln.line_status === 'pending_ack') {
+        return 2;
+    }
+    return 3;
+}
+
+export function BranchesSection({
+    detail,
+    me = null,
+    isInspector,
+    canViewQc = false,
+    canSynthesizeLeaderReport = false,
+    onSynthesizeLeaderReport,
+    onReloadDetail,
+    onPreviewAttachment,
+}) {
+    const today = todayIsoCn();
     const respLines = detail.resp_lines || [];
     const coopLines = detail.coop_lines || [];
     const catFields = detail.category_config?.fields || {};
     const allLines = [...respLines, ...coopLines];
-    const hasBranchProgressOrStandard = allLines.some(
-        (ln) =>
-            Boolean(ln.standard && String(ln.standard).trim()) ||
-            Boolean(ln.progress_note && String(ln.progress_note).trim()) ||
-            Boolean(ln.bounced_comment && String(ln.bounced_comment).trim()) ||
-            (ln.history_reports || []).length > 0 ||
-            Boolean(ln.flow_report),
+    const isManyBranches = allLines.length >= 5;
+    const [viewMode, setViewMode] = useState(() => (allLines.length >= 5 ? 'matrix' : 'cards'));
+
+    useEffect(() => {
+        setViewMode(allLines.length >= 5 ? 'matrix' : 'cards');
+    }, [detail.id, allLines.length]);
+
+    const editableCoopLines = useMemo(
+        () => coopLines.filter((ln) => canUserEditCoopBranch(ln, detail.stage, me, isInspector)),
+        [coopLines, detail.stage, me, isInspector],
+    );
+    const primaryCoopDeptId = editableCoopLines[0]?.dept_id ?? null;
+
+    const hasBranchProgressOrStandard =
+        editableCoopLines.length > 0 ||
+        allLines.some(
+            (ln) =>
+                Boolean(ln.standard && String(ln.standard).trim()) ||
+                Boolean(ln.progress_note && String(ln.progress_note).trim()) ||
+                Boolean(ln.coop_note && String(ln.coop_note).trim()) ||
+                Boolean(ln.bounced_comment && String(ln.bounced_comment).trim()) ||
+                parseBranchMilestones(ln.milestones).length > 0 ||
+                (ln.history_reports || []).length > 0 ||
+                Boolean(ln.flow_report),
+        );
+
+    const sortedMatrixRows = useMemo(() => {
+        return [...allLines]
+            .map((ln, idx) => ({ ...ln, _rowKey: `${ln.kind || 'resp'}-${ln.dept_id}-${idx}` }))
+            .sort((a, b) => {
+                const ra = computeBranchSortRank(a, detail.stage, today);
+                const rb = computeBranchSortRank(b, detail.stage, today);
+                if (ra !== rb) return ra - rb;
+                if (a.kind !== b.kind) return a.kind === 'resp' ? -1 : 1;
+                return Number(a.dept_id || 0) - Number(b.dept_id || 0);
+            });
+    }, [allLines, detail.stage, today]);
+
+    const matrixColumns = useMemo(
+        () => [
+            {
+                key: 'dept_name',
+                title: '部门',
+                minWidth: 116,
+                render: (row) => <span style={{ fontWeight: 600 }}>{row.dept_name}</span>,
+            },
+            {
+                key: 'kind',
+                title: '职责',
+                width: 72,
+                render: (row) => <Tag>{row.kind === 'coop' ? '配合' : '主办'}</Tag>,
+            },
+            {
+                key: 'executor',
+                title: '执行人',
+                width: 104,
+                render: (row) => <span>{row.executor ? uName(row.executor) : '待指派'}</span>,
+            },
+            {
+                key: 'status',
+                title: '状态与进度',
+                width: 210,
+                render: (row) => {
+                    const stMeta = resolveBranchStatusMeta(row, detail.stage, today);
+                    const pct =
+                        row.kind === 'resp' && catFields?.progress_pct !== false && row.progress_pct != null
+                            ? Math.max(0, Math.min(100, Math.round(Number(row.progress_pct) || 0)))
+                            : null;
+                    const msList = parseBranchMilestones(row.milestones);
+                    const msTotal = Number(row.milestone_total_count ?? msList.length) || 0;
+                    const msDone = Number(row.milestone_done_count ?? msList.filter((m) => m?.done).length) || 0;
+                    const msOverdue = Boolean(
+                        row.milestone_overdue || msList.some((m) => !m?.done && m?.due_date && m.due_date < today),
+                    );
+                    return (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <StatusDot tone={stMeta.tone} label={stMeta.label} />
+                            {pct != null ? <span className="q-subtle q-mono">{`${pct}%`}</span> : null}
+                            {msTotal > 0 ? (
+                                <Tag
+                                    className="sup-milestone-badge"
+                                    tone={msOverdue ? 'warn' : msDone >= msTotal ? 'ok' : undefined}
+                                >
+                                    {`节点 ${msDone}/${msTotal}`}
+                                </Tag>
+                            ) : null}
+                        </div>
+                    );
+                },
+            },
+            {
+                key: 'note',
+                title: '最新进展摘要',
+                className: 'q-col-main',
+                minWidth: 220,
+                render: (row) => {
+                    const note = String(
+                        (row.kind === 'coop' ? row.coop_note || row.progress_note : row.progress_note) || '',
+                    ).trim();
+                    if (note) return <div className="q-prose">{note}</div>;
+                    const std = String(row.standard || '').trim();
+                    if (std) return <div className="q-subtle">{`完成标准：${std}`}</div>;
+                    return <span className="q-muted">暂未填报进展</span>;
+                },
+            },
+        ],
+        [catFields?.progress_pct, detail.stage, today],
     );
 
     if (!isInspector && detail.stage === 'pending_accept' && !hasBranchProgressOrStandard) {
@@ -217,37 +586,93 @@ export function BranchesSection({ detail, isInspector, canViewQc = false, onRelo
 
     return (
         <section className="sup-section-card" data-testid="sup-branches-card">
-            <div className="q-section-head">
+            <div className="q-section-head" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <span className="q-section-title">
                     {`承办部门支线 · 主办 ${respLines.length} / 配合 ${coopLines.length}`}
                 </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {canSynthesizeLeaderReport && onSynthesizeLeaderReport ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="send"
+                            onClick={onSynthesizeLeaderReport}
+                            data-testid="sup-branch-batch-leader-report"
+                        >
+                            一键汇总各支线进展呈报下达领导
+                        </Button>
+                    ) : null}
+                    {isManyBranches ? (
+                        <Segmented
+                            items={[
+                                { value: 'matrix', label: '紧凑矩阵' },
+                                { value: 'cards', label: '详情卡片' },
+                            ]}
+                            value={viewMode}
+                            onChange={setViewMode}
+                            testId="sup-branch-view-mode"
+                        />
+                    ) : null}
+                </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {respLines.map((ln) => (
-                    <BranchCard
-                        key={ln.dept_id}
-                        branch={ln}
-                        taskStage={detail.stage}
-                        catFields={catFields}
-                        isInspector={isInspector}
-                        canViewQc={canViewQc}
-                        onReloadDetail={onReloadDetail}
-                        onPreviewAttachment={onPreviewAttachment}
-                    />
-                ))}
-                {coopLines.map((ln) => (
-                    <BranchCard
-                        key={ln.dept_id}
-                        branch={ln}
-                        taskStage={detail.stage}
-                        catFields={catFields}
-                        isInspector={isInspector}
-                        canViewQc={canViewQc}
-                        onReloadDetail={onReloadDetail}
-                        onPreviewAttachment={onPreviewAttachment}
-                    />
-                ))}
-            </div>
+            {isManyBranches && viewMode === 'matrix' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="sup-branch-matrix" data-testid="sup-branch-matrix-wrap">
+                        <DataTable
+                            compact
+                            rowKey="_rowKey"
+                            columns={matrixColumns}
+                            rows={sortedMatrixRows}
+                            ariaLabel="承办部门支线紧凑矩阵"
+                            testId="sup-branch-matrix-table"
+                        />
+                    </div>
+                    {editableCoopLines.map((ln, cIdx) => (
+                        <CoopNoteEditorCard
+                            key={`matrix-coop-${ln.dept_id}`}
+                            taskId={detail.id}
+                            branch={ln}
+                            isPrimary={cIdx === 0}
+                            showDeptHeader
+                            onReloadDetail={onReloadDetail}
+                        />
+                    ))}
+                </div>
+            ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {respLines.map((ln, idx) => (
+                        <BranchCard
+                            key={ln.dept_id}
+                            taskId={detail.id}
+                            branch={ln}
+                            taskStage={detail.stage}
+                            catFields={catFields}
+                            me={me}
+                            isInspector={isInspector}
+                            canViewQc={canViewQc}
+                            onReloadDetail={onReloadDetail}
+                            onPreviewAttachment={onPreviewAttachment}
+                            staggerIndex={idx}
+                        />
+                    ))}
+                    {coopLines.map((ln, idx) => (
+                        <BranchCard
+                            key={ln.dept_id}
+                            taskId={detail.id}
+                            branch={ln}
+                            taskStage={detail.stage}
+                            catFields={catFields}
+                            me={me}
+                            isInspector={isInspector}
+                            canViewQc={canViewQc}
+                            isPrimaryCoopEditor={primaryCoopDeptId != null && Number(ln.dept_id) === Number(primaryCoopDeptId)}
+                            onReloadDetail={onReloadDetail}
+                            onPreviewAttachment={onPreviewAttachment}
+                            staggerIndex={respLines.length + idx}
+                        />
+                    ))}
+                </div>
+            )}
         </section>
     );
 }

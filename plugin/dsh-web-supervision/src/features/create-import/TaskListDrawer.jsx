@@ -20,7 +20,7 @@ export function TaskListDrawer({ modal, onClose, onOpenTask }) {
                 <EmptyState icon="inbox" title="当前分类下暂无事项" desc="可关闭抽屉后调整筛选条件查看更多督办事项。" />
             ) : (
                 <div className="sup-flat-list">
-                    {list.map((t) => {
+                    {list.map((t, idx) => {
                         const st = resolveTaskStatusMeta(t, today);
                         const openItem = () => {
                             onClose();
@@ -31,7 +31,8 @@ export function TaskListDrawer({ modal, onClose, onOpenTask }) {
                                 key={t.id}
                                 role="button"
                                 tabIndex={0}
-                                className="sup-todo-row"
+                                className="sup-todo-row sup-stagger-item"
+                                style={{ '--sup-i': idx }}
                                 onClick={openItem}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {

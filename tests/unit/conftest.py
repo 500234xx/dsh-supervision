@@ -203,6 +203,41 @@ def _ensure_fastapi():
     sys.modules["fastapi.responses"] = resp_mod
 
 
+_DEAD_TEST_URL_PREFIXES = (
+    "http://hub:8081/",
+    "http://127.0.0.1:59997/",
+    "http://127.0.0.1:59998/",
+    "http://127.0.0.1:59999/",
+)
+
+
+def _fast_fail_dead_test_sentinels() -> None:
+    """拦截离线单测中刻意不可达的哨兵地址（hub:8081 / 127.0.0.1:59997..59999），
+    避免 Windows Winsock SYN 重传与 NetBIOS 单标签域名广播每次耗时 2~5 秒导致套件超时。
+    """
+    import httpx
+
+    orig_get = httpx.get
+    orig_post = httpx.post
+    exc_cls = getattr(httpx, "ConnectError", httpx.HTTPError)
+
+    def _wrapped_get(url, *args, **kwargs):
+        u = str(url)
+        if any(u.startswith(p) or u == p.rstrip("/") for p in _DEAD_TEST_URL_PREFIXES):
+            raise exc_cls(f"offline unit-test dead sentinel: {u}")
+        return orig_get(url, *args, **kwargs)
+
+    def _wrapped_post(url, *args, **kwargs):
+        u = str(url)
+        if any(u.startswith(p) or u == p.rstrip("/") for p in _DEAD_TEST_URL_PREFIXES):
+            raise exc_cls(f"offline unit-test dead sentinel: {u}")
+        return orig_post(url, *args, **kwargs)
+
+    httpx.get = _wrapped_get
+    httpx.post = _wrapped_post
+
+
 _ensure_itsdangerous()
 _ensure_httpx()
+_fast_fail_dead_test_sentinels()
 _ensure_fastapi()

@@ -371,8 +371,9 @@ export function RankingPanel({
                                 <span className="q-mono q-subtle sup-rank-count">
                                     <span>{`${r.total}项`}</span>
                                     {r.overdue > 0 ? (
-                                        <button
-                                            type="button"
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
                                             className="sup-pill-btn sup-pill-btn--danger"
                                             onClick={(e) => {
                                                 if (!onInspectRow) return;
@@ -381,7 +382,7 @@ export function RankingPanel({
                                             }}
                                         >
                                             {`超${r.overdue}`}
-                                        </button>
+                                        </Button>
                                     ) : null}
                                 </span>
 

@@ -13,6 +13,7 @@ function computeRoleProfile(me) {
             isDeptManager: false,
             isAnyAdmin: false,
             pureAdmin: false,
+            canCompanyReadonlyView: false,
             showLeaderScopeSwitch: false,
             homeView: 'todo',
             homeTitle: '我的督办',
@@ -40,6 +41,7 @@ function computeRoleProfile(me) {
     const isDeptManager = Boolean(isDeptHead || isDeptAdmin || isSupervisorHead);
     const hasBizRole = Boolean(isInspector || isLeader || isDeptManager);
     const pureAdmin = isAnyAdmin && !hasBizRole;
+    const canCompanyReadonlyView = Boolean(me.company_readonly_view);
 
     let homeView = 'todo';
     let homeTitle = '我的督办';
@@ -63,16 +65,35 @@ function computeRoleProfile(me) {
     } else if (isLeader) {
         homeView = 'cockpit';
         homeTitle = '指挥驾驶舱';
+        if (canCompanyReadonlyView) {
+            patrolViews = [
+                { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
+                { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
+            ];
+        }
     } else if (isDeptManager) {
         homeView = 'dept';
         homeTitle = '部门督办工作台';
-        patrolViews = [
-            { value: 'dept', label: '部门工作台', testId: 'sup-view-dept' },
-            { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-        ];
+        patrolViews = canCompanyReadonlyView
+            ? [
+                  { value: 'dept', label: '部门工作台', testId: 'sup-view-dept' },
+                  { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
+                  { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
+              ]
+            : [
+                  { value: 'dept', label: '部门工作台', testId: 'sup-view-dept' },
+                  { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
+              ];
     } else {
         homeView = 'todo';
         homeTitle = '我的督办';
+        if (canCompanyReadonlyView) {
+            patrolViews = [
+                { value: 'todo', label: '我的督办', testId: 'sup-view-todo' },
+                { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
+                { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
+            ];
+        }
     }
 
     const hasCompanyView = Boolean(
@@ -98,14 +119,15 @@ function computeRoleProfile(me) {
         isAnyAdmin,
         pureAdmin,
         hasCompanyView,
+        canCompanyReadonlyView,
         homeView,
         homeTitle,
         patrolViews,
         canCreateImport: Boolean(isInspector || isAnyAdmin),
-        canMReport: Boolean(isInspector || isLeader || isDeptManager || isAnyAdmin),
+        canMReport: Boolean(isInspector || isLeader || isDeptManager || isAnyAdmin || canCompanyReadonlyView),
         canConfig: Boolean(isInspector || isAnyAdmin),
         canManageOrg: Boolean(isAnyAdmin && !pureAdmin),
-        canQa: Boolean(isLeader || isInspector || isDeptManager || isAnyAdmin),
+        canQa: Boolean(isLeader || isInspector || isDeptManager || isAnyAdmin || canCompanyReadonlyView),
         canHelp: true,
         defaultHelpCard,
     };

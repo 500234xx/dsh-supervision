@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Field, Modal, StatusDot, Tag, Textarea, fmtTime, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { uName, uSerialNames } from '../../../lib/helpers.js';
@@ -8,6 +8,8 @@ export function DirectivesSection({
     createOpen,
     onCloseCreate,
     leaderReportOpen = false,
+    prefillSummary = '',
+    onClearPrefill,
     onCloseLeaderReport,
     onReload,
 }) {
@@ -18,13 +20,21 @@ export function DirectivesSection({
     const [lrSummary, setLrSummary] = useState('');
     const [lrBusy, setLrBusy] = useState(false);
 
+    useEffect(() => {
+        if (leaderReportOpen && prefillSummary) {
+            setLrSummary(prefillSummary);
+            onClearPrefill?.();
+        }
+    }, [leaderReportOpen, prefillSummary, onClearPrefill]);
+
     const directives = detail.directives || [];
     const leaderReports = detail.leader_reports || [];
 
     const fillCurrentProgress = () => {
         const parts = [];
         for (const ln of detail.lines || []) {
-            const pText = (ln.progress_note || '').trim();
+            const rawText = ln.kind === 'coop' ? ln.coop_note || ln.progress_note : ln.progress_note;
+            const pText = String(rawText || '').trim();
             if (pText) {
                 const tag = ln.kind === 'resp' ? '主办' : '配合';
                 const pct = ln.progress_pct != null ? `（${Math.round(ln.progress_pct)}%）` : '';
@@ -90,8 +100,12 @@ export function DirectivesSection({
                     <div className="q-section-head">
                         <span className="q-section-title">{`牵头领导阶段汇报 · ${leaderReports.length} 条`}</span>
                     </div>
-                    {leaderReports.map((lr) => (
-                        <div key={lr.id} className="sup-branch-card">
+                    {leaderReports.map((lr, idx) => (
+                        <div
+                            key={lr.id}
+                            className="sup-branch-card sup-stagger-item"
+                            style={{ '--sup-i': idx }}
+                        >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <div className="q-cell-meta">
                                     <Tag>牵头专报</Tag>
@@ -127,8 +141,12 @@ export function DirectivesSection({
                     <div className="q-section-head">
                         <span className="q-section-title">领导最新要求 · {directives.length} 条</span>
                     </div>
-                    {directives.map((d) => (
-                        <div key={d.id} className="sup-branch-card">
+                    {directives.map((d, idx) => (
+                        <div
+                            key={d.id}
+                            className="sup-branch-card sup-stagger-item"
+                            style={{ '--sup-i': idx }}
+                        >
                             <div className="q-prose">{d.text || d.note}</div>
                             <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                                 <span className="sup-meta-seg">{uName(d.author)} 下达于 {fmtTime(d.created_at)}</span>

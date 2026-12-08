@@ -4,6 +4,37 @@
 
 ---
 
+## [2.4.0] - 2026-12-08
+
+### 新增 (Added)
+- **P0-1 周月报回写督办台账留痕与状态/进度不一致智能联动提醒**：周月报提交或合并回写督办台账时自动写入 `sup_branch_events(action='mreport_sync')` 流转留痕（`周月报统稿校准`）；当回写正文提及 `已完成 / 已办结 / 全面完成 / 100%` 而主办支线仍处于未达 `100%` 的在办状态时，自动标记 `sup_task_depts.mreport_sync_hint` 并在任务详情提示同步提报正式办结（正式填报后自动清除）。
+- **P0-2 配合支线「免审协同随手记」（零审批直通本部门周月报）**：新增 `POST /api/supervision/tasks/{id}/branches/{dept_id}/coop-note`（`sup_task_depts.{coop_note,coop_note_by,coop_note_at}`），配合执行人或部门管理层在确认知晓前后均可免审批随时记录协同进展（自动完成待知晓确认、0 审批节点、零阻塞主线），并自动带入本部门周月报《配合重点工作开展情况表》第 5 列。
+- **P0-3 按人可授「全公司只读监督视野」与周月报「部门负责人审签关」**：成员配置新增 `company_readonly_view`（`全局只读监督` 徽章），默认保持 `我的分管与下达`（`本人下达 ∪ 本人牵头`），获授领导可在驾驶舱切换 `我的分管与下达 | 全公司总览（只读）`（`?view_mode=company` / `?scope=company`）只读巡检全公司驾驶舱、台账、任务详情与周月报；新增周月报审签策略 `GET|PUT /api/admin/org/mreport-policy` 与第 7 态 `待主任签发（pending_head）`，支持部门管理员 `呈主任审签`、部门负责人待办（`mreport_signoff`）一键 `主任签发上报` 或 `退回综合员修改`（内部退回不触发已合并总表失效）。
+- **P0-4 部门内周月报向经办人一键征集素材（`sup_mreport_inputs`）**：新增迁移 `0032` `sup_mreport_inputs` 表及 `GET /api/supervision/mreports/{id}/inputs`、`POST .../inputs/{request,submit,adopt}`；部门管理层在周月报编辑器点击 `征集经办人素材` 一键向本部门当期事项经办人派发征集待办（`mreport_input`），经办人在「我的督办 → 待我办理」弹窗回传事项进展与下期计划要点，支持编辑器内 **`一键采纳已回传素材入稿`** 并同步作为 AI 智能分类汇编事实源。
+- **P1-1 上会通报台账弹性标绿时间窗与周月报例会实绩统计窗口**：`GET /api/supervision/export/briefing` 新增 `highlight_window=7d|week|since_date`（配 `since_date=YYYY-MM-DD`），支持按「近 7 天更新标绿（推荐例会）/ 自然本周更新标绿 / 指定日期以来标绿」切换 `#C6EFCE` 淡绿高亮范围；新增 `PUT /api/supervision/mreport/period-config`（`stats_from / stats_to / submit_deadline`）支持按例会周期自定义周月报实绩统计起止日并实时重算统计导语。
+- **P1-2 复杂长周期任务阶段里程碑节点与 AI 智能拆解预警**：主办支线新增结构化阶段里程碑表（`sup_task_depts.milestones`：节点目标、中文节点时限、完成勾选）与 `POST /api/supervision/tasks/{id}/branches/{dept_id}/milestones-ai`（Fail-Loud 大模型智能提炼 2～5 个阶段节点）；常态填报支持勾选已完成节点，未完成节点逾期自动打标 `里程碑滞后` 并推入专责 `需要关注` 预警。
+- **P1-3 连续/临期「无进展」防躺平熔断与变更/直改无损草稿附件保留**：首次 `本周无进展` 保持一键免审清零；当连续第 2 次及以上点击无进展，或距截止日 ≤ 3 天（含超期）且进度 `< 50%` 时自动触发熔断，要求填写不少于 5 字客观原因（`no_progress_reason`）并自动写入 `无进展熔断预警`；执行人发起变更或专责维护修改核心参数自动撤回在途工单前，系统自动将已填草稿与附件快照存入 `sup_task_depts.saved_draft`，重发新单时自动无损恢复原草稿并重绑附件。
+- **P1-4 部门内执行人批量移交（AB 角代办）与多支线（`≥ 5`）紧凑矩阵视图 / 一键汇总呈批**：新增 `POST /api/supervision/depts/{dept_id}/batch-reassign` 与部门工作台 `批量移交执行人` 弹窗，无缝移交本部门在办支线与在途待填工单；任务详情支线数 `≥ 5` 时自动默认呈现 `紧凑矩阵 | 详情卡片` 分段视图（异常滞后部门置顶），并支持牵头领导与专责 `一键汇总各支线进展呈报下达领导`。
+- **P2-1 跨期计划兑现核查、《公司级综合总报告.docx》AI 统稿套打与截稿倒计时催办通报词**：周月报工作台新增期次截稿倒计时牌与 `复制催办通报词` 一键群发文案复制；新增 `GET /api/supervision/mreport/fulfillment-check` 自动核查上期工作计划要点与在办事项在本期的兑现率；新增 `POST /api/supervision/mreport/master-ai-draft`、`PUT .../master-sections` 与 `GET .../export-master-docx`，一键 AI 提炼并精修全公司四章综合正文 + 横版 A4 合并五列总附表导出《公司级综合总报告.docx》。
+
+---
+
+## [2.3.0] - 2026-12-08
+
+### 新增 (Added)
+- **跨部门周月报合并预览、总表导出、全套 Word 打包与台账双向回写**：新增 `GET /api/supervision/mreport/merge-preview`、`POST /api/supervision/mreport/merge`、`GET /api/supervision/mreport/export-merged-xlsx` 与 `GET /api/supervision/mreport/export-all-words`；支持单部门进展直出、多部门按序以 `【部门简称】进展` 自动聚合（空进展绝不覆盖原台账数据），一键导出多工作表合并总任务表 `.xlsx`（含源分解表原位回填页）与全部门公文 Word `.zip` 压缩包，并支持部门提交或专责合并时同步将微调进展回写督办任务台账与部门支线。
+- **公文 Word 母版（`.docx`）上传识别、高保真套打与线下 Word 回收回填**：新增 `POST /api/supervision/mreport/templates/parse-docx`（支持确定性规则嗅探与 Fail-Loud 大模型原文逐字防幻觉章节/锚点识别）及 `POST /api/supervision/mreports/{id}/import-docx` 线下填报 Word 一键解析回填；导出时原位保留母版页眉页脚与奇偶页码、自动剥离 `备注：` 填表说明段落并守护竖版至横版 `<w:sectPr>` 分节符，内置生成与母版套打统一遵循固定值 30 磅行距及黑体/楷体/仿宋四级公文字体规范（AI 智能汇编同步支持参考母版样章句式节奏）。
+- **周月报期次快照时间线、一键回滚与已合并退回失效护栏**：新增 `sup_mreport_snapshots` 表（迁移 `0031`）与 `GET /api/supervision/mreport/snapshots`、`POST .../snapshots/{id}/rollback`、`GET .../snapshots/{id}/download`，在提交、退回、合并、回滚关键节点自动留存快照；已合并（`merged`）部门被退回重编时自动标记当期 `merged_stale=true`，醒目提醒旧汇总总表已失效需待重交后重新合并。
+- **年度重点工作分解表多级列头向下继承、`各部门/各中心` 零硬编码通配拆单与实际完成时间（`completed_date`）**：Excel 导入原生适配多级分解表列头（自动识别 `任务名称 → Ⅰ级分类`、`分项指标 → Ⅱ级分类`、`重点工作任务分解 / 工作要求 → 任务内容` 并支持分组空单元格向下继承及既有进展/状态百分比带入），动态零硬编码展开 `各部门`（`*部`）、`各中心`（`*中心`）与 `各部门、各中心`（全部启用部门）通配责任单位；进展填报与任务维护新增可选 `实际完成时间（completed_date）`。
+- **上会通报版督办台账一键导出**：新增 `GET /api/supervision/export/briefing` 与全景台账 `导出上会通报台账` 入口，按当前角色权限视野与筛选条件自动生成带 `总体情况` 统计导语、`推进中60%` 状态进度合并列、`实际完成时间` 列及本周更新事项淡绿底（`#C6EFCE`）高亮的标准通报 `.xlsx`。
+
+### 优化变更 (Changed)
+- **周月报协同列表与编辑器体验升级**：周月报列表新增状态胶囊筛选栏（`全部 | 草稿待编 | 编写中 | 已退回 | 已提交 | 已合并`）与 `已填 X/Y 项进展 · 正文 M/N 章` 完成度进度条；编辑器新增完成度汇总条、1.2s 防抖静默自动保存状态胶囊（守护中文输入法 `isComposing` 零打断并在预览/导出/提交前自动刷盘）以及提交前漏填项核对与台账回写确认弹窗。
+- **零原生系统控件清零与全量青衡 `@dsh-web/ui` 组件化**：全面清退浏览器原生 `<datalist>`、`<input type="file|checkbox|number">` 与 `window.confirm`，统一升级为青衡 `@dsh-web/ui` 交互组件——公文 `.docx` 母版挂载、周月报「导入 Word 回填」弹窗与 4 列成员配置 Excel 批量导入弹窗统一采用拖拽与点击双模 `FileDropzone`；一二三级分类词库与成员部门中心归口输入统一采用 `isComposing` 安全的 Portal 浮层联想 `SuggestInput`；全量多选复选框、排序号/数字扩展字段、部门简称映射表与二次确认统一采用无障碍 `CheckControl`、`NumberStepper`、带引导空态 `DataTable`（`一键带入建议行`）及 `useConfirm` 模态确认。
+- **青衡 2.0 企业级微交互与动效系统**：新增基于 GPU 友好 `transform` / `opacity` 与非对称缓动令牌（`--sup-ease-*` / `--sup-dur-*`）的微交互体系，覆盖跨视图平滑切场、卡片与待办列表错落渐显、条件区块 `CollapseBox` `0fr -> 1fr` 零抖动渐进展开、履约排行与周月报完成度进度条生长动画、自动保存状态胶囊呼吸反馈、聚焦自适应拓宽 `SearchInput`、结构化骨架屏加载态（`Skeleton` / `TableSkeleton`）及 `prefers-reduced-motion` 无障碍减动效适配。
+
+---
+
 ## [2.2.1] - 2026-12-08
 
 ### 新增 (Added)

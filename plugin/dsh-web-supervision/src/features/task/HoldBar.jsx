@@ -31,7 +31,14 @@ export function HoldBar({ detail }) {
             {coopLag.length > 0 && detail.stage !== 'archived' ? (
                 <>
                     <span className="q-sep">·</span>
-                    <StatusDot tone="warn" label={`配合滞后：${coopLag.join('、')}`} />
+                    <StatusDot
+                        tone="warn"
+                        label={
+                            coopLag.length > 2
+                                ? `配合滞后：${coopLag.slice(0, 2).join('、')}等${coopLag.length}个部门`
+                                : `配合滞后：${coopLag.join('、')}`
+                        }
+                    />
                 </>
             ) : null}
         </div>

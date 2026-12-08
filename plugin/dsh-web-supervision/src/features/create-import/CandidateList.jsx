@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Field, IconButton, Input, InlineNotice, Tag, Textarea } from '@dsh-web/ui';
+import { Button, Field, InlineNotice, SuggestInput, Tag, Textarea } from '@dsh-web/ui';
 import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
@@ -182,12 +182,6 @@ export function CandidateList({
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="sup-import-candidates">
-            <datalist id="sup-cand-l1-list">
-                {l1Suggestions.map((s) => (
-                    <option key={s} value={s} />
-                ))}
-            </datalist>
-
             {hasSubItems ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span className="q-subtle">
@@ -215,16 +209,19 @@ export function CandidateList({
                     ? l2Subset.filter((d) => d.l2_name === cand.l2_name)
                     : l2Subset;
                 const l3Suggestions = [...new Set(l3Subset.map((d) => d.l3_name).filter(Boolean))];
-                const l2ListId = `sup-cand-l2-list-${idx}`;
-                const l3ListId = `sup-cand-l3-list-${idx}`;
                 const shownCode = displayCode(cand);
 
                 // 非重点条目默认缩略框：左为纯原文缩略框，右外侧独立放置显眼「删除」按钮方便一键移除
                 if (!isExpanded) {
                     return (
-                        <div key={idx} className="sup-cand-compact-wrap" data-testid={`sup-cand-compact-wrap-${idx}`}>
+                        <div
+                            key={idx}
+                            className="sup-cand-compact-wrap sup-stagger-item"
+                            style={{ '--sup-i': idx }}
+                            data-testid={`sup-cand-compact-wrap-${idx}`}
+                        >
                             <div
-                                className="sup-cand-compact"
+                                className="sup-cand-compact sup-card-interactive"
                                 role="button"
                                 tabIndex={0}
                                 data-testid={`sup-cand-compact-${idx}`}
@@ -252,7 +249,12 @@ export function CandidateList({
                 }
 
                 return (
-                    <div key={idx} className="sup-branch-card" data-testid={`sup-cand-card-${idx}`}>
+                    <div
+                        key={idx}
+                        className="sup-branch-card sup-card-interactive sup-stagger-item"
+                        style={{ '--sup-i': idx }}
+                        data-testid={`sup-cand-card-${idx}`}
+                    >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                 <span style={{ fontWeight: 600 }}>事项 #{idx + 1}</span>
@@ -304,40 +306,32 @@ export function CandidateList({
                             />
                         </Field>
 
-                        <datalist id={l2ListId}>
-                            {l2Suggestions.map((s) => (
-                                <option key={s} value={s} />
-                            ))}
-                        </datalist>
-                        <datalist id={l3ListId}>
-                            {l3Suggestions.map((s) => (
-                                <option key={s} value={s} />
-                            ))}
-                        </datalist>
-
                         <div className="sup-kv-grid">
                             <Field label="Ⅰ级分类">
-                                <Input
-                                    list="sup-cand-l1-list"
+                                <SuggestInput
+                                    options={l1Suggestions}
                                     value={cand.l1_name || ''}
-                                    onChange={(e) => updateAt(idx, { l1_name: e.target.value })}
+                                    onChange={(val) => updateAt(idx, { l1_name: val })}
                                     placeholder="选择或输入Ⅰ级分类"
+                                    testId={`sup-cand-l1-${idx}`}
                                 />
                             </Field>
                             <Field label="Ⅱ级分类">
-                                <Input
-                                    list={l2ListId}
+                                <SuggestInput
+                                    options={l2Suggestions}
                                     value={cand.l2_name || ''}
-                                    onChange={(e) => updateAt(idx, { l2_name: e.target.value })}
+                                    onChange={(val) => updateAt(idx, { l2_name: val })}
                                     placeholder="选择或输入Ⅱ级分类"
+                                    testId={`sup-cand-l2-${idx}`}
                                 />
                             </Field>
                             <Field label="Ⅲ级分类">
-                                <Input
-                                    list={l3ListId}
+                                <SuggestInput
+                                    options={l3Suggestions}
                                     value={cand.l3_name || ''}
-                                    onChange={(e) => updateAt(idx, { l3_name: e.target.value })}
+                                    onChange={(val) => updateAt(idx, { l3_name: val })}
                                     placeholder="选择或输入Ⅲ级分类"
+                                    testId={`sup-cand-l3-${idx}`}
                                 />
                             </Field>
                         </div>
