@@ -34,6 +34,7 @@
 
 ## 文档唯一事实索引
 
+- **场景全景与当前实际落地详述**：[docs/scenario-overview.md](docs/scenario-overview.md)
 - **权威业务规格**：[docs/specs/supervision.md](docs/specs/supervision.md)
 - **五维架构与模块图谱**：[docs/architecture.md](docs/architecture.md)
 - **系统功能与操作说明书**：[docs/manual.md](docs/manual.md)（[docs/督办操作手册.docx](docs/督办操作手册.docx)）

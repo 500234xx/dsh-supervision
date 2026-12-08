@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install frontend test dependency (esbuild)
+        run: npm install --prefix plugin/dsh-web-supervision --no-save --no-audit --no-fund esbuild@^0.25.0
+
       - name: Install service and test dependencies
         run: |
           python -m pip install --upgrade pip

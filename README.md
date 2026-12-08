@@ -2,6 +2,8 @@
 
 **重点工作督办（`dsh-web-supervision@2.2.1` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
 
+> **快速了解当前场景全貌**：推荐优先阅读 [重点工作督办（v2.2.1）业务场景全景与实际落地详述](docs/scenario-overview.md)（内含 9 张纯业务界面实测截图、一/两级自适应审批流程图、严格领导视野隔离口径与四阶段真实运行机制）。
+
 ## 核心能力与 2.2.1 现行基线
 
 | 能力域 | 现行实现与关键契约 |
@@ -72,6 +74,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 
 ## 文档导航（唯一事实源）
 
+- [docs/scenario-overview.md](docs/scenario-overview.md) — **重点工作督办（v2.2.1）业务场景全景与实际落地详述（含 9 张纯业务界面实测截图，推荐首读）**
 - [AGENTS.md](AGENTS.md) — 场景挂载契约、跨仓边界与工程工作流铁律
 - [docs/specs/supervision.md](docs/specs/supervision.md) — 重点工作督办权威行为规格（唯一业务规则契约主页）
 - [docs/architecture.md](docs/architecture.md) — 业务 / 应用 / 数据 / 技术 / 调用时序五维架构视图
