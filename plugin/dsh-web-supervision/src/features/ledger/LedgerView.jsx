@@ -14,6 +14,7 @@ import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/Finish
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
+import { DueApprovalDrawer } from '../cockpit/DueApprovalDrawer.jsx';
 
 function isRiskTask(task) {
     if (isTaskEffectivelyDone(task)) return false;
@@ -50,6 +51,7 @@ export function LedgerView() {
     const [finishTo, setFinishTo] = useState('');
     const [discardBusyId, setDiscardBusyId] = useState(null);
     const [attentionOpen, setAttentionOpen] = useState(false);
+    const [todosDrawerOpen, setTodosDrawerOpen] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
     const [batchDeleting, setBatchDeleting] = useState(false);
@@ -297,6 +299,21 @@ export function LedgerView() {
                 点击上方流程阶段筛选事项（立项派单草稿箱仅督办专责可见），点击任意行进入派单、填报或签批；右上角可「导入纪要/台账」或「新建任务」。
             </div>
 
+            {(todos || []).length > 0 ? (
+                <AttentionStrip
+                    segments={[
+                        {
+                            key: 'my-todos',
+                            tone: (todos || []).some((t) => t.kind === 'return_notice' || t.kind === 'branch_returned') ? 'danger' : 'active',
+                            label: `${todos.length} 项待我处理（含退回知晓与提醒）`,
+                        },
+                    ]}
+                    actionText="打开待我处理"
+                    onClick={() => setTodosDrawerOpen(true)}
+                    testId="sup-ledger-todos-strip"
+                />
+            ) : null}
+
             {isInspector && attentionSegments.length > 0 ? (
                 <AttentionStrip
                     segments={attentionSegments}
@@ -447,6 +464,16 @@ export function LedgerView() {
                 pendingImports={pendingImports}
                 onOpenTask={openTask}
                 onResumeImport={openImport}
+            />
+
+            <DueApprovalDrawer
+                open={todosDrawerOpen}
+                initialTab="approvals"
+                todos={todos || []}
+                cats={cats || []}
+                onClose={() => setTodosDrawerOpen(false)}
+                onOpenTask={openTask}
+                onRefresh={reload}
             />
 
             <Modal

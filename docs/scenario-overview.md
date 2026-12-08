@@ -1,17 +1,17 @@
-# 重点工作督办（v2.2.1）业务场景全景与实际落地详述
+# 重点工作督办（v2.2.2）业务场景全景与实际落地详述
 
 > **适用读者**：项目统筹汇报人、平台底座集成研发人员、督办管理员、督办专责及业务审阅人员。
-> **文档定位**：结合当前已合入 `main` 分支的 `dsh-web-supervision@2.2.1` 代码实现与云端全链路实测成果，系统介绍本场景的**真实业务定位、组织治理逻辑、一/两级自适应流转、核心功能矩阵与工程落地全貌**。详尽操作步骤见 [系统功能与操作说明书](manual.md) 与 [分角色快速上手指南](督办分角色快速上手指南.md)，底层行为契约见 [场景规格](specs/supervision.md)。
+> **文档定位**：结合当前已合入 `main` 分支的 `dsh-web-supervision@2.2.2` 代码实现与云端全链路实测成果，系统介绍本场景的**真实业务定位、组织治理逻辑、一/两级自适应流转、同层多领导并行会签、任务下达领导 6 类本周应办、退回全链路知晓与有向关联关系**。详尽操作步骤见 [系统功能与操作说明书](manual.md) 与 [分角色快速上手指南](督办分角色快速上手指南.md)，底层行为契约见 [场景规格](specs/supervision.md)。
 
 ---
 
 ## 一、场景定位与解决的核心问题
 
-**「重点工作督办」**（`dsh-web-supervision@2.2.1`）是运行于内网多用户智能体平台底座（`dsh-web-intranet` V3）之上的独立全栈 GUI **业务应用**，面向企业级周月例会部署、年度重点目标、“1388”“235”落地举措、月度目标及领导指示批示等重点工作，提供从**纪要智能拆单立项 → 部门承接与完成标准审批 → 周期常态推进与 AI 质检 → 变更重发与四档销项锁分 → 领导驾驶舱监督与双周期公文周月报输出**的全生命周期闭环管控。
+**「重点工作督办」**（`dsh-web-supervision@2.2.2`）是运行于内网多用户智能体平台底座（`dsh-web-intranet` V3）之上的独立全栈 GUI **业务应用**，面向企业级周月例会部署、年度重点目标、“1388”“235”落地举措、月度目标及领导指示批示等重点工作，提供从**纪要智能拆单立项 → 部门承接与完成标准审批 → 周期常态推进与 AI 质检 → 变更重发与四档销项锁分 → 领导驾驶舱监督与双周期公文周月报输出**的全生命周期闭环管控。
 
-针对传统台账督办和早期原型中的实际痛点，当前 `2.2.1` 现行版本形成了以下 6 项核心落地能力：
+针对传统台账督办和早期原型中的实际痛点，当前 `2.2.2` 现行版本形成了以下核心落地能力：
 
-| 业务痛点 | 当前 `2.2.1` 实际落地解法 |
+| 业务痛点 | 当前 `2.2.2` 实际落地解法 |
 |---|---|
 | 会议纪要人工拆单逐条建单耗时、容易漏字改义或误截断 | 本地或个人资料库选入 `.doc/.docx/.pdf/.ofd`（扫描件串联视觉 OCR），自动跳过 `主持/出席/列席/请假` 头部元数据行、继承章节小标题匹配点名部门、**100% 原文一字不落摘录**并按重点展开/子项折叠核对 |
 | 组织结构与外部系统强耦合、换一家单位或少组织树就不可用 | 仅消费底座 `/ops` 单入口已授权在用账号，督办内部维护 `sup_members` 与 4 列 Excel（`账号 \| 姓名 \| 部门中心 \| 督办角色`）；支持零硬编码构词法部门简称自动派生与在线结构化映射 |
@@ -27,7 +27,7 @@
 ### 2.1 三大标准挂载契约（零侵入底座，纯业务顶栏定位）
 
 1. **双模标准运行（全栈一体包优先 + 开发叠加兼容）**：
-   - **生产部署（模式 A）**：通过 `python3 tools/pack_all_in_one.py` 打出唯一一体包 `tools/toolbox/dsh-web-supervision-2.2.1.tgz`，经底座 `/ops` 7 项离线兼容性体检通过后拉起独立托管容器 `dsh-app-supervision`（分配 `32200~32299` 端口与独立库 `DSH_APP_DB_URL`），由底座反向代理 `/services/platform/apps/supervision/*` 并剥离伪造头注入受信 `X-DSH-User` / `X-DSH-Source` / `X-DSH-Is-Admin`。
+   - **生产部署（模式 A）**：通过 `python3 tools/pack_all_in_one.py` 打出唯一一体包 `tools/toolbox/dsh-web-supervision-2.2.2.tgz`，经底座 `/ops` 7 项离线兼容性体检通过后拉起独立托管容器 `dsh-app-supervision`（分配 `32200~32299` 端口与独立库 `DSH_APP_DB_URL`），由底座反向代理 `/services/platform/apps/supervision/*` 并剥离伪造头注入受信 `X-DSH-User` / `X-DSH-Source` / `X-DSH-Is-Admin`。
    - **开发联调（模式 B）**：使用 `compose.yml` 与底座编排叠加启动，通过 `DSH_SEED_SERVICES` 注册 `/services/supervision/*`。
    - **纯粹业务界面定位**：督办应用吸顶顶栏仅展示当前业务主页标题与功能入口，**不显示底座平台品牌徽章**，也不在底座对话侧另设重复数字员工分身（三合一「督办助手」直接内聚于督办应用顶栏右侧）。
 2. **统一开放能力与模型网关对接**：
@@ -168,16 +168,16 @@ flowchart TB
   - 宿主与基座：`app/`（`Panel.jsx`、`DataProvider.jsx`、`useRoles.js`、`api.js`）
   - 业务域组件：`features/cockpit/`、`features/ledger/`、`features/dept/`、`features/todo/`、`features/task/`、`features/create-import/`、`features/mreport/`、`features/admin/` 及 `shared/`（含结构化表格 `EditableListTable.jsx`、部门与领导选择器、中文日期与区间筛选、`<DocumentSurface />` 适配）
   - 配置面板全面采用结构化可编辑表格与 `?` `HelpTip` 气泡，禁止多行逗号裸文本框与大段说明文字铺陈。
-- **独立数据库表体系（`sup_alembic_version` · 迁移 `0001`–`0030`）**：
+- **独立数据库表体系（`sup_alembic_version` · 迁移 `0001`–`0031`）**：
   - 组织与规则配置：`departments`、`user_departments`、`dept_roles`、`platform_roles`、`sup_members`、`sup_settings`、`sup_l1_l2_dict`、`sup_categories`
-  - 督办核心业务链：`sup_tasks`、`sup_task_depts`、`sup_steps`、`sup_reports`、`sup_report_checks`、`sup_leader_reports`、`sup_attachments`、`sup_task_links`、`sup_similar`、`sup_changes`、`sup_directives`、`sup_directive_targets`、`sup_assessments`、`sup_branch_events`、`sup_imports`
+  - 督办核心业务链：`sup_tasks`、`sup_task_depts`、`sup_steps`、`sup_reports`、`sup_report_checks`、`sup_leader_reports`、`sup_attachments`、`sup_task_links`（含 `relation_type` 有向关联）、`sup_task_notices`（退回全链路知晓）、`sup_similar`、`sup_changes`、`sup_directives`、`sup_directive_targets`、`sup_assessments`、`sup_branch_events`、`sup_imports`
   - 周月报公文引擎：`sup_mreport_templates`、`sup_mreport_issues`、`sup_mreports`
 
 ### 6.2 仓内唯一事实文档索引
 
 | 文档 | 核心用途 |
 |---|---|
-| [../README.md](../README.md) | 仓库概览、v2.2.1 能力表、双模部署与验证命令、环境变量与未验证边界 |
+| [../README.md](../README.md) | 仓库概览、v2.2.2 能力表、双模部署与验证命令、环境变量与未验证边界 |
 | **本文档（[scenario-overview.md](scenario-overview.md)）** | **业务场景全景与当前实际落地详述（含 9 张纯业务界面实测截图）** |
 | [specs/supervision.md](specs/supervision.md) | 权威行为规格与全量修订历史（所有规则改动的唯一契约主页） |
 | [architecture.md](architecture.md) | 业务 / 应用 / 数据 / 技术路由域 / 闭环调用时序五维 Mermaid 架构视图 |

@@ -1,6 +1,6 @@
-# 架构视图（2.2.1 现行基线）
+# 架构视图（2.2.2 现行基线）
 
-督办业务应用（`dsh-supervision @ 2.2.1`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
+督办业务应用（`dsh-supervision @ 2.2.2`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
 
 ## 一、业务架构
 
@@ -65,7 +65,7 @@ flowchart LR
         HUB["hub :31081<br/>统一门户与反向代理 (/services/platform/apps/supervision/* 或 /services/supervision/*)"]
         PLAT["platform :8000<br/>全栈一体包托管反代 + /api/idp/directory + /api/open/v1/*"]
         GW["开放模型网关 ${DSH_OPEN_API_URL}/llm/v1 (Bearer DSH_SERVICE_TOKEN · 单一配置档位)"]
-        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db · Alembic 0001..0030)")]
+        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db · Alembic 0001..0031)")]
     end
 
     UI --> SHELL --> FEAT_CORE & CKP_UI & CFG_MR
@@ -88,9 +88,9 @@ flowchart TB
         subgraph SUP_T["督办核心业务域（唯一固定 code 贯穿关联）"]
             T1[("sup_tasks（唯一不可变 code + seq_no）<br/>公共属性、一二三级分类、手工必填任务下达领导、主办合并主状态/主进度")]
             T2[("sup_task_depts（kind='resp'|'coop' 职责分离支线）<br/>主办(resp)：执行人/负责人/可选牵头领导/完成标准/时限/频率<br/>配合(coop)：仅部门与配合人员 + 已知晓时间(acked_at)，零阻塞不填报审批")]
-            T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / completion / change / assess 串行与同人后置合并步")]
+            T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / completion / change / assess 同层多领导并行会签与同人后置合并步")]
             T4[("sup_reports / sup_report_checks / sup_leader_reports / sup_attachments<br/>常态填报、AI 质检诊断、牵头领导向任务下达领导阶段专报、各类佐证附件")]
-            T5[("sup_task_links / sup_changes / sup_directives / sup_directive_targets / sup_assessments<br/>相似任务双向编号绑定、执行人变更单、全链路最新要求与签收、专项考核档案")]
+            T5[("sup_task_links(relation_type) / sup_task_notices / sup_changes / sup_directives / sup_assessments<br/>有向关联(等于/包含/被包含)、退回全链路知晓、变更单、最新要求与签收、专项考核")]
             T6[("sup_imports / sup_mreport_templates / sup_mreport_issues / sup_mreports<br/>文档台账导入批次与 version 乐观锁部门周月报（主配分章附表）")]
             V[("sup_alembic_version<br/>独立迁移版本表")]
         end
@@ -107,7 +107,7 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Mount["底座 V3 标准双模业务应用挂载"]
-        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.2.1.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
+        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.2.2.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
         W2["模式 B 开发叠加 + 单一 DSH_SERVICE_TOKEN 开放网关<br/>compose.yml DSH_SEED_SERVICES 自注册 / /ops 人员级 assigned 授权 / api.js 禁写误回退"]
     end
     subgraph Guard["工程与运行硬保障（verify.py fast --strict + CI）"]

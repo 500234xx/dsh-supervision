@@ -924,18 +924,12 @@
   background: var(--q-surface-2);
 }
 
-/* 8. 串行领导顺位胶囊条 */
+/* 8. 多位领导并排标签条 */
 .sup-serial-chain {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.sup-serial-chain__arrow {
-  color: var(--q-text-3);
-  font-size: var(--q-fs-caption);
-  font-weight: 600;
 }
 
 .sup-serial-chip {
@@ -949,17 +943,6 @@
   color: var(--q-brand-text);
   font-size: var(--q-fs-caption);
   font-weight: 500;
-}
-
-.sup-serial-chip__rank {
-  font-weight: 600;
-}
-
-.sup-serial-chip__moves {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  margin-left: 2px;
 }
 
 .sup-serial-chip__btn {

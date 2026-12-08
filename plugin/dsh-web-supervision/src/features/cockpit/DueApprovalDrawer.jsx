@@ -19,6 +19,7 @@ const TODO_KIND_LABELS = {
     report_fill: '填报工作进展',
     leader_report_review: '审阅阶段汇报',
     directive: '最新工作要求',
+    return_notice: '退回知晓',
     mr_urge: '周月报催办',
 };
 
@@ -27,7 +28,6 @@ export function DueApprovalDrawer({
     initialTab = 'approvals', // 'approvals' | 'cycle'
     todos = [],
     weeklyTasks = [],
-    cycleItems = [],
     cats = [],
     onClose,
     onOpenTask,
@@ -41,6 +41,8 @@ export function DueApprovalDrawer({
         ackDirective,
         ackingCoopKey,
         ackCoopBranch,
+        ackingNoticeId,
+        ackNotice,
     } = useSupData();
     const [tab, setTab] = useState(initialTab);
     const [busyId, setBusyId] = useState(null);
@@ -127,32 +129,6 @@ export function DueApprovalDrawer({
         }
         return { directTodos: direct, collapsedTodoGroups: [...grpMap.values()] };
     }, [todos, catById]);
-
-    const { directCycle, collapsedCycleGroups } = useMemo(() => {
-        const direct = [];
-        const grpMap = new Map();
-        for (const r of cycleItems || []) {
-            if (r.cockpit_collapse) {
-                const key = `cyc-cat-${r.category_id || r.category_name || 'group'}`;
-                if (!grpMap.has(key)) {
-                    grpMap.set(key, {
-                        key,
-                        categoryName: r.category_name || '长周期督办任务',
-                        rows: [],
-                        reportedCount: 0,
-                        approvableIds: [],
-                    });
-                }
-                const g = grpMap.get(key);
-                g.rows.push(r);
-                if (r.reported) g.reportedCount += 1;
-                if (r.my_step_id) g.approvableIds.push(r.my_step_id);
-            } else {
-                direct.push(r);
-            }
-        }
-        return { directCycle: direct, collapsedCycleGroups: [...grpMap.values()] };
-    }, [cycleItems]);
 
     const toggleGroup = (key) => {
         setExpandedKeys((prev) => {
@@ -245,14 +221,18 @@ export function DueApprovalDrawer({
         const kindLabel =
             td.kind === 'completion_approve' && td.score_required
                 ? '销项四档评定'
-                : TODO_KIND_LABELS[td.kind] || '待处理';
+                : td.kind === 'return_notice'
+                  ? td.ref_stage_label || '退回知晓'
+                  : td.is_returned
+                    ? `${TODO_KIND_LABELS[td.kind] || '待处理'}（已退回）`
+                    : TODO_KIND_LABELS[td.kind] || '待处理';
         const roleText = td.role ? ROLE_LABELS[td.role] || '' : '';
         const batchSpec = getTodoBatchSpec(td);
         const checked = Boolean(batchSpec && selectedBatchKeys.has(batchSpec.key));
 
         return (
             <div
-                key={`${td.kind}-${td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.task_id || idx}`}
+                key={`${td.kind}-${td.notice_id || td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.task_id || idx}`}
                 className="sup-todo-row"
                 onClick={() => {
                     onClose();
@@ -286,13 +266,23 @@ export function DueApprovalDrawer({
                     </div>
                     <div className="q-cell-meta">
                         {shownCode ? <span className="q-mono">{shownCode}</span> : null}
-                        <Tag>{kindLabel}</Tag>
+                        <Tag tone={td.kind === 'return_notice' || td.is_returned ? 'danger' : undefined}>{kindLabel}</Tag>
                         {td.branch_kind === 'resp' ? <Tag>主办</Tag> : td.branch_kind === 'coop' ? <Tag>配合</Tag> : null}
                         {td.dept_name ? <span>{td.dept_name}</span> : null}
                         {roleText ? <span>· {roleText}</span> : null}
                     </div>
                     {td.kind === 'directive' && td.text ? (
                         <div className="q-subtle">{`${uName(td.author)}：${td.text}`}</div>
+                    ) : null}
+                    {td.kind === 'return_notice' ? (
+                        <div className="q-subtle" style={{ color: 'var(--q-danger)' }}>
+                            {`${td.actor_name || uName(td.actor)}退回：${td.comment || '请及时关注整改进展'}`}
+                        </div>
+                    ) : null}
+                    {td.kind !== 'return_notice' && td.bounced_comment ? (
+                        <div className="q-subtle" style={{ color: 'var(--q-danger)' }}>
+                            {`${td.bounced_by ? `${uName(td.bounced_by)}退回：` : '退回意见：'}${td.bounced_comment}`}
+                        </div>
                     ) : null}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
@@ -305,6 +295,22 @@ export function DueApprovalDrawer({
                             data-testid={`sup-due-pass-${td.step_id}`}
                         >
                             通过
+                        </Button>
+                    ) : null}
+                    {td.kind === 'return_notice' && td.notice_id ? (
+                        <Button
+                            size="sm"
+                            variant="primary"
+                            busy={ackingNoticeId === td.notice_id}
+                            data-testid={`sup-due-notice-ack-${td.notice_id}`}
+                            onClick={async () => {
+                                await ackNotice(td.notice_id, { onAfter: onRefresh });
+                                if ((todos || []).length <= 1) {
+                                    onClose?.();
+                                }
+                            }}
+                        >
+                            知晓
                         </Button>
                     ) : null}
                     {td.kind === 'directive' && td.directive_id ? (
@@ -347,72 +353,6 @@ export function DueApprovalDrawer({
                         }}
                     >
                         {td.score_required ? '去评定' : '详情 / 处理'}
-                    </Button>
-                </div>
-            </div>
-        );
-    };
-
-    const renderCycleRow = (r) => {
-        const shownCode = displayCode(r);
-        const statusText =
-            r.status === 'done'
-                ? '本期已审结'
-                : r.status === 'flow'
-                  ? '签批审核中'
-                  : r.late
-                    ? '逾期未填报'
-                    : '待执行人填报';
-        const tone =
-            r.status === 'done'
-                ? 'done'
-                : r.late
-                  ? 'danger'
-                  : r.status === 'flow'
-                    ? 'active'
-                    : 'warn';
-        return (
-            <div
-                key={r.report_id}
-                className="sup-todo-row"
-                onClick={() => {
-                    onClose();
-                    onOpenTask(r.task_id);
-                }}
-            >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="q-cell-title">{r.title}</div>
-                    <div className="q-cell-meta">
-                        <span className="sup-meta-seg q-mono">{shownCode}</span>
-                        <span className="sup-meta-seg">
-                            <Tag>{r.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
-                            <span>{r.dept_name}</span>
-                        </span>
-                        {r.period_end ? <span className="sup-meta-seg">截止 {r.period_end}</span> : null}
-                    </div>
-                    {r.progress_note ? <div className="q-subtle">{r.progress_note}</div> : null}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} onClick={(e) => e.stopPropagation()}>
-                    <StatusDot tone={tone} label={statusText} />
-                    {r.my_step_id ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            busy={busyId === `step-${r.my_step_id}`}
-                            onClick={(e) => handleApproveStep(e, r.my_step_id)}
-                        >
-                            通过
-                        </Button>
-                    ) : null}
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            onClose();
-                            onOpenTask(r.task_id);
-                        }}
-                    >
-                        查看
                     </Button>
                 </div>
             </div>
@@ -472,7 +412,8 @@ export function DueApprovalDrawer({
     const allSelected =
         allBatchKeys.length > 0 &&
         validSelectedSpecs.length === allBatchKeys.length;
-    const weeklyDisplayCount = (weeklyTasks || []).length > 0 ? weeklyTasks.length : cycleItems.length;
+    const weeklyRows = Array.isArray(weeklyTasks) ? weeklyTasks : [];
+    const weeklyDisplayCount = weeklyRows.length;
 
     return (
         <Drawer
@@ -607,62 +548,16 @@ export function DueApprovalDrawer({
                         })}
                     </div>
                 )
-            ) : (weeklyTasks || []).length > 0 ? (
+            ) : weeklyRows.length > 0 ? (
                 <div className="sup-flat-list" data-testid="sup-weekly-tasks-list">
-                    {weeklyTasks.map(renderWeeklyTaskRow)}
+                    {weeklyRows.map(renderWeeklyTaskRow)}
                 </div>
-            ) : cycleItems.length === 0 ? (
+            ) : (
                 <EmptyState
                     icon="checkCircle"
                     title="本周暂无应办任务"
-                    desc="按周任务每周计入，按月/按季任务在月末/季末自动计入，执行人主动填报时同步计入本周应办。"
+                    desc="当前筛选口径下本周没有需要跟进或审签的督办事项。"
                 />
-            ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    {directCycle.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {collapsedCycleGroups.length > 0 ? (
-                                <div className="q-section-title">重点部署与批示事项 · {directCycle.length} 单</div>
-                            ) : null}
-                            <div className="sup-flat-list">{directCycle.map(renderCycleRow)}</div>
-                        </div>
-                    ) : null}
-
-                    {collapsedCycleGroups.map((grp) => {
-                        const expanded = expandedKeys.has(grp.key);
-                        return (
-                            <div key={grp.key} className="sup-branch-card">
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: 12,
-                                        cursor: 'pointer',
-                                    }}
-                                    onClick={() => toggleGroup(grp.key)}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                        <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={15} />
-                                        <span style={{ fontWeight: 600 }}>{grp.categoryName}</span>
-                                        <span className="q-subtle">
-                                            已办 {grp.reportedCount}/{grp.rows.length} 单
-                                        </span>
-                                    </div>
-                                    <div
-                                        style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        <Button size="sm" variant="ghost" onClick={() => toggleGroup(grp.key)}>
-                                            {expanded ? '收起' : '展开明细'}
-                                        </Button>
-                                    </div>
-                                </div>
-                                {expanded ? <div className="sup-flat-list">{grp.rows.map(renderCycleRow)}</div> : null}
-                            </div>
-                        );
-                    })}
-                </div>
             )}
         </Drawer>
     );

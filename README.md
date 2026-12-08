@@ -1,10 +1,10 @@
 # dsh-supervision
 
-**重点工作督办（`dsh-web-supervision@2.2.1` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
+**重点工作督办（`dsh-web-supervision@2.2.2` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
 
-> **快速了解当前场景全貌**：推荐优先阅读 [重点工作督办（v2.2.1）业务场景全景与实际落地详述](docs/scenario-overview.md)（内含 9 张纯业务界面实测截图、一/两级自适应审批流程图、严格领导视野隔离口径与四阶段真实运行机制）。
+> **快速了解当前场景全貌**：推荐优先阅读 [重点工作督办（v2.2.2）业务场景全景与实际落地详述](docs/scenario-overview.md)（内含 9 张纯业务界面实测截图、一/两级自适应审批流程图、严格领导视野隔离口径与四阶段真实运行机制）。
 
-## 核心能力与 2.2.1 现行基线
+## 核心能力与 2.2.2 现行基线
 
 | 能力域 | 现行实现与关键契约 |
 |---|---|
@@ -19,7 +19,7 @@
 
 - `service/` — 督办后端（FastAPI + 15 领域模块 + 独立 Alembic 迁移 `0001..0030`，表前缀 `sup_*`，版本表 `sup_alembic_version`）
 - `plugin/dsh-web-supervision/` — 独立业务应用前端包（`appKind: "business-app"`，直接联编底座 `@dsh-web/ui` 青衡 2.0 组件与 `Univer` 文档画布；含实例侧只读代理 `host.js` 与 `lib/client.js` 构建产物）
-- `tools/` — 全栈一体包构建器（`pack_all_in_one.py` → 唯一产物 [dsh-web-supervision-2.2.1.tgz](tools/toolbox/dsh-web-supervision-2.2.1.tgz)）、验证门禁（`verify.py` / `repo-check.py` / `ui-lint.mjs`）、演示初始化脚本与手册构建器（`build_manual.py` / `build_quickstart.py`）
+- `tools/` — 全栈一体包构建器（`pack_all_in_one.py` → 唯一产物 [dsh-web-supervision-2.2.2.tgz](tools/toolbox/dsh-web-supervision-2.2.2.tgz)）、验证门禁（`verify.py` / `repo-check.py` / `ui-lint.mjs`）、演示初始化脚本与手册构建器（`build_manual.py` / `build_quickstart.py`）
 - `compose.yml` — 开发联调叠加编排片段（可选与底座 `deploy/docker-compose.yml` 组合启动）
 - `.github/workflows/ci.yml` — 单仓独立 CI 严格快检流水线（`pack_all_in_one.py --skip-build` + `verify.py fast --strict`）
 - `docs/` — 场景唯一权威文档套件（规格、五维架构、ADR、操作手册与分角色指南，含同源 `.docx`）
@@ -30,7 +30,7 @@
 ```sh
 # 方式 A（生产首选）：构建全栈一体包并在底座 /ops「运营管控 -> 能力目录与上架审批」通过 7 项体检后上传授权
 python3 tools/pack_all_in_one.py
-# 唯一输出 tools/toolbox/dsh-web-supervision-2.2.1.tgz
+# 唯一输出 tools/toolbox/dsh-web-supervision-2.2.2.tgz
 # 底座自动分配独立库 DSH_APP_DB_URL 与 32200~32299 端口拉起 dsh-app-supervision，
 # 经 /services/platform/apps/supervision/* 反代并注入受信 X-DSH-User / X-DSH-Source / X-DSH-Is-Admin
 
@@ -61,7 +61,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 |---|---|
 | `python3 tools/verify.py fast --strict` | **日常必跑严格快检（6 项）**：`ruff` / `ui-lint` / `ui-kit-sync` / `repo-check --strict` / `compose-config` / 全量单元测试 |
 | `python3 tools/repo-check.py --strict` | 仓内文档防漂移、零明文口令（红线 02）、唯一 `.tgz` 与 `.md`/`.docx` 同步严检 |
-| `python3 tools/pack_all_in_one.py` | 自动构建前端 `lib/client.js` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.1.tgz` |
+| `python3 tools/pack_all_in_one.py` | 自动构建前端 `lib/client.js` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.2.2.tgz` |
 | `python3 tools/build_manual.py` | 重建《重点工作督办 · 系统功能与操作说明书》配套 Word 文档 [docs/督办操作手册.docx](docs/督办操作手册.docx) |
 | `python3 tools/build_quickstart.py` | 基于 [service/app/help_kb.py](service/app/help_kb.py) 同源重建 [docs/督办分角色快速上手指南.md](docs/督办分角色快速上手指南.md) 与 `.docx` |
 | `python3 tools/release_github.py` | 一键严格门禁校验、算 `SHA256SUMS.txt`、打 `v<版本>` 标签并发布带 `.tgz` 与 `.docx` 附件的 GitHub Release（支持 `--dry-run` / `--bump`） |
@@ -75,7 +75,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 
 ## 文档导航（唯一事实源）
 
-- [docs/scenario-overview.md](docs/scenario-overview.md) — **重点工作督办（v2.2.1）业务场景全景与实际落地详述（含 9 张纯业务界面实测截图，推荐首读）**
+- [docs/scenario-overview.md](docs/scenario-overview.md) — **重点工作督办（v2.2.2）业务场景全景与实际落地详述（含 9 张纯业务界面实测截图，推荐首读）**
 - [CHANGELOG.md](CHANGELOG.md) — **标准版本变更账本（Keep a Changelog · SemVer）**
 - [AGENTS.md](AGENTS.md) — 场景挂载契约、跨仓边界与工程工作流铁律
 - [docs/specs/supervision.md](docs/specs/supervision.md) — 重点工作督办权威行为规格（唯一业务规则契约主页）

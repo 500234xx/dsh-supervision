@@ -1,14 +1,20 @@
-// 督办前端纯函数工具：展示编号、人员姓名与串行顺位解析、附件读取、流转时间轴组装
+// 督办前端纯函数工具：展示编号、人员姓名并排格式化、关联关系字典、附件读取、流转时间轴组装
 import { fmtTime } from '@dsh-web/ui';
 import { LINE_STATUS_LABELS, ROLE_LABELS } from './status.js';
 
 let _userMap = {};
 
-export const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+export const LINK_RELATION_LABELS = {
+    equal: '等于',
+    contains: '包含',
+    contained_by: '被包含',
+};
 
-export function rankGlyph(idx) {
-    return CIRCLED_NUMS[idx] || `(${idx + 1})`;
-}
+export const LINK_RELATION_OPTIONS = [
+    { value: 'equal', label: '等于（同项同步）' },
+    { value: 'contains', label: '包含（对方为子任务）' },
+    { value: 'contained_by', label: '被包含（对方为上位任务）' },
+];
 
 // 统一优先展示人类易读编号 DB-YYYY-NNN，兜底底层不可变 code
 export function displayCode(taskOrItem) {
@@ -32,12 +38,11 @@ export function uName(username) {
     return _userMap[username] || username;
 }
 
-// 多人领导串行顺位格式化：单人显示「张三」，多人显示「① 张三 → ② 李四」
+// 多位领导并排纯姓名展示（去序号与箭头，如「谢禄江、戴诚、郑元兵」）
 export function uSerialNames(list = []) {
     const arr = (Array.isArray(list) ? list : [list]).filter(Boolean);
     if (!arr.length) return '—';
-    if (arr.length === 1) return uName(arr[0]);
-    return arr.map((u, idx) => `${rankGlyph(idx)} ${uName(u)}`).join(' → ');
+    return arr.map((u) => uName(u)).join('、');
 }
 
 export function buildPersonOptions(users = [], depts = [], { respectScope = true } = {}) {
@@ -343,6 +348,13 @@ export function getTodoBatchSpec(td) {
             key: `leader_report_review:${td.leader_report_id}`,
             kind: 'leader_report_review',
             leader_report_id: Number(td.leader_report_id),
+        };
+    }
+    if (td.kind === 'return_notice' && td.notice_id) {
+        return {
+            key: `return_notice:${td.notice_id}`,
+            kind: 'return_notice',
+            notice_id: Number(td.notice_id),
         };
     }
     return null;

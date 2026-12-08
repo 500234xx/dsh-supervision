@@ -42,6 +42,8 @@ export function DeptHomeView() {
         ackDirective,
         ackingCoopKey,
         ackCoopBranch,
+        ackingNoticeId,
+        ackNotice,
         openTask,
         openMReportEditor,
     } = useSupData();
@@ -278,15 +280,17 @@ export function DeptHomeView() {
     }, [deptTodos, kw]);
 
     const todoGroups = useMemo(() => {
+        const returned = [];
         const assign = [];
         const approve = [];
         const other = [];
         for (const td of filteredTodos) {
-            if (td.kind === 'branch_assign') assign.push(td);
+            if (td.kind === 'return_notice') returned.push(td);
+            else if (td.kind === 'branch_assign') assign.push(td);
             else if (td.kind && td.kind.endsWith('_approve')) approve.push(td);
             else other.push(td);
         }
-        return { assign, approve, other };
+        return { returned, assign, approve, other };
     }, [filteredTodos]);
 
     const handleTodoClick = (item) => {
@@ -469,7 +473,7 @@ export function DeptHomeView() {
                                 onClick={() => openTask(row.id)}
                                 data-testid={`sup-dept-act-${row.id}`}
                             >
-                                {row.held_info?.is_me ? '立即处理' : canProxyFill ? '查看 / 代填报' : '查看详情'}
+                                {row.held_info?.is_me ? '去处理' : canProxyFill ? '代办' : '查看'}
                             </Button>
                         </div>
                     );
@@ -618,7 +622,7 @@ export function DeptHomeView() {
                     <EmptyState
                         icon="checkCircle"
                         title="本部门待指派与待处理事项已全部清零"
-                        desc="可切换上方「本周已办 / 应办」跟进各任务工单进度（执行人出差时部门管理员与负责人均可代填报）。"
+                        desc="可切换上方「本周已办 / 应办」跟进任务进度或直接代办。"
                         action={
                             cycleStats.undue > 0 ? (
                                 <Button size="sm" variant="primary" onClick={() => setTab('cycle')}>
@@ -633,12 +637,19 @@ export function DeptHomeView() {
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                        <TodoGroup title="待指派具体执行人" items={todoGroups.assign} onItemClick={handleTodoClick} />
+                        <TodoGroup
+                            title="退回知晓提醒"
+                            items={todoGroups.returned}
+                            onItemClick={handleTodoClick}
+                            onQuickNoticeAck={ackNotice}
+                            ackingNoticeId={ackingNoticeId}
+                        />
+                        <TodoGroup title="待指派执行人" items={todoGroups.assign} onItemClick={handleTodoClick} />
                         {!isPureDeptAdmin ? (
-                            <TodoGroup title="待我处理" items={todoGroups.approve} onItemClick={handleTodoClick} />
+                            <TodoGroup title="待我审批" items={todoGroups.approve} onItemClick={handleTodoClick} />
                         ) : null}
                         <TodoGroup
-                            title="其他待办与要求"
+                            title="知晓与提醒"
                             items={todoGroups.other}
                             onItemClick={handleTodoClick}
                             onQuickAck={ackDirective}
@@ -696,7 +707,7 @@ export function DeptHomeView() {
                                             onClick={() => openTask(wt.task_id)}
                                             data-testid={`sup-dept-cycle-act-${wt.task_id}`}
                                         >
-                                            {isDone ? '查看详情' : '代填报 / 督办'}
+                                            {isDone ? '查看' : '代办'}
                                         </Button>
                                     </div>
                                 </div>

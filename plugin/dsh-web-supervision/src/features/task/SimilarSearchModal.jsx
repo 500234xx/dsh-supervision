@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Button, EmptyState, InlineNotice, Modal, SearchInput, Tag, useToast } from '@dsh-web/ui';
+import { Button, Combobox, EmptyState, InlineNotice, Modal, SearchInput, Tag, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
-import { displayCode } from '../../lib/helpers.js';
+import { displayCode, LINK_RELATION_LABELS, LINK_RELATION_OPTIONS } from '../../lib/helpers.js';
 
 export function SimilarSearchModal({
     open,
@@ -13,6 +13,7 @@ export function SimilarSearchModal({
 }) {
     const toast = useToast();
     const [kw, setKw] = useState('');
+    const [relation, setRelation] = useState('equal');
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
@@ -35,6 +36,7 @@ export function SimilarSearchModal({
 
     useEffect(() => {
         if (open) {
+            setRelation('equal');
             fetchCandidates('');
         }
     }, [open, taskId, deptId]);
@@ -58,58 +60,70 @@ export function SimilarSearchModal({
         <Modal
             open={open}
             size="l"
-            title="检索并关联同源督办事项"
+            title="关联督办任务"
             onClose={onClose}
             testId="sup-similar-modal"
             footer={<Button variant="secondary" onClick={onClose}>完成</Button>}
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Combobox
+                        inline
+                        value={relation}
+                        onChange={(v) => setRelation(v || 'equal')}
+                        options={LINK_RELATION_OPTIONS}
+                        testId="sup-similar-relation"
+                    />
                     <SearchInput
                         value={kw}
                         onChange={(v) => {
                             setKw(v);
                             fetchCandidates(v);
                         }}
-                        placeholder="按事项名称或分类检索本部门可见任务…"
-                        style={{ flex: 1 }}
+                        placeholder="搜索任务内容或分类…"
+                        style={{ flex: 1, minWidth: 200 }}
                     />
                     <Button variant="secondary" busy={aiBusy} onClick={handleAiRecommend}>
-                        智能初选推荐
+                        智能推荐
                     </Button>
                 </div>
 
                 {aiHits != null ? (
                     aiHits.length === 0 ? (
-                        <InlineNotice title="未发现高相似在办任务">
-                            当前可见范围内暂无语义高度重合的在办任务，您仍可从下方列表手工勾选绑定。
+                        <InlineNotice title="未发现高度关联的在办任务">
+                            可从下方列表手工选择关联。
                         </InlineNotice>
                     ) : (
                         <div className="sup-branch-card">
-                            <div className="q-section-title">智能推荐候选</div>
-                            {aiHits.map((h) => (
-                                <div key={h.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                    <div style={{ minWidth: 0 }}>
-                                        <span className="q-mono" style={{ marginRight: 8 }}>{displayCode(h)}</span>
-                                        <span>{h.title}</span>
-                                        {h.reason ? <div className="q-subtle">{h.reason}</div> : null}
+                            <div className="q-section-title">智能推荐</div>
+                            {aiHits.map((h) => {
+                                const recRel = h.relation && LINK_RELATION_LABELS[h.relation] ? h.relation : relation;
+                                const recLbl = h.relation_label || LINK_RELATION_LABELS[recRel] || '等于';
+                                return (
+                                    <div key={h.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                        <div style={{ minWidth: 0 }}>
+                                            <Tag tone={recRel === 'equal' ? 'brand' : undefined}>{recLbl}</Tag>{' '}
+                                            <span className="q-mono" style={{ marginRight: 8 }}>{displayCode(h)}</span>
+                                            <span>{h.title}</span>
+                                            {h.reason ? <div className="q-subtle">{h.reason}</div> : null}
+                                        </div>
+                                        <Button
+                                            size="sm"
+                                            variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
+                                            disabled={selectedSet.has(h.code)}
+                                            onClick={() => onSelectCode(h.code, h, recRel)}
+                                        >
+                                            {selectedSet.has(h.code) ? '已关联' : `按「${recLbl}」关联`}
+                                        </Button>
                                     </div>
-                                    <Button
-                                        size="sm"
-                                        variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
-                                        disabled={selectedSet.has(h.code)}
-                                        onClick={() => onSelectCode(h.code, h)}
-                                    >
-                                        {selectedSet.has(h.code) ? '已关联' : '关联'}
-                                    </Button>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )
                 ) : null}
 
                 {!loading && items.length === 0 ? (
-                    <EmptyState icon="inbox" title="暂无可关联任务" desc="仅展示您所属或所辖部门可见范围内的督办事项。" />
+                    <EmptyState icon="inbox" title="暂无可关联任务" desc="仅展示可见范围内的在办督办事项。" />
                 ) : (
                     <div className="sup-flat-list" style={{ maxHeight: 320, overflowY: 'auto' }}>
                         {items.map((it) => {
@@ -120,21 +134,17 @@ export function SimilarSearchModal({
                                         <div className="q-cell-title">{it.title}</div>
                                         <div className="q-cell-meta">
                                             <span className="sup-meta-seg q-mono">{displayCode(it)}</span>
-                                            <span className="sup-meta-seg">
-                                                <Tag>{it.branch_kind === 'coop' ? '配合' : '主办'}</Tag>
-                                            </span>
                                             {it.category_name ? <span className="sup-meta-seg">{it.category_name}</span> : null}
                                             {it.deadline ? <span className="sup-meta-seg">时限 {it.deadline}</span> : null}
                                         </div>
-                                        {it.latest_note ? <div className="q-subtle">{it.latest_note}</div> : null}
                                     </div>
                                     <Button
                                         size="sm"
                                         variant={picked ? 'ghost' : 'secondary'}
                                         disabled={picked}
-                                        onClick={() => onSelectCode(it.code, it)}
+                                        onClick={() => onSelectCode(it.code, it, relation)}
                                     >
-                                        {picked ? '已选' : '选择关联'}
+                                        {picked ? '已关联' : `设为「${LINK_RELATION_LABELS[relation] || '等于'}」`}
                                     </Button>
                                 </div>
                             );

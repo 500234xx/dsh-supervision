@@ -185,10 +185,17 @@ def build_weekly_tasks(
     bounds: dict,
     *,
     filter_dept_id: int | None = None,
+    lr_rows: list | None = None,
+    assess_rows: list | None = None,
+    categories: list[dict] | None = None,
+    viewer_username: str = "",
+    viewer_role_mode: str = "all",
 ) -> list[dict]:
     """按唯一任务构建「本周已办 / 应办」工单详情列表：
-    - 仅当任务内所有本周应办工单（周期填报/标准确认/变更/指派/销项）全部审结或「无进展」时计已办 +1；
-    - 月度任务在月末周、季度任务在季末周自动纳入；非末周若执行人主动提交，动态计入本周。
+    - 部门中心 / 督办专责 / 牵头领导视角：全量执行履约口径（周频每周计入，月/季频在末周计入，非末周主动提交或退回整改动态计入）；
+    - 任务下达领导视角（对本人仅任下达领导且非本线牵头领导的两级任务）：严格仅计入本周本人必须把关的 6 类事项：
+      ① 标准确认汇总终审、② 无牵头领导单级任务的周期应办、③ 任务进入最后周期（完成时限落在本周或已超期）、
+      ④ 提前办结待销项终审（或本周已销项归档）、⑤ 延期/滞后异常升级、⑥ 任务变更 / 考核 / 牵头领导阶段专报。
     """
     ws_str = str(bounds["week_start"])
     we_str = str(bounds["week_end"])
@@ -214,15 +221,170 @@ def build_weekly_tasks(
     for ch in change_rows or []:
         changes_by_tb.setdefault((int(ch["task_id"]), int(ch["dept_id"] or 0)), []).append(ch)
 
+    lr_by_task: dict[int, list] = {}
+    for lr in lr_rows or []:
+        lr_by_task.setdefault(int(lr["task_id"]), []).append(lr)
+
+    cat_fields_by_id: dict = {
+        c.get("id"): ((c.get("config") or {}).get("fields") or {})
+        for c in (categories or [])
+        if isinstance(c, dict)
+    }
+
+    assess_by_task: dict[int, list] = {}
+    for asr in assess_rows or []:
+        assess_by_task.setdefault(int(asr["task_id"]), []).append(asr)
+
     comp_active_by_task: dict[int, bool] = {}
     accept_summary_pending: dict[int, bool] = {}
+    steps_by_task: dict[int, list] = {}
+    rejected_report_ids: set[int] = set()
     for st in step_rows or []:
         tid = int(st["task_id"])
+        steps_by_task.setdefault(tid, []).append(st)
+        if st.get("status") == "rejected" and st.get("stage") == "report" and st.get("report_id"):
+            rejected_report_ids.add(int(st["report_id"]))
         if st.get("status") in ("active", "pending"):
             if st.get("stage") == "completion":
                 comp_active_by_task[tid] = True
             elif st.get("stage") == "accept" and st.get("step_group") == "summary":
                 accept_summary_pending[tid] = True
+
+    def _append_standard_branch_orders(
+        tid: int, stage: str, orders: list[dict], b: dict, has_comp_active: bool
+    ) -> None:
+        did = int(b["dept_id"])
+        ex_nm = b.get("executor_name") or "待指派"
+        ch_list = changes_by_tb.get((tid, did), [])
+        pend_ch = next((c for c in ch_list if c.get("status") == "flow"), None)
+        done_ch_week = next(
+            (
+                c
+                for c in ch_list
+                if c.get("status") in ("approved", "rejected")
+                and ws_str <= date_str_cn(c.get("decided_at")) <= we_str
+            ),
+            None,
+        )
+        if pend_ch:
+            orders.append(
+                {
+                    "order_type": "任务变更",
+                    "dept_id": did,
+                    "dept_name": b["dept_name"],
+                    "done": False,
+                    "no_progress": False,
+                    "status_label": "变更审批中",
+                    "executor_name": ex_nm,
+                }
+            )
+            return
+
+        if stage == "active" and b.get("line_status") == "active" and not has_comp_active:
+            fq = b.get("freq") if b.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
+            nat_ps, nat_pe = period_bounds_for_date(fq, today_d)
+            tb_reps = reps_by_tb.get((tid, did), [])
+            week_reps = [
+                rp
+                for rp in tb_reps
+                if ws_str <= date_str_cn(rp.get("submitted_at")) <= we_str
+            ]
+            nat_reps = [
+                rp
+                for rp in tb_reps
+                if (nat_ps <= str(rp.get("period_start") or "")[:10] <= nat_pe)
+                or (nat_ps <= date_str_cn(rp.get("submitted_at")) <= nat_pe)
+            ]
+            open_rej = next(
+                (
+                    rp
+                    for rp in reversed(tb_reps)
+                    if rp.get("status") == "open" and int(rp["id"]) in rejected_report_ids
+                ),
+                None,
+            )
+            rep = open_rej or (week_reps[-1] if week_reps else (nat_reps[-1] if nat_reps else None))
+            sub_d = date_str_cn(rep.get("submitted_at")) if rep else ""
+            sub_this_week = bool(sub_d and ws_str <= sub_d <= we_str)
+            is_flow = bool(rep and rep.get("status") == "flow")
+            is_no_prog = bool(rep and rep.get("no_progress"))
+            is_done_rep = bool(rep and (rep.get("status") == "done" or is_no_prog))
+            is_bounced_open = bool(open_rej)
+
+            should_include = False
+            if fq == "weekly" or is_bounced_open:
+                should_include = True
+            elif is_flow or sub_this_week:
+                should_include = True
+            elif fq == "monthly" and is_last_week_of_month:
+                if not (is_done_rep and sub_d and sub_d < ws_str):
+                    should_include = True
+            elif fq == "quarterly" and is_last_week_of_quarter:
+                if not (is_done_rep and sub_d and sub_d < ws_str):
+                    should_include = True
+
+            if should_include:
+                lbl = (
+                    "退回整改待重提"
+                    if is_bounced_open
+                    else (
+                        "无进展办结"
+                        if is_no_prog
+                        else (
+                            "已审结"
+                            if is_done_rep
+                            else ("待审核签批" if is_flow else "待填报")
+                        )
+                    )
+                )
+                orders.append(
+                    {
+                        "order_type": "周期填报",
+                        "dept_id": did,
+                        "dept_name": b["dept_name"],
+                        "done": is_done_rep and not is_bounced_open,
+                        "no_progress": is_no_prog,
+                        "status_label": lbl,
+                        "executor_name": ex_nm,
+                        "report_id": rep.get("id") if rep else None,
+                        "freq": fq,
+                    }
+                )
+        elif stage == "active" and b.get("line_status") == "line_completed":
+            tb_reps = reps_by_tb.get((tid, did), [])
+            done_this_wk = next(
+                (
+                    rp
+                    for rp in reversed(tb_reps)
+                    if (rp.get("status") == "done" or rp.get("no_progress"))
+                    and ws_str <= date_str_cn(rp.get("submitted_at")) <= we_str
+                ),
+                None,
+            )
+            if done_this_wk or done_ch_week:
+                orders.append(
+                    {
+                        "order_type": "周期填报",
+                        "dept_id": did,
+                        "dept_name": b["dept_name"],
+                        "done": True,
+                        "no_progress": bool(done_this_wk and done_this_wk.get("no_progress")),
+                        "status_label": "本部门已结项",
+                        "executor_name": ex_nm,
+                    }
+                )
+        elif done_ch_week:
+            orders.append(
+                {
+                    "order_type": "任务变更",
+                    "dept_id": did,
+                    "dept_name": b["dept_name"],
+                    "done": True,
+                    "no_progress": False,
+                    "status_label": "变更已审结",
+                    "executor_name": ex_nm,
+                }
+            )
 
     weekly_tasks: list[dict] = []
     for tk in tasks or []:
@@ -241,68 +403,117 @@ def build_weekly_tasks(
 
         orders: list[dict] = []
         stage = str(tk.get("stage") or "")
+        t_steps = steps_by_task.get(tid, [])
 
-        if stage == "pending_accept":
-            for b in resp_branches:
-                ls = str(b.get("line_status") or "")
-                ex_nm = b.get("executor_name") or "待指派"
-                if ls in ("pending_assign", "returned_inspector"):
-                    orders.append(
-                        {
-                            "order_type": "指派执行人",
-                            "dept_id": b["dept_id"],
-                            "dept_name": b["dept_name"],
-                            "done": False,
-                            "no_progress": False,
-                            "status_label": "退回专责" if ls == "returned_inspector" else "待指派执行人",
-                            "executor_name": ex_nm,
-                        }
-                    )
-                elif ls in ("pending_plan", "rejected"):
-                    orders.append(
-                        {
-                            "order_type": "标准确认",
-                            "dept_id": b["dept_id"],
-                            "dept_name": b["dept_name"],
-                            "done": False,
-                            "no_progress": False,
-                            "status_label": "退回确认标准" if ls == "rejected" else "待确认完成标准",
-                            "executor_name": ex_nm,
-                        }
-                    )
-                elif ls == "pending_accept":
-                    orders.append(
-                        {
-                            "order_type": "标准确认",
-                            "dept_id": b["dept_id"],
-                            "dept_name": b["dept_name"],
-                            "done": False,
-                            "no_progress": False,
-                            "status_label": "标准审核中",
-                            "executor_name": ex_nm,
-                        }
-                    )
-                elif ls == "branch_approved":
-                    sum_pending = comp_active_by_task.get(tid) or accept_summary_pending.get(tid) or (filter_dept_id is None)
-                    orders.append(
-                        {
-                            "order_type": "标准确认",
-                            "dept_id": b["dept_id"],
-                            "dept_name": b["dept_name"],
-                            "done": not sum_pending,
-                            "no_progress": False,
-                            "status_label": "待汇总终审" if sum_pending else "本部门已审",
-                            "executor_name": ex_nm,
-                        }
-                    )
-        else:
+        task_ils = set(tk.get("issue_leaders") or [])
+        is_leader_view = bool(viewer_role_mode == "leader" and viewer_username)
+        is_viewer_issuer = bool(is_leader_view and viewer_username in task_ils)
+        my_ll_dids = (
+            {int(b["dept_id"]) for b in resp_branches if viewer_username in (b.get("lead_leaders") or [])}
+            if is_leader_view
+            else set()
+        )
+        # 仅在「领导驾驶舱视角 + 本人是该任务下达领导 + 并非本线牵头领导」时按 6 类精简应办口径判定
+        issuer_strict_mode = bool(is_viewer_issuer)
+
+        if issuer_strict_mode:
+            # === 任务下达领导视角（仅计入本周本人须把关的 6 类事项；兼任牵头领导的支线仍按牵头口径） ===
             has_comp_active = bool(comp_active_by_task.get(tid))
+
+            # ① 标准确认汇总终审（待审或本周已审结）
+            my_acc_sum = [
+                s
+                for s in t_steps
+                if s.get("stage") == "accept"
+                and s.get("step_group") == "summary"
+                and s.get("approver") == viewer_username
+                and s.get("kind") == "approve"
+            ]
+            my_acc_active = next((s for s in my_acc_sum if s.get("status") in ("active", "pending")), None)
+            my_acc_done_wk = next(
+                (
+                    s
+                    for s in my_acc_sum
+                    if s.get("status") == "approved"
+                    and ws_str <= date_str_cn(s.get("acted_at")) <= we_str
+                ),
+                None,
+            )
+            if my_acc_active:
+                orders.append(
+                    {
+                        "order_type": "标准确认",
+                        "dept_id": 0,
+                        "dept_name": tk.get("resp_dept_label") or "",
+                        "done": False,
+                        "no_progress": False,
+                        "status_label": "待标准终审",
+                        "executor_name": "",
+                    }
+                )
+            elif my_acc_done_wk:
+                orders.append(
+                    {
+                        "order_type": "标准确认",
+                        "dept_id": 0,
+                        "dept_name": tk.get("resp_dept_label") or "",
+                        "done": True,
+                        "no_progress": False,
+                        "status_label": "标准已终审",
+                        "executor_name": "",
+                    }
+                )
+
+            # 支线级：本人兼牵头领导的支线 / ② 无牵头领导单级支线 / ③ 进入最后周期（到期周或超期）/ ⑤ 延期滞后异常升级 / ⑥ 变更
+            tk_cat_fields = cat_fields_by_id.get(tk.get("category_id"), {})
+            lead_leader_enabled = tk_cat_fields.get("lead_leader", True)
             for b in resp_branches:
                 did = int(b["dept_id"])
                 ex_nm = b.get("executor_name") or "待指派"
+                br_lls = (b.get("lead_leaders") or []) if lead_leader_enabled else []
+                if did in my_ll_dids or not br_lls:
+                    # 本人直接兼任牵头或无牵头单级任务 -> 按常规周期口径（待承接阶段若是无牵头单级且已有审批单也计入）
+                    if stage == "pending_accept":
+                        my_br_acc = [
+                            s
+                            for s in t_steps
+                            if s.get("stage") == "accept"
+                            and int(s.get("dept_id") or 0) == did
+                            and s.get("approver") == viewer_username
+                        ]
+                        if any(s.get("status") in ("active", "pending") for s in my_br_acc):
+                            orders.append(
+                                {
+                                    "order_type": "标准确认",
+                                    "dept_id": did,
+                                    "dept_name": b["dept_name"],
+                                    "done": False,
+                                    "no_progress": False,
+                                    "status_label": "待审核标准",
+                                    "executor_name": ex_nm,
+                                }
+                            )
+                        elif did in my_ll_dids:
+                            ls = str(b.get("line_status") or "")
+                            orders.append(
+                                {
+                                    "order_type": "标准确认",
+                                    "dept_id": did,
+                                    "dept_name": b["dept_name"],
+                                    "done": ls == "branch_approved",
+                                    "no_progress": False,
+                                    "status_label": "标准已审" if ls == "branch_approved" else "待确认标准",
+                                    "executor_name": ex_nm,
+                                }
+                            )
+                    else:
+                        _append_standard_branch_orders(tid, stage, orders, b, has_comp_active)
+                    continue
+
+                # 有其他牵头领导的两级支线：仅在 ③ 最后周期 / ⑤ 延期滞后异常升级 / ⑥ 变更 时计入下达领导应办
                 ch_list = changes_by_tb.get((tid, did), [])
                 pend_ch = next((c for c in ch_list if c.get("status") == "flow"), None)
-                done_ch_week = next(
+                done_ch_wk = next(
                     (
                         c
                         for c in ch_list
@@ -312,121 +523,181 @@ def build_weekly_tasks(
                     None,
                 )
                 if pend_ch:
-                    orders.append(
-                        {
-                            "order_type": "任务变更",
-                            "dept_id": did,
-                            "dept_name": b["dept_name"],
-                            "done": False,
-                            "no_progress": False,
-                            "status_label": "变更审批中",
-                            "executor_name": ex_nm,
-                        }
+                    my_ch_steps = [
+                        s
+                        for s in t_steps
+                        if s.get("stage") == "change"
+                        and s.get("report_id") == pend_ch.get("id")
+                        and s.get("approver") == viewer_username
+                    ]
+                    if my_ch_steps or tk_cat_fields.get("issue_leader", True):
+                        my_ch_done = bool(
+                            my_ch_steps
+                            and any(s.get("status") == "approved" for s in my_ch_steps)
+                            and not any(s.get("status") in ("active", "pending") for s in my_ch_steps)
+                        )
+                        orders.append(
+                            {
+                                "order_type": "任务变更",
+                                "dept_id": did,
+                                "dept_name": b["dept_name"],
+                                "done": my_ch_done,
+                                "no_progress": False,
+                                "status_label": "变更已签待会签" if my_ch_done else "变更待审",
+                                "executor_name": ex_nm,
+                            }
+                        )
+                elif done_ch_wk:
+                    my_ch_hist = any(
+                        s.get("stage") == "change"
+                        and s.get("report_id") == done_ch_wk.get("id")
+                        and s.get("approver") == viewer_username
+                        for s in t_steps
                     )
-                    continue
+                    if my_ch_hist or tk_cat_fields.get("issue_leader", True):
+                        orders.append(
+                            {
+                                "order_type": "任务变更",
+                                "dept_id": did,
+                                "dept_name": b["dept_name"],
+                                "done": True,
+                                "no_progress": False,
+                                "status_label": "变更已审结",
+                                "executor_name": ex_nm,
+                            }
+                        )
 
                 if stage == "active" and b.get("line_status") == "active" and not has_comp_active:
-                    fq = b.get("freq") if b.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
-                    nat_ps, nat_pe = period_bounds_for_date(fq, today_d)
                     tb_reps = reps_by_tb.get((tid, did), [])
                     week_reps = [
                         rp
                         for rp in tb_reps
                         if ws_str <= date_str_cn(rp.get("submitted_at")) <= we_str
                     ]
-                    nat_reps = [
-                        rp
-                        for rp in tb_reps
-                        if (nat_ps <= str(rp.get("period_start") or "")[:10] <= nat_pe)
-                        or (nat_ps <= date_str_cn(rp.get("submitted_at")) <= nat_pe)
-                    ]
-                    rep = week_reps[-1] if week_reps else (nat_reps[-1] if nat_reps else None)
-                    sub_d = date_str_cn(rep.get("submitted_at")) if rep else ""
-                    sub_this_week = bool(sub_d and ws_str <= sub_d <= we_str)
-                    is_flow = bool(rep and rep.get("status") == "flow")
-                    is_no_prog = bool(rep and rep.get("no_progress"))
-                    is_done_rep = bool(rep and (rep.get("status") == "done" or is_no_prog))
+                    open_rej = next(
+                        (
+                            rp
+                            for rp in reversed(tb_reps)
+                            if rp.get("status") == "open" and int(rp["id"]) in rejected_report_ids
+                        ),
+                        None,
+                    )
+                    flow_rep = next((rp for rp in reversed(tb_reps) if rp.get("status") == "flow"), None)
+                    latest_wk_rep = open_rej or flow_rep or (week_reps[-1] if week_reps else None)
 
-                    should_include = False
-                    if fq == "weekly":
-                        should_include = True
-                    elif is_flow or sub_this_week:
-                        should_include = True
-                    elif fq == "monthly" and is_last_week_of_month:
-                        if not (is_done_rep and sub_d and sub_d < ws_str):
-                            should_include = True
-                    elif fq == "quarterly" and is_last_week_of_quarter:
-                        if not (is_done_rep and sub_d and sub_d < ws_str):
-                            should_include = True
+                    # ⑤ 延期/滞后异常升级（在途、被退回整改中或本周提交）
+                    abn_rep = next(
+                        (
+                            rp
+                            for rp in reversed(tb_reps)
+                            if rp.get("report_status") in ("延期", "滞后")
+                            and (
+                                rp.get("status") == "flow"
+                                or (open_rej and rp.get("id") == open_rej.get("id"))
+                                or (ws_str <= date_str_cn(rp.get("submitted_at")) <= we_str)
+                            )
+                        ),
+                        None,
+                    )
+                    eff_dl = str(b.get("deadline") or tk.get("deadline") or "").strip()[:10]
+                    dl_d = _safe_date(eff_dl)
+                    is_last_cycle = bool(dl_d and dl_d <= week_end)
 
-                    if should_include:
+                    if abn_rep:
+                        is_abn_bounced = bool(open_rej and abn_rep.get("id") == open_rej.get("id"))
+                        my_abn_done = (
+                            False
+                            if is_abn_bounced
+                            else any(
+                                s.get("stage") == "report"
+                                and s.get("report_id") == abn_rep.get("id")
+                                and s.get("approver") == viewer_username
+                                and s.get("status") == "approved"
+                                for s in t_steps
+                            )
+                        )
+                        abn_done = bool(not is_abn_bounced and (abn_rep.get("status") == "done" or my_abn_done))
+                        abn_lbl = (
+                            "退回整改待重提"
+                            if is_abn_bounced
+                            else ("异常已审结" if abn_done else f"{abn_rep.get('report_status')}待审")
+                        )
+                        orders.append(
+                            {
+                                "order_type": "异常升级",
+                                "dept_id": did,
+                                "dept_name": b["dept_name"],
+                                "done": abn_done,
+                                "no_progress": False,
+                                "status_label": abn_lbl,
+                                "executor_name": ex_nm,
+                                "report_id": abn_rep.get("id"),
+                            }
+                        )
+                    elif is_last_cycle:
+                        is_lc_bounced = bool(open_rej)
+                        is_no_prog = bool(not is_lc_bounced and latest_wk_rep and latest_wk_rep.get("no_progress"))
+                        my_lc_done = bool(
+                            not is_lc_bounced
+                            and latest_wk_rep
+                            and any(
+                                s.get("stage") == "report"
+                                and s.get("report_id") == latest_wk_rep.get("id")
+                                and s.get("approver") == viewer_username
+                                and s.get("status") == "approved"
+                                for s in t_steps
+                            )
+                        )
+                        is_done_rep = bool(
+                            not is_lc_bounced
+                            and latest_wk_rep
+                            and (latest_wk_rep.get("status") == "done" or is_no_prog or my_lc_done)
+                        )
+                        is_flow = bool(not is_lc_bounced and latest_wk_rep and latest_wk_rep.get("status") == "flow")
                         lbl = (
-                            "无进展办结"
-                            if is_no_prog
+                            "退回整改待重提"
+                            if is_lc_bounced
                             else (
-                                "已审结"
-                                if is_done_rep
-                                else ("待审核签批" if is_flow else "待填报")
+                                "无进展办结"
+                                if is_no_prog
+                                else ("已审结" if is_done_rep else ("待终审把关" if is_flow else "到期周待报"))
                             )
                         )
                         orders.append(
                             {
-                                "order_type": "周期填报",
+                                "order_type": "到期周把关",
                                 "dept_id": did,
                                 "dept_name": b["dept_name"],
                                 "done": is_done_rep,
                                 "no_progress": is_no_prog,
                                 "status_label": lbl,
                                 "executor_name": ex_nm,
-                                "report_id": rep.get("id") if rep else None,
-                                "freq": fq,
+                                "report_id": latest_wk_rep.get("id") if latest_wk_rep else None,
                             }
                         )
-                elif stage == "active" and b.get("line_status") == "line_completed":
-                    tb_reps = reps_by_tb.get((tid, did), [])
-                    done_this_wk = next(
-                        (
-                            rp
-                            for rp in reversed(tb_reps)
-                            if (rp.get("status") == "done" or rp.get("no_progress"))
-                            and ws_str <= date_str_cn(rp.get("submitted_at")) <= we_str
-                        ),
-                        None,
-                    )
-                    if done_this_wk or done_ch_week:
-                        orders.append(
-                            {
-                                "order_type": "周期填报",
-                                "dept_id": did,
-                                "dept_name": b["dept_name"],
-                                "done": True,
-                                "no_progress": bool(done_this_wk and done_this_wk.get("no_progress")),
-                                "status_label": "本部门已结项",
-                                "executor_name": ex_nm,
-                            }
-                        )
-                elif done_ch_week:
-                    orders.append(
-                        {
-                            "order_type": "任务变更",
-                            "dept_id": did,
-                            "dept_name": b["dept_name"],
-                            "done": True,
-                            "no_progress": False,
-                            "status_label": "变更已审结",
-                            "executor_name": ex_nm,
-                        }
-                    )
 
+            # ④ 提前办结待销项终审（或本周已销项归档）
             if stage == "active" and has_comp_active:
+                comp_steps_all = [s for s in t_steps if s.get("stage") == "completion"]
+                latest_comp_round = max((int(s.get("round") or 0) for s in comp_steps_all), default=0)
+                my_comp_cur = [
+                    s
+                    for s in comp_steps_all
+                    if int(s.get("round") or 0) == latest_comp_round and s.get("approver") == viewer_username
+                ]
+                my_comp_done = bool(
+                    my_comp_cur
+                    and any(s.get("status") == "approved" for s in my_comp_cur)
+                    and not any(s.get("status") in ("active", "pending") for s in my_comp_cur)
+                )
                 orders.append(
                     {
                         "order_type": "销项归档",
                         "dept_id": 0,
                         "dept_name": tk.get("resp_dept_label") or "",
-                        "done": False,
+                        "done": my_comp_done,
                         "no_progress": False,
-                        "status_label": "待销项评定",
+                        "status_label": "已评定待会签" if my_comp_done else "待销项评定",
                         "executor_name": "",
                     }
                 )
@@ -442,6 +713,158 @@ def build_weekly_tasks(
                         "executor_name": "",
                     }
                 )
+
+            # ⑥ 牵头领导阶段专报 & 专项考核
+            for lr in lr_by_task.get(tid, []):
+                targets = _jload_list(lr.get("target_leaders"))
+                if viewer_username not in targets:
+                    continue
+                if lr.get("status") == "pending":
+                    orders.append(
+                        {
+                            "order_type": "阶段汇报",
+                            "dept_id": 0,
+                            "dept_name": tk.get("resp_dept_label") or "",
+                            "done": False,
+                            "no_progress": False,
+                            "status_label": "待审阅专报",
+                            "executor_name": "",
+                        }
+                    )
+                elif lr.get("status") == "reviewed" and ws_str <= date_str_cn(lr.get("replied_at")) <= we_str:
+                    orders.append(
+                        {
+                            "order_type": "阶段汇报",
+                            "dept_id": 0,
+                            "dept_name": tk.get("resp_dept_label") or "",
+                            "done": True,
+                            "no_progress": False,
+                            "status_label": "专报已阅",
+                            "executor_name": "",
+                        }
+                    )
+            for asr in assess_by_task.get(tid, []):
+                my_as_steps = [
+                    s
+                    for s in t_steps
+                    if s.get("stage") == "assess"
+                    and s.get("report_id") == asr.get("id")
+                    and s.get("approver") == viewer_username
+                ]
+                if not my_as_steps:
+                    continue
+                if asr.get("status") == "flow":
+                    my_as_done = bool(
+                        any(s.get("status") == "approved" for s in my_as_steps)
+                        and not any(s.get("status") in ("active", "pending") for s in my_as_steps)
+                    )
+                    orders.append(
+                        {
+                            "order_type": "任务考核",
+                            "dept_id": 0,
+                            "dept_name": tk.get("resp_dept_label") or "",
+                            "done": my_as_done,
+                            "no_progress": False,
+                            "status_label": "考核已签待会签" if my_as_done else "考核待签批",
+                            "executor_name": "",
+                        }
+                    )
+                elif asr.get("status") in ("archived", "rejected") and ws_str <= date_str_cn(asr.get("decided_at")) <= we_str:
+                    orders.append(
+                        {
+                            "order_type": "任务考核",
+                            "dept_id": 0,
+                            "dept_name": tk.get("resp_dept_label") or "",
+                            "done": True,
+                            "no_progress": False,
+                            "status_label": "考核已审结",
+                            "executor_name": "",
+                        }
+                    )
+        else:
+            # === 部门中心 / 督办专责 / 牵头领导常规执行履约口径 ===
+            if stage == "pending_accept":
+                for b in resp_branches:
+                    ls = str(b.get("line_status") or "")
+                    ex_nm = b.get("executor_name") or "待指派"
+                    if ls in ("pending_assign", "returned_inspector"):
+                        orders.append(
+                            {
+                                "order_type": "指派执行人",
+                                "dept_id": b["dept_id"],
+                                "dept_name": b["dept_name"],
+                                "done": False,
+                                "no_progress": False,
+                                "status_label": "退回专责" if ls == "returned_inspector" else "待指派执行人",
+                                "executor_name": ex_nm,
+                            }
+                        )
+                    elif ls in ("pending_plan", "rejected"):
+                        orders.append(
+                            {
+                                "order_type": "标准确认",
+                                "dept_id": b["dept_id"],
+                                "dept_name": b["dept_name"],
+                                "done": False,
+                                "no_progress": False,
+                                "status_label": "退回确认标准" if ls == "rejected" else "待确认完成标准",
+                                "executor_name": ex_nm,
+                            }
+                        )
+                    elif ls == "pending_accept":
+                        orders.append(
+                            {
+                                "order_type": "标准确认",
+                                "dept_id": b["dept_id"],
+                                "dept_name": b["dept_name"],
+                                "done": False,
+                                "no_progress": False,
+                                "status_label": "标准审核中",
+                                "executor_name": ex_nm,
+                            }
+                        )
+                    elif ls == "branch_approved":
+                        sum_pending = comp_active_by_task.get(tid) or accept_summary_pending.get(tid) or (filter_dept_id is None)
+                        orders.append(
+                            {
+                                "order_type": "标准确认",
+                                "dept_id": b["dept_id"],
+                                "dept_name": b["dept_name"],
+                                "done": not sum_pending,
+                                "no_progress": False,
+                                "status_label": "待汇总终审" if sum_pending else "本部门已审",
+                                "executor_name": ex_nm,
+                            }
+                        )
+            else:
+                has_comp_active = bool(comp_active_by_task.get(tid))
+                for b in resp_branches:
+                    _append_standard_branch_orders(tid, stage, orders, b, has_comp_active)
+
+                if stage == "active" and has_comp_active:
+                    orders.append(
+                        {
+                            "order_type": "销项归档",
+                            "dept_id": 0,
+                            "dept_name": tk.get("resp_dept_label") or "",
+                            "done": False,
+                            "no_progress": False,
+                            "status_label": "待销项评定",
+                            "executor_name": "",
+                        }
+                    )
+                elif stage == "archived" and arch_d and ws_str <= arch_d <= we_str:
+                    orders.append(
+                        {
+                            "order_type": "销项归档",
+                            "dept_id": 0,
+                            "dept_name": tk.get("resp_dept_label") or "",
+                            "done": True,
+                            "no_progress": False,
+                            "status_label": "已销项归档",
+                            "executor_name": "",
+                        }
+                    )
 
         if not orders:
             continue
@@ -532,6 +955,16 @@ def _collect_cockpit_slice(username: str) -> dict:
         change_rows = (
             conn.execute(text("SELECT * FROM sup_changes ORDER BY id")).mappings().all()
             if sa.inspect(conn).has_table("sup_changes")
+            else []
+        )
+        lr_rows = (
+            conn.execute(text("SELECT * FROM sup_leader_reports ORDER BY id")).mappings().all()
+            if sa.inspect(conn).has_table("sup_leader_reports")
+            else []
+        )
+        assess_rows = (
+            conn.execute(text("SELECT * FROM sup_assessments ORDER BY id")).mappings().all()
+            if sa.inspect(conn).has_table("sup_assessments")
             else []
         )
         qc_issue_cnt = (
@@ -1087,6 +1520,8 @@ def _collect_cockpit_slice(username: str) -> dict:
         "rep_rows_all": rep_rows,
         "step_rows_all": all_step_rows,
         "change_rows_all": change_rows,
+        "lr_rows_all": lr_rows,
+        "assess_rows_all": assess_rows,
         "report_ledger": report_ledger,
         "todos": all_todos,
         "health": {
@@ -1195,6 +1630,7 @@ def sup_cockpit_dataset(request: Request):
         and (not (req_scope == "dept" and want_dept) or not td.get("dept_id") or td.get("dept_id") == int(want_dept))
     ]
     scoped_steps = [td for td in scoped_todos if td.get("step_id")]
+    eff_role_mode = "leader" if (ds["scope_type"] == "leader" and req_scope != "dept") else "all"
     scoped_weekly_tasks = build_weekly_tasks(
         tasks,
         ds.get("rep_rows_all") or [],
@@ -1202,6 +1638,11 @@ def sup_cockpit_dataset(request: Request):
         ds.get("change_rows_all") or [],
         ds["bounds"],
         filter_dept_id=int(want_dept) if (req_scope == "dept" and want_dept) else None,
+        lr_rows=ds.get("lr_rows_all") or [],
+        assess_rows=ds.get("assess_rows_all") or [],
+        categories=ds.get("categories") or [],
+        viewer_username=name,
+        viewer_role_mode=eff_role_mode,
     )
     metrics = compute_cockpit_metrics(
         tasks, scoped_weekly, scoped_todos, eff_health, ds["bounds"], weekly_tasks=scoped_weekly_tasks
@@ -1212,7 +1653,7 @@ def sup_cockpit_dataset(request: Request):
         **{
             k: v
             for k, v in ds.items()
-            if k not in ("rep_rows_all", "step_rows_all", "change_rows_all")
+            if k not in ("rep_rows_all", "step_rows_all", "change_rows_all", "lr_rows_all", "assess_rows_all")
         },
         "scope": "dept" if req_scope == "dept" or ds["scope_type"] == "dept" else ds["scope_type"],
         "tasks": tasks,
@@ -1256,6 +1697,10 @@ def sup_stats(request: Request):
         ds.get("step_rows_all") or [],
         ds.get("change_rows_all") or [],
         bounds,
+        lr_rows=ds.get("lr_rows_all") or [],
+        assess_rows=ds.get("assess_rows_all") or [],
+        viewer_username=name,
+        viewer_role_mode="leader" if ds["scope_type"] == "leader" else "all",
     )
     metrics = compute_cockpit_metrics(
         tasks, due_reps, ds["todos"], ds["health"], bounds, weekly_tasks=wt_list

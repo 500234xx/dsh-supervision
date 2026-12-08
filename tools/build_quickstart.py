@@ -321,7 +321,7 @@ def build_docx() -> int:
     _add_figure(
         doc,
         "executor_withdraw_card.png",
-        "图 6-1  填报流转中一键「撤回重填」与串行领导顺位界面",
+        "图 6-1  填报流转中一键「撤回重填」与并排多领导展示界面",
     )
     _add_figure(
         doc,

@@ -124,17 +124,6 @@ export function CockpitView() {
 
     const scopedTaskIds = useMemo(() => new Set(baseScopedTasks.map((t) => t.id)), [baseScopedTasks]);
 
-    const matchedCycleItems = useMemo(() => {
-        const rawDue = ds?.due_reps || ds?.due_this_week || [];
-        return rawDue.filter((r) => {
-            if (!scopedTaskIds.has(r.task_id)) return false;
-            if (effectiveScopeDeptId != null && Number(r.dept_id) !== Number(effectiveScopeDeptId)) {
-                return false;
-            }
-            return true;
-        });
-    }, [ds, scopedTaskIds, effectiveScopeDeptId]);
-
     const matchedWeeklyTasks = useMemo(() => {
         const rawWeekly = ds?.weekly_tasks || [];
         return rawWeekly.filter((wt) => {
@@ -497,7 +486,6 @@ export function CockpitView() {
 
                 <CycleDeptPanel
                     weeklyTasks={matchedWeeklyTasks}
-                    cycleItems={matchedCycleItems}
                     depts={ds?.departments || []}
                     onInspectDeptCycle={handleInspectDeptCycle}
                 />
@@ -531,7 +519,6 @@ export function CockpitView() {
                 initialTab={dueDrawerState || 'approvals'}
                 todos={pendingTodos}
                 weeklyTasks={matchedWeeklyTasks}
-                cycleItems={matchedCycleItems}
                 cats={ds?.categories || []}
                 onClose={() => setDueDrawerState(null)}
                 onOpenTask={openTask}
