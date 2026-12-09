@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import io
 import json
 import logging
 import os
 import re
+import threading
 import time
 import urllib.parse
+import weakref
 from typing import NoReturn
 
 import httpx
@@ -34,16 +37,88 @@ from app.db import (
     _AuthDenied,
     _jload_list,
     _now_iso,
+    check_content_length_limit,
     engine,
     http_get,
+    read_upload_bounded,
     signer,
 )
+from app.xlsx_norm import iter_sheet_rows_bounded
 
 UNASSIGNED_DEPT_LABEL = "待分配归口"
 SCOPE_DENIED_MSG = "当前账号未在督办成员准入名单内，请联系督办管理员开通"
 PRODUCT_NAME = (os.environ.get("DSH_PRODUCT_NAME") or "重点工作督办").strip() or "重点工作督办"
 
 _log = logging.getLogger("supervision.auth_org")
+
+_SCHEMA_CAP_LOCK = threading.Lock()
+_SCHEMA_CAP_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _conn_bind_engine(conn):
+    return getattr(conn, "engine", None)
+
+
+def _cached_has_table(conn, table_name: str) -> bool:
+    """按 SQLAlchemy Engine 实例缓存表存在性探测结果，消除每请求重复查询 information_schema / sqlite_master。"""
+    eng = _conn_bind_engine(conn)
+    if eng is None:
+        return bool(sa.inspect(conn).has_table(table_name))
+    with _SCHEMA_CAP_LOCK:
+        entry = _SCHEMA_CAP_CACHE.get(eng)
+        if entry is not None and table_name in entry["tables"]:
+            return entry["tables"][table_name]
+    exists = bool(sa.inspect(conn).has_table(table_name))
+    with _SCHEMA_CAP_LOCK:
+        entry = _SCHEMA_CAP_CACHE.get(eng)
+        if entry is None:
+            entry = {"tables": {}, "columns": {}}
+            _SCHEMA_CAP_CACHE[eng] = entry
+        entry["tables"][table_name] = exists
+    return exists
+
+
+def _cached_table_columns(conn, table_name: str) -> frozenset[str]:
+    """按 SQLAlchemy Engine 实例缓存表列集合探测结果，DDL 变更后经 _invalidate_schema_cache 刷新。"""
+    eng = _conn_bind_engine(conn)
+    if eng is None:
+        insp = sa.inspect(conn)
+        if not insp.has_table(table_name):
+            return frozenset()
+        return frozenset(c["name"] for c in insp.get_columns(table_name))
+    with _SCHEMA_CAP_LOCK:
+        entry = _SCHEMA_CAP_CACHE.get(eng)
+        if entry is not None and table_name in entry["columns"]:
+            return entry["columns"][table_name]
+    if not _cached_has_table(conn, table_name):
+        cols: frozenset[str] = frozenset()
+    else:
+        cols = frozenset(c["name"] for c in sa.inspect(conn).get_columns(table_name))
+    with _SCHEMA_CAP_LOCK:
+        entry = _SCHEMA_CAP_CACHE.get(eng)
+        if entry is None:
+            entry = {"tables": {}, "columns": {}}
+            _SCHEMA_CAP_CACHE[eng] = entry
+        entry["columns"][table_name] = cols
+    return cols
+
+
+def _invalidate_schema_cache(conn_or_engine, table_name: str | None = None) -> None:
+    eng = (
+        conn_or_engine
+        if hasattr(conn_or_engine, "pool")
+        else _conn_bind_engine(conn_or_engine)
+    )
+    if eng is None:
+        return
+    with _SCHEMA_CAP_LOCK:
+        if table_name is None:
+            _SCHEMA_CAP_CACHE.pop(eng, None)
+        else:
+            entry = _SCHEMA_CAP_CACHE.get(eng)
+            if entry is not None:
+                entry["tables"].pop(table_name, None)
+                entry["columns"].pop(table_name, None)
 
 
 def _fail_loud_auth_db(context: str, exc: Exception) -> NoReturn:
@@ -60,8 +135,7 @@ def _fail_loud_auth_db(context: str, exc: Exception) -> NoReturn:
 def get_org_name(*, conn=None) -> str:
     """动态读取当前组织/单位显示名（优先 sup_settings['org_name'] -> DSH_ORG_NAME -> PRODUCT_NAME）。"""
     def _read_setting(c) -> str:
-        insp = sa.inspect(c)
-        if not insp.has_table("sup_settings"):
+        if not _cached_has_table(c, "sup_settings"):
             return ""
         val = c.execute(
             text("SELECT value FROM sup_settings WHERE key = 'org_name' LIMIT 1")
@@ -168,8 +242,7 @@ def format_member_roles_zh(roles: list[str]) -> list[str]:
 
 def _ensure_sup_members_table(conn) -> None:
     """确保 sup_members 表及 company_readonly_view 字段存在（兼容未跑 Alembic 的内存 SQLite 单元测试环境）。"""
-    insp = sa.inspect(conn)
-    if not insp.has_table("sup_members"):
+    if not _cached_has_table(conn, "sup_members"):
         conn.execute(
             text(
                 "CREATE TABLE IF NOT EXISTS sup_members ("
@@ -184,8 +257,9 @@ def _ensure_sup_members_table(conn) -> None:
                 ")"
             )
         )
+        _invalidate_schema_cache(conn, "sup_members")
         return
-    cols = {c["name"] for c in insp.get_columns("sup_members")}
+    cols = _cached_table_columns(conn, "sup_members")
     if "company_readonly_view" not in cols:
         conn.execute(
             text(
@@ -193,13 +267,11 @@ def _ensure_sup_members_table(conn) -> None:
                 " ADD COLUMN company_readonly_view BOOLEAN NOT NULL DEFAULT FALSE"
             )
         )
+        _invalidate_schema_cache(conn, "sup_members")
 
 
 def _ensure_dept_extra_cols(conn) -> set[str]:
-    insp = sa.inspect(conn)
-    if not insp.has_table("departments"):
-        return set()
-    return {c["name"] for c in insp.get_columns("departments")}
+    return set(_cached_table_columns(conn, "departments"))
 
 
 def _user_for_token(token: str) -> str | None:
@@ -456,10 +528,9 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
     out: dict[str, dict] = {}
 
     def _read(c) -> None:
-        insp = sa.inspect(c)
-        if not insp.has_table("sup_members"):
+        if not _cached_has_table(c, "sup_members"):
             return
-        sm_cols = {col["name"] for col in insp.get_columns("sup_members")}
+        sm_cols = _cached_table_columns(c, "sup_members")
         crv_sel = (
             "company_readonly_view"
             if "company_readonly_view" in sm_cols
@@ -596,13 +667,12 @@ def _sup_admins() -> set[str]:
     out: set[str] = set()
     try:
         with engine.connect() as conn:
-            insp = sa.inspect(conn)
-            if insp.has_table("platform_roles"):
+            if _cached_has_table(conn, "platform_roles"):
                 rows = conn.execute(
                     text("SELECT username FROM platform_roles WHERE role='sup_admin'")
                 ).all()
                 out.update(r.username for r in rows if r.username)
-            if insp.has_table("sup_members"):
+            if _cached_has_table(conn, "sup_members"):
                 for mr in conn.execute(text("SELECT username, roles FROM sup_members")).all():
                     if "sup_admin" in _jload_list(mr.roles):
                         out.add(mr.username)
@@ -702,8 +772,7 @@ def _check_selectable(username: str):
 def _get_member_only_access(*, conn=None) -> bool:
     """可选开关：是否仅允许已配置在督办成员表/角色表内的账号访问督办（默认 false 全员实名账号放行）。"""
     def _read(c) -> bool:
-        insp = sa.inspect(c)
-        if not insp.has_table("sup_settings"):
+        if not _cached_has_table(c, "sup_settings"):
             return False
         val = c.execute(
             text("SELECT value FROM sup_settings WHERE key = 'member_only_access' LIMIT 1")
@@ -742,23 +811,22 @@ def _is_in_supervision_scope(username: str) -> bool:
         return True
     try:
         with engine.connect() as conn:
-            insp = sa.inspect(conn)
-            if insp.has_table("sup_members"):
+            if _cached_has_table(conn, "sup_members"):
                 in_m = conn.execute(
                     text("SELECT 1 FROM sup_members WHERE username = :u LIMIT 1"),
                     {"u": username},
                 ).first()
                 if in_m:
                     return True
-            if insp.has_table("platform_roles"):
+            if _cached_has_table(conn, "platform_roles"):
                 in_pr = conn.execute(
                     text("SELECT 1 FROM platform_roles WHERE username = :u LIMIT 1"),
                     {"u": username},
                 ).first()
                 if in_pr:
                     return True
-            has_depts = insp.has_table("departments")
-            if has_depts and insp.has_table("dept_roles"):
+            has_depts = _cached_has_table(conn, "departments")
+            if has_depts and _cached_has_table(conn, "dept_roles"):
                 in_dr = conn.execute(
                     text(
                         "SELECT 1 FROM dept_roles dr JOIN departments d ON d.id = dr.dept_id"
@@ -768,7 +836,7 @@ def _is_in_supervision_scope(username: str) -> bool:
                 ).first()
                 if in_dr:
                     return True
-            if has_depts and insp.has_table("user_departments"):
+            if has_depts and _cached_has_table(conn, "user_departments"):
                 in_ud = conn.execute(
                     text(
                         "SELECT 1 FROM user_departments ud JOIN departments d ON d.id = ud.dept_id"
@@ -1266,7 +1334,7 @@ def admin_update_dept(dept_id: int, request: Request, body: dict):
                 text("UPDATE departments SET name = :n WHERE id = :i"),
                 {"n": new_name, "i": dept_id},
             )
-            if sa.inspect(conn).has_table("sup_members") and old_name != new_name:
+            if _cached_has_table(conn, "sup_members") and old_name != new_name:
                 conn.execute(
                     text("UPDATE sup_members SET dept_tag = :nn WHERE dept_tag = :on"),
                     {"nn": new_name, "on": old_name},
@@ -1293,7 +1361,7 @@ def admin_set_user_dept(username: str, request: Request, body: dict):
                 text("DELETE FROM user_departments WHERE username = :u"),
                 {"u": username},
             )
-            if sa.inspect(conn).has_table("sup_members"):
+            if _cached_has_table(conn, "sup_members"):
                 conn.execute(
                     text("UPDATE sup_members SET dept_tag = '' WHERE username = :u"),
                     {"u": username},
@@ -1823,9 +1891,12 @@ def admin_members_template(request: Request):
 
 def _parse_members_excel_bytes(raw_bytes: bytes) -> list[dict]:
     """解析成员批量导入 Excel（兼容顶部合并说明行及常见表头同义词）。"""
-    wb = load_workbook(io.BytesIO(raw_bytes), data_only=True)
-    ws = wb.worksheets[0]
-    all_rows = list(ws.iter_rows(values_only=True))
+    wb = load_workbook(io.BytesIO(raw_bytes), read_only=True, data_only=True)
+    try:
+        ws = wb.worksheets[0]
+        all_rows = iter_sheet_rows_bounded(ws)
+    finally:
+        wb.close()
     if not all_rows:
         raise ValueError("上传的 Excel 文件为空")
 
@@ -1897,6 +1968,9 @@ async def admin_members_import(request: Request):
     actor, err = _require_admin(request)
     if err:
         return err
+    cl_err = check_content_length_limit(request, label="成员配置 Excel")
+    if cl_err is not None:
+        return cl_err
 
     ctype = (request.headers.get("content-type") or "").lower()
     rows_to_import: list[dict] = []
@@ -1908,9 +1982,11 @@ async def admin_members_import(request: Request):
         fname = str(f.filename or "").lower()
         if not fname.endswith((".xlsx", ".xlsm")):
             return JSONResponse({"error": "仅支持上传标准 .xlsx 格式文件"}, status_code=400)
-        raw_bytes = await f.read()
+        raw_bytes, size_err = await read_upload_bounded(f, label="成员配置 Excel")
+        if size_err is not None:
+            return size_err
         try:
-            rows_to_import = _parse_members_excel_bytes(raw_bytes)
+            rows_to_import = await asyncio.to_thread(_parse_members_excel_bytes, raw_bytes)
         except Exception as exc:
             return JSONResponse({"error": f"成员 Excel 解析失败：{exc}"}, status_code=400)
     else:
@@ -2027,13 +2103,12 @@ def _inspectors() -> set[str]:
     out: set[str] = set()
     try:
         with engine.connect() as conn:
-            insp = sa.inspect(conn)
-            if insp.has_table("platform_roles"):
+            if _cached_has_table(conn, "platform_roles"):
                 rows = conn.execute(
                     text("SELECT username FROM platform_roles WHERE role='inspector'")
                 ).all()
                 out.update(r.username for r in rows if r.username)
-            if insp.has_table("sup_members"):
+            if _cached_has_table(conn, "sup_members"):
                 for mr in conn.execute(text("SELECT username, roles FROM sup_members")).all():
                     if "inspector" in _jload_list(mr.roles):
                         out.add(mr.username)
@@ -2069,7 +2144,7 @@ def _user_member_depts(username: str) -> set[int]:
         ).all():
             if r.dept_id:
                 out.add(r.dept_id)
-        if sa.inspect(conn).has_table("sup_members"):
+        if _cached_has_table(conn, "sup_members"):
             mr = conn.execute(
                 text("SELECT dept_tag FROM sup_members WHERE username = :u"),
                 {"u": username},
@@ -2113,7 +2188,7 @@ def _my_admin_depts(username: str) -> set[int]:
 def _my_leader_depts(username: str) -> set[int]:
     """我是哪些归口部门的分管领导。"""
     with engine.connect() as conn:
-        if not sa.inspect(conn).has_table("dept_roles"):
+        if not _cached_has_table(conn, "dept_roles"):
             return set()
         rows = conn.execute(
             text(
@@ -2146,8 +2221,7 @@ def _has_leader_role(username: str) -> bool:
         if _my_leader_depts(username):
             return True
         with engine.connect() as conn:
-            insp = sa.inspect(conn)
-            if insp.has_table("sup_members"):
+            if _cached_has_table(conn, "sup_members"):
                 mr = conn.execute(
                     text("SELECT roles FROM sup_members WHERE username = :u"),
                     {"u": username},
@@ -2176,8 +2250,7 @@ def _get_qc_policy(*, conn=None) -> dict:
     kv: dict[str, str] = {}
 
     def _load_on(c) -> None:
-        insp = sa.inspect(c)
-        if not insp.has_table("sup_settings"):
+        if not _cached_has_table(c, "sup_settings"):
             return
         rows = c.execute(
             text(
@@ -2363,8 +2436,7 @@ def _require_inspector_or_admin(request: Request):
 
 
 def _read_setting_json_dict(conn, key: str) -> dict[str, str]:
-    insp = sa.inspect(conn)
-    if not insp.has_table("sup_settings"):
+    if not _cached_has_table(conn, "sup_settings"):
         return {}
     raw = conn.execute(
         text("SELECT value FROM sup_settings WHERE key = :k LIMIT 1"),
@@ -2556,8 +2628,7 @@ def _get_mreport_policy(*, conn=None) -> dict:
     """读取周月报部门主任签发开关策略（默认 false 保持既有部门管理员直接上报兼容）。"""
 
     def _read_on(c) -> bool:
-        insp = sa.inspect(c)
-        if not insp.has_table("sup_settings"):
+        if not _cached_has_table(c, "sup_settings"):
             return False
         raw = c.execute(
             text(
@@ -2619,7 +2690,7 @@ async def admin_put_mreport_policy(request: Request, body: dict | None = None):
 
     now_iso = _now_iso()
     with engine.begin() as conn:
-        if not sa.inspect(conn).has_table("sup_settings"):
+        if not _cached_has_table(conn, "sup_settings"):
             conn.execute(
                 text(
                     "CREATE TABLE IF NOT EXISTS sup_settings ("
@@ -2630,6 +2701,7 @@ async def admin_put_mreport_policy(request: Request, body: dict | None = None):
                     ")"
                 )
             )
+            _invalidate_schema_cache(conn, "sup_settings")
         conn.execute(
             text(
                 "INSERT INTO sup_settings (key, value, updated_by, updated_at)"

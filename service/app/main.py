@@ -7,10 +7,12 @@
 - 仅从底座标准 /api/idp/directory 同步实名账号，由督办内部 sup_members 维护业务归口与角色（零组织树强依赖）。
 """
 
+import asyncio
 import datetime
 import inspect
 import os
 import sys
+import zlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -111,6 +113,7 @@ from app.reports import (
     _cycle_hook,
     _run_report_cycle,
     _seed_hook,
+    shutdown_qc_executor,
     sup_attention,
     sup_branch_report_submit,
     sup_report_ai_check,
@@ -165,11 +168,10 @@ def _sup_export_briefing_proxy(request: Request):
     return sup_export_briefing_tasks(request)
 
 
-async def _admin_get_mreport_policy_proxy(request: Request):
+def _admin_get_mreport_policy_proxy(request: Request):
     from app.auth_org import admin_get_mreport_policy
 
-    res = admin_get_mreport_policy(request)
-    return (await res) if inspect.isawaitable(res) else res
+    return admin_get_mreport_policy(request)
 
 
 async def _admin_put_mreport_policy_proxy(request: Request):
@@ -382,12 +384,174 @@ async def _lifespan(_app: FastAPI):
     finally:
         if sch is not None:
             sch.shutdown(wait=False)
+        shutdown_qc_executor()
         close_shared_http_client()
+
+
+_GZIP_SKIP_CONTENT_TYPE_PREFIXES: tuple[str, ...] = (
+    "application/vnd.openxmlformats",
+    "application/zip",
+    "application/x-zip",
+    "application/gzip",
+    "application/x-gzip",
+    "application/pdf",
+    "image/",
+    "audio/",
+    "video/",
+    "text/event-stream",
+)
+
+
+def _should_skip_gzip_content_type(content_type: str) -> bool:
+    media_type = str(content_type or "").partition(";")[0].strip().lower()
+    if not media_type:
+        return False
+    return any(media_type.startswith(pfx) for pfx in _GZIP_SKIP_CONTENT_TYPE_PREFIXES)
+
+
+def _add_vary_accept_encoding(headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, bytes]]:
+    out: list[tuple[bytes, bytes]] = []
+    found_vary = False
+    for k, v in headers:
+        if k.lower() == b"vary":
+            found_vary = True
+            existing = [part.strip() for part in v.decode("latin-1").split(",") if part.strip()]
+            if not any(part.lower() == "accept-encoding" for part in existing):
+                existing.append("Accept-Encoding")
+            out.append((k, ", ".join(existing).encode("latin-1")))
+        else:
+            out.append((k, v))
+    if not found_vary:
+        out.append((b"vary", b"Accept-Encoding"))
+    return out
+
+
+class _SafeGZipResponder:
+    def __init__(self, app, minimum_size: int, compresslevel: int = 6) -> None:
+        self.app = app
+        self.minimum_size = minimum_size
+        self.compresslevel = compresslevel
+        self.send = None
+        self.initial_message: dict = {}
+        self.started = False
+        self.passthrough = False
+        self._compressor = None
+
+    def _compress_sync(self, body: bytes, more_body: bool) -> bytes:
+        if self._compressor is None:
+            self._compressor = zlib.compressobj(
+                self.compresslevel, zlib.DEFLATED, 16 + zlib.MAX_WBITS
+            )
+        if more_body:
+            return self._compressor.compress(body) + self._compressor.flush(zlib.Z_SYNC_FLUSH)
+        return self._compressor.compress(body) + self._compressor.flush()
+
+    async def _compress(self, body: bytes, more_body: bool) -> bytes:
+        if len(body) >= 128 * 1024:
+            return await asyncio.to_thread(self._compress_sync, body, more_body)
+        return self._compress_sync(body, more_body)
+
+    async def __call__(self, scope, receive, send) -> None:
+        self.send = send
+        await self.app(scope, receive, self._send_with_gzip)
+
+    async def _send_with_gzip(self, message: dict) -> None:
+        msg_type = message["type"]
+        if msg_type == "http.response.start":
+            raw_headers = list(message.get("headers") or [])
+            content_type = ""
+            has_encoding = False
+            for k, v in raw_headers:
+                kl = k.lower()
+                if kl == b"content-encoding":
+                    has_encoding = True
+                elif kl == b"content-type":
+                    content_type = v.decode("latin-1")
+            if (
+                has_encoding
+                or message.get("status") == 206
+                or _should_skip_gzip_content_type(content_type)
+            ):
+                self.passthrough = True
+                await self.send(message)
+                return
+            self.initial_message = {**message, "headers": raw_headers}
+            return
+
+        if msg_type == "http.response.body":
+            if self.passthrough:
+                await self.send(message)
+                return
+            body = message.get("body", b"") or b""
+            more_body = bool(message.get("more_body", False))
+            if not self.started:
+                self.started = True
+                if len(body) < self.minimum_size and not more_body:
+                    await self.send(self.initial_message)
+                    await self.send(message)
+                    return
+                compressed = await self._compress(body, more_body)
+                headers = [
+                    (k, v)
+                    for k, v in self.initial_message.get("headers", [])
+                    if k.lower() != b"content-length"
+                ]
+                headers = _add_vary_accept_encoding(headers)
+                headers.append((b"content-encoding", b"gzip"))
+                if not more_body and not self.initial_message.get("trailers", False):
+                    headers.append((b"content-length", str(len(compressed)).encode("latin-1")))
+                self.initial_message["headers"] = headers
+                await self.send(self.initial_message)
+                await self.send({**message, "body": compressed})
+                return
+            compressed = await self._compress(body, more_body)
+            await self.send({**message, "body": compressed})
+            return
+
+        if msg_type == "http.response.pathsend":
+            if not self.passthrough and not self.started:
+                self.passthrough = True
+                await self.send(self.initial_message)
+            await self.send(message)
+            return
+
+        await self.send(message)
+
+
+class _SafeGZipMiddleware(GZipMiddleware):
+    """跳过已压缩二进制与流式响应的 GZip 中间件：
+    对 .xlsx/.docx/.zip/.pdf/图片/音视频/SSE 零压缩直通，消除并发导出时的双倍内存与 CPU 抖动。
+    """
+
+    def __init__(self, app, minimum_size: int = 500, compresslevel: int = 6) -> None:
+        super().__init__(app, minimum_size=minimum_size)
+        self.app = app
+        self.minimum_size = minimum_size
+        self.compresslevel = compresslevel
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        accepts_gzip = False
+        for k, v in scope.get("headers") or ():
+            if k.lower() == b"accept-encoding" and b"gzip" in v.lower():
+                accepts_gzip = True
+                break
+        if not accepts_gzip:
+            await self.app(scope, receive, send)
+            return
+        responder = _SafeGZipResponder(
+            self.app,
+            minimum_size=self.minimum_size,
+            compresslevel=self.compresslevel,
+        )
+        await responder(scope, receive, send)
 
 
 app = FastAPI(title="dsh-web supervision", lifespan=_lifespan)
 app.add_middleware(
-    GZipMiddleware,
+    _SafeGZipMiddleware,
     minimum_size=_env_int("DSH_SUP_GZIP_MIN_SIZE", 1024, minimum=1),
 )
 

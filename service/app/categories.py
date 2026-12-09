@@ -1,5 +1,6 @@
 """一、二、三级标准分类词库维护（Excel 模板下载/导入/CRUD）与 5 大预置及可扩展任务类别矩阵。"""
 
+import asyncio
 import io
 import json
 import re
@@ -17,7 +18,14 @@ from app.auth_org import (
     _require_inspector_or_admin,
     _require_user,
 )
-from app.db import _jload_dict, _now_iso, engine
+from app.db import (
+    _jload_dict,
+    _now_iso,
+    check_content_length_limit,
+    engine,
+    read_upload_bounded,
+)
+from app.xlsx_norm import iter_sheet_rows_bounded
 
 
 # 《公司背景材料及重点工作成效亮点》八大类一、二、三级标准分类词库
@@ -840,23 +848,35 @@ def sup_dict_template(request: Request):
     )
 
 
+def _read_dict_excel_rows(data: bytes) -> list[tuple]:
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    try:
+        ws = wb.active
+        return iter_sheet_rows_bounded(ws)
+    finally:
+        wb.close()
+
+
 async def sup_dict_import(request: Request):
     """上传 Excel 批量导入/更新一、二、三级分类标准词库（兼容公文成效亮点表纵向留空延续）。"""
     actor, err = _require_inspector_or_admin(request)
     if err:
         return err
+    cl_err = check_content_length_limit(request, label="分类词库 Excel")
+    if cl_err is not None:
+        return cl_err
     form = await request.form()
     f = form.get("file")
     if f is None or not getattr(f, "filename", ""):
         return JSONResponse({"error": "请选择要导入的 Excel (.xlsx) 文件"}, status_code=400)
-    data = await f.read()
+    data, size_err = await read_upload_bounded(f, label="分类词库 Excel")
+    if size_err is not None:
+        return size_err
     try:
-        wb = load_workbook(io.BytesIO(data), data_only=True)
+        rows = await asyncio.to_thread(_read_dict_excel_rows, data)
     except Exception:
         return JSONResponse({"error": "无法解析 Excel 文件，请使用标准 .xlsx 模板"}, status_code=400)
 
-    ws = wb.active
-    rows = list(ws.iter_rows(values_only=True))
     if not rows:
         return JSONResponse({"error": "Excel 表格为空"}, status_code=400)
 

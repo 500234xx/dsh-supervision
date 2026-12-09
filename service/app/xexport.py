@@ -797,6 +797,7 @@ def export_briefing_ledger_xlsx(
     *,
     reference_date: datetime.date | None = None,
     title_prefix: str = "重点部署工作督办台账",
+    update_window_phrase: str | None = None,
 ) -> bytes:
     """导出上会通报版重点部署工作督办台账 Excel：
     - 第 1 行合并标题：{year}年{title_prefix}-{month}.{day}（宋体 14pt 加粗）
@@ -828,10 +829,11 @@ def export_briefing_ledger_xlsx(
     else:
         title_text = f"{ref.year}年{clean_prefix}-{ref.month}.{ref.day}"
 
+    window_label = str(update_window_phrase or "").strip() or "本周更新进度"
     summary_text = (
         f"总体情况：截止目前，督办任务有{in_progress_cnt}项推进中，"
         f"其中{delayed_cnt}项延期/滞后；已完成{done_cnt}项；"
-        f"本周更新进度{updated_cnt}项，为标绿部分。"
+        f"{window_label}{updated_cnt}项，为标绿部分。"
     )
 
     wb = Workbook()

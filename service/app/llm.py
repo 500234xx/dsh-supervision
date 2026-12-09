@@ -1,8 +1,10 @@
 """督办场景底座模型网关调用封装（严守 Fail-Loud 零兜底铁律）。
 
 规则：
-- 统一通过底座唯一模型网关 `${DSH_LLM_BASE_URL | DSH_LLM_GATEWAY_URL | DSH_OPEN_API_URL/llm/v1}/chat/completions` 调用；
-- 默认注入 `"reasoning_effort": "minimal"` 消除推理模型冗余长思维链耗时（若上游模型返回 400 不支持该参数则自动无该参数重试一次）；
+- 统一通过底座唯一模型网关 `${DSH_LLM_BASE_URL | DSH_LLM_GATEWAY_URL | DSH_OPEN_API_URL/llm/v1}` 调用（标准根路径自动拼接 `/chat/completions`，已是 `/chat/completions` 或自定义精确路径时直连不盲拼）；
+- 仅在显式配置 `DSH_LLM_REASONING_EFFORT` 或调用方传参时注入 `reasoning_effort`（默认由平台模型档位自行管理思考模式），若上游返回 400 或 422 则自动去除该参数重试一次；
+- 默认启用有界读取超时 `DSH_LLM_READ_TIMEOUT`（默认 180s），杜绝推理卡死导致线程与连接永久挂起；
+- 自动剥离 `<think>...</think>` 思考标签并兼容结构化 content 数组、空 content + `reasoning_content` / `finish_reason=length` 等思考模型响应；
 - 严禁任何按行正则硬切、默认部门填充、假日期编造或固定模板拼凑式静默兜底；
 - 遇超时、网关不可达、HTTP 非 200 或结构化 JSON 解析失败时，直接抛出 `LLMServiceError`
   由路由层返回明确中文错误信息（502/503/504/422）供前端展示错误横幅与「重试」按钮。
@@ -11,10 +13,14 @@
 import json
 import os
 import re
+import urllib.parse
 
 import httpx
 
 from app.db import http_post
+
+_THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*?</think>", flags=re.IGNORECASE | re.DOTALL)
+_UNCLOSED_THINK_RE = re.compile(r"<think\b[^>]*>.*", flags=re.IGNORECASE | re.DOTALL)
 
 
 class LLMServiceError(Exception):
@@ -64,17 +70,49 @@ def _gateway_candidates() -> tuple[str, str, list[str]]:
 
 
 def _is_reasoning_effort_unsupported(resp: httpx.Response) -> bool:
-    if resp.status_code != 400:
-        return False
-    low = (resp.text or "").lower()
-    return "reasoning_effort" in low or (
-        "reasoning" in low
-        and any(k in low for k in ("unsupported", "unknown", "unrecognized", "extra_forbidden", "invalid"))
-    )
+    """只要携带了 reasoning_effort 且上游返回 400 或 422（无论错误文案语言），均允许去除该参数重试一次。"""
+    return getattr(resp, "status_code", None) in (400, 422)
+
+
+def _resolve_chat_completions_url(gw_url: str) -> str:
+    """解析模型网关请求地址：
+    - 已以 `/chat/completions` 结尾时直接发送；
+    - 路径为空或以 `/v1` 结尾（如 `/v1`、`/llm/v1`、`/api/open/v1/llm/v1`）时拼接 `/chat/completions`；
+    - 其他非标准自定义精确路径（非空且不以 `/v1` 结尾）直接按原路径发送，避免盲拼 404。
+    """
+    base = str(gw_url or "").strip().rstrip("/")
+    if not base:
+        return base
+    if base.endswith("/chat/completions"):
+        return base
+    parsed = urllib.parse.urlsplit(base)
+    path = (parsed.path or "").rstrip("/")
+    if not path or path == "/v1" or path.endswith("/v1"):
+        return f"{base}/chat/completions"
+    return base
+
+
+def _resolve_reasoning_effort(reasoning_effort: str | None) -> str:
+    """解析 reasoning_effort：默认不注入（由平台模型档位控制），仅在显式传参或配置 DSH_LLM_REASONING_EFFORT 时启用。"""
+    if reasoning_effort is not None:
+        return str(reasoning_effort).strip()
+    return (os.environ.get("DSH_LLM_REASONING_EFFORT") or "").strip()
+
+
+def _resolve_llm_read_timeout(default: float = 180.0) -> float:
+    raw = (os.environ.get("DSH_LLM_READ_TIMEOUT") or "").strip()
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    return default
 
 
 def _resolve_llm_timeout(timeout: float | None) -> httpx.Timeout | float:
-    """解析大模型请求超时：默认不设读取超时上限，仅在显式传参或配置 DSH_LLM_TIMEOUT (>0) 时启用。"""
+    """解析大模型请求超时：支持显式传参、DSH_LLM_TIMEOUT 总超时或 DSH_LLM_READ_TIMEOUT（默认 180s 有界读取超时）。"""
     if timeout is not None and timeout > 0:
         return float(timeout)
     raw = (os.environ.get("DSH_LLM_TIMEOUT") or "").strip()
@@ -85,7 +123,44 @@ def _resolve_llm_timeout(timeout: float | None) -> httpx.Timeout | float:
                 return val
         except ValueError:
             pass
-    return httpx.Timeout(connect=30.0, read=None, write=60.0, pool=30.0)
+    return httpx.Timeout(
+        connect=30.0,
+        read=_resolve_llm_read_timeout(180.0),
+        write=60.0,
+        pool=30.0,
+    )
+
+
+def _strip_think_blocks(text: str) -> str:
+    """剥离思考模型输出的 <think>...</think>（及未闭合尾部 <think>...）块，保留干净最终正文。"""
+    if not text:
+        return ""
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    if "<think" in cleaned.lower():
+        cleaned = _UNCLOSED_THINK_RE.sub("", cleaned)
+    return cleaned.strip()
+
+
+def _extract_message_text(raw_content) -> str:
+    """兼容字符串与 OpenAI/多模态 list-of-parts 格式的 message.content。"""
+    if isinstance(raw_content, str):
+        return raw_content
+    if isinstance(raw_content, list):
+        parts: list[str] = []
+        for item in raw_content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                part_type = str(item.get("type") or "").strip().lower()
+                if part_type in ("thinking", "reasoning"):
+                    continue
+                txt = item.get("text")
+                if txt is None:
+                    txt = item.get("content")
+                if isinstance(txt, str) and txt:
+                    parts.append(txt)
+        return "\n".join(parts)
+    return ""
 
 
 def _resolve_llm_max_tokens(max_tokens: int | None) -> int | None:
@@ -110,12 +185,14 @@ def call_gateway_text(
     timeout: float | None = None,
     max_tokens: int | None = None,
     temperature: float = 0.1,
-    reasoning_effort: str | None = "minimal",
+    reasoning_effort: str | None = None,
 ) -> str:
     """调用底座模型网关获取文本回复；异常直接抛 LLMServiceError。"""
     gw_url, gw_key, models = _gateway_candidates()
+    endpoint_url = _resolve_chat_completions_url(gw_url)
     eff_timeout = _resolve_llm_timeout(timeout)
     eff_max_tokens = _resolve_llm_max_tokens(max_tokens)
+    eff_reasoning = _resolve_reasoning_effort(reasoning_effort)
     last_err: LLMServiceError | None = None
 
     for model in models:
@@ -130,26 +207,31 @@ def call_gateway_text(
         if eff_max_tokens is not None:
             base_json["max_tokens"] = eff_max_tokens
         req_json = (
-            {**base_json, "reasoning_effort": reasoning_effort}
-            if reasoning_effort
+            {**base_json, "reasoning_effort": eff_reasoning}
+            if eff_reasoning
             else base_json
         )
         try:
             r = http_post(
-                f"{gw_url}/chat/completions",
+                endpoint_url,
                 headers={"authorization": f"Bearer {gw_key}"},
                 json=req_json,
                 timeout=eff_timeout,
             )
-            if reasoning_effort and _is_reasoning_effort_unsupported(r):
+            if eff_reasoning and _is_reasoning_effort_unsupported(r):
                 r = http_post(
-                    f"{gw_url}/chat/completions",
+                    endpoint_url,
                     headers={"authorization": f"Bearer {gw_key}"},
                     json=base_json,
                     timeout=eff_timeout,
                 )
         except httpx.TimeoutException as exc:
-            timeout_hint = f"（>{int(eff_timeout)}s）" if isinstance(eff_timeout, (int, float)) else ""
+            if isinstance(eff_timeout, (int, float)):
+                timeout_hint = f"（>{int(eff_timeout)}s）"
+            elif isinstance(eff_timeout, httpx.Timeout) and eff_timeout.read:
+                timeout_hint = f"（>{int(eff_timeout.read)}s）"
+            else:
+                timeout_hint = ""
             raise LLMServiceError(
                 f"大模型推理响应超时{timeout_hint}，请点击「重试」再次发起。",
                 status_code=504,
@@ -170,7 +252,8 @@ def call_gateway_text(
         if r.status_code != 200:
             detail = ""
             try:
-                err_obj = r.json().get("error")
+                err_body = r.json()
+                err_obj = err_body.get("error") if isinstance(err_body, dict) else None
                 if isinstance(err_obj, dict):
                     detail = str(err_obj.get("message") or "")[:160]
                 elif err_obj:
@@ -191,11 +274,43 @@ def call_gateway_text(
                 status_code=502,
             ) from exc
 
-        content = (
-            ((payload.get("choices") or [{}])[0].get("message") or {}).get("content")
-            or ""
-        ).strip()
+        if not isinstance(payload, dict):
+            raise LLMServiceError(
+                "大模型网关返回了非法 JSON 结构，请点击「重试」。",
+                status_code=502,
+            )
+
+        raw_choices = payload.get("choices")
+        first_choice = (
+            raw_choices[0]
+            if isinstance(raw_choices, list) and len(raw_choices) > 0 and isinstance(raw_choices[0], dict)
+            else {}
+        )
+        msg = first_choice.get("message")
+        if not isinstance(msg, dict):
+            msg = {}
+        raw_text = _extract_message_text(msg.get("content"))
+        content = _strip_think_blocks(raw_text)
+        finish_reason = str(first_choice.get("finish_reason") or "").strip().lower()
+        has_reasoning = bool(
+            str(msg.get("reasoning_content") or msg.get("reasoning") or "").strip()
+        )
         if not content:
+            if finish_reason == "length" and has_reasoning:
+                raise LLMServiceError(
+                    "大模型思考过程过长并达到输出长度上限（finish_reason=length），未生成最终正文，请点击「重试」或联系管理员调大输出上限。",
+                    status_code=502,
+                )
+            if finish_reason == "length":
+                raise LLMServiceError(
+                    "大模型输出达到长度上限且未返回有效正文（finish_reason=length），请点击「重试」。",
+                    status_code=502,
+                )
+            if has_reasoning:
+                raise LLMServiceError(
+                    "大模型仅返回了思考过程（reasoning_content）而未生成最终正文，请点击「重试」。",
+                    status_code=502,
+                )
             raise LLMServiceError(
                 "大模型未返回有效文本内容，请点击「重试」。",
                 status_code=502,
@@ -274,7 +389,7 @@ def _repair_json_syntax(text: str) -> str:
 
 
 def _extract_json_value(raw: str, expect_type: type):
-    text = raw.strip()
+    text = _strip_think_blocks(raw)
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, flags=re.DOTALL | re.IGNORECASE)
     candidates = []
     if fence:
@@ -314,7 +429,7 @@ def call_gateway_json(
     timeout: float | None = None,
     max_tokens: int | None = None,
     temperature: float = 0.05,
-    reasoning_effort: str | None = "minimal",
+    reasoning_effort: str | None = None,
 ):
     """调用底座模型网关并解析结构化 JSON 输出；非结构化或不可解析时直接抛 LLMServiceError。"""
     raw = call_gateway_text(

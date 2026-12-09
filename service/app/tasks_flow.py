@@ -48,10 +48,14 @@ from app.db import (
     _jload_list,
     _now_iso,
     _safe_date,
+    check_b64_size_limit,
+    check_bytes_limit,
+    check_content_length_limit,
     date_str_cn,
     engine,
     format_display_code,
     generate_task_code,
+    read_upload_bounded,
     today_cn,
 )
 from app.doc_extract import (
@@ -6707,6 +6711,9 @@ async def sup_assess_create(task_id: int, request: Request):
     actor, err = _require_inspector(request)
     if err:
         return err
+    cl_err = check_content_length_limit(request, label="考核佐证文件")
+    if cl_err is not None:
+        return cl_err
     ctype = (request.headers.get("content-type") or "").lower()
     attachments = []
     file_name = None
@@ -6717,7 +6724,9 @@ async def sup_assess_create(task_id: int, request: Request):
         note = str(form.get("note") or "").strip()
         f = form.get("file")
         if f is not None and getattr(f, "filename", ""):
-            raw = await f.read()
+            raw, size_err = await read_upload_bounded(f, label="考核佐证文件")
+            if size_err is not None:
+                return size_err
             if raw:
                 file_name = str(f.filename).strip()
                 file_data = base64.b64encode(raw).decode("ascii")
@@ -6729,6 +6738,16 @@ async def sup_assess_create(task_id: int, request: Request):
         file_name = str(body.get("file_name") or "").strip() or None
         file_data = body.get("file_data") or None
         mime_type = body.get("mime_type") or None
+        if file_data:
+            b64_err = check_b64_size_limit(str(file_data), label="考核佐证文件")
+            if b64_err is not None:
+                return b64_err
+        if isinstance(attachments, list):
+            for att_item in attachments:
+                if isinstance(att_item, dict) and att_item.get("file_data"):
+                    b64_err = check_b64_size_limit(str(att_item.get("file_data")), label="考核佐证文件")
+                    if b64_err is not None:
+                        return b64_err
         if not file_data and attachments and isinstance(attachments[0], dict):
             file_name = str(attachments[0].get("file_name") or "").strip() or None
             file_data = attachments[0].get("file_data")
@@ -8726,6 +8745,9 @@ async def sup_import_create(request: Request):
     actor, err = _require_inspector(request)
     if err:
         return err
+    cl_err = check_content_length_limit(request, label="导入文件")
+    if cl_err is not None:
+        return cl_err
 
     ctype = (request.headers.get("content-type") or "").lower()
     raw_text_override: str | None = None
@@ -8767,14 +8789,21 @@ async def sup_import_create(request: Request):
         return JSONResponse({"error": "请选择导入目标任务类别"}, status_code=400)
 
     if raw_text_override is not None:
+        size_err = check_bytes_limit(raw_text_override.encode("utf-8"), label="纪要正文")
+        if size_err is not None:
+            return size_err
         kind, source = "doc", "upload"
         data = b""
     elif is_doc_name(fname):
         kind, source = "doc", "upload"
-        data = await f.read()
+        data, size_err = await read_upload_bounded(f, label="导入文件")
+        if size_err is not None:
+            return size_err
     elif fname.lower().endswith((".xlsx", ".xlsm")):
         kind, source = "sheet", "sheet"
-        data = await f.read()
+        data, size_err = await read_upload_bounded(f, label="导入台账 Excel")
+        if size_err is not None:
+            return size_err
     else:
         return JSONResponse(
             {"error": "不支持的文件格式，请上传 .doc / .docx / .pdf / .ofd 纪要批示件或 .xlsx 台账"},

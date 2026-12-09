@@ -1,6 +1,7 @@
 """督办 2.5 常态随时填报、流转中撤回重填、自然周期履约考核、异步 AI 三类质检与分级结项汇总打分引擎（2.1）。"""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import re
@@ -30,6 +31,7 @@ from app.auth_org import (
 )
 from app.categories import _seed_presets, get_category_row
 from app.db import (
+    _env_int,
     _now_iso,
     _safe_date,
     engine,
@@ -1073,16 +1075,38 @@ def _sync_linked_reports_in_tx(
     return synced_codes
 
 
+_QC_EXECUTOR: ThreadPoolExecutor | None = None
+_QC_EXECUTOR_LOCK = threading.Lock()
+
+
+def _get_qc_executor() -> ThreadPoolExecutor:
+    global _QC_EXECUTOR
+    if _QC_EXECUTOR is None:
+        with _QC_EXECUTOR_LOCK:
+            if _QC_EXECUTOR is None:
+                max_workers = _env_int("DSH_SUP_QC_MAX_WORKERS", 4, minimum=1)
+                _QC_EXECUTOR = ThreadPoolExecutor(
+                    max_workers=max_workers,
+                    thread_name_prefix="sup-qc",
+                )
+    return _QC_EXECUTOR
+
+
+def shutdown_qc_executor() -> None:
+    global _QC_EXECUTOR
+    with _QC_EXECUTOR_LOCK:
+        ex = _QC_EXECUTOR
+        _QC_EXECUTOR = None
+    if ex is not None:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+
 def _run_qc_jobs_async(qc_jobs: list[tuple[int, int, str]]) -> None:
-    threads = []
+    if not qc_jobs:
+        return
+    executor = _get_qc_executor()
     for t_id, r_id, pl in qc_jobs:
-        th = threading.Thread(
-            target=_write_quality_check_safe, args=(t_id, r_id, pl), daemon=True
-        )
-        th.start()
-        threads.append(th)
-    for th in threads:
-        th.join(timeout=2.5)
+        executor.submit(_write_quality_check_safe, t_id, r_id, pl)
 
 
 async def sup_report_submit(report_id: int, request: Request):
@@ -1247,7 +1271,7 @@ async def sup_report_submit(report_id: int, request: Request):
             )
 
     if qc_jobs:
-        _run_qc_jobs_async(qc_jobs)
+        await asyncio.to_thread(_run_qc_jobs_async, qc_jobs)
     return {
         "ok": True,
         "report_id": rep["id"],
@@ -1449,7 +1473,7 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
             )
 
     if qc_jobs:
-        _run_qc_jobs_async(qc_jobs)
+        await asyncio.to_thread(_run_qc_jobs_async, qc_jobs)
     return {
         "ok": True,
         "report_id": rep["id"],

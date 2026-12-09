@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import inspect
 import json
 import os
 import secrets
@@ -10,8 +11,9 @@ import threading
 from zoneinfo import ZoneInfo
 
 import httpx
+from fastapi.responses import JSONResponse
 from itsdangerous import URLSafeTimedSerializer
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 
 
 def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
@@ -69,6 +71,20 @@ signer = URLSafeTimedSerializer(
     salt="dsh-platform",
 )
 
+def configure_sqlite_pragmas(eng) -> None:
+    """为 SQLite 引擎挂载连接级 PRAGMA（WAL 日志模式 + 30s 忙等待），降低多并发锁冲突。"""
+    busy_ms = _env_int("DSH_SUP_SQLITE_BUSY_TIMEOUT_MS", 30000, minimum=1000)
+
+    @event.listens_for(eng, "connect")
+    def _on_sqlite_connect(dbapi_conn, _conn_record):
+        cur = dbapi_conn.cursor()
+        try:
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.execute(f"PRAGMA busy_timeout={busy_ms}")
+        finally:
+            cur.close()
+
+
 _is_sqlite = DATABASE_URL.startswith("sqlite")
 _engine_kwargs: dict = {
     "pool_pre_ping": True,
@@ -78,20 +94,22 @@ _engine_kwargs: dict = {
                        " -c idle_in_transaction_session_timeout=30s"
         }
         if DATABASE_URL.startswith("postgresql")
-        else {}
+        else ({"timeout": _env_int("DSH_SUP_SQLITE_TIMEOUT", 30, minimum=1)} if _is_sqlite else {})
     ),
 }
 if not _is_sqlite:
     _engine_kwargs.update(
         {
-            "pool_size": _env_int("DSH_SUP_DB_POOL_SIZE", 10, minimum=1),
-            "max_overflow": _env_int("DSH_SUP_DB_MAX_OVERFLOW", 20, minimum=0),
+            "pool_size": _env_int("DSH_SUP_DB_POOL_SIZE", 8, minimum=1),
+            "max_overflow": _env_int("DSH_SUP_DB_MAX_OVERFLOW", 12, minimum=0),
             "pool_recycle": _env_int("DSH_SUP_DB_POOL_RECYCLE", 1800, minimum=1),
             "pool_timeout": _env_int("DSH_SUP_DB_POOL_TIMEOUT", 30, minimum=1),
         }
     )
 
 engine = create_engine(DATABASE_URL, **_engine_kwargs)
+if _is_sqlite:
+    configure_sqlite_pragmas(engine)
 
 _REAL_HTTPX_GET = getattr(httpx, "get", None)
 _REAL_HTTPX_POST = getattr(httpx, "post", None)
@@ -249,6 +267,130 @@ def generate_task_code(conn) -> str:
         if not dup:
             return candidate
     raise RuntimeError("无法生成唯一任务编号")
+
+
+def max_upload_mb() -> int:
+    """统一上传文件大小上限（MB），由环境变量 SUP_MAX_UPLOAD_MB 控制，默认 30 MB。"""
+    return _env_int("SUP_MAX_UPLOAD_MB", 30, minimum=1)
+
+
+def max_upload_bytes() -> int:
+    return max_upload_mb() * 1024 * 1024
+
+
+def _upload_too_large_resp(label: str, limit_bytes: int) -> JSONResponse:
+    limit_mb = max(1, (limit_bytes + 1024 * 1024 - 1) // (1024 * 1024))
+    return JSONResponse(
+        {
+            "error": f"{label}超出大小限制（最大允许 {limit_mb} MB），请压缩或拆分后重试",
+            "code": "PAYLOAD_TOO_LARGE",
+            "max_bytes": limit_bytes,
+        },
+        status_code=413,
+    )
+
+
+def check_content_length_limit(
+    request,
+    *,
+    max_bytes: int | None = None,
+    multiplier: float = 1.4,
+    label: str = "上传文件",
+) -> JSONResponse | None:
+    """在解析请求体前基于 Content-Length 拦截超大上传，返回 HTTP 413。"""
+    limit = max_bytes if max_bytes is not None else max_upload_bytes()
+    headers = getattr(request, "headers", None) or {}
+    raw_cl = headers.get("content-length")
+    if raw_cl is None:
+        return None
+    try:
+        cl = int(str(raw_cl).strip())
+    except (TypeError, ValueError):
+        return None
+    hard_limit = max(int(limit * multiplier), limit + 1024 * 1024)
+    if cl > hard_limit:
+        return _upload_too_large_resp(label, limit)
+    return None
+
+
+def check_bytes_limit(
+    data: bytes,
+    *,
+    max_bytes: int | None = None,
+    label: str = "上传文件",
+) -> JSONResponse | None:
+    limit = max_bytes if max_bytes is not None else max_upload_bytes()
+    if len(data) > limit:
+        return _upload_too_large_resp(label, limit)
+    return None
+
+
+def check_b64_size_limit(
+    raw_b64: str,
+    *,
+    max_bytes: int | None = None,
+    label: str = "上传文件",
+) -> JSONResponse | None:
+    """在 base64.b64decode 之前精确估算解码字节数，避免超大 Base64 报文在解码瞬间倍增内存。"""
+    limit = max_bytes if max_bytes is not None else max_upload_bytes()
+    txt = str(raw_b64 or "").strip()
+    if txt.startswith("data:") and ";base64," in txt:
+        txt = txt.split(";base64,", 1)[1].strip()
+    if not txt:
+        return None
+    compact = "".join(txt.split()) if ("\n" in txt or "\r" in txt or " " in txt) else txt
+    pad = 2 if compact.endswith("==") else (1 if compact.endswith("=") else 0)
+    decoded_bytes = (len(compact) * 3) // 4 - pad
+    if decoded_bytes > limit:
+        return _upload_too_large_resp(label, limit)
+    return None
+
+
+async def read_upload_bounded(
+    upload,
+    *,
+    max_bytes: int | None = None,
+    label: str = "上传文件",
+) -> tuple[bytes, JSONResponse | None]:
+    """流式分块读取上传文件并在超出 SUP_MAX_UPLOAD_MB 时立即终止返回 HTTP 413。"""
+    limit = max_bytes if max_bytes is not None else max_upload_bytes()
+    declared_size = getattr(upload, "size", None)
+    if isinstance(declared_size, int) and declared_size > limit:
+        return b"", _upload_too_large_resp(label, limit)
+
+    read_fn = getattr(upload, "read", None)
+    if read_fn is None:
+        return b"", None
+    try:
+        sig = inspect.signature(read_fn)
+        accepts_size = any(
+            p.kind
+            in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.VAR_POSITIONAL,
+            )
+            for p in sig.parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts_size = False
+
+    if accepts_size:
+        chunk_size = min(1024 * 1024, max(64 * 1024, limit // 4 + 1))
+        buf = bytearray()
+        while True:
+            chunk = await read_fn(chunk_size)
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if len(buf) > limit:
+                return b"", _upload_too_large_resp(label, limit)
+        return bytes(buf), None
+
+    raw = bytes(await read_fn() or b"")
+    if len(raw) > limit:
+        return b"", _upload_too_large_resp(label, limit)
+    return raw, None
 
 
 def format_display_code(task_row) -> str:

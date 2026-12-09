@@ -1019,7 +1019,9 @@ def test_llm_gateway_no_hardcoded_max_tokens_or_read_timeout_by_default():
             "DSH_LLM_BASE_URL": "http://mock-llm/v1",
             "DSH_LLM_API_KEY": "test-key",
             "DSH_LLM_TIMEOUT": "",
+            "DSH_LLM_READ_TIMEOUT": "",
             "DSH_LLM_MAX_TOKENS": "",
+            "DSH_LLM_REASONING_EFFORT": "",
         },
         clear=False,
     ), patch.object(httpx, "post", side_effect=_fake_post):
@@ -1027,5 +1029,6 @@ def test_llm_gateway_no_hardcoded_max_tokens_or_read_timeout_by_default():
 
     assert out == "ok"
     assert "max_tokens" not in captured["json"]
+    assert "reasoning_effort" not in captured["json"]
     assert isinstance(captured["timeout"], httpx.Timeout)
-    assert captured["timeout"].read is None
+    assert captured["timeout"].read == 180.0

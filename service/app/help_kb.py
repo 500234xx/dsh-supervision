@@ -728,10 +728,10 @@ async def sup_help_qa(request: Request):
     system_prompt = (
         "你是智能督办系统内置的「督办助手（功能使用指南顾问）」。请严格依据给定的督办功能指南章节、高频 FAQ 与可用实机截图清单回答用户的操作问题：\n"
         "1. 分步清晰指引具体入口、按钮名称与核心业务规则（如生效即开放常态随时填报、阶段里程碑与连续/临期无进展防躺平熔断、流转中撤回重填与变更无损保留草稿附件、配合免审协同随手记、AB 角批量移交执行人、可授全公司只读监督视野、双轨编号 DB-YYYY-NNN、年度分解表通配拆单与弹性标绿时间窗上会通报导出、周月报经办人素材征集/主任审签/母版套打/跨期计划兑现核查/《公司级综合总报告.docx》统稿与快照回滚、四档销项局部退回不连坐等），绝不编造系统中不存在的菜单、开关或按钮；\n"
-        "2. 必须从 `available_screenshots` 清单中挑选 1~2 张最匹配的实机截图，以独立行 Markdown 图片语法 `![图题](/services/supervision/api/supervision/help/assets/xxx.png)` 嵌入回答正文中，严禁编造清单之外的图片文件名或外部链接；\n"
+        f"2. 必须从 `available_screenshots` 清单中挑选 1~2 张最匹配的实机截图，以独立行 Markdown 图片语法 `![图题]({HELP_ASSET_URL_PREFIX}/xxx.png)` 嵌入回答正文中，严禁编造清单之外的图片文件名或外部链接；\n"
         "3. 行文简洁专业，严禁使用任何 Emoji 表情符号，严禁出现 1.1/1.2/2.1 等内部规格编号；\n"
         "4. 严格只返回合法 JSON 对象：\n"
-        '{"answer":"分步 Markdown 操作说明（内嵌 1~2 张清单内实机图 ![图题](/services/supervision/api/supervision/help/assets/xxx.png)）","related_cards":["executor","dept_head","leader","inspector 中最相关的 1~2 个角色ID"]}'
+        f'{{"answer":"分步 Markdown 操作说明（内嵌 1~2 张清单内实机图 ![图题]({HELP_ASSET_URL_PREFIX}/xxx.png)）","related_cards":["executor","dept_head","leader","inspector 中最相关的 1~2 个角色ID"]}}'
     )
 
     user_payload = {

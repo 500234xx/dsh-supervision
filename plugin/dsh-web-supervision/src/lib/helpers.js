@@ -90,8 +90,35 @@ export function formatBytes(bytes) {
     return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function readFilesAsAttachments(files) {
+export const MAX_ATTACHMENT_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENT_TOTAL_BYTES = 30 * 1024 * 1024;
+
+export function readFilesAsAttachments(
+    files,
+    { maxFileBytes = MAX_ATTACHMENT_FILE_BYTES, maxTotalBytes = MAX_ATTACHMENT_TOTAL_BYTES } = {},
+) {
     const list = Array.from(files || []);
+    let totalBytes = 0;
+    for (const file of list) {
+        const sz = Number(file?.size || 0);
+        if (maxFileBytes > 0 && sz > maxFileBytes) {
+            const limitMb = Math.max(1, Math.round(maxFileBytes / (1024 * 1024)));
+            return Promise.reject(
+                new Error(
+                    `文件「${file?.name || '附件'}」超过单文件 ${limitMb} MB 限制（当前 ${formatBytes(sz)}），请压缩后重试`,
+                ),
+            );
+        }
+        totalBytes += sz;
+    }
+    if (maxTotalBytes > 0 && totalBytes > maxTotalBytes) {
+        const totalLimitMb = Math.max(1, Math.round(maxTotalBytes / (1024 * 1024)));
+        return Promise.reject(
+            new Error(
+                `本次所选附件总大小超过 ${totalLimitMb} MB 限制（当前 ${formatBytes(totalBytes)}），请减少文件数量或压缩后重试`,
+            ),
+        );
+    }
     return Promise.all(
         list.map(
             (file) =>
@@ -337,7 +364,7 @@ export function downloadBytesAsFile(
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 export async function confirmDiscardDirty(dirty, confirm, onConfirmed) {

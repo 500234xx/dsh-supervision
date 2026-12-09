@@ -36,8 +36,12 @@ from app.db import (
     _jload_list,
     _now_iso,
     _safe_date,
+    check_b64_size_limit,
+    check_bytes_limit,
+    check_content_length_limit,
     engine,
     format_display_code,
+    read_upload_bounded,
     today_cn,
 )
 from app.doc_extract import sanitize_filename
@@ -52,7 +56,6 @@ from app.mreport_docx_tpl import (
     render_mreport_with_docx_template,
 )
 from app.mreport_merge import (
-    build_all_words_zip_bytes,
     build_baseline_master_sections,
     build_merged_workbook_bytes,
     build_period_fulfillment_check,
@@ -64,6 +67,9 @@ from app.mreport_merge import (
     extract_issue_merge_meta,
     get_snapshot_record,
     list_issue_snapshots,
+    load_source_backfill_payload,
+    prepare_all_words_zip_items,
+    render_all_words_zip_bytes,
     resolve_effective_stats_window,
     rollback_issue_snapshot,
     sync_report_progress_to_ledger,
@@ -291,8 +297,9 @@ def _ensure_default_templates_in_tx(conn) -> None:
     if not insp.has_table("sup_mreport_templates"):
         return
     tpl_cols = {c["name"] for c in insp.get_columns("sup_mreport_templates")}
+    pt_sel = ", period_type" if "period_type" in tpl_cols else ""
     rows = conn.execute(
-        text("SELECT * FROM sup_mreport_templates ORDER BY id")
+        text(f"SELECT id, name{pt_sel} FROM sup_mreport_templates ORDER BY id")
     ).mappings().all()
 
     has_monthly = False
@@ -1003,6 +1010,9 @@ async def _extract_uploaded_docx(
     request: Request,
 ) -> tuple[str, bytes, dict, JSONResponse | None]:
     """统一支持 multipart/form-data 上传文件与 JSON {file_name, file_data} Base64 上传。"""
+    cl_err = check_content_length_limit(request, label="Word 文件")
+    if cl_err is not None:
+        return "", b"", {}, cl_err
     ctype = str((getattr(request, "headers", None) or {}).get("content-type") or "").lower()
     if "multipart/form-data" in ctype and hasattr(request, "form"):
         form = await request.form()
@@ -1012,9 +1022,19 @@ async def _extract_uploaded_docx(
         fname = sanitize_filename(
             getattr(upload, "filename", ""), fallback="uploaded.docx"
         )
-        data = await upload.read()
+        data, size_err = await read_upload_bounded(upload, label="Word 文件")
+        if size_err is not None:
+            return "", b"", {}, size_err
         raw_llm = str(form.get("use_llm") or "").strip().lower()
-        return fname, bytes(data or b""), {"use_llm": raw_llm in ("1", "true", "yes")}, None
+        return (
+            fname,
+            data,
+            {
+                "use_llm": raw_llm in ("1", "true", "yes"),
+                "base_version": form.get("base_version"),
+            },
+            None,
+        )
 
     try:
         body = await request.json()
@@ -1027,11 +1047,20 @@ async def _extract_uploaded_docx(
         body.get("file_name") or body.get("filename"), fallback="uploaded.docx"
     )
     raw_b64 = str(body.get("file_data") or body.get("docx_data") or "").strip()
+    b64_err = check_b64_size_limit(raw_b64, label="Word 文件")
+    if b64_err is not None:
+        return "", b"", {}, b64_err
     try:
         data = _decode_docx_b64(raw_b64)
     except ValueError as exc:
         return "", b"", {}, JSONResponse({"error": str(exc)}, status_code=400)
-    return fname, data, {"use_llm": bool(body.get("use_llm", False))}, None
+    bytes_err = check_bytes_limit(data, label="Word 文件")
+    if bytes_err is not None:
+        return "", b"", {}, bytes_err
+    return fname, data, {
+        "use_llm": bool(body.get("use_llm", False)),
+        "base_version": body.get("base_version"),
+    }, None
 
 
 async def sup_mreport_template_parse_docx(request: Request):
@@ -1049,10 +1078,9 @@ async def sup_mreport_template_parse_docx(request: Request):
 
     use_llm = bool(opts.get("use_llm"))
     try:
-        parsed = (
-            parse_docx_template_llm(docx_bytes)
-            if use_llm
-            else parse_docx_template_rules(docx_bytes)
+        parsed = await asyncio.to_thread(
+            parse_docx_template_llm if use_llm else parse_docx_template_rules,
+            docx_bytes,
         )
     except LLMServiceError as exc:
         return JSONResponse(
@@ -1079,14 +1107,32 @@ def sup_mreport_templates(request: Request):
     want_pt = (request.query_params.get("period_type") or "").strip().lower()
     with engine.begin() as conn:
         _ensure_default_templates_in_tx(conn)
+        tpl_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_templates")}
+        meta_cols = [c for c in (
+            "id",
+            "name",
+            "config",
+            "enabled",
+            "period_type",
+            "docx_filename",
+            "markers",
+            "created_by",
+            "created_at",
+        ) if c in tpl_cols]
+        has_docx_expr = (
+            "(docx_data IS NOT NULL AND TRIM(docx_data) != '') AS has_docx"
+            if "docx_data" in tpl_cols
+            else "0 AS has_docx"
+        )
+        select_sql = ", ".join([*meta_cols, has_docx_expr])
         rows = conn.execute(
-            text("SELECT * FROM sup_mreport_templates ORDER BY id")
+            text(f"SELECT {select_sql} FROM sup_mreport_templates ORDER BY id")
         ).mappings().all()
 
     items = []
     for r in rows:
         row_dict = dict(r)
-        raw_docx_b64 = str(row_dict.pop("docx_data", None) or "").strip()
+        has_docx = bool(row_dict.pop("has_docx", False))
         raw_docx_fn = str(row_dict.get("docx_filename") or "").strip()
         docx_fn = (
             sanitize_filename(raw_docx_fn, fallback="template.docx")
@@ -1111,8 +1157,8 @@ def sup_mreport_templates(request: Request):
                 **row_dict,
                 "period_type": pt,
                 "config": cfg,
-                "has_docx": bool(raw_docx_b64),
-                "docx_filename": docx_fn if raw_docx_b64 else "",
+                "has_docx": has_docx,
+                "docx_filename": docx_fn if has_docx else "",
                 "markers": markers,
             }
         )
@@ -1944,8 +1990,10 @@ async def sup_mreport_save(report_id: int, request: Request):
                             row["col3"] = c3
                             row["任务内容"] = c3
 
-        new_ver = int(mr.get("version") or 1) + 1
+        old_ver = int(mr.get("version") or 1)
+        new_ver = old_ver + 1
         ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
+        has_ver_col = "ver" in ver_params
         sets = [
             "sections = :s",
             "tables = :t",
@@ -1959,7 +2007,20 @@ async def sup_mreport_save(report_id: int, request: Request):
             "i": report_id,
             **ver_params,
         }
-        conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
+        where_sql = "WHERE id = :i AND COALESCE(version, 1) = :old_ver" if has_ver_col else "WHERE id = :i"
+        if has_ver_col:
+            params["old_ver"] = old_ver
+        res = conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} {where_sql}"), params)
+        if res.rowcount != 1:
+            latest = _load_mreport_with_issue(conn, report_id)
+            if latest:
+                conflict = _check_mr_base_version(latest, old_ver)
+                if conflict is not None:
+                    return conflict
+            return JSONResponse(
+                {"error": "报告已被他人更新，请刷新最新内容后重试", "code": "conflict"},
+                status_code=409,
+            )
     return {
         "ok": True,
         "version": new_ver,
@@ -2069,10 +2130,36 @@ async def sup_mreport_import_docx(report_id: int, request: Request):
     if err:
         return err
 
-    fname, docx_bytes, _, f_err = await _extract_uploaded_docx(request)
+    fname, docx_bytes, opts, f_err = await _extract_uploaded_docx(request)
     if f_err is not None:
         return f_err
 
+    # 1) 短连接校验权限、状态并读取章节顺序与初始版本号（避免在数据库事务内解析 Word）
+    with engine.connect() as conn:
+        mr = _load_mreport_with_issue(conn, report_id)
+        if not mr:
+            return JSONResponse({"error": "报告不存在"}, status_code=404)
+        if not _mr_editable(request, mr):
+            return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
+        st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
+        if not st_ok:
+            return JSONResponse({"error": st_err}, status_code=409)
+        conflict_resp = _check_mr_base_version(mr, opts.get("base_version"))
+        if conflict_resp is not None:
+            return conflict_resp
+
+        pt = normalize_period_type(mr.get("period_type"), mr["month"])
+        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
+        secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
+        old_ver = int(mr.get("version") or 1)
+
+    # 2) 在工作线程离线解析上传的 .docx（不阻塞事件循环、不持有数据库事务）
+    try:
+        parsed = await asyncio.to_thread(parse_filled_department_docx, docx_bytes, secs_order)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+    # 3) 短事务回写并严格校验乐观锁 version = old_ver（防并发编辑覆盖）
     now_iso = _now_iso()
     with engine.begin() as conn:
         mr = _load_mreport_with_issue(conn, report_id)
@@ -2099,11 +2186,6 @@ async def sup_mreport_import_docx(report_id: int, request: Request):
         secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
         iss_sf = str(mr.get("stats_from") or "")
         iss_st = str(mr.get("stats_to") or "")
-
-        try:
-            parsed = parse_filled_department_docx(docx_bytes, secs_order)
-        except ValueError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
 
         cur_secs = _jload_dict(mr["sections"])
         matched_sec_cnt = 0
@@ -2157,8 +2239,9 @@ async def sup_mreport_import_docx(report_id: int, request: Request):
                     row["工作进展"] = matched_val
                     matched_prog_cnt += 1
 
-        new_ver = int(mr.get("version") or 1) + 1
+        new_ver = old_ver + 1
         ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
+        has_ver_col = "ver" in ver_params
         sets = [
             "sections = :s",
             "tables = :t",
@@ -2172,7 +2255,20 @@ async def sup_mreport_import_docx(report_id: int, request: Request):
             "i": report_id,
             **ver_params,
         }
-        conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} WHERE id = :i"), params)
+        where_sql = "WHERE id = :i AND COALESCE(version, 1) = :old_ver" if has_ver_col else "WHERE id = :i"
+        if has_ver_col:
+            params["old_ver"] = old_ver
+        res = conn.execute(text(f"UPDATE sup_mreports SET {', '.join(sets)} {where_sql}"), params)
+        if res.rowcount != 1:
+            latest = _load_mreport_with_issue(conn, report_id)
+            if latest:
+                conflict = _check_mr_base_version(latest, old_ver)
+                if conflict is not None:
+                    return conflict
+            return JSONResponse(
+                {"error": "报告已被他人更新，请刷新最新内容后重试", "code": "conflict"},
+                status_code=409,
+            )
         fill_counts = compute_mreport_fill_counts(guarded, tables, secs_order)
 
     return {
@@ -2597,8 +2693,8 @@ async def sup_mreport_submit(report_id: int, request: Request):
     }
 
 
-def render_single_mreport_docx_in_conn(conn, mr, *, pt: str, meta: dict) -> bytes:
-    """在已打开连接内渲染单份部门公文 Word（若有挂载 .docx 母版则高保真套打，否则走内置标准公文生成器）。"""
+def prepare_single_mreport_docx_data(conn, mr, *, pt: str, meta: dict) -> dict:
+    """在已打开连接内读取渲染单份部门公文 Word 所需的全部纯内存数据（脱离 DB 后再渲染）。"""
     tpl_rec = _mr_template_record(conn, mr.get("template_id"), period_type=pt)
     cfg = tpl_rec["config"]
     secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
@@ -2631,28 +2727,47 @@ def render_single_mreport_docx_in_conn(conn, mr, *, pt: str, meta: dict) -> byte
             raw_secs, stats, secs_order[0] if secs_order else None
         )
     sections = {s: raw_secs.get(s, "") for s in secs_order}
+    return {
+        "raw_tpl_b64": str(tpl_rec.get("docx_data") or "").strip(),
+        "markers": tpl_rec.get("markers"),
+        "doc_title": meta["doc_title"],
+        "sections": sections,
+        "tables": tables,
+        "dept_name": mr["dept_name"],
+        "period_subtitle": meta["doc_subtitle"],
+        "period_type": pt,
+    }
 
-    raw_tpl_b64 = str(tpl_rec.get("docx_data") or "").strip()
+
+def render_prepared_mreport_docx(prepared: dict) -> bytes:
+    """纯内存执行单份部门公文 Word 渲染（无数据库事务占用）。"""
+    raw_tpl_b64 = prepared.get("raw_tpl_b64") or ""
     if raw_tpl_b64:
         tpl_bytes = _decode_docx_b64(raw_tpl_b64)
         return render_mreport_with_docx_template(
             tpl_bytes,
-            tpl_rec.get("markers"),
-            meta["doc_title"],
-            sections,
-            tables,
-            dept_name=mr["dept_name"],
-            period_subtitle=meta["doc_subtitle"],
-            period_type=pt,
+            prepared.get("markers"),
+            prepared["doc_title"],
+            prepared["sections"],
+            prepared["tables"],
+            dept_name=prepared["dept_name"],
+            period_subtitle=prepared["period_subtitle"],
+            period_type=prepared["period_type"],
         )
-
     return export_mreport_docx(
-        meta["doc_title"],
-        sections,
-        tables,
-        dept_name=mr["dept_name"],
-        period_subtitle=meta["doc_subtitle"],
-        period_type=pt,
+        prepared["doc_title"],
+        prepared["sections"],
+        prepared["tables"],
+        dept_name=prepared["dept_name"],
+        period_subtitle=prepared["period_subtitle"],
+        period_type=prepared["period_type"],
+    )
+
+
+def render_single_mreport_docx_in_conn(conn, mr, *, pt: str, meta: dict) -> bytes:
+    """在已打开连接内渲染单份部门公文 Word（若有挂载 .docx 母版则高保真套打，否则走内置标准公文生成器）。"""
+    return render_prepared_mreport_docx(
+        prepare_single_mreport_docx_data(conn, mr, pt=pt, meta=meta)
     )
 
 
@@ -2685,7 +2800,9 @@ def sup_mreport_export(report_id: int, request: Request):
 
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
         meta = format_period_meta(pt, mr["month"])
-        data = render_single_mreport_docx_in_conn(conn, mr, pt=pt, meta=meta)
+        prepared = prepare_single_mreport_docx_data(conn, mr, pt=pt, meta=meta)
+
+    data = render_prepared_mreport_docx(prepared)
 
     prefix = "wreport" if pt == "weekly" else "mreport"
     safe_cn_doc = sanitize_filename(
@@ -2765,18 +2882,22 @@ async def sup_mreport_merge_execute(request: Request):
         return JSONResponse({"error": v_err or "期次格式非法"}, status_code=400)
 
     sync_to_ledger = bool(body.get("sync_to_ledger", True))
-    rnames = _real_names_map()
-    with engine.begin() as conn:
-        result, err_msg, status_code = execute_period_merge(
-            conn,
-            pt,
-            norm_key,
-            actor=actor,
-            sync_to_ledger=sync_to_ledger,
-            real_names=rnames,
-        )
-        if err_msg:
-            return JSONResponse({"error": err_msg}, status_code=status_code)
+
+    def _run_merge_tx():
+        rnames = _real_names_map()
+        with engine.begin() as conn:
+            return execute_period_merge(
+                conn,
+                pt,
+                norm_key,
+                actor=actor,
+                sync_to_ledger=sync_to_ledger,
+                real_names=rnames,
+            )
+
+    result, err_msg, status_code = await asyncio.to_thread(_run_merge_tx)
+    if err_msg:
+        return JSONResponse({"error": err_msg}, status_code=status_code)
     return result
 
 
@@ -2791,7 +2912,15 @@ def sup_mreport_export_merged_xlsx(request: Request):
     rnames = _real_names_map()
     with engine.begin() as conn:
         preview = build_period_merge_preview(conn, pt, norm_key, real_names=rnames)
-        xlsx_bytes = build_merged_workbook_bytes(conn, preview)
+        backfill_payload = load_source_backfill_payload(
+            conn, [*preview["annual_rows"], *preview["meeting_rows"]]
+        )
+    xlsx_bytes = build_merged_workbook_bytes(
+        None,
+        preview,
+        backfill_payload=backfill_payload,
+        backfill_preloaded=True,
+    )
 
     safe_xlsx_name = sanitize_filename(
         f"{preview['period_label']}重点工作合并总表.xlsx",
@@ -2821,9 +2950,10 @@ def sup_mreport_export_all_words_zip(request: Request):
         "yes",
     )
     with engine.begin() as conn:
-        zip_bytes, meta = build_all_words_zip_bytes(
+        zip_items, meta = prepare_all_words_zip_items(
             conn, pt, norm_key, include_empty=inc_empty
         )
+    zip_bytes = render_all_words_zip_bytes(zip_items)
 
     safe_zip_name = sanitize_filename(
         f"{meta['period_label']}{meta['doc_title']}合集.zip",
@@ -3906,16 +4036,16 @@ def sup_mreport_export_master_docx(request: Request):
             ]
             master_secs = build_baseline_master_sections(preview, dept_reps)
 
-        doc_title = "周度工作综合总报告" if pt == "weekly" else "月度工作综合总报告"
-        docx_bytes = export_master_mreport_docx(
-            doc_title,
-            master_secs,
-            annual_rows=preview["annual_rows"],
-            meeting_rows=preview["meeting_rows"],
-            org_name=org_nm,
-            period_subtitle=preview["doc_subtitle"],
-            period_type=pt,
-        )
+    doc_title = "周度工作综合总报告" if pt == "weekly" else "月度工作综合总报告"
+    docx_bytes = export_master_mreport_docx(
+        doc_title,
+        master_secs,
+        annual_rows=preview["annual_rows"],
+        meeting_rows=preview["meeting_rows"],
+        org_name=org_nm,
+        period_subtitle=preview["doc_subtitle"],
+        period_type=pt,
+    )
 
     safe_doc_name = sanitize_filename(
         f"{preview['period_label']}公司综合总报告.docx",

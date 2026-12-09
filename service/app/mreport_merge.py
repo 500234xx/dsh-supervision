@@ -28,6 +28,7 @@ from app.doc_extract import sanitize_filename
 from app.mreport_docx_tpl import normalize_task_match_key
 from app.tasks_flow import get_dept_short_map, shorten_dept_name
 from app.xexport import MASTER_MREPORT_SECTION_TITLES, normalize_master_sections
+from app.xlsx_norm import xlsx_max_cols, xlsx_max_empty_streak, xlsx_max_rows
 
 _STATUS_ZH_MAP = {
     "draft": "草稿待编",
@@ -1517,22 +1518,24 @@ def _merge_vertical_cells(ws, start_data_row: int, values: list[str], col_idx: i
         i = j
 
 
-def _try_append_source_backfill_sheet(wb: Workbook, conn, all_rows: list[dict]) -> bool:
-    """若任务关联了含 raw_xlsx_b64 的导入源分解表且 extra._source_row 存在，附加「源分解表回填」页签。"""
+def load_source_backfill_payload(
+    conn, all_rows: list[dict]
+) -> tuple[bytes, list[dict]] | None:
+    """在短事务内读取源分解表原件字节与匹配的回填行，使后续 openpyxl 样式复制完全脱离数据库事务。"""
     source_rows = [
         r
         for r in all_rows
         if isinstance(r.get("extra"), dict) and r["extra"].get("_source_row")
     ]
     if not source_rows:
-        return False
+        return None
 
     insp = sa.inspect(conn)
     if not insp.has_table("sup_imports"):
-        return False
+        return None
     imp_cols = {c["name"] for c in insp.get_columns("sup_imports")}
     if "raw_xlsx_b64" not in imp_cols:
-        return False
+        return None
 
     # 优先从年度重点工作任务解析关联的源分解表 import_id，防止多源导入跨表行号串位
     annual_src = [r for r in source_rows if r.get("group_kind") == "annual"]
@@ -1575,7 +1578,7 @@ def _try_append_source_backfill_sheet(wb: Workbook, conn, all_rows: list[dict]) 
             ).mappings().first()
 
     if not imp_row or not imp_row.get("raw_xlsx_b64"):
-        return False
+        return None
 
     resolved_imp_id = int(imp_row["id"])
     resolved_cat_id = imp_row.get("category_id")
@@ -1599,89 +1602,160 @@ def _try_append_source_backfill_sheet(wb: Workbook, conn, all_rows: list[dict]) 
             matched_rows.append(r)
 
     if not matched_rows:
-        return False
+        return None
 
     try:
         raw_bytes = base64.b64decode(str(raw_b64))
+    except Exception:
+        return None
+    return raw_bytes, matched_rows
+
+
+def _append_source_backfill_sheet_from_payload(
+    wb: Workbook, payload: tuple[bytes, list[dict]] | None
+) -> bool:
+    if not payload:
+        return False
+    raw_bytes, matched_rows = payload
+    cap_r = xlsx_max_rows()
+    cap_c = xlsx_max_cols()
+    cap_empty = xlsx_max_empty_streak()
+    try:
         src_wb = openpyxl.load_workbook(io.BytesIO(raw_bytes))
     except Exception:
         return False
 
-    src_ws = src_wb.active
-    prog_col = None
-    header_row = None
-    for hr in range(1, min(8, src_ws.max_row + 1)):
-        for hc in range(1, src_ws.max_column + 1):
-            val = str(src_ws.cell(hr, hc).value or "").strip()
-            if val in ("执行情况", "完成情况", "工作进展"):
-                prog_col = hc
-                header_row = hr
+    try:
+        src_ws = src_wb.active
+        scan_r = min(src_ws.max_row or 0, cap_r)
+        scan_c = min(src_ws.max_column or 0, cap_c)
+        if scan_r <= 0 or scan_c <= 0:
+            return False
+
+        prog_col = None
+        header_row = None
+        for hr in range(1, min(8, scan_r) + 1):
+            for hc in range(1, scan_c + 1):
+                val = str(src_ws.cell(hr, hc).value or "").strip()
+                if val in ("执行情况", "完成情况", "工作进展"):
+                    prog_col = hc
+                    header_row = hr
+                    break
+            if prog_col is not None:
                 break
-        if prog_col is not None:
-            break
 
-    if prog_col is None or header_row is None:
-        src_wb.close()
-        return False
+        if prog_col is None or header_row is None:
+            return False
 
-    dst_ws = wb.create_sheet("源分解表回填")
-    for r_i in range(1, src_ws.max_row + 1):
-        if src_ws.row_dimensions[r_i].height is not None:
-            dst_ws.row_dimensions[r_i].height = src_ws.row_dimensions[r_i].height
-        for c_i in range(1, src_ws.max_column + 1):
-            sc = src_ws.cell(r_i, c_i)
-            if isinstance(sc, MergedCell):
-                dc = dst_ws.cell(r_i, c_i)
+        # 探测实际有效数据区边界（连续空行熔断 + 覆盖已匹配 _source_row），防 1_048_576 格式化空行 OOM
+        eff_max_r = header_row
+        eff_max_c = prog_col
+        empty_streak = 0
+        for r_idx, row_vals in enumerate(
+            src_ws.iter_rows(
+                min_row=1,
+                max_row=scan_r,
+                min_col=1,
+                max_col=scan_c,
+                values_only=True,
+            ),
+            start=1,
+        ):
+            row_non_empty = False
+            for c_idx, val in enumerate(row_vals, start=1):
+                if val not in (None, ""):
+                    row_non_empty = True
+                    if c_idx > eff_max_c:
+                        eff_max_c = c_idx
+            if row_non_empty:
+                eff_max_r = max(eff_max_r, r_idx)
+                empty_streak = 0
             else:
-                dc = dst_ws.cell(r_i, c_i, value=sc.value)
-            if sc.has_style:
-                dc.font = copy(sc.font)
-                dc.border = copy(sc.border)
-                dc.fill = copy(sc.fill)
-                dc.number_format = sc.number_format
-                dc.alignment = copy(sc.alignment)
+                empty_streak += 1
+                if empty_streak > cap_empty:
+                    break
 
-    for col_letter, dim in src_ws.column_dimensions.items():
-        if dim.width is not None:
-            dst_ws.column_dimensions[col_letter].width = dim.width
-
-    for m_range in src_ws.merged_cells.ranges:
-        dst_ws.merge_cells(str(m_range))
-
-    header_bottom_row = header_row
-    for mr in dst_ws.merged_cells.ranges:
-        if mr.min_row <= header_row <= mr.max_row and mr.min_col <= prog_col <= mr.max_col:
-            header_bottom_row = max(header_bottom_row, mr.max_row)
-
-    for r in matched_rows:
-        try:
-            s_row = int(r["extra"]["_source_row"])
-        except (TypeError, ValueError):
-            continue
-        if s_row <= header_bottom_row or s_row > dst_ws.max_row:
-            continue
-        if not r["effective_progress"]:
-            continue
-        target_cell = dst_ws.cell(s_row, prog_col)
-        if isinstance(target_cell, MergedCell):
-            enclosing = next(
-                (
-                    mr
-                    for mr in dst_ws.merged_cells.ranges
-                    if mr.min_row <= s_row <= mr.max_row and mr.min_col <= prog_col <= mr.max_col
-                ),
-                None,
-            )
-            if enclosing is None or enclosing.min_row <= header_bottom_row:
+        for r in matched_rows:
+            try:
+                s_row = int(r["extra"]["_source_row"])
+            except (TypeError, ValueError):
                 continue
-            target_cell = dst_ws.cell(enclosing.min_row, enclosing.min_col)
-        target_cell.value = r["effective_progress"]
+            if header_row < s_row <= scan_r:
+                eff_max_r = max(eff_max_r, s_row)
 
-    src_wb.close()
-    return True
+        dst_ws = wb.create_sheet("源分解表回填")
+        for r_i in range(1, eff_max_r + 1):
+            if src_ws.row_dimensions[r_i].height is not None:
+                dst_ws.row_dimensions[r_i].height = src_ws.row_dimensions[r_i].height
+            for c_i in range(1, eff_max_c + 1):
+                sc = src_ws.cell(r_i, c_i)
+                if isinstance(sc, MergedCell):
+                    dc = dst_ws.cell(r_i, c_i)
+                else:
+                    dc = dst_ws.cell(r_i, c_i, value=sc.value)
+                if sc.has_style:
+                    dc.font = copy(sc.font)
+                    dc.border = copy(sc.border)
+                    dc.fill = copy(sc.fill)
+                    dc.number_format = sc.number_format
+                    dc.alignment = copy(sc.alignment)
+
+        for col_letter, dim in src_ws.column_dimensions.items():
+            if dim.width is not None:
+                dst_ws.column_dimensions[col_letter].width = dim.width
+
+        for m_range in src_ws.merged_cells.ranges:
+            if m_range.max_row <= eff_max_r and m_range.max_col <= eff_max_c:
+                dst_ws.merge_cells(str(m_range))
+
+        header_bottom_row = header_row
+        for mr in dst_ws.merged_cells.ranges:
+            if mr.min_row <= header_row <= mr.max_row and mr.min_col <= prog_col <= mr.max_col:
+                header_bottom_row = max(header_bottom_row, mr.max_row)
+
+        for r in matched_rows:
+            try:
+                s_row = int(r["extra"]["_source_row"])
+            except (TypeError, ValueError):
+                continue
+            if s_row <= header_bottom_row or s_row > dst_ws.max_row:
+                continue
+            if not r["effective_progress"]:
+                continue
+            target_cell = dst_ws.cell(s_row, prog_col)
+            if isinstance(target_cell, MergedCell):
+                enclosing = next(
+                    (
+                        mr
+                        for mr in dst_ws.merged_cells.ranges
+                        if mr.min_row <= s_row <= mr.max_row and mr.min_col <= prog_col <= mr.max_col
+                    ),
+                    None,
+                )
+                if enclosing is None or enclosing.min_row <= header_bottom_row:
+                    continue
+                target_cell = dst_ws.cell(enclosing.min_row, enclosing.min_col)
+            target_cell.value = r["effective_progress"]
+
+        return True
+    finally:
+        src_wb.close()
 
 
-def build_merged_workbook_bytes(conn, preview: dict) -> bytes:
+def _try_append_source_backfill_sheet(wb: Workbook, conn, all_rows: list[dict]) -> bool:
+    """若任务关联了含 raw_xlsx_b64 的导入源分解表且 extra._source_row 存在，附加「源分解表回填」页签。"""
+    return _append_source_backfill_sheet_from_payload(
+        wb, load_source_backfill_payload(conn, all_rows)
+    )
+
+
+def build_merged_workbook_bytes(
+    conn,
+    preview: dict,
+    *,
+    backfill_payload: tuple[bytes, list[dict]] | None = None,
+    backfill_preloaded: bool = False,
+) -> bytes:
     """生成多页签合并总表 Excel：
     - Sheet 1: 年度重点工作合并总表（含一二级分类纵向合并 + 合并后执行情况）
     - Sheet 2: 例会及临时工作汇总表
@@ -1836,9 +1910,12 @@ def build_merged_workbook_bytes(conn, preview: dict) -> bytes:
             c.border = _XL_THIN
             c.alignment = _XL_CENTER if ci != 2 else _XL_LEFT
 
-    _try_append_source_backfill_sheet(
-        wb, conn, [*preview["annual_rows"], *preview["meeting_rows"]]
-    )
+    if backfill_preloaded:
+        _append_source_backfill_sheet_from_payload(wb, backfill_payload)
+    elif conn is not None:
+        _try_append_source_backfill_sheet(
+            wb, conn, [*preview["annual_rows"], *preview["meeting_rows"]]
+        )
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -1851,20 +1928,20 @@ def sanitize_zip_entry_name(raw_name: str) -> str:
     return cleaned or "部门工作情况汇报"
 
 
-def build_all_words_zip_bytes(
+def prepare_all_words_zip_items(
     conn,
     period_type: str,
     norm_key: str,
     *,
     include_empty: bool = False,
-) -> tuple[bytes, dict]:
-    """将本期有事项或已编辑/提交/合并（或 include_empty=True 时全部启用部门）的公文 Word 报告打包为 .zip。"""
+) -> tuple[list[tuple[str, dict]], dict]:
+    """在短事务内准备本期各部门 Word 渲染所需的全部纯内存数据，避免 python-docx 与 ZIP 压缩占用数据库连接。"""
     from app.mreports import (
         ensure_period_mreports,
         format_period_meta,
         get_dept_mreport_branches,
         normalize_period_type,
-        render_single_mreport_docx_in_conn,
+        prepare_single_mreport_docx_data,
     )
 
     pt = normalize_period_type(period_type, norm_key)
@@ -1895,42 +1972,67 @@ def build_all_words_zip_bytes(
 
     rows = conn.execute(text(sql), params).mappings().all()
 
-    buf = io.BytesIO()
+    items: list[tuple[str, dict]] = []
     used_names: set[str] = set()
+    for r in rows:
+        did = int(r["dept_id"])
+        st = str(r.get("status") or "draft")
+        task_cnt = len(
+            get_dept_mreport_branches(
+                conn,
+                did,
+                norm_key,
+                period_type=pt,
+                stats_from=str(r.get("stats_from") or ""),
+                stats_to=str(r.get("stats_to") or ""),
+            )
+        )
+        if not (
+            include_empty
+            or task_cnt > 0
+            or st in ("editing", "pending_head", "submitted", "merged")
+        ):
+            continue
+
+        prepared = prepare_single_mreport_docx_data(conn, r, pt=pt, meta=meta)
+        base_fn = sanitize_zip_entry_name(
+            f"{meta['period_label']}{meta['doc_title']}（{r['dept_name']}）"
+        )
+        fn = f"{base_fn}.docx"
+        suffix = 2
+        while fn in used_names:
+            fn = f"{base_fn}_{suffix}.docx"
+            suffix += 1
+        used_names.add(fn)
+        items.append((fn, prepared))
+
+    return items, meta
+
+
+def render_all_words_zip_bytes(items: list[tuple[str, dict]]) -> bytes:
+    """脱离数据库事务执行各部门 Word 渲染与 ZIP 归档打包。"""
+    from app.mreports import render_prepared_mreport_docx
+
+    buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for r in rows:
-            did = int(r["dept_id"])
-            st = str(r.get("status") or "draft")
-            task_cnt = len(
-                get_dept_mreport_branches(
-                    conn,
-                    did,
-                    norm_key,
-                    period_type=pt,
-                    stats_from=str(r.get("stats_from") or ""),
-                    stats_to=str(r.get("stats_to") or ""),
-                )
-            )
-            if not (
-                include_empty
-                or task_cnt > 0
-                or st in ("editing", "pending_head", "submitted", "merged")
-            ):
-                continue
-
-            docx_bytes = render_single_mreport_docx_in_conn(conn, r, pt=pt, meta=meta)
-            base_fn = sanitize_zip_entry_name(
-                f"{meta['period_label']}{meta['doc_title']}（{r['dept_name']}）"
-            )
-            fn = f"{base_fn}.docx"
-            suffix = 2
-            while fn in used_names:
-                fn = f"{base_fn}_{suffix}.docx"
-                suffix += 1
-            used_names.add(fn)
+        for fn, prepared in items:
+            docx_bytes = render_prepared_mreport_docx(prepared)
             zf.writestr(fn, docx_bytes)
+    return buf.getvalue()
 
-    return buf.getvalue(), meta
+
+def build_all_words_zip_bytes(
+    conn,
+    period_type: str,
+    norm_key: str,
+    *,
+    include_empty: bool = False,
+) -> tuple[bytes, dict]:
+    """将本期有事项或已编辑/提交/合并（或 include_empty=True 时全部启用部门）的公文 Word 报告打包为 .zip。"""
+    items, meta = prepare_all_words_zip_items(
+        conn, period_type, norm_key, include_empty=include_empty
+    )
+    return render_all_words_zip_bytes(items), meta
 
 
 def compute_previous_period_key(period_type: str, norm_key: str) -> str:

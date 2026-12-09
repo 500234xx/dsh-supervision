@@ -278,7 +278,7 @@ def test_p03_company_readonly_view_and_mreport_policy():
             patch.object(auth_org, "_require_browser", return_value=("admin", None)),
             patch.object(auth_org, "_require_admin", return_value=("admin", None)),
         ):
-            pol0 = asyncio.run(main._admin_get_mreport_policy_proxy(_FakeReq(method="GET")))
+            pol0 = main._admin_get_mreport_policy_proxy(_FakeReq(method="GET"))
             assert pol0["ok"] is True
             assert pol0["require_head_signoff"] is False
 

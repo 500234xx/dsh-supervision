@@ -3,7 +3,6 @@
 import asyncio
 import calendar as _cal
 import datetime
-import io
 import json
 import re
 from urllib.parse import quote
@@ -11,7 +10,6 @@ from urllib.parse import quote
 import sqlalchemy as sa
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
-from openpyxl import load_workbook
 from sqlalchemy import bindparam, text
 
 from app.auth_org import (
@@ -2514,16 +2512,8 @@ def sup_export_briefing_tasks(request: Request):
         rows_data,
         reference_date=ref_today,
         title_prefix=cat_title_prefix,
+        update_window_phrase=win_phrase,
     )
-    if win_phrase:
-        wb_patch = load_workbook(io.BytesIO(xlsx_bytes))
-        ws_patch = wb_patch.active
-        cur_a2 = str(ws_patch["A2"].value or "")
-        if "本周更新进度" in cur_a2:
-            ws_patch["A2"].value = cur_a2.replace("本周更新进度", win_phrase, 1)
-            out_buf = io.BytesIO()
-            wb_patch.save(out_buf)
-            xlsx_bytes = out_buf.getvalue()
     ymd = ref_today.strftime("%Y%m%d")
     ascii_fn = f"supervision-briefing-{ymd}.xlsx"
     utf8_fn = quote(f"周月例会重点工作督办通报台账-{ymd}.xlsx", safe="")

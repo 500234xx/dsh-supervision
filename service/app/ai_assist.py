@@ -997,19 +997,49 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             "version": int(mr.get("version") or 1),
         }
 
-    new_ver = int(mr.get("version") or 1) + 1
+    old_ver = int(mr.get("version") or 1)
+    new_ver = old_ver + 1
     now_iso = _now_iso()
     with engine.begin() as conn:
         ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
         extra_sql = (", " + ", ".join(ver_sets)) if ver_sets else ""
-        conn.execute(
+        has_ver_col = "ver" in ver_params
+        where_sql = "WHERE id = :i AND COALESCE(version, 1) = :old_ver" if has_ver_col else "WHERE id = :i"
+        upd_params = {"s": json.dumps(sections, ensure_ascii=False), "i": report_id, **ver_params}
+        if has_ver_col:
+            upd_params["old_ver"] = old_ver
+        res = conn.execute(
             text(
                 f"UPDATE sup_mreports SET sections = :s, urged_at = NULL{extra_sql},"
                 " status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END"
-                " WHERE id = :i"
+                f" {where_sql}"
             ),
-            {"s": json.dumps(sections, ensure_ascii=False), "i": report_id, **ver_params},
+            upd_params,
         )
+        if res.rowcount != 1:
+            latest = (
+                conn.execute(
+                    text("SELECT version, updated_by, updated_at FROM sup_mreports WHERE id = :i"),
+                    {"i": report_id},
+                )
+                .mappings()
+                .first()
+                if has_ver_col
+                else None
+            )
+            cur_ver = int((latest or {}).get("version") or old_ver)
+            upd_by = str((latest or {}).get("updated_by") or "")
+            upd_at = str((latest or {}).get("updated_at") or "")
+            return JSONResponse(
+                {
+                    "error": f"AI 汇编期间该报告已更新至新版本（v{cur_ver}），为防覆盖并发编辑未写入，请刷新最新内容后重试",
+                    "code": "conflict",
+                    "current_version": cur_ver,
+                    "updated_by": upd_by,
+                    "updated_at": upd_at,
+                },
+                status_code=409,
+            )
     return {
         "ok": True,
         "preview_only": False,

@@ -180,6 +180,8 @@ def test_item2_llm_reasoning_effort_minimal_and_400_retry(monkeypatch):
     monkeypatch.setenv("DSH_LLM_GATEWAY_URL", "http://mock-gw:4000/v1")
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
     monkeypatch.setenv("DSH_PLATFORM_MODEL", "doubao-seed-2.1-lite")
+    monkeypatch.setenv("DSH_LLM_REASONING_EFFORT", "minimal")
+    monkeypatch.delenv("DSH_LLM_READ_TIMEOUT", raising=False)
 
     calls = []
 
@@ -203,7 +205,7 @@ def test_item2_llm_reasoning_effort_minimal_and_400_retry(monkeypatch):
     assert out == {"ok": True}
     assert len(calls) == 2
     assert calls[0][0]["reasoning_effort"] == "minimal"
-    assert isinstance(calls[0][1], httpx.Timeout) and calls[0][1].read is None
+    assert isinstance(calls[0][1], httpx.Timeout) and calls[0][1].read == 180.0
     assert "max_tokens" not in calls[0][0]
     assert "reasoning_effort" not in calls[1][0]
 

@@ -244,7 +244,6 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
             headers=headers,
             json={
                 "filename": f"page_{idx}.png",
-                "image_base64": page_b64,
                 "content_base64": page_b64,
             },
             timeout=ocr_timeout,
@@ -253,7 +252,7 @@ def _ocr_via_open_gateway(filename: str, data: bytes, *, open_url: str | None = 
             ocr_resp = http_post(
                 f"{target_url}/vision/ocr",
                 headers=headers,
-                json={"image_base64": page_b64},
+                json={"filename": f"page_{idx}.png", "image_base64": page_b64},
                 timeout=ocr_timeout,
             )
         if ocr_resp.status_code == 503:

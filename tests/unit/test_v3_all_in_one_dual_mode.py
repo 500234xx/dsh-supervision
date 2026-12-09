@@ -505,4 +505,7 @@ def test_http_pool_env_config_monkeypatch_passthrough_and_gzip(monkeypatch):
         assert db._SHARED_HTTP_CLIENT is None
 
     if hasattr(main.app, "user_middleware"):
-        assert any(m.cls is GZipMiddleware for m in main.app.user_middleware)
+        assert any(
+            m.cls is main._SafeGZipMiddleware and issubclass(m.cls, GZipMiddleware)
+            for m in main.app.user_middleware
+        )
