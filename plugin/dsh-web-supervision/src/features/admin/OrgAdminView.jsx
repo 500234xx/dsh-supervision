@@ -76,22 +76,16 @@ export function OrgAdminView() {
     const [aliasDraftInput, setAliasDraftInput] = useState({});
     const [aliasBusy, setAliasBusy] = useState(false);
 
-    const [requireHeadSignoff, setRequireHeadSignoff] = useState(() =>
-        Boolean(_orgAdminCache.orgData?.mreport_policy?.require_head_signoff),
-    );
-    const [mreportPolicyBusy, setMreportPolicyBusy] = useState(false);
-
     const loadAll = useCallback(async ({ silent = false } = {}) => {
         if (!silent && !_orgAdminCache.orgData) {
             setLoading(true);
         }
         try {
-            const [oRes, mRes, dRes, alRes, mrPolRes] = await Promise.all([
+            const [oRes, mRes, dRes, alRes] = await Promise.all([
                 rootApi('/org'),
                 rootApi('/admin/members'),
                 rootApi('/admin/directory'),
                 rootApi('/admin/org/dept-aliases').catch(() => null),
-                rootApi('/admin/org/mreport-policy').catch(() => null),
             ]);
             const nextUsers = buildPersonOptions(dRes.users || mRes.members || [], oRes.departments || [], {
                 respectScope: false,
@@ -102,12 +96,6 @@ export function OrgAdminView() {
             setOrgData(oRes);
             setMembersSnap(mRes);
             setAdminUsers(nextUsers);
-            setRequireHeadSignoff(
-                Boolean(
-                    mrPolRes?.require_head_signoff ??
-                        oRes?.mreport_policy?.require_head_signoff,
-                ),
-            );
             if (alRes && Array.isArray(alRes.rows)) {
                 const stamped = stampAliasRows(alRes.rows);
                 _orgAdminCache.deptAliasesData = { ...alRes, rows: stamped };
@@ -261,32 +249,6 @@ export function OrgAdminView() {
             await refreshBoth();
         } catch (err) {
             toast?.(err.message || '保存督办管理员失败', 'danger');
-        }
-    };
-
-    const handleToggleMreportPolicy = async (next) => {
-        if (mreportPolicyBusy) return;
-        const boolNext = Boolean(next);
-        setMreportPolicyBusy(true);
-        setRequireHeadSignoff(boolNext);
-        try {
-            const res = await rootApi('/admin/org/mreport-policy', {
-                method: 'PUT',
-                body: { require_head_signoff: boolNext },
-            });
-            const saved = Boolean(res?.require_head_signoff ?? boolNext);
-            setRequireHeadSignoff(saved);
-            toast?.(
-                saved
-                    ? '已启用周月报部门负责人审签关（部门管理员提交后进入待主任签发）'
-                    : '已切换为部门管理员可直报模式（仍可按需呈主任审签）',
-            );
-            await refreshBoth();
-        } catch (err) {
-            setRequireHeadSignoff(!boolNext);
-            toast?.(err.message || '保存周月报审签策略失败', 'danger');
-        } finally {
-            setMreportPolicyBusy(false);
         }
     };
 
@@ -861,38 +823,6 @@ export function OrgAdminView() {
                             />
                         </Field>
                     ) : null}
-                </div>
-                <div
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                        paddingTop: 10,
-                        borderTop: '1px solid var(--q-line)',
-                    }}
-                    data-testid="sup-admin-mreport-policy-card"
-                >
-                    <div className="sup-title-with-help">
-                        <div className="sup-switch-label">
-                            <Switch
-                                checked={requireHeadSignoff}
-                                disabled={mreportPolicyBusy}
-                                onChange={handleToggleMreportPolicy}
-                                label="周月报启用部门负责人审签关"
-                                testId="sup-admin-mreport-signoff-switch"
-                            />
-                            <span onClick={() => !mreportPolicyBusy && handleToggleMreportPolicy(!requireHeadSignoff)}>
-                                周月报启用部门负责人审签关
-                            </span>
-                        </div>
-                        <HelpTip text="开启后，部门管理员提交周月报将先进入「待主任签发」状态，由本部门负责人审阅签发后正式上报汇总；关闭时部门管理员可直接提交（仍保留「呈主任审签」可选动作）。" />
-                    </div>
-                    <StatusDot
-                        tone={requireHeadSignoff ? 'active' : 'idle'}
-                        label={requireHeadSignoff ? '当前：须经部门负责人签发上报' : '当前：部门管理员可直报（支持可选呈签）'}
-                    />
                 </div>
             </section>
 

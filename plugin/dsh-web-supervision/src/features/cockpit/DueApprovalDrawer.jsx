@@ -1,28 +1,23 @@
-// 领导与巡检「待我处理」统一抽屉（多选勾选一键批量处理）与本周任务级应办穿透抽屉
+// 统一三层树形「待我处理」与「本周已办/应办」抽屉（无顶部类别横栏 · 周月会默认展开其余折叠 · 支持类别/部门一键处理）
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, CheckControl, CollapseBox, Drawer, EmptyState, Icon, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
+import { Button, CheckControl, Drawer, SearchInput, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { ROLE_LABELS } from '../../lib/status.js';
+import { UnifiedTaskTree } from './UnifiedTaskTreeDrawer.jsx';
 
 const TODO_KIND_LABELS = {
     accept_approve: '完成标准审核',
     report_approve: '进展填报审核',
-    completion_approve: '销项评定审批',
+    completion_approve: '销项归档审批',
     change_approve: '任务变更签批',
-    assess_approve: '专项考核签批',
     branch_assign: '指派执行人',
-    coop_ack: '配合待知晓',
     branch_plan: '确认完成标准',
     branch_returned: '错派退回重派',
     report_fill: '填报工作进展',
-    leader_report_review: '审阅阶段汇报',
     directive: '最新工作要求',
     return_notice: '退回知晓',
-    mr_urge: '周月报催办',
-    mreport_signoff: '周月报审签',
-    mreport_input: '周月报素材',
 };
 
 export function DueApprovalDrawer({
@@ -38,24 +33,21 @@ export function DueApprovalDrawer({
     const toast = useToast();
     const {
         reload,
-        openMReportEditor,
-        openMReportInput,
         ackingDirectiveId,
         ackDirective,
-        ackingCoopKey,
-        ackCoopBranch,
         ackingNoticeId,
         ackNotice,
     } = useSupData();
     const [tab, setTab] = useState(initialTab);
+    const [kw, setKw] = useState('');
     const [busyId, setBusyId] = useState(null);
     const [batchBusy, setBatchBusy] = useState(false);
-    const [expandedKeys, setExpandedKeys] = useState(() => new Set());
     const [selectedBatchKeys, setSelectedBatchKeys] = useState(() => new Set());
 
     useEffect(() => {
         if (open) {
             setTab(initialTab);
+            setKw('');
             setSelectedBatchKeys(new Set());
         }
     }, [open, initialTab]);
@@ -104,44 +96,6 @@ export function DueApprovalDrawer({
         });
     };
 
-    // 立项/周部署/批示逐条展示，年度/月度/1388（cockpit_collapse=true）的周期进展聚合折叠批量处理
-    const { directTodos, collapsedTodoGroups } = useMemo(() => {
-        const direct = [];
-        const grpMap = new Map();
-        for (const td of todos || []) {
-            const cat = catById.get(Number(td.category_id));
-            const shouldCollapse =
-                td.kind === 'report_approve' && Boolean(td.cockpit_collapse ?? cat?.cockpit_collapse);
-            if (shouldCollapse) {
-                const key = `todo-cat-${td.category_id || 'other'}`;
-                if (!grpMap.has(key)) {
-                    grpMap.set(key, {
-                        key,
-                        categoryName: cat?.name || td.category_name || '长周期重点任务',
-                        rows: [],
-                        batchKeys: [],
-                    });
-                }
-                const g = grpMap.get(key);
-                g.rows.push(td);
-                const spec = getTodoBatchSpec(td);
-                if (spec) g.batchKeys.push(spec.key);
-            } else {
-                direct.push(td);
-            }
-        }
-        return { directTodos: direct, collapsedTodoGroups: [...grpMap.values()] };
-    }, [todos, catById]);
-
-    const toggleGroup = (key) => {
-        setExpandedKeys((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    };
-
     const handleApproveStep = async (e, stepId) => {
         e.stopPropagation();
         setBusyId(`step-${stepId}`);
@@ -168,34 +122,8 @@ export function DueApprovalDrawer({
         }
     };
 
-    const handleReviewLeaderReport = async (e, reportId) => {
-        e.stopPropagation();
-        setBusyId(`lr-${reportId}`);
-        try {
-            await supApi(`/leader-reports/${reportId}/review`, {
-                method: 'POST',
-                body: { reply_comment: '已审阅知悉', sync_directive: false },
-            });
-            toast?.('已审阅阶段汇报');
-            setSelectedBatchKeys((prev) => {
-                const next = new Set(prev);
-                next.delete(`leader_report_review:${reportId}`);
-                return next;
-            });
-            await reload();
-            if (onRefresh) await onRefresh();
-            if ((todos || []).length <= 1) {
-                onClose?.();
-            }
-        } catch (err) {
-            toast?.(err.message || '审阅失败', 'danger');
-        } finally {
-            setBusyId(null);
-        }
-    };
-
-    const runBatchHandle = async (specs) => {
-        if (!specs.length) return;
+    const runBatchHandle = async (specs, scopeLabel = '') => {
+        if (!specs || !specs.length) return;
         setBatchBusy(true);
         try {
             const res = await supApi('/todos/batch-handle', {
@@ -205,11 +133,12 @@ export function DueApprovalDrawer({
                     comment: '批量处理完成',
                 },
             });
-            toast?.(`已批量处理 ${res?.handled_count ?? specs.length} 项待办`);
+            const cnt = res?.handled_count ?? specs.length;
+            toast?.(scopeLabel ? `已一键处理「${scopeLabel}」${cnt} 项待办` : `已批量处理 ${cnt} 项待办`);
             setSelectedBatchKeys(new Set());
             await reload();
             if (onRefresh) await onRefresh();
-            if (specs.length >= (todos || []).length) {
+            if (cnt >= (todos || []).length && tab === 'approvals') {
                 onClose?.();
             }
         } catch (err) {
@@ -221,34 +150,81 @@ export function DueApprovalDrawer({
 
     const handleOpenTodoTarget = (td) => {
         onClose?.();
-        if ((td.kind === 'mr_urge' || td.kind === 'mreport_signoff') && td.mreport_id) {
-            openMReportEditor?.(td.mreport_id);
-        } else if (td.kind === 'mreport_input' && td.mreport_id) {
-            openMReportInput?.(td);
-        } else if (td.task_id) {
+        if (td.task_id) {
             onOpenTask?.(td.task_id);
         }
     };
 
+    const qLower = kw.trim().toLowerCase();
+
+    const approvalTreeSections = useMemo(() => {
+        const items = (todos || [])
+            .filter((td) => {
+                if (!qLower) return true;
+                const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''} ${td.category_name || ''}`.toLowerCase();
+                return hay.includes(qLower);
+            })
+            .map((td) => {
+                const cat = catById.get(Number(td.category_id));
+                const spec = getTodoBatchSpec(td);
+                return {
+                    ...td,
+                    categoryKey: String(td.category_id || cat?.id || td.category_name || 'other'),
+                    categoryCode: td.category_code || cat?.code || '',
+                    categoryName: td.category_name || cat?.name || '综合督办事项',
+                    deptKey: String(td.dept_id || td.dept_name || '0'),
+                    deptName: td.dept_name || '主办归口',
+                    batchSpec: spec,
+                };
+            });
+        return [{ key: 'undone', hideHeader: true, items }];
+    }, [todos, catById, qLower]);
+
+    const weeklyTreeSections = useMemo(() => {
+        const undone = [];
+        const done = [];
+        for (const wt of Array.isArray(weeklyTasks) ? weeklyTasks : []) {
+            if (qLower) {
+                const hay = `${wt.display_code || ''} ${wt.code || ''} ${wt.title || ''} ${wt.category_name || ''} ${wt.resp_dept_label || ''}`.toLowerCase();
+                if (!hay.includes(qLower)) continue;
+            }
+            const cat = catById.get(Number(wt.category_id));
+            const firstDeptId = (wt.resp_dept_ids || wt.dept_ids || [])[0] || 0;
+            const deptName = wt.resp_dept_label || (wt.orders?.[0]?.dept_name) || '主办归口';
+            const mapped = {
+                ...wt,
+                categoryKey: String(wt.category_id || cat?.id || wt.category_name || 'other'),
+                categoryCode: wt.category_code || cat?.code || '',
+                categoryName: wt.category_name || cat?.name || '综合督办事项',
+                deptKey: String(firstDeptId || deptName),
+                deptName,
+            };
+            if (wt.done) done.push(mapped);
+            else undone.push(mapped);
+        }
+        return [
+            { key: 'undone', label: '未办事项', items: undone },
+            { key: 'done', label: '本周已办', items: done },
+        ];
+    }, [weeklyTasks, catById, qLower]);
+
     const renderTodoRow = (td, idx) => {
         const shownCode = displayCode(td);
         const kindLabel =
-            td.kind === 'completion_approve' && td.score_required
-                ? '销项四档评定'
-                : td.kind === 'return_notice'
-                  ? td.ref_stage_label || '退回知晓'
-                  : td.is_returned
-                    ? `${TODO_KIND_LABELS[td.kind] || '待处理'}（已退回）`
-                    : TODO_KIND_LABELS[td.kind] || '待处理';
+            td.kind === 'return_notice'
+                ? td.ref_stage_label || '退回知晓'
+                : td.is_returned
+                  ? `${TODO_KIND_LABELS[td.kind] || '待处理'}（已退回）`
+                  : TODO_KIND_LABELS[td.kind] || '待处理';
         const roleText = td.role ? ROLE_LABELS[td.role] || '' : '';
-        const batchSpec = getTodoBatchSpec(td);
+        const batchSpec = td.batchSpec;
         const checked = Boolean(batchSpec && selectedBatchKeys.has(batchSpec.key));
 
         return (
             <div
-                key={`${td.kind}-${td.notice_id || td.step_id || td.report_id || td.directive_id || td.leader_report_id || td.input_id || td.mreport_id || td.task_id || idx}`}
-                className="sup-todo-row sup-stagger-item"
-                style={{ '--sup-i': idx }}
+                key={`${td.kind}-${td.notice_id || td.step_id || td.report_id || td.directive_id || td.task_id || idx}`}
+                className="sup-todo-row"
+                style={{ paddingLeft: 10, paddingRight: 10 }}
                 onClick={() => handleOpenTodoTarget(td)}
             >
                 <div
@@ -265,37 +241,29 @@ export function DueApprovalDrawer({
                     />
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="q-cell-title">
-                        {td.kind === 'mr_urge'
-                            ? `${td.dept_name || ''} ${td.month || ''} 工作汇报待提交`
-                            : td.kind === 'mreport_signoff'
-                              ? td.title || `${td.dept_name || ''} ${td.period || td.month || ''} 汇报待您审签上报`
-                              : td.kind === 'mreport_input'
-                                ? td.title || `${td.dept_name || ''} 征集本期周月报进展与下期计划素材`
-                                : td.title}
-                    </div>
+                    <div className="q-cell-title">{td.title}</div>
                     <div className="q-cell-meta">
-                        {shownCode ? <span className="q-mono">{shownCode}</span> : null}
-                        <Tag tone={td.kind === 'return_notice' || td.is_returned ? 'danger' : undefined}>{kindLabel}</Tag>
-                        {td.branch_kind === 'resp' ? <Tag>主办</Tag> : td.branch_kind === 'coop' ? <Tag>配合</Tag> : null}
-                        {td.dept_name ? <span>{td.dept_name}</span> : null}
-                        {roleText ? <span>· {roleText}</span> : null}
+                        {shownCode ? <span className="sup-meta-seg q-mono">{shownCode}</span> : null}
+                        <span className="sup-meta-seg">
+                            <Tag tone={td.kind === 'return_notice' || td.is_returned ? 'warn' : undefined}>{kindLabel}</Tag>
+                        </span>
+                        {roleText ? <span className="sup-meta-seg">{roleText}</span> : null}
                     </div>
                     {td.kind === 'directive' && td.text ? (
                         <div className="q-subtle">{`${uName(td.author)}：${td.text}`}</div>
                     ) : null}
                     {td.kind === 'return_notice' ? (
-                        <div className="q-subtle" style={{ color: 'var(--q-danger)' }}>
+                        <div className="q-subtle" style={{ color: 'var(--q-warning)' }}>
                             {`${td.actor_name || uName(td.actor)}退回：${td.comment || '请及时关注整改进展'}`}
                         </div>
                     ) : null}
                     {td.kind !== 'return_notice' && td.bounced_comment ? (
-                        <div className="q-subtle" style={{ color: 'var(--q-danger)' }}>
+                        <div className="q-subtle" style={{ color: 'var(--q-warning)' }}>
                             {`${td.bounced_by ? `${uName(td.bounced_by)}退回：` : '退回意见：'}${td.bounced_comment}`}
                         </div>
                     ) : null}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
                     {td.step_id && !td.score_required ? (
                         <Button
                             size="sm"
@@ -315,9 +283,7 @@ export function DueApprovalDrawer({
                             data-testid={`sup-due-notice-ack-${td.notice_id}`}
                             onClick={async () => {
                                 await ackNotice(td.notice_id, { onAfter: onRefresh });
-                                if ((todos || []).length <= 1) {
-                                    onClose?.();
-                                }
+                                if ((todos || []).length <= 1) onClose?.();
                             }}
                         >
                             知晓
@@ -333,42 +299,12 @@ export function DueApprovalDrawer({
                             知晓
                         </Button>
                     ) : null}
-                    {td.kind === 'coop_ack' && td.task_id && td.dept_id != null ? (
-                        <Button
-                            size="sm"
-                            variant="primary"
-                            busy={ackingCoopKey === `${td.task_id}-${td.dept_id}`}
-                            onClick={() => ackCoopBranch(td.task_id, td.dept_id, { onAfter: onRefresh })}
-                        >
-                            已知晓
-                        </Button>
-                    ) : null}
-                    {td.kind === 'leader_report_review' && td.leader_report_id ? (
-                        <Button
-                            size="sm"
-                            variant="primary"
-                            busy={busyId === `lr-${td.leader_report_id}`}
-                            onClick={(e) => handleReviewLeaderReport(e, td.leader_report_id)}
-                        >
-                            已阅
-                        </Button>
-                    ) : null}
                     <Button
                         size="sm"
-                        variant={
-                            td.score_required || td.kind === 'mreport_signoff' || td.kind === 'mreport_input'
-                                ? 'primary'
-                                : 'secondary'
-                        }
+                        variant="secondary"
                         onClick={() => handleOpenTodoTarget(td)}
                     >
-                        {td.score_required
-                            ? '去评定'
-                            : td.kind === 'mreport_signoff'
-                              ? '去审签'
-                              : td.kind === 'mreport_input'
-                                ? '填报素材'
-                                : '详情 / 处理'}
+                        查看
                     </Button>
                 </div>
             </div>
@@ -381,22 +317,25 @@ export function DueApprovalDrawer({
             <div
                 key={`wt-${wt.task_id}`}
                 className="sup-todo-row"
+                style={{ paddingLeft: 10, paddingRight: 10 }}
                 data-testid={`sup-weekly-task-row-${wt.task_id}`}
                 onClick={() => {
-                    onClose();
-                    onOpenTask(wt.task_id);
+                    onClose?.();
+                    onOpenTask?.(wt.task_id);
                 }}
             >
                 <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div className="q-cell-title">{wt.title}</div>
                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                         {shownCode ? <span className="sup-meta-seg q-mono">{shownCode}</span> : null}
-                        {wt.category_name ? <span className="sup-meta-seg">{wt.category_name}</span> : null}
-                        {wt.resp_dept_label ? <span className="sup-meta-seg">{wt.resp_dept_label}</span> : null}
                         <span className="sup-meta-seg">
                             <StatusDot
                                 tone={wt.done ? 'done' : 'warn'}
-                                label={wt.done ? `本周已办（${wt.done_orders}/${wt.total_orders} 工单）` : `本周待办（已完成 ${wt.done_orders}/${wt.total_orders} 工单）`}
+                                label={
+                                    wt.done
+                                        ? `本周已办（${wt.done_orders}/${wt.total_orders} 工单）`
+                                        : `本周未办（已完成 ${wt.done_orders}/${wt.total_orders} 工单）`
+                                }
                             />
                         </span>
                     </div>
@@ -415,8 +354,8 @@ export function DueApprovalDrawer({
                     variant="secondary"
                     onClick={(e) => {
                         e.stopPropagation();
-                        onClose();
-                        onOpenTask(wt.task_id);
+                        onClose?.();
+                        onOpenTask?.(wt.task_id);
                     }}
                 >
                     查看
@@ -426,39 +365,58 @@ export function DueApprovalDrawer({
     };
 
     const allSelected =
-        allBatchKeys.length > 0 &&
-        validSelectedSpecs.length === allBatchKeys.length;
-    const weeklyRows = Array.isArray(weeklyTasks) ? weeklyTasks : [];
-    const weeklyDisplayCount = weeklyRows.length;
+        allBatchKeys.length > 0 && validSelectedSpecs.length === allBatchKeys.length;
+    const weeklyDisplayCount = Array.isArray(weeklyTasks) ? weeklyTasks.length : 0;
 
     return (
         <Drawer
             open={open}
-            size="m"
-            title={tab === 'approvals' ? '待我处理' : '本周应办 / 已办任务清单'}
+            size="l"
+            title={tab === 'approvals' ? '待我处理' : '本周已办 / 应办'}
             onClose={onClose}
             testId="sup-due-approval-drawer"
             holdBar={
-                <Segmented
-                    items={[
-                        { value: 'approvals', label: '待我处理', count: todos.length },
-                        { value: 'cycle', label: '本周应办', count: weeklyDisplayCount },
-                    ]}
-                    value={tab}
-                    onChange={setTab}
-                    testId="sup-due-drawer-tabs"
-                />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', width: '100%' }}>
+                    <Segmented
+                        items={[
+                            { value: 'approvals', label: '待我处理', count: todos.length },
+                            { value: 'cycle', label: '本周应办', count: weeklyDisplayCount },
+                        ]}
+                        value={tab}
+                        onChange={setTab}
+                        testId="sup-due-drawer-tabs"
+                    />
+                    <SearchInput
+                        value={kw}
+                        onChange={setKw}
+                        placeholder="搜索任务或部门…"
+                        className="sup-search"
+                        data-testid="sup-due-search"
+                    />
+                </div>
             }
             footer={
                 tab === 'approvals' && todos.length > 0 ? (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10 }}>
-                        <span className="q-subtle">
-                            {allBatchKeys.length === 0
-                                ? '当前待办需选择对象或填写内容，请点击右侧按钮逐条处理'
-                                : validSelectedSpecs.length > 0
-                                  ? `已勾选 ${validSelectedSpecs.length} / ${allBatchKeys.length} 项待处理事项`
-                                  : '请勾选左侧待办项后点击「批量处理」'}
-                        </span>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            {allBatchKeys.length > 0 ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() =>
+                                        setSelectedBatchKeys(allSelected ? new Set() : new Set(allBatchKeys))
+                                    }
+                                    data-testid="sup-due-select-all"
+                                >
+                                    {allSelected ? '清空已选' : `全选（${allBatchKeys.length}）`}
+                                </Button>
+                            ) : null}
+                            <span className="q-subtle">
+                                {validSelectedSpecs.length > 0
+                                    ? `已勾选 ${validSelectedSpecs.length} / ${allBatchKeys.length} 项`
+                                    : '可勾选左侧复选框，或直接在类别/部门行点击「一键处理」'}
+                            </span>
+                        </div>
                         <Button
                             variant="primary"
                             busy={batchBusy}
@@ -466,119 +424,35 @@ export function DueApprovalDrawer({
                             onClick={() => runBatchHandle(validSelectedSpecs)}
                             data-testid="sup-weekly-batch-approve"
                         >
-                            {validSelectedSpecs.length > 0 ? `批量处理（${validSelectedSpecs.length}）` : '批量处理'}
+                            {validSelectedSpecs.length > 0
+                                ? `批量处理已选（${validSelectedSpecs.length}）`
+                                : '批量处理已选'}
                         </Button>
                     </div>
                 ) : null
             }
         >
             {tab === 'approvals' ? (
-                todos.length === 0 ? (
-                    <EmptyState
-                        icon="checkCircle"
-                        title="当前没有待我处理的事项"
-                        desc="立项确认、周期进展审核、销项四档评定、变更、最新工作要求、配合知晓等事项会实时汇集在此处。"
-                    />
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                        {allBatchKeys.length > 0 ? (
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    padding: '8px 12px',
-                                    borderRadius: 'var(--q-r-md)',
-                                    background: 'var(--q-surface-1)',
-                                }}
-                            >
-                                <span className="q-subtle">勾选左侧事项后，可点击右下角「批量处理」一键完成</span>
-                                <div style={{ display: 'flex', gap: 8 }}>
-                                    <Button
-                                        size="sm"
-                                        variant="secondary"
-                                        onClick={() =>
-                                            setSelectedBatchKeys(
-                                                allSelected ? new Set() : new Set(allBatchKeys),
-                                            )
-                                        }
-                                        data-testid="sup-due-select-all"
-                                    >
-                                        {allSelected ? '清空已选' : `全选（${allBatchKeys.length}）`}
-                                    </Button>
-                                </div>
-                            </div>
-                        ) : null}
-
-                        {directTodos.length > 0 ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                {collapsedTodoGroups.length > 0 ? (
-                                    <div className="q-section-title">逐条处理事项 · {directTodos.length} 项</div>
-                                ) : null}
-                                <div className="sup-flat-list">{directTodos.map(renderTodoRow)}</div>
-                            </div>
-                        ) : null}
-
-                        {collapsedTodoGroups.map((grp) => {
-                            const expanded = expandedKeys.has(grp.key);
-                            const grpAllChecked =
-                                grp.batchKeys.length > 0 && grp.batchKeys.every((k) => selectedBatchKeys.has(k));
-                            return (
-                                <div key={grp.key} className="sup-branch-card">
-                                    <div
-                                        style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'space-between',
-                                            gap: 12,
-                                            cursor: 'pointer',
-                                        }}
-                                        onClick={() => toggleGroup(grp.key)}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                            <span className="sup-chevron-rot" data-expanded={expanded ? 'true' : undefined}>
-                                                <Icon name="chevronRight" size={15} />
-                                            </span>
-                                            <span style={{ fontWeight: 600 }}>{grp.categoryName}</span>
-                                            <span className="q-subtle">待处理 {grp.rows.length} 单</span>
-                                        </div>
-                                        <div
-                                            style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            {grp.batchKeys.length > 0 ? (
-                                                <Button
-                                                    size="sm"
-                                                    variant="secondary"
-                                                    onClick={() => toggleSelectGroupKeys(grp.batchKeys, !grpAllChecked)}
-                                                >
-                                                    {grpAllChecked ? '取消本类勾选' : `勾选本类（${grp.batchKeys.length}）`}
-                                                </Button>
-                                            ) : null}
-                                            <Button size="sm" variant="ghost" onClick={() => toggleGroup(grp.key)}>
-                                                {expanded ? '收起' : '展开明细'}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                    <CollapseBox open={expanded}>
-                                        <div className="sup-flat-list" style={{ marginTop: 8 }}>
-                                            {grp.rows.map(renderTodoRow)}
-                                        </div>
-                                    </CollapseBox>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )
-            ) : weeklyRows.length > 0 ? (
-                <div className="sup-flat-list" data-testid="sup-weekly-tasks-list">
-                    {weeklyRows.map(renderWeeklyTaskRow)}
-                </div>
+                <UnifiedTaskTree
+                    sections={approvalTreeSections}
+                    forceExpandAll={Boolean(qLower)}
+                    selectedBatchKeys={selectedBatchKeys}
+                    onToggleBatchKeys={toggleSelectGroupKeys}
+                    onQuickBatchHandle={runBatchHandle}
+                    batchBusy={batchBusy}
+                    renderRow={renderTodoRow}
+                    emptyTitle="当前没有待我处理的事项"
+                    emptyDesc="完成标准审核、进展审核、销项归档、变更签批及最新要求等事项会实时汇集在此处。"
+                    testId="sup-due-approvals-tree"
+                />
             ) : (
-                <EmptyState
-                    icon="checkCircle"
-                    title="本周暂无应办任务"
-                    desc="当前筛选口径下本周没有需要跟进或审签的督办事项。"
+                <UnifiedTaskTree
+                    sections={weeklyTreeSections}
+                    forceExpandAll={Boolean(qLower)}
+                    renderRow={renderWeeklyTaskRow}
+                    emptyTitle="本周暂无应办任务"
+                    emptyDesc="当前筛选口径下本周没有需要跟进或审签的督办事项。"
+                    testId="sup-due-weekly-tree"
                 />
             )}
         </Drawer>

@@ -14,6 +14,7 @@ import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/Finish
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
+import { LedgerRevisionDrawer } from './LedgerRevisionDrawer.jsx';
 import { DueApprovalDrawer } from '../cockpit/DueApprovalDrawer.jsx';
 
 function isRiskTask(task) {
@@ -56,6 +57,8 @@ export function LedgerView() {
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
     const [batchDeleting, setBatchDeleting] = useState(false);
+    const [batchDispatching, setBatchDispatching] = useState(false);
+    const [revisionDrawerOpen, setRevisionDrawerOpen] = useState(false);
     const [highlightWindow, setHighlightWindow] = useState('7d');
     const [highlightSinceDate, setHighlightSinceDate] = useState('');
 
@@ -153,7 +156,7 @@ export function LedgerView() {
                 key: 'overdue',
                 label: '超期任务',
                 value: statusCounts.overdue,
-                tone: 'danger',
+                tone: statusCounts.overdue > 0 ? 'warn' : undefined,
                 testId: 'sup-ledger-kpi-risk',
             },
         ],
@@ -213,6 +216,31 @@ export function LedgerView() {
             }
             return next;
         });
+    };
+
+    const handleBatchDispatchReport = async () => {
+        const ids = [...validSelectedIds];
+        if (!ids.length) return;
+        setBatchDispatching(true);
+        try {
+            const res = await supApi('/tasks/batch-dispatch-report', {
+                method: 'POST',
+                body: { task_ids: ids },
+            });
+            const pushed = Number(res?.dispatched_branches ?? 0);
+            const skipped = Number(res?.skipped_branches ?? 0);
+            toast?.(
+                pushed > 0
+                    ? `已向 ${pushed} 条在办主办支线定向发起填报待办${skipped > 0 ? `（${skipped} 条已有在途填报已跳过）` : ''}`
+                    : '所选任务当前暂无可新发起的在办主办支线（可能已有在途填报或尚未进入常态推进）',
+            );
+            setSelectedIds(new Set());
+            await reload();
+        } catch (err) {
+            toast?.(err.message || '定向发起填报失败', 'danger');
+        } finally {
+            setBatchDispatching(false);
+        }
     };
 
     const handleConfirmBatchDelete = async () => {
@@ -326,16 +354,13 @@ export function LedgerView() {
                 className="sup-metrics-compact"
                 testId="sup-ledger-kpis"
             />
-            <div className="q-subtle" data-testid="sup-ledger-caliber">
-                点击上方流程阶段筛选事项（立项派单草稿箱仅督办专责可见），点击任意行进入派单、填报或签批；右上角可「导入纪要/台账」或「新建任务」。
-            </div>
 
             {(todos || []).length > 0 ? (
                 <AttentionStrip
                     segments={[
                         {
                             key: 'my-todos',
-                            tone: (todos || []).some((t) => t.kind === 'return_notice' || t.kind === 'branch_returned') ? 'danger' : 'active',
+                            tone: (todos || []).some((t) => t.kind === 'return_notice' || t.kind === 'branch_returned') ? 'warn' : 'active',
                             label: `${todos.length} 项待我处理（含退回知晓与提醒）`,
                         },
                     ]}
@@ -432,7 +457,10 @@ export function LedgerView() {
                         selectedIds={validSelectedIds}
                         canBatchDelete={canBatchDelete}
                         onClearSelection={() => setSelectedIds(new Set())}
+                        onBatchDispatchReport={handleBatchDispatchReport}
+                        batchDispatching={batchDispatching}
                         onBatchDelete={() => setBatchDeleteOpen(true)}
+                        onOpenRevisionDrawer={canBatchDelete ? () => setRevisionDrawerOpen(true) : undefined}
                         highlightWindow={highlightWindow}
                         onHighlightWindowChange={setHighlightWindow}
                         highlightSinceDate={highlightSinceDate}
@@ -513,6 +541,14 @@ export function LedgerView() {
                 onClose={() => setTodosDrawerOpen(false)}
                 onOpenTask={openTask}
                 onRefresh={reload}
+            />
+
+            <LedgerRevisionDrawer
+                open={revisionDrawerOpen}
+                cats={cats || []}
+                defaultCatId={catFilter !== 'all' ? String(catFilter) : ''}
+                onClose={() => setRevisionDrawerOpen(false)}
+                onApplied={reload}
             />
 
             <Modal

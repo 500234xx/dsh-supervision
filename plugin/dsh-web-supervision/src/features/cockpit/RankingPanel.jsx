@@ -16,8 +16,6 @@ export function RankingPanel({
     canSwitchDim = false,
     rankDim = 'dept', // 'leader' | 'dept'
     onRankDimChange,
-    roleMode = 'resp',
-    onRoleModeChange,
     drillLeader = null,
     drilledLeaderName = null,
     onExitLeaderDrill,
@@ -47,7 +45,7 @@ export function RankingPanel({
             const byExec = new Map();
             for (const t of tasks) {
                 const tDone = isTaskEffectivelyDone(t);
-                const brs = roleMode === 'coop' ? t.coop_branches || [] : t.resp_branches || [];
+                const brs = t.resp_branches || [];
                 for (const b of brs) {
                     if (Number(b.dept_id) !== Number(scopeDeptId)) continue;
                     const key = b.executor || '__unassigned__';
@@ -81,28 +79,20 @@ export function RankingPanel({
             }
             for (const t of tasks) {
                 const tDone = isTaskEffectivelyDone(t);
-                const tOver = roleMode === 'coop'
-                    ? (t.coop_branches || []).some((b) => !isBranchDone(b, tDone) && b.overdue)
-                    : isTaskRespOverdue(t, today);
-                const brs = roleMode === 'coop' ? (t.coop_branches || []) : (t.resp_branches || []);
+                const tOver = isTaskRespOverdue(t, today);
+                const brs = t.resp_branches || [];
                 const effSet = new Set();
-                if (roleMode === 'coop') {
-                    for (const u of t.coop_lead_leaders || []) {
+                for (const b of brs) {
+                    const bls = (b.effective_leaders && b.effective_leaders.length > 0)
+                        ? b.effective_leaders
+                        : (b.lead_leaders && b.lead_leaders.length > 0 ? b.lead_leaders : (t.issue_leaders || []));
+                    for (const u of bls) {
                         if (u) effSet.add(u);
                     }
-                } else {
-                    for (const b of brs) {
-                        const bls = (b.effective_leaders && b.effective_leaders.length > 0)
-                            ? b.effective_leaders
-                            : (b.lead_leaders && b.lead_leaders.length > 0 ? b.lead_leaders : (t.issue_leaders || []));
-                        for (const u of bls) {
-                            if (u) effSet.add(u);
-                        }
-                    }
-                    if (effSet.size === 0) {
-                        for (const u of (t.effective_leaders?.length ? t.effective_leaders : (t.lead_leaders?.length ? t.lead_leaders : (t.issue_leaders || [])))) {
-                            if (u) effSet.add(u);
-                        }
+                }
+                if (effSet.size === 0) {
+                    for (const u of (t.effective_leaders?.length ? t.effective_leaders : (t.lead_leaders?.length ? t.lead_leaders : (t.issue_leaders || [])))) {
+                        if (u) effSet.add(u);
                     }
                 }
                 const lls = effSet.size > 0 ? [...effSet] : ['__unassigned__'];
@@ -143,9 +133,8 @@ export function RankingPanel({
         for (const t of tasks) {
             const tDone = isTaskEffectivelyDone(t);
             const respBrs = t.resp_branches || [];
-            const coopBrs = t.coop_branches || [];
-            if (respBrs.length === 0 && coopBrs.length === 0) {
-                if (roleMode !== 'resp' || drillLeader || restrictToDepts) continue;
+            if (respBrs.length === 0) {
+                if (drillLeader || restrictToDepts) continue;
                 if (!byDept.has(0)) {
                     byDept.set(0, { key: 0, name: '待分配归口', done: 0, normal: 0, overdue: 0, total: 0 });
                 }
@@ -156,7 +145,7 @@ export function RankingPanel({
                 else rec0.normal += 1;
                 continue;
             }
-            const brs = roleMode === 'coop' ? coopBrs : respBrs;
+            const brs = respBrs;
             for (const b of brs) {
                 const effBrsLdrs = b.effective_leaders?.length
                     ? b.effective_leaders
@@ -186,7 +175,7 @@ export function RankingPanel({
         return [...byDept.values()]
             .filter((r) => r.total > 0)
             .sort((a, b) => (Number(a.key) === 0 ? 1 : 0) - (Number(b.key) === 0 ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
-    }, [tasks, depts, leaders, today, effectiveMode, roleMode, scopeDeptId, drillLeader, restrictToDepts]);
+    }, [tasks, depts, leaders, today, effectiveMode, scopeDeptId, drillLeader, restrictToDepts]);
 
     const maxTotal = useMemo(
         () => rows.reduce((acc, r) => Math.max(acc, r.total), 1),
@@ -241,25 +230,13 @@ export function RankingPanel({
                         </span>
                     )}
                 </div>
-
-                {onRoleModeChange ? (
-                    <Segmented
-                        items={[
-                            { value: 'resp', label: '主办履约' },
-                            { value: 'coop', label: '配合协同' },
-                        ]}
-                        value={roleMode}
-                        onChange={onRoleModeChange}
-                        testId="sup-ck-role-mode"
-                    />
-                ) : null}
             </div>
 
             <div className="q-cell-meta" style={{ justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <StatusDot tone="active" label="已完成" />
                     <StatusDot tone="done" label="推进中" />
-                    <StatusDot tone="danger" label="超期滞后" />
+                    <StatusDot tone="warn" label="超期滞后" />
                 </div>
                 <span className="q-subtle">
                     {effectiveMode === 'exec'
@@ -274,7 +251,7 @@ export function RankingPanel({
                 <EmptyState
                     icon="inbox"
                     title="当前范围暂无履约数据"
-                    desc="未纳入督办不在此排行。可切换维度、「主办履约 / 配合协同」或调整筛选。"
+                    desc="可切换「按部门中心 / 按牵头领导」维度查看。"
                 />
             ) : (
                 <div className="sup-rank-list" style={{ maxHeight: 210, overflowY: 'auto' }}>
@@ -374,7 +351,7 @@ export function RankingPanel({
                                         <Button
                                             size="sm"
                                             variant="secondary"
-                                            className="sup-pill-btn sup-pill-btn--danger"
+                                            className="sup-pill-btn sup-pill-btn--warn"
                                             onClick={(e) => {
                                                 if (!onInspectRow) return;
                                                 e.stopPropagation();

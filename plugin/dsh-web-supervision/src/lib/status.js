@@ -66,12 +66,13 @@ export const REPORT_STATUS_OPTIONS = ['推进中', '已完成', '延期', '滞�
 export const SCORE_TIERS = ['优秀', '良好', '合格', '未完成'];
 
 export const MREPORT_STATUS_META = {
-    draft: { label: '草稿待编', tone: 'idle' },
+    draft: { label: '待编写', tone: 'idle' },
     editing: { label: '编写中', tone: 'active' },
-    pending_head: { label: '待主任签发', tone: 'warn' },
-    submitted: { label: '已提交', tone: 'done' },
-    merged: { label: '已合并', tone: 'done' },
-    rejected: { label: '已退回', tone: 'danger' },
+    pending_head: { label: '编写中', tone: 'active' },
+    submitted: { label: '已同步', tone: 'done' },
+    merged: { label: '已同步', tone: 'done' },
+    rejected: { label: '待修改', tone: 'warn' },
+    closed: { label: '已归档', tone: 'done' },
 };
 
 export function todayIsoCn() {
@@ -104,17 +105,6 @@ export function isBranchEffectivelyDone(branch, task = null) {
     return branch.line_status === 'line_completed' || branch.line_status === 'archived';
 }
 
-export function isTaskCoopLag(task) {
-    if (!task || isTaskEffectivelyDone(task)) return false;
-    if (typeof task.coop_lag === 'boolean') return task.coop_lag;
-    return (task.coop_lag_depts || []).length > 0;
-}
-
-export function getActiveCoopLagDepts(task) {
-    if (!isTaskCoopLag(task)) return [];
-    return task.coop_lag_depts || [];
-}
-
 export function isTaskRespOverdue(task) {
     if (!task || isTaskEffectivelyDone(task)) return false;
     if (typeof task.overdue === 'boolean') return task.overdue;
@@ -138,13 +128,13 @@ export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
             list.length > 2
                 ? `${list.slice(0, 2).join('、')}等${list.length}个部门`
                 : list.join('、');
-        return { tone: 'danger', label: depts ? `超期 · ${depts}` : '主办超期' };
+        return { tone: 'warn', label: depts ? `超期 · ${depts}` : '主办超期' };
     }
     if (task.status === '延期') {
         return { tone: 'warn', label: '延期推进' };
     }
     if (task.status === '滞后') {
-        return { tone: 'danger', label: '推进滞后' };
+        return { tone: 'warn', label: '推进滞后' };
     }
     if (task.stage === 'pending_accept') {
         return { tone: 'idle', label: task.held_label || '待承接' };
@@ -160,19 +150,7 @@ export function resolveTaskStatusMeta(task, refToday = todayIsoCn()) {
 
 export function resolveBranchStatusMeta(branch, taskStage) {
     if (branch.kind === 'coop') {
-        if (taskStage === 'archived' || branch.line_status === 'archived') {
-            return { tone: 'done', label: '已知晓 · 已归档' };
-        }
-        if (branch.line_status === 'returned_inspector') {
-            return { tone: 'danger', label: '已退回专责' };
-        }
-        if (branch.line_status === 'coop_acked') {
-            return { tone: 'done', label: '已知晓' };
-        }
-        if (branch.line_status === 'pending_ack') {
-            return { tone: 'active', label: '待配合知晓' };
-        }
-        return { tone: 'idle', label: '待指派配合人' };
+        return { tone: 'idle', label: '配合（仅展示）' };
     }
     if (taskStage === 'archived' || branch.line_status === 'archived') {
         return { tone: 'done', label: branch.score ? `已归档 · ${branch.score}` : '已归档' };
@@ -181,15 +159,13 @@ export function resolveBranchStatusMeta(branch, taskStage) {
         return { tone: 'done', label: branch.score ? `已结项 · ${branch.score}` : '本部门已结项' };
     }
     if (branch.line_status === 'returned_inspector') {
-        return { tone: 'danger', label: '已退回专责' };
+        return { tone: 'warn', label: '已退回专责' };
     }
     if (branch.score === '未完成' || branch.bounced_comment) {
-        return { tone: 'danger', label: '退回整改中' };
+        return { tone: 'warn', label: '退回整改中' };
     }
     if (branch.overdue === true) {
-        return branch.kind === 'coop'
-            ? { tone: 'warn', label: '配合滞后' }
-            : { tone: 'danger', label: '超期未结' };
+        return { tone: 'warn', label: '超期未结' };
     }
     if (branch.milestone_overdue === true) {
         return { tone: 'warn', label: '里程碑滞后' };

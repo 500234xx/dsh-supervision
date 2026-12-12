@@ -461,7 +461,7 @@ def test_v32_p0_1_mreport_sync_audit_hint_and_coop_note_seeding():
         )
 
     with _patch_v32_env(eng), TestClient(main.app) as client:
-        # 1) 验证配合部门 20 的周月报附表优先读取 coop_note 而非旧 progress_note
+        # 1) v2.5.0：月报彻底取消配合附表，全部附表均为 role_kind='resp'（配合部门 20 仅配合则无附表行）
         r_list_20 = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-11",
             headers=_browser_headers("wulinxia"),
@@ -473,8 +473,8 @@ def test_v32_p0_1_mreport_sync_audit_hint_and_coop_note_seeding():
             headers=_browser_headers("wulinxia"),
         )
         assert r_det_20.status_code == 200
-        coop_tb = next(tb for tb in r_det_20.json()["tables"] if tb["role_kind"] == "coop")
-        assert "已完成通信链路参数核对与联调" in coop_tb["rows"][0]["col5"]
+        assert all(tb["role_kind"] == "resp" for tb in r_det_20.json()["tables"])
+        assert sum(len(tb["rows"]) for tb in r_det_20.json()["tables"]) == 0
 
         # 2) 主办部门 10 在月报中填写含有“已完成”字样的进展，但台账进度仍为 45% 且在办
         rep_10_id = next(
@@ -490,7 +490,8 @@ def test_v32_p0_1_mreport_sync_audit_hint_and_coop_note_seeding():
             headers=_browser_headers("huluona"),
         ).json()
         tables_10 = det_10["tables"]
-        tables_10[0]["rows"][0]["col5"] = "已完成全部功能研发与上线验收"
+        t10_idx = next(i for i, tb in enumerate(tables_10) if tb["rows"])
+        tables_10[t10_idx]["rows"][0]["col5"] = "已完成全部功能研发与上线验收"
 
         r_save = client.put(
             f"/api/supervision/mreports/{rep_10_id}",
@@ -770,7 +771,8 @@ def test_v32_p0_4_executor_material_collection_and_ai_draft_integration():
         assert adopt_data["adopted_count"] == 1
         assert adopt_data["updated_rows_count"] == 1
         assert adopt_data["version"] == ver_before + 1
-        assert adopt_data["tables"][0]["rows"][0]["col5"] == "已完成核心算法压测与接口联调（75%）"
+        adopted_rows = [r for tb in adopt_data["tables"] for r in (tb.get("rows") or [])]
+        assert adopted_rows[0]["col5"] == "已完成核心算法压测与接口联调（75%）"
         assert "【邓经办】12月中旬完成试点单位割接上线" in adopt_data["sections"]["本月工作计划"]
         assert adopt_data["summary"]["adopted"] == 1
 

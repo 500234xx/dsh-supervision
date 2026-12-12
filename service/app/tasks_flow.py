@@ -66,6 +66,14 @@ from app.doc_extract import (
     is_doc_name,
     sanitize_filename,
 )
+from app.ledger_sync import (
+    ensure_v25_schema,
+    extract_substandard_milestones,
+    is_annual_direct_active_category,
+    is_task_soft_deleted,
+    normalize_flex_date,
+    pair_leaders_with_depts,
+)
 from app.llm import LINK_RELATION_LABELS, LLMServiceError, call_gateway_json, llm_similar_tasks
 from app.task_actions import (
     ROLE_LABELS,
@@ -1353,15 +1361,13 @@ def should_escalate_report_to_issue_leader(
     today_d: datetime.date | None = None,
 ) -> bool:
     """判定本次周期进展填报是否须升级推送任务下达领导把关（填报提交与专责直改链路重建同源共用）：
-    - 延期/滞后异常必推；
-    - 无牵头领导单级支线（非「已完成」）直推；
-    - 进入最后周期（完成时限落在本周或已超期，非「已完成」）自动升级推送下达领导。
+    - 延期/滞后异常及「已完成」办结填报必推任务下达领导审批（常规任务终审通过即直接归档，无需二次四档打分）；
+    - 无牵头领导单级支线直推；
+    - 进入最后周期（完成时限落在本周或已超期）自动升级推送下达领导。
     """
     st = str(report_status or "").strip()
-    if st in ("延期", "滞后"):
+    if st in ("延期", "滞后", "已完成"):
         return True
-    if st == "已完成":
-        return False
     branch_leaders = line_leaders(line_row) if cat_fields.get("lead_leader", True) else []
     if not branch_leaders:
         return True
@@ -1617,7 +1623,7 @@ def _highest_completion_approvers(cat_fields: dict, task, lines: list) -> list[t
 
 
 def trigger_completion_convergence(conn, task_id: int, report_id: int | None = None) -> None:
-    """当所有主办支线均达 line_completed（本部门已结项）时，开启四档销项评定审批（配合支线零阻塞）。"""
+    """v2.5.0：所有主办支线提交「已完成」并经最终审批链通过后直接办结归档（取消常规任务四档打分弹窗；年度目标终评统一走离线 14 列大表回导归档）。"""
     task = conn.execute(
         text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
     ).mappings().first()
@@ -1627,56 +1633,20 @@ def trigger_completion_convergence(conn, task_id: int, report_id: int | None = N
     resp_lines = [l for l in lines if l["kind"] == "resp"]
     if not resp_lines or any(l["line_status"] != "line_completed" for l in resp_lines):
         return
-    in_flight = conn.execute(
+    now_iso = _now_iso()
+    conn.execute(
         text(
-            "SELECT 1 FROM sup_steps"
-            " WHERE task_id = :t AND stage = 'completion'"
-            " AND status IN ('active', 'pending') LIMIT 1"
+            "UPDATE sup_tasks SET stage = 'archived', status = '已完成',"
+            " archived_at = :at WHERE id = :i"
         ),
+        {"at": now_iso, "i": task_id},
+    )
+    conn.execute(
+        text("UPDATE sup_task_depts SET line_status = 'archived' WHERE task_id = :t"),
         {"t": task_id},
-    ).first()
-    if in_flight:
-        return
-
-    cat = get_category_row(conn, task["category_id"])
-    cat_fields = (cat or {}).get("config", {}).get("fields", {})
-    raw_pairs = _highest_completion_approvers(cat_fields, task, lines)
-    step_defs = build_deduped_steps(raw_pairs)
-    next_round = (
-        conn.execute(
-            text(
-                "SELECT COALESCE(MAX(round), 0) + 1 FROM sup_steps"
-                " WHERE task_id = :t AND stage = 'completion'"
-            ),
-            {"t": task_id},
-        ).scalar()
-        or 1
     )
-    actionable = insert_step_rows(
-        conn,
-        task_id=task_id,
-        stage="completion",
-        round_no=int(next_round),
-        step_defs=step_defs,
-        report_id=report_id,
-        dept_id=None,
-        step_group="summary",
-    )
-    if actionable == 0:
-        now_iso = _now_iso()
-        conn.execute(
-            text(
-                "UPDATE sup_tasks SET stage = 'archived', status = '已完成',"
-                " archived_at = :at WHERE id = :i"
-            ),
-            {"at": now_iso, "i": task_id},
-        )
-        conn.execute(
-            text("UPDATE sup_task_depts SET line_status = 'archived' WHERE task_id = :t"),
-            {"t": task_id},
-        )
-        _void_open_reports(conn, task_id)
-        recompute_task_aggregates(conn, task_id)
+    _void_open_reports(conn, task_id)
+    recompute_task_aggregates(conn, task_id)
 
 
 def _attachment_limits() -> tuple[int, int]:
@@ -1842,22 +1812,39 @@ def sup_me(request: Request):
     name, err = _require_user(request)
     if err:
         return err
+    is_insp = _is_inspector(name)
+    is_plat = _is_admin(name)
+    is_sup = _is_sup_admin(name)
+    is_ldr = bool(_has_leader_role(name) or _has_task_leadership(name))
+    dept_admin_of = sorted(_my_admin_depts(name))
+    dept_head_of = sorted(_my_head_depts(name))
+    dept_leader_of = sorted(_my_leader_depts(name))
+    member_dept_ids = sorted(_user_member_depts(name))
+    # v2.5.0：月报对公司领导/分管领导隐藏（除非兼任专责或系统管理员）；部门负责人/管理员/成员与专责均可见
+    can_mreport = bool(
+        is_insp
+        or is_plat
+        or is_sup
+        or (not is_ldr and (dept_head_of or dept_admin_of or member_dept_ids))
+    )
     return {
         "username": name,
         "product_name": PRODUCT_NAME,
-        "inspector": _is_inspector(name),
-        "platform_admin": _is_admin(name),
-        "sup_admin": _is_sup_admin(name),
-        "company_view": bool(_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)),
+        "inspector": is_insp,
+        "platform_admin": is_plat,
+        "sup_admin": is_sup,
+        "company_view": bool(is_insp or is_sup or is_plat),
         "company_readonly_view": _has_company_readonly_view(name),
-        "is_leader": bool(_has_leader_role(name) or _has_task_leadership(name)),
+        "is_leader": is_ldr,
         "task_leader": _has_task_leadership(name),
-        "dept_admin_of": sorted(_my_admin_depts(name)),
-        "dept_head_of": sorted(_my_head_depts(name)),
-        "dept_leader_of": sorted(_my_leader_depts(name)),
+        "can_mreport": can_mreport,
+        "has_calendar": True,
+        "dept_admin_of": dept_admin_of,
+        "dept_head_of": dept_head_of,
+        "dept_leader_of": dept_leader_of,
         "supervisor_head_of": sorted(_my_supervisor_depts(name)),
         "supervisor_dept_ids": sorted(_my_supervisor_depts(name)),
-        "member_dept_ids": sorted(_user_member_depts(name)),
+        "member_dept_ids": member_dept_ids,
     }
 
 
@@ -2024,6 +2011,9 @@ def _serialize_task_row(
         "display_code": format_display_code(r),
         "seq": r["seq"],
         "seq_no": r.get("seq_no") or r["seq"],
+        "item_seq": str(r.get("item_seq") or ""),
+        "final_score": str(r.get("final_score") or r.get("score") or ""),
+        "final_score_note": str(r.get("final_score_note") or ""),
         "category_id": r["category_id"],
         "category_name": cat.get("name") or "",
         "category_code": cat.get("code") or "",
@@ -2197,6 +2187,8 @@ def sup_tasks(request: Request):
 
     out = []
     for r in rows:
+        if is_task_soft_deleted(r):
+            continue
         t_lines = lines_by_task.get(r["id"], [])
         involved = {l["dept_id"] for l in t_lines}
         ppl = _task_people(r, t_lines)
@@ -2301,9 +2293,14 @@ def _linked_tasks_for_code(conn, code: str) -> list[dict]:
             rel_map[other] = rel
     if not other_codes:
         return []
+    sd_lnk = (
+        " AND COALESCE(soft_deleted, FALSE) = FALSE"
+        if "soft_deleted" in {c["name"] for c in sa.inspect(conn).get_columns("sup_tasks")}
+        else ""
+    )
     tasks = conn.execute(
         text(
-            "SELECT * FROM sup_tasks WHERE code IN :cs"
+            f"SELECT * FROM sup_tasks WHERE code IN :cs{sd_lnk}"
         ).bindparams(bindparam("cs", expanding=True)),
         {"cs": other_codes},
     ).mappings().all()
@@ -2390,7 +2387,7 @@ def sup_task_detail(task_id: int, request: Request):
         r = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
         ).mappings().first()
-        if not r:
+        if not r or is_task_soft_deleted(r):
             return JSONResponse({"error": "任务不存在"}, status_code=404)
         lines = _task_lines(conn, task_id)
         normally_visible = _task_visible(
@@ -2751,22 +2748,12 @@ def sup_task_detail(task_id: int, request: Request):
             can_coop_ack = False
             can_edit_coop_note = False
         elif is_coop:
-            can_assign = bool(
-                r["stage"] != "archived"
-                and l["line_status"] in ("pending_assign", "pending_ack", "returned_inspector")
-                and has_mgr_perm
-            )
+            # v2.5.0：会办/配合部门（中心）全量降级为纯只读元数据，零配合线上流转
+            can_assign = False
             can_plan = False
             can_report = False
-            can_coop_ack = bool(
-                r["stage"] != "archived"
-                and l["line_status"] == "pending_ack"
-                and (l.get("executor") == name or has_mgr_perm)
-            )
-            can_edit_coop_note = bool(
-                r["stage"] != "archived"
-                and (l.get("executor") == name or has_mgr_perm)
-            )
+            can_coop_ack = False
+            can_edit_coop_note = False
         else:
             can_assign = bool(
                 (
@@ -3100,13 +3087,17 @@ def sup_task_detail(task_id: int, request: Request):
         name in (base_task.get("lead_leaders") or [])
         or name in (base_task.get("line_lead_leaders") or [])
     )
-    can_leader_report = bool(
+    # v2.5.0：删除「向任务下达领导汇报」与「发起考核」；「下达要求」严格收窄为仅任务下达领导或本任务牵头领导
+    can_leader_report = False
+    can_assess = False
+    can_direct = bool(
         not readonly_detail
         and r["stage"] != "archived"
-        and eff_targets
-        and is_task_lead_caller
-        and name not in eff_targets
+        and (name in eff_targets or is_task_lead_caller)
     )
+    linked_references = [
+        lk for lk in links if lk.get("relation") in ("contains", "equal")
+    ]
 
     return {
         **base_task,
@@ -3115,6 +3106,8 @@ def sup_task_detail(task_id: int, request: Request):
         "my_notices": my_notices_out,
         "can_view_qc": can_view_qc,
         "can_leader_report": can_leader_report,
+        "can_assess": can_assess,
+        "can_direct": can_direct,
         "leader_reports": leader_reports_out,
         "category": cat,
         "category_config": cat["config"] if cat else {},
@@ -3135,6 +3128,7 @@ def sup_task_detail(task_id: int, request: Request):
         "branch_events": branch_events,
         "links": links,
         "linked_tasks": links,
+        "linked_references": linked_references,
         **({"checks": [dict(c) for c in checks]} if can_view_qc else {}),
     }
 
@@ -3351,15 +3345,29 @@ def create_or_update_task_record(
 
     cat_cfg = effective_cat["config"]
     cat_fields = cat_cfg["fields"]
-    default_freq = cat_cfg.get("default_freq", "weekly")
+    is_annual_direct = bool(
+        is_annual_direct_active_category(effective_cat) or payload.get("direct_active")
+    )
+    raw_req_freq = str(payload.get("feedback_freq") or payload.get("freq") or "").strip()
+    if raw_req_freq in VALID_FREQS:
+        default_freq = raw_req_freq
+    elif is_annual_direct:
+        default_freq = "quarterly"
+    else:
+        default_freq = cat_cfg.get("default_freq", "weekly")
     present_fields = set(payload.get("_present_fields") or [])
     is_partial_import = bool(payload.get("_import_partial"))
 
-    assign_date = str(payload.get("assign_date") or "").strip()
-    deadline = str(payload.get("deadline") or "").strip()
-    for d_key, d_val in (("交办时间", assign_date), ("完成时限", deadline)):
-        if d_val and not _safe_date(d_val):
-            return None, f"{d_key}日期格式须为 YYYY-MM-DD"
+    raw_ad = str(payload.get("assign_date") or "").strip()
+    raw_dl = str(payload.get("deadline") or "").strip()
+    assign_date = normalize_flex_date(raw_ad, default_today=bool(payload.get("_from_sheet") and not existing))
+    deadline = normalize_flex_date(raw_dl, default_today=False)
+    if raw_ad and not assign_date:
+        return None, "交办时间日期格式须为 YYYY-MM-DD"
+    if raw_dl and not deadline:
+        return None, "完成时限日期格式须为 YYYY-MM-DD 或 YYYY年M月"
+    item_seq_val = str(payload.get("item_seq") or "").strip()
+    top_accept_std = str(payload.get("accept_criteria") or payload.get("standard") or "").strip()
 
     if not cat_fields.get("issue_leader", True):
         issue_leaders: list[str] = []
@@ -3496,7 +3504,7 @@ def create_or_update_task_record(
     if bcfg_err:
         return None, bcfg_err
 
-    # 按任务类别字段矩阵裁剪已关闭字段；配合支线彻底剥离领导/完成标准/支线时限
+    # 按任务类别字段矩阵裁剪已关闭字段；配合支线仅保留只读元数据；主办支线自动静默提取完成标准子时间节点
     for sp in resp_specs:
         if not cat_fields.get("lead_leader", True):
             sp["lead_leaders"] = []
@@ -3504,6 +3512,16 @@ def create_or_update_task_record(
             sp["supervisor_head"] = None
         if not cat_fields.get("standard", True):
             sp["standard"] = ""
+        elif not sp.get("standard") and top_accept_std:
+            sp["standard"] = top_accept_std
+        if sp.get("standard") and not sp.get("_has_milestones"):
+            auto_ms = extract_substandard_milestones(
+                sp["standard"],
+                deadline=sp.get("deadline") or deadline,
+            )
+            if auto_ms:
+                sp["milestones"] = auto_ms
+                sp["_has_milestones"] = True
     for sp in coop_specs:
         sp["lead_leaders"] = []
         sp["supervisor_head"] = None
@@ -3749,6 +3767,26 @@ def create_or_update_task_record(
     )
     code = generate_task_code(conn)
     created_now = _now_iso()
+    v25_schema = ensure_v25_schema(conn)
+    t_cols_new = v25_schema.get("sup_tasks") or set()
+    init_stage = "active" if is_annual_direct else "pending_accept"
+    init_status = (imp_rs or "推进中") if is_annual_direct else "待承接"
+    extra_t_cols = ""
+    extra_t_vals = ""
+    extra_t_params: dict = {}
+    if "item_seq" in t_cols_new:
+        extra_t_cols += ", item_seq"
+        extra_t_vals += ", :item_seq"
+        extra_t_params["item_seq"] = item_seq_val
+    if "final_score" in t_cols_new and payload.get("final_score"):
+        extra_t_cols += ", final_score"
+        extra_t_vals += ", :final_score"
+        extra_t_params["final_score"] = str(payload.get("final_score") or "").strip()
+    if "final_score_note" in t_cols_new and payload.get("final_score_note"):
+        extra_t_cols += ", final_score_note"
+        extra_t_vals += ", :final_score_note"
+        extra_t_params["final_score_note"] = str(payload.get("final_score_note") or "").strip()
+
     task_id = conn.execute(
         text(
             "INSERT INTO sup_tasks ("
@@ -3757,14 +3795,14 @@ def create_or_update_task_record(
             " dept_id, dept_admin, dept_head, lead_leader,"
             " issue_leader, issue_leaders, lead_eq_issue, principal, executor,"
             " accept_criteria, feedback_freq, deadline, progress, status,"
-            " stage, included, remark, created_by, created_at"
+            f" stage, included, remark, created_by, created_at{extra_t_cols}"
             ") VALUES ("
             " :cid, :seq, :seq_no, :code, :ad, :ti,"
             " :l1, :l2, :l3, :cls, :ex,"
             " :did, :da, :dh, :ll,"
             " :il, :ils, :lei, :prin, :exec,"
-            " '', :fq, :dl, '', '待承接',"
-            " 'pending_accept', :inc, :rm, :cb, :now"
+            " :ac, :fq, :dl, :prog, :st,"
+            f" :stg, :inc, :rm, :cb, :now{extra_t_vals}"
             ") RETURNING id"
         ),
         {
@@ -3788,12 +3826,17 @@ def create_or_update_task_record(
             "lei": lead_eq_issue,
             "prin": None,
             "exec": str(primary_resp.get("executor") or "").strip() or None,
+            "ac": primary_resp.get("standard") or top_accept_std or "",
             "fq": default_freq,
             "dl": deadline,
+            "prog": raw_imp_note if is_annual_direct else "",
+            "st": init_status,
+            "stg": init_stage,
             "inc": included,
             "rm": remark,
             "cb": actor,
             "now": created_now,
+            **extra_t_params,
         },
     ).scalar()
 
@@ -3801,14 +3844,19 @@ def create_or_update_task_record(
         for sp in spec_list:
             ex_clean = str(sp.get("executor") or "").strip() or None
             if kind == "coop":
-                init_line_status = "pending_ack" if ex_clean else "pending_assign"
+                # v2.5.0：全量取消配合部门线上流转，仅作只读信息留存
+                init_line_status = "readonly"
                 br_dl = ""
                 br_pn = ""
                 br_pp = None
-                br_rs = "推进中"
+                br_rs = ""
                 br_cd = None
             else:
-                init_line_status = "pending_plan" if ex_clean else "pending_assign"
+                init_line_status = (
+                    "active"
+                    if is_annual_direct
+                    else ("pending_plan" if ex_clean else "pending_assign")
+                )
                 br_dl = sp.get("deadline") or deadline or ""
                 br_pn = raw_imp_note
                 br_pp = imp_pct
@@ -4806,16 +4854,25 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
         if not cat_fields.get("standard", True):
             standard = ""
 
-        ms_plan_sql = (
-            ", milestones = :ms_json"
-            if (has_milestones_key and "milestones" in td_cols_plan)
-            else ""
-        )
-        ms_plan_params = (
-            {"ms_json": json.dumps(plan_milestones, ensure_ascii=False)}
-            if ms_plan_sql
-            else {}
-        )
+        if not has_milestones_key and standard and "milestones" in td_cols_plan:
+            auto_plan_ms = extract_substandard_milestones(
+                standard,
+                deadline=deadline or str(line.get("deadline") or task.get("deadline") or ""),
+                existing=parse_milestones_col(line.get("milestones")),
+            )
+            ms_plan_sql = ", milestones = :ms_json"
+            ms_plan_params = {"ms_json": json.dumps(auto_plan_ms, ensure_ascii=False)}
+        else:
+            ms_plan_sql = (
+                ", milestones = :ms_json"
+                if (has_milestones_key and "milestones" in td_cols_plan)
+                else ""
+            )
+            ms_plan_params = (
+                {"ms_json": json.dumps(plan_milestones, ensure_ascii=False)}
+                if ms_plan_sql
+                else {}
+            )
 
         if is_draft:
             eff_dl = deadline if "deadline" in body else (line["deadline"] or "")
@@ -5116,12 +5173,17 @@ def sup_link_candidates(task_id: int, request: Request):
         ).mappings().first()
         if not cur:
             return JSONResponse({"error": "任务不存在"}, status_code=404)
+        sd_cand = (
+            " AND COALESCE(t.soft_deleted, FALSE) = FALSE"
+            if "soft_deleted" in {c["name"] for c in sa.inspect(conn).get_columns("sup_tasks")}
+            else ""
+        )
         rows = conn.execute(
             text(
                 "SELECT t.*, c.name AS category_name"
                 " FROM sup_tasks t"
                 " JOIN sup_categories c ON c.id = t.category_id"
-                " WHERE t.id != :tid ORDER BY t.id DESC LIMIT 200"
+                f" WHERE t.id != :tid{sd_cand} ORDER BY t.id DESC LIMIT 200"
             ),
             {"tid": task_id},
         ).mappings().all()
@@ -5599,23 +5661,8 @@ def _sync_task_branches_on_edit(
             else:
                 new_exec = raw_ex
             if kind == "coop":
-                new_ls = cur["line_status"]
-                if task["stage"] == "archived":
-                    new_ls = "archived"
-                elif new_ls == "returned_inspector" and not preserve_roles_when_omitted:
-                    new_ls = "pending_ack" if new_exec else "pending_assign"
-                    if has_events_tbl:
-                        conn.execute(
-                            text(
-                                "UPDATE sup_branch_events SET resolved_at = :now"
-                                " WHERE task_id = :t AND from_dept_id = :d AND resolved_at IS NULL"
-                            ),
-                            {"now": _now_iso(), "t": task["id"], "d": did},
-                        )
-                elif not new_exec:
-                    new_ls = "pending_assign"
-                elif new_exec != (cur.get("executor") or "") or new_ls in ("pending_assign", "pending_plan", "rejected", "branch_approved"):
-                    new_ls = "pending_ack"
+                # v2.5.0：配合支线仅保留只读信息，不触发指派/知晓流转
+                new_ls = "archived" if task["stage"] == "archived" else "readonly"
                 conn.execute(
                     text(
                         "UPDATE sup_task_depts SET"
@@ -5628,8 +5675,6 @@ def _sync_task_branches_on_edit(
                         " executor = :ex,"
                         " standard = '', accept_criteria = '',"
                         " deadline = '',"
-                        " acked_at = CASE WHEN :reset_ack = 1 THEN NULL ELSE acked_at END,"
-                        " acked_by = CASE WHEN :reset_ack = 1 THEN NULL ELSE acked_by END,"
                         " line_status = :ls"
                         " WHERE id = :id"
                     ),
@@ -5637,7 +5682,6 @@ def _sync_task_branches_on_edit(
                         "da": eff_da,
                         "dh": eff_dh,
                         "ex": new_exec,
-                        "reset_ack": 1 if new_ls in ("pending_assign", "pending_ack") else 0,
                         "ls": new_ls,
                         "id": cur["id"],
                     },
@@ -5707,7 +5751,7 @@ def _sync_task_branches_on_edit(
                 )
         else:
             if kind == "coop":
-                init_ls = "pending_ack" if sp.get("executor") else "pending_assign"
+                init_ls = "readonly"
                 conn.execute(
                     text(
                         "INSERT INTO sup_task_depts ("
@@ -6423,7 +6467,6 @@ async def sup_directive_create(task_id: int, request: Request):
     if not txt:
         return JSONResponse({"error": "最新要求内容不能为空"}, status_code=400)
 
-    is_insp = _is_inspector(actor)
     with engine.begin() as conn:
         task = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
@@ -6439,12 +6482,10 @@ async def sup_directive_create(task_id: int, request: Request):
             role = "issue_leader"
         elif any(actor in line_leaders(l) for l in lines):
             role = "lead_leader"
-        elif is_insp:
-            role = "inspector"
 
         if not role:
             return JSONResponse(
-                {"error": "仅任务下达领导、本任务牵头领导或督办专责可下达最新要求"},
+                {"error": "仅任务下达领导或本任务牵头领导可下达最新要求"},
                 status_code=403,
             )
 
@@ -7762,8 +7803,17 @@ def _my_todos(name: str) -> list[dict]:
             r.id: r.name
             for r in conn.execute(text("SELECT id, name FROM departments")).all()
         }
+        cat_info_map = {
+            int(c.id): {"code": str(c.code or ""), "name": str(c.name or "")}
+            for c in conn.execute(text("SELECT id, code, name FROM sup_categories")).all()
+        }
+        sd_clause = (
+            " AND COALESCE(t.soft_deleted, FALSE) = FALSE"
+            if "soft_deleted" in {c["name"] for c in sa.inspect(conn).get_columns("sup_tasks")}
+            else ""
+        )
 
-        # 1. 1.2 主办派单指派/确认完成标准 + 配合支线指派/已知晓 + 错派退回重派
+        # 1. 1.2 主办派单指派/确认完成标准 + 错派退回重派（v2.5.0 全量取消配合部门线上流转）
         is_insp_me = _is_inspector(name)
         has_ev_tbl = sa.inspect(conn).has_table("sup_branch_events")
         pending_lines = conn.execute(
@@ -7773,11 +7823,10 @@ def _my_todos(name: str) -> list[dict]:
                 " t.seq_no AS task_seq_no, t.seq AS task_seq"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
-                " WHERE t.stage != 'archived'"
-                " AND ("
-                "   (d.kind = 'resp' AND t.stage = 'pending_accept' AND d.line_status IN ('pending_assign', 'pending_plan', 'rejected', 'returned_inspector'))"
-                "   OR (d.kind = 'coop' AND d.line_status IN ('pending_assign', 'pending_ack', 'returned_inspector'))"
-                " )"
+                f" WHERE t.stage != 'archived'{sd_clause}"
+                " AND d.kind = 'resp'"
+                " AND t.stage = 'pending_accept'"
+                " AND d.line_status IN ('pending_assign', 'pending_plan', 'rejected', 'returned_inspector')"
                 " ORDER BY d.id DESC"
             )
         ).mappings().all()
@@ -7902,7 +7951,8 @@ def _my_todos(name: str) -> list[dict]:
                 " FROM sup_reports r"
                 " JOIN sup_tasks t ON t.id = r.task_id"
                 " JOIN sup_task_depts d ON d.task_id = r.task_id AND d.dept_id = r.dept_id"
-                " WHERE r.status = 'open' AND t.stage = 'active' AND d.kind = 'resp' AND d.line_status = 'active'"
+                f" WHERE r.status = 'open' AND t.stage = 'active'{sd_clause}"
+                " AND d.kind = 'resp' AND d.line_status = 'active'"
                 " ORDER BY r.id ASC"
             )
         ).mappings().all()
@@ -8001,7 +8051,8 @@ def _my_todos(name: str) -> list[dict]:
                 }
             )
 
-        # 补充检测：若某 active 支线在当前自然周期（周/月/季）内尚无 open/flow/已交记录，即时纳入执行人「待我办理」（填后即消，下周期首日再推）
+        # 补充检测：常规周期任务（非年度目标 NDMB）在当前自然周期内尚无记录时推入「待我办理」；
+        # 年度目标任务（NDMB）默认按季不强催，由专责按需勾选「发起填报」生成 open 单触发待办。
         today_d = today_cn()
         my_active_lines = conn.execute(
             text(
@@ -8011,7 +8062,7 @@ def _my_todos(name: str) -> list[dict]:
                 " t.seq_no AS task_seq_no, t.seq AS task_seq"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
-                " WHERE t.stage = 'active' AND d.kind = 'resp' AND d.line_status = 'active'"
+                f" WHERE t.stage = 'active'{sd_clause} AND d.kind = 'resp' AND d.line_status = 'active'"
                 " AND NOT EXISTS ("
                 "   SELECT 1 FROM sup_steps s"
                 "   WHERE s.task_id = t.id AND s.stage = 'completion'"
@@ -8021,6 +8072,9 @@ def _my_todos(name: str) -> list[dict]:
             )
         ).mappings().all()
         for al in my_active_lines:
+            c_meta = cat_info_map.get(int(al["category_id"] or 0)) or {}
+            if c_meta.get("code") == "NDMB":
+                continue
             key = (al["task_id"], al["dept_id"])
             if key in grouped_open:
                 continue
@@ -8079,17 +8133,17 @@ def _my_todos(name: str) -> list[dict]:
                 }
             )
 
-        # 3. 各阶段轮到本人审批的节点
+        # 3. 各阶段轮到本人审批的节点（排除已归档与已软删除任务）
         active_steps = conn.execute(
             text(
                 "SELECT s.*, t.code, t.title, t.category_id,"
                 " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
                 " t.seq_no AS task_seq_no, t.seq AS task_seq,"
-                " d.kind AS branch_kind"
+                " d.kind AS branch_kind, d.progress_pct, d.progress_note"
                 " FROM sup_steps s"
                 " JOIN sup_tasks t ON t.id = s.task_id"
                 " LEFT JOIN sup_task_depts d ON d.task_id = s.task_id AND d.dept_id = s.dept_id"
-                " WHERE s.approver = :u AND s.status = 'active' AND s.kind = 'approve'"
+                f" WHERE s.approver = :u AND s.status = 'active' AND s.kind = 'approve' AND t.stage != 'archived'{sd_clause}"
                 " ORDER BY s.id DESC"
             ),
             {"u": name},
@@ -8138,49 +8192,11 @@ def _my_todos(name: str) -> list[dict]:
                     "dept_id": s["dept_id"],
                     "dept_name": dept_names.get(s["dept_id"], "") if s["dept_id"] else "全单汇总",
                     "branch_kind": s["branch_kind"] if s["dept_id"] else None,
+                    "progress_pct": s.get("progress_pct"),
+                    "progress_note": str(s.get("progress_note") or ""),
                     "score_required": bool(s["stage"] == "completion" and not has_later),
                 }
             )
-
-        # 3b. 牵头领导提交的阶段专报待任务下达领导审阅
-        if sa.inspect(conn).has_table("sup_leader_reports"):
-            pend_lrs = conn.execute(
-                text(
-                    "SELECT lr.*, t.code, t.title, t.category_id,"
-                    " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
-                    " t.seq_no AS task_seq_no, t.seq AS task_seq"
-                    " FROM sup_leader_reports lr"
-                    " JOIN sup_tasks t ON t.id = lr.task_id"
-                    " WHERE lr.status = 'pending' AND t.stage != 'archived'"
-                    " ORDER BY lr.id DESC"
-                )
-            ).mappings().all()
-            for lr in pend_lrs:
-                targets = _jload_list(lr.get("target_leaders"))
-                if name not in targets:
-                    continue
-                lr_disp = format_display_code(
-                    {
-                        "id": lr["task_id"],
-                        "seq_no": lr["task_seq_no"] or lr["task_seq"],
-                        "assign_date": lr["task_assign_date"],
-                        "created_at": lr["task_created_at"],
-                    }
-                )
-                todos.append(
-                    {
-                        "kind": "leader_report_review",
-                        "leader_report_id": lr["id"],
-                        "task_id": lr["task_id"],
-                        "code": lr["code"],
-                        "display_code": lr_disp,
-                        "title": lr["title"],
-                        "category_id": lr["category_id"],
-                        "author": lr["author"],
-                        "summary": lr["summary"] or "",
-                        "created_at": str(lr["created_at"] or ""),
-                    }
-                )
 
         # 4. 领导最新要求双推待知晓
         unacked_dirs = conn.execute(
@@ -8192,7 +8208,7 @@ def _my_todos(name: str) -> list[dict]:
                 " FROM sup_directive_targets dt"
                 " JOIN sup_directives d ON d.id = dt.directive_id"
                 " JOIN sup_tasks t ON t.id = d.task_id"
-                " WHERE dt.username = :u AND dt.acked_at IS NULL"
+                f" WHERE dt.username = :u AND dt.acked_at IS NULL{sd_clause}"
                 " ORDER BY d.id DESC"
             ),
             {"u": name},
@@ -8239,7 +8255,7 @@ def _my_todos(name: str) -> list[dict]:
                     " t.seq_no AS task_seq_no, t.seq AS task_seq"
                     " FROM sup_task_notices n"
                     " JOIN sup_tasks t ON t.id = n.task_id"
-                    " WHERE n.target_username = :u AND n.acked_at IS NULL"
+                    f" WHERE n.target_username = :u AND n.acked_at IS NULL{sd_clause}"
                     " ORDER BY n.id DESC"
                 ),
                 {"u": name},
@@ -8279,144 +8295,19 @@ def _my_todos(name: str) -> list[dict]:
                     }
                 )
 
-        # 5. 周月报催办提醒
-        has_mr_pt = (
-            sa.inspect(conn).has_table("sup_mreport_issues")
-            and "period_type"
-            in {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
+        # v2.5.0：月报彻底取消审批/主任签发/催办/素材征集待办；统一补齐类别元数据与可批量处理标记（供三层树抽屉使用）
+        batch_ok_kinds = frozenset(
+            {"accept_approve", "report_approve", "change_approve", "assess_approve", "directive", "return_notice"}
         )
-        mr_pt_sel = ", i.period_type" if has_mr_pt else ""
-        urged = conn.execute(
-            text(
-                f"SELECT m.id, i.month{mr_pt_sel}, m.status, m.dept_id, d.name AS dept_name"
-                " FROM sup_mreports m"
-                " JOIN sup_mreport_issues i ON i.id = m.issue_id"
-                " JOIN departments d ON d.id = m.dept_id"
-                " JOIN dept_roles r ON r.dept_id = m.dept_id"
-                " AND r.role IN ('head', 'admin') AND r.username = :u"
-                " WHERE m.urged_at IS NOT NULL AND m.status IN ('draft', 'editing', 'rejected')"
-                " ORDER BY m.id DESC"
-            ),
-            {"u": name},
-        ).mappings().all()
-        for m in urged:
-            p_key = str(m["month"] or "")
-            p_type = str(m.get("period_type") or ("weekly" if "-W" in p_key else "monthly"))
-            todos.append(
-                {
-                    "kind": "mr_urge",
-                    "task_id": None,
-                    "mreport_id": m["id"],
-                    "report_id": m["id"],
-                    "month": p_key,
-                    "period": p_key,
-                    "period_type": p_type,
-                    "dept_id": m["dept_id"],
-                    "dept_name": m["dept_name"],
-                    "branch_kind": None,
-                }
-            )
-
-        # 5b. P0-3 周月报待部门主任签发
-        insp_todo = sa.inspect(conn)
-        if (
-            insp_todo.has_table("sup_mreports")
-            and insp_todo.has_table("sup_mreport_issues")
-            and insp_todo.has_table("dept_roles")
-        ):
-            signoff_rows = conn.execute(
-                text(
-                    f"SELECT m.id, i.month{mr_pt_sel}, m.status, m.dept_id, d.name AS dept_name"
-                    " FROM sup_mreports m"
-                    " JOIN sup_mreport_issues i ON i.id = m.issue_id"
-                    " JOIN departments d ON d.id = m.dept_id"
-                    " JOIN dept_roles r ON r.dept_id = m.dept_id"
-                    " AND r.role = 'head' AND r.username = :u"
-                    " WHERE m.status = 'pending_head'"
-                    " ORDER BY m.id DESC"
-                ),
-                {"u": name},
-            ).mappings().all()
-            for smr in signoff_rows:
-                p_key = str(smr["month"] or "")
-                p_type = str(
-                    smr.get("period_type") or ("weekly" if "-W" in p_key.upper() else "monthly")
-                )
-                p_lbl = _format_todo_period_label(p_type, p_key)
-                todos.append(
-                    {
-                        "kind": "mreport_signoff",
-                        "task_id": None,
-                        "mreport_id": smr["id"],
-                        "report_id": smr["id"],
-                        "dept_id": smr["dept_id"],
-                        "dept_name": smr["dept_name"],
-                        "month": p_key,
-                        "period": p_key,
-                        "period_type": p_type,
-                        "title": f"{smr['dept_name']} {p_lbl}汇报待您审签上报",
-                        "branch_kind": None,
-                    }
-                )
-
-        # 5c. P0-4 部门内周月报向经办人一键征集素材
-        if insp_todo.has_table("sup_mreport_inputs"):
-            has_mr_join = insp_todo.has_table("sup_mreports") and insp_todo.has_table("sup_mreport_issues")
-            if has_mr_join:
-                inp_rows = conn.execute(
-                    text(
-                        f"SELECT inp.*, i.month{mr_pt_sel}, d.name AS dept_name"
-                        " FROM sup_mreport_inputs inp"
-                        " LEFT JOIN sup_mreport_issues i ON i.id = inp.issue_id"
-                        " LEFT JOIN departments d ON d.id = inp.dept_id"
-                        " WHERE inp.assignee = :u AND inp.status = 'pending'"
-                        " ORDER BY inp.id DESC"
-                    ),
-                    {"u": name},
-                ).mappings().all()
-            else:
-                inp_rows = conn.execute(
-                    text(
-                        "SELECT inp.*, '' AS month, d.name AS dept_name"
-                        " FROM sup_mreport_inputs inp"
-                        " LEFT JOIN departments d ON d.id = inp.dept_id"
-                        " WHERE inp.assignee = :u AND inp.status = 'pending'"
-                        " ORDER BY inp.id DESC"
-                    ),
-                    {"u": name},
-                ).mappings().all()
-            for inp in inp_rows:
-                p_key = str(inp.get("month") or "")
-                p_type = str(
-                    inp.get("period_type") or ("weekly" if "-W" in p_key.upper() else "monthly")
-                )
-                dnm = str(inp.get("dept_name") or dept_names.get(inp["dept_id"], ""))
-                todos.append(
-                    {
-                        "kind": "mreport_input",
-                        "task_id": None,
-                        "input_id": inp["id"],
-                        "mreport_id": inp["mreport_id"],
-                        "report_id": inp["mreport_id"],
-                        "dept_id": inp["dept_id"],
-                        "dept_name": dnm,
-                        "month": p_key,
-                        "period": p_key,
-                        "period_type": p_type,
-                        "title": f"{dnm} 征集本期周月报进展与下期计划素材".strip(),
-                        "task_updates": _jload_list(inp.get("task_updates")),
-                        "next_plan_note": str(inp.get("next_plan_note") or ""),
-                        "requested_by": str(inp.get("requested_by") or ""),
-                        "requested_at": str(inp.get("requested_at") or ""),
-                        "branch_kind": None,
-                    }
-                )
-
         for td in todos:
+            c_info = cat_info_map.get(int(td.get("category_id") or 0)) or {}
+            td.setdefault("category_code", c_info.get("code") or "")
+            td.setdefault("category_name", c_info.get("name") or "未分类")
+            td["batch_handleable"] = bool(
+                td.get("kind") in batch_ok_kinds and not td.get("score_required")
+            )
             if "branch_label" not in td:
-                if td.get("branch_kind") == "coop":
-                    td["branch_label"] = "配合"
-                elif td.get("branch_kind") == "resp":
+                if td.get("branch_kind") == "resp":
                     td["branch_label"] = "主办"
                 else:
                     td["branch_label"] = "通用"
@@ -8495,10 +8386,13 @@ def _extract_structured_sheet_candidates(
 
         idx_code = _col("任务编号")
         idx_cat = _col("任务类别")
-        idx_decomp = _col("重点工作任务分解")
-        idx_req = _col("工作要求")
-        idx_task_name = _col("任务名称")
-        idx_sub_metric = _col("分项指标")
+        idx_item_seq = _col("任务序号")
+        idx_decomp = _col("重点工作任务分解（完成标准）", "重点工作任务分解", "完成标准")
+        idx_req = _col("工作要求（任务名称）", "工作要求")
+        idx_task_name = _col("任务名称（一级分类）", "任务名称")
+        idx_sub_metric = _col("分项指标（二级分类）", "分项指标")
+        idx_exec = _col("执行人", "经办人", "具体执行人")
+        idx_freq = _col("反馈频率", "汇报频率")
 
         idx_primary_title = _col("任务内容", "工作事项", "重点任务", "督办事项", "落地举措", "具体事项")
         if idx_primary_title < 0:
@@ -8623,22 +8517,30 @@ def _extract_structured_sheet_candidates(
             def _val(idx: int, _row=row) -> str:
                 return str(_row[idx] if 0 <= idx < len(_row) and _row[idx] is not None else "").strip()
 
-            if idx_decomp >= 0 and idx_req >= 0:
-                title = _val(idx_decomp) or _val(idx_req)
+            if idx_req >= 0 and idx_decomp >= 0:
+                # 标准 14 列映射：「工作要求（任务名称）」-> title，「重点工作任务分解（完成标准）」-> standard
+                title = _val(idx_req) or _val(idx_decomp)
+                std_cell = _val(idx_decomp)
             elif idx_primary_title >= 0:
                 title = _val(idx_primary_title)
+                std_cell = _val(idx_decomp) if idx_decomp >= 0 else ""
             elif idx_decomp >= 0:
                 title = _val(idx_decomp)
+                std_cell = ""
             elif idx_req >= 0:
                 title = _val(idx_req)
+                std_cell = ""
             elif idx_work_task >= 0:
                 title = _val(idx_work_task)
+                std_cell = ""
             else:
                 title = _val(idx_task_name)
+                std_cell = ""
             if not title:
                 continue
             code_val = _val(idx_code)
             cat_name_val = _val(idx_cat)
+            item_seq_val = _val(idx_item_seq) if idx_item_seq >= 0 else ""
 
             raw_resp_cell = _val(idx_resp)
             resp_ids, bad_resp = resolve_dept_names([raw_resp_cell] if raw_resp_cell else [], org_depts)
@@ -8648,6 +8550,8 @@ def _extract_structured_sheet_candidates(
 
             issue_leaders = _resolve_sheet_users(_val(idx_issue), user_lookup) if idx_issue >= 0 else []
             lead_leaders = _resolve_sheet_users(_val(idx_lead), user_lookup) if idx_lead >= 0 else []
+            exec_users = _resolve_sheet_users(_val(idx_exec), user_lookup) if idx_exec >= 0 else []
+            paired_branch_leaders, pair_warn = pair_leaders_with_depts(lead_leaders, resp_ids)
             if not lead_leaders and resp_ids and idx_lead < 0:
                 dept_ldr_map = {
                     d["id"]: d.get("roles", {}).get("leader")
@@ -8659,8 +8563,28 @@ def _extract_structured_sheet_candidates(
                     if ldr and ldr not in lead_leaders:
                         lead_leaders.append(ldr)
 
-            ad_raw = _val(idx_assign)[:10]
-            dl_raw = _val(idx_dl)[:10]
+            ad_norm = normalize_flex_date(_val(idx_assign), default_today=True)
+            dl_norm = normalize_flex_date(_val(idx_dl), default_today=False)
+            raw_fq_cell = _val(idx_freq) if idx_freq >= 0 else ""
+            freq_map = {"按周": "weekly", "周": "weekly", "weekly": "weekly", "按月": "monthly", "月": "monthly", "monthly": "monthly", "按季": "quarterly", "季": "quarterly", "按季度": "quarterly", "quarterly": "quarterly"}
+            cand_freq = freq_map.get(raw_fq_cell.lower(), freq_map.get(raw_fq_cell, ""))
+            branch_cfgs_sheet: dict[str, dict] = {}
+            for di, r_did in enumerate(resp_ids):
+                bc_item: dict = {}
+                if std_cell:
+                    bc_item["standard"] = std_cell
+                if dl_norm:
+                    bc_item["deadline"] = dl_norm
+                if cand_freq:
+                    bc_item["freq"] = cand_freq
+                if r_did in paired_branch_leaders:
+                    bc_item["lead_leaders"] = paired_branch_leaders[r_did]
+                if exec_users:
+                    ex_pick = exec_users[di] if di < len(exec_users) else (exec_users[0] if len(exec_users) == 1 else "")
+                    if ex_pick:
+                        bc_item["executor"] = ex_pick
+                if bc_item:
+                    branch_cfgs_sheet[str(r_did)] = bc_item
             inc_raw = _val(idx_inc)
             included = False if inc_raw in ("否", "0", "false", "False", "未纳入") else True
 
@@ -8710,7 +8634,10 @@ def _extract_structured_sheet_candidates(
                 {
                     "code": code_val,
                     "category_name": cat_name_val,
+                    "item_seq": item_seq_val,
                     "title": title,
+                    "standard": std_cell,
+                    "accept_criteria": std_cell,
                     "l1_name": l1_v,
                     "l2_name": l2_v,
                     "l3_name": l3_v,
@@ -8719,14 +8646,20 @@ def _extract_structured_sheet_candidates(
                     "l3_cat": l3_v,
                     "issue_leaders": issue_leaders,
                     "lead_leaders": lead_leaders,
+                    "branch_leaders": {str(k): v for k, v in paired_branch_leaders.items()},
+                    "branch_configs": branch_cfgs_sheet,
+                    "leader_pair_warning": pair_warn or "",
+                    "executor": exec_users[0] if exec_users else "",
+                    "executors": exec_users,
+                    "feedback_freq": cand_freq,
                     "resp_dept_ids": resp_ids,
                     "coop_dept_ids": clean_coop_ids,
                     "dept_names": [id_to_name[d] for d in resp_ids if d in id_to_name],
                     "assist_names": [id_to_name[d] for d in clean_coop_ids if d in id_to_name],
                     "unresolved_resp_depts": bad_resp,
                     "unresolved_coop_depts": bad_coop,
-                    "assign_date": ad_raw if _safe_date(ad_raw) else "",
-                    "deadline": dl_raw if _safe_date(dl_raw) else "",
+                    "assign_date": ad_norm,
+                    "deadline": dl_norm,
                     "progress_note": prog_note,
                     "report_status": rep_status,
                     "progress_pct": pct_val,
@@ -8861,6 +8794,14 @@ async def sup_import_create(request: Request):
                     if isinstance(cf_item, dict) and cf_item.get("key") and not any(x.get("key") == cf_item["key"] for x in all_cf):
                         all_cf.append(cf_item)
         auto_cands = _extract_structured_sheet_candidates(sheets, org["departments"], all_cf)
+        sheet_default_fq = (
+            "quarterly"
+            if is_annual_direct_active_category(cat)
+            else str((cat or {}).get("config", {}).get("default_freq") or "weekly")
+        )
+        for ac in auto_cands:
+            if not ac.get("feedback_freq"):
+                ac["feedback_freq"] = sheet_default_fq
 
     init_status = "candidates" if auto_cands else "pending"
     raw_xlsx_b64 = (
@@ -9137,6 +9078,10 @@ async def sup_import_confirm(import_id: int, request: Request):
                 cand_extra["_import_id"] = int(import_id)
             payload = {
                 "title": cand.get("title"),
+                "item_seq": cand.get("item_seq") or "",
+                "accept_criteria": cand.get("accept_criteria") or cand.get("standard") or "",
+                "feedback_freq": cand.get("feedback_freq") or cand.get("freq") or "",
+                "executor": cand.get("executor") or "",
                 "l1_name": cand.get("l1_name") or cand.get("l1_cat") or "",
                 "l2_name": cand.get("l2_name") or cand.get("l2_cat") or "",
                 "l3_name": cand.get("l3_name") or cand.get("l3_cat") or "",

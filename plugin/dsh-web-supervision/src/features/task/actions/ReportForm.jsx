@@ -1,13 +1,11 @@
-// 常态随时推进填报表单：形象进度每 5% 步进点选、支持「已线下汇报领导」免空话检测与「本周/本月/本季无进展」免推免审
-import React, { useState } from 'react';
+// 常态随时推进填报表单（v2.5.0：隐藏里程碑手动勾选 + 取消静默同步等价开关 + 表单内「+ 关联任务」与右侧「关联任务填报参考」一键引用）
+import React, { useMemo, useState } from 'react';
 import {
     Button,
-    CheckControl,
     CollapseBox,
     Combobox,
     Field,
     FileDropzone,
-    HelpTip,
     InlineNotice,
     PolishDiffView,
     Switch,
@@ -17,8 +15,9 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { REPORT_STATUS_OPTIONS, todayIsoCn } from '../../../lib/status.js';
-import { readFilesAsAttachments } from '../../../lib/helpers.js';
+import { displayCode, LINK_RELATION_LABELS, readFilesAsAttachments } from '../../../lib/helpers.js';
 import { DateInputCn } from '../../../shared/ChineseDateInputs.jsx';
+import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
 const PCT_STEP5_OPTIONS = Array.from({ length: 21 }, (_, idx) => {
     const val = String(idx * 5);
@@ -39,42 +38,20 @@ const NO_PROGRESS_BY_FREQ = {
     quarterly: '本季无进展',
 };
 
-function parseReportMilestones(raw) {
-    let list = raw;
-    if (typeof list === 'string') {
-        try {
-            list = JSON.parse(list);
-        } catch {
-            list = [];
-        }
-    }
-    if (!Array.isArray(list)) return [];
-    return list
-        .filter((m) => m && String(m.title || '').trim())
-        .map((m, idx) => ({
-            id: m.id || `m${idx + 1}`,
-            title: String(m.title || '').trim(),
-            due_date: String(m.due_date || ''),
-            done: Boolean(m.done),
-            done_at: String(m.done_at || ''),
-        }));
-}
-
 export function ReportForm({
     taskId,
     action,
     branchLine = null,
     catFields,
     linkedTasks = [],
+    linkedReferences = [],
     priorReport = null,
     onDone,
+    onReloadDetail,
     onDirtyChange,
 }) {
     const toast = useToast();
-    const today = todayIsoCn();
     const showPct = catFields?.progress_pct !== false;
-    const equalLinkedTasks = (linkedTasks || []).filter((l) => (l.relation || 'equal') === 'equal');
-    const firstLinkedWithNote = (linkedTasks || []).find((l) => l.latest?.progress_note);
     const noProgressLabel = NO_PROGRESS_BY_FREQ[action.freq] || '本周无进展';
     const isDraftRestored = Boolean(
         action.draft_restored || branchLine?.draft_restored || branchLine?.saved_draft,
@@ -104,15 +81,11 @@ export function ReportForm({
     const [delayNote, setDelayNote] = useState(action.prefill_delay_note || '');
     const [offlineReported, setOfflineReported] = useState(false);
     const [attachments, setAttachments] = useState([]);
-    const [syncLinked, setSyncLinked] = useState(false);
-    const [milestones, setMilestones] = useState(() => {
-        const fromAct = parseReportMilestones(action.milestones);
-        return fromAct.length > 0 ? fromAct : parseReportMilestones(branchLine?.milestones);
-    });
     const [fuseTriggered, setFuseTriggered] = useState(false);
     const [noProgressReason, setNoProgressReason] = useState('');
     const showFuseReason = initialFuseActive || fuseTriggered;
 
+    const [simOpen, setSimOpen] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiDiff, setAiDiff] = useState(null);
     const [submitBusy, setSubmitBusy] = useState(false);
@@ -122,10 +95,74 @@ export function ReportForm({
         if (onDirtyChange) onDirtyChange(true);
     };
 
+    // 整理右侧「关联任务填报参考」卡片（覆盖包含 / 等于关联任务）
+    const referenceItems = useMemo(() => {
+        const seen = new Set();
+        const out = [];
+        const pushItem = (raw) => {
+            if (!raw) return;
+            const key = String(raw.code || raw.task_id || '');
+            if (!key || seen.has(key)) return;
+            const rel = raw.relation || 'equal';
+            if (rel !== 'equal' && rel !== 'contains') return;
+            seen.add(key);
+            const latestNote = String(raw.progress_note || raw.latest?.progress_note || '').trim();
+            const latestPct = raw.progress_pct ?? raw.latest?.progress_pct ?? null;
+            const latestStatus = raw.report_status || raw.latest?.report_status || raw.status || '';
+            out.push({
+                key,
+                code: raw.code || '',
+                display_code: displayCode(raw),
+                title: raw.title || '',
+                relation: rel,
+                relation_label: raw.relation_label || LINK_RELATION_LABELS[rel] || '关联',
+                progress_note: latestNote,
+                progress_pct: latestPct,
+                report_status: latestStatus,
+            });
+        };
+        for (const r of linkedReferences || []) pushItem(r);
+        for (const l of linkedTasks || []) pushItem(l);
+        return out;
+    }, [linkedReferences, linkedTasks]);
+
     const submitEndpoint =
         action.report_id != null
             ? `/reports/${action.report_id}/submit`
             : `/tasks/${taskId}/branches/${action.dept_id}/report`;
+
+    const handleBindLink = async (code, itemObj, relation = 'equal') => {
+        try {
+            await supApi(`/tasks/${taskId}/links`, {
+                method: 'POST',
+                body: { other_code: code, relation, reason: '填报关联' },
+            });
+            const relTxt = LINK_RELATION_LABELS[relation] || '等于';
+            toast?.(`已关联 ${displayCode(itemObj) || code}（${relTxt}），可从右侧直接引用进展`);
+            setSimOpen(false);
+            if (onReloadDetail) await onReloadDetail();
+        } catch (err) {
+            toast?.(err.message || '绑定关联任务失败', 'danger');
+        }
+    };
+
+    const handleCiteReference = (ref) => {
+        if (!ref?.progress_note) {
+            toast?.('该关联任务暂无最新填报进展可引用', 'danger');
+            return;
+        }
+        setProgressNote((prev) => {
+            const trimmed = String(prev || '').trim();
+            if (!trimmed) return ref.progress_note;
+            if (trimmed.includes(ref.progress_note)) return prev;
+            return `${trimmed}\n${ref.progress_note}`;
+        });
+        if (showPct && ref.progress_pct != null && !progressPct) {
+            setProgressPct(snapPctToStep5(ref.progress_pct));
+        }
+        markDirty();
+        toast?.(`已将「${ref.title || ref.display_code}」最新进展填入编辑框`);
+    };
 
     const handleAiPolish = async () => {
         setAiBusy(true);
@@ -181,34 +218,6 @@ export function ReportForm({
         }
     };
 
-    const toggleMilestoneDone = (idx, nextDone) => {
-        setMilestones((prev) =>
-            prev.map((m, i) =>
-                i === idx
-                    ? {
-                          ...m,
-                          done: Boolean(nextDone),
-                          done_at: nextDone ? m.done_at || today : '',
-                      }
-                    : m,
-            ),
-        );
-        markDirty();
-    };
-
-    const buildMilestoneUpdatesPayload = () =>
-        milestones.length > 0
-            ? {
-                  milestone_updates: milestones.map((m, idx) => ({
-                      id: m.id || `m${idx + 1}`,
-                      title: m.title,
-                      due_date: m.due_date || '',
-                      done: Boolean(m.done),
-                  })),
-                  milestones,
-              }
-            : {};
-
     const handleNoProgressSubmit = async () => {
         const effReason = (noProgressReason.trim() || progressNote.trim());
         if (showFuseReason && effReason.length < 5) {
@@ -225,18 +234,14 @@ export function ReportForm({
                     progress_note: effReason || noProgressLabel,
                     ...(effReason ? { no_progress_reason: effReason } : {}),
                     attachments,
-                    sync_linked: syncLinked,
-                    ...buildMilestoneUpdatesPayload(),
+                    sync_linked: false,
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
             toast?.(`已登记「${noProgressLabel}」（免审批直接完成本期）`);
             await onDone();
         } catch (err) {
-            if (
-                err?.code === 'NO_PROGRESS_REASON_REQUIRED' ||
-                err?.status === 400
-            ) {
+            if (err?.code === 'NO_PROGRESS_REASON_REQUIRED' || err?.status === 400) {
                 setFuseTriggered(true);
             }
             toast?.(err.message || '登记无进展失败', 'danger');
@@ -277,14 +282,13 @@ export function ReportForm({
                     offline_reported: offlineReported,
                     no_progress: false,
                     attachments,
-                    sync_linked: syncLinked,
-                    ...buildMilestoneUpdatesPayload(),
+                    sync_linked: false,
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
             toast?.(
                 reportStatus === '已完成'
-                    ? '已提交结项申请进入签批'
+                    ? '已提交结项申请，审批通过后将直接销项归档'
                     : offlineReported
                       ? '已提交进展（已标明线下汇报领导，免空话检测）'
                       : '进展填报已提交审核',
@@ -296,6 +300,78 @@ export function ReportForm({
             setSubmitBusy(false);
         }
     };
+
+    const editorBody = (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+            <Field label="本期进展" required>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="link"
+                        onClick={() => setSimOpen(true)}
+                        data-testid="sup-report-add-link-btn"
+                    >
+                        + 关联任务
+                    </Button>
+                    {priorReport?.progress_note ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                                setProgressNote(priorReport.progress_note);
+                                if (REPORT_STATUS_OPTIONS.includes(priorReport.report_status)) {
+                                    setReportStatus(priorReport.report_status);
+                                }
+                                if (showPct && priorReport.progress_pct != null) {
+                                    setProgressPct(snapPctToStep5(priorReport.progress_pct));
+                                }
+                                if (priorReport.completed_date) {
+                                    setCompletedDate(priorReport.completed_date);
+                                } else if (priorReport.report_status === '已完成' && !completedDate) {
+                                    setCompletedDate(todayIsoCn());
+                                }
+                                markDirty();
+                            }}
+                            data-testid="sup-report-fill-prior"
+                        >
+                            带入上期
+                        </Button>
+                    ) : null}
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="penLine"
+                        busy={aiBusy}
+                        onClick={handleAiPolish}
+                        data-testid="sup-report-ai-btn"
+                    >
+                        智能润色
+                    </Button>
+                </div>
+                <Textarea
+                    rows={4}
+                    value={progressNote}
+                    onChange={(e) => {
+                        setProgressNote(e.target.value);
+                        markDirty();
+                    }}
+                    placeholder="填写本期关键进展、数据及成果…"
+                    data-testid="sup-report-note"
+                />
+            </Field>
+
+            {aiDiff ? (
+                <PolishDiffView
+                    originalText={aiDiff.originalText}
+                    suggestedText={aiDiff.suggestedText}
+                    title="智能润色对比"
+                    onAdopt={handleAdoptAi}
+                    onDiscard={() => setAiDiff(null)}
+                />
+            ) : null}
+        </div>
+    );
 
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -382,126 +458,49 @@ export function ReportForm({
                 </Field>
             </div>
 
-            <Field label="本期进展" required>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-                    {priorReport?.progress_note ? (
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                                setProgressNote(priorReport.progress_note);
-                                if (REPORT_STATUS_OPTIONS.includes(priorReport.report_status)) {
-                                    setReportStatus(priorReport.report_status);
-                                }
-                                if (showPct && priorReport.progress_pct != null) {
-                                    setProgressPct(snapPctToStep5(priorReport.progress_pct));
-                                }
-                                if (priorReport.completed_date) {
-                                    setCompletedDate(priorReport.completed_date);
-                                } else if (priorReport.report_status === '已完成' && !completedDate) {
-                                    setCompletedDate(todayIsoCn());
-                                }
-                                markDirty();
-                            }}
-                            data-testid="sup-report-fill-prior"
-                        >
-                            带入上期
-                        </Button>
-                    ) : null}
-                    {firstLinkedWithNote ? (
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                                const lt = firstLinkedWithNote.latest;
-                                setProgressNote(lt.progress_note);
-                                if (REPORT_STATUS_OPTIONS.includes(lt.report_status)) {
-                                    setReportStatus(lt.report_status);
-                                }
-                                if (showPct && lt.progress_pct != null) {
-                                    setProgressPct(snapPctToStep5(lt.progress_pct));
-                                }
-                                if (lt.completed_date) {
-                                    setCompletedDate(lt.completed_date);
-                                } else if (lt.report_status === '已完成' && !completedDate) {
-                                    setCompletedDate(todayIsoCn());
-                                }
-                                markDirty();
-                            }}
-                            data-testid="sup-report-fill-linked"
-                        >
-                            带入关联进展
-                        </Button>
-                    ) : null}
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        icon="penLine"
-                        busy={aiBusy}
-                        onClick={handleAiPolish}
-                        data-testid="sup-report-ai-btn"
-                    >
-                        智能润色
-                    </Button>
-                </div>
-                <Textarea
-                    rows={3}
-                    value={progressNote}
-                    onChange={(e) => {
-                        setProgressNote(e.target.value);
-                        markDirty();
-                    }}
-                    placeholder="填写本期关键进展、数据及成果…"
-                    data-testid="sup-report-note"
-                />
-            </Field>
-
-            {aiDiff ? (
-                <PolishDiffView
-                    originalText={aiDiff.originalText}
-                    suggestedText={aiDiff.suggestedText}
-                    title="智能润色对比"
-                    onAdopt={handleAdoptAi}
-                    onDiscard={() => setAiDiff(null)}
-                />
-            ) : null}
-
-            {milestones.length > 0 ? (
-                <div className="sup-milestone-list" data-testid="sup-report-milestones" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>阶段里程碑节点勾选</span>
-                        <span className="q-subtle">
-                            {`（已完成 ${milestones.filter((m) => m.done).length}/${milestones.length}）`}
-                        </span>
-                    </div>
-                    {milestones.map((ms, mIdx) => {
-                        const isOverdue = !ms.done && ms.due_date && ms.due_date < today;
-                        return (
-                            <div
-                                key={ms.id || mIdx}
-                                className="sup-milestone-row"
-                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
-                            >
-                                <CheckControl
-                                    checked={Boolean(ms.done)}
-                                    onChange={(val) => toggleMilestoneDone(mIdx, val)}
-                                    testId={`sup-report-ms-check-${ms.id || mIdx}`}
-                                >
-                                    {ms.title}
-                                </CheckControl>
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                    {ms.due_date ? <span className="q-subtle q-mono">{`时限 ${ms.due_date}`}</span> : null}
-                                    {isOverdue ? (
-                                        <Tag tone="warn">节点滞后</Tag>
-                                    ) : ms.done ? (
-                                        <Tag tone="ok">已达成</Tag>
+            {referenceItems.length > 0 ? (
+                <div className="sup-rep-split">
+                    {editorBody}
+                    <aside className="sup-rep-ref-panel" data-testid="sup-report-ref-panel">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                            <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
+                                {`关联任务填报参考（${referenceItems.length}）`}
+                            </span>
+                        </div>
+                        {referenceItems.map((ref) => (
+                            <div key={ref.key} className="sup-rep-ref-card" data-testid={`sup-report-ref-${ref.code || ref.key}`}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <Tag tone={ref.relation === 'equal' ? 'brand' : undefined}>{ref.relation_label}</Tag>
+                                    <span style={{ fontWeight: 500, fontSize: 'var(--q-fs-body-sm)' }}>{ref.title}</span>
+                                </div>
+                                <div className="q-cell-meta">
+                                    {ref.report_status ? <span className="sup-meta-seg">{ref.report_status}</span> : null}
+                                    {ref.progress_pct != null ? (
+                                        <span className="sup-meta-seg q-mono">{`${Math.round(ref.progress_pct)}%`}</span>
                                     ) : null}
                                 </div>
+                                <div className="q-prose" style={{ fontSize: 'var(--q-fs-caption)' }}>
+                                    {ref.progress_note || <span className="q-subtle">暂未填报进展</span>}
+                                </div>
+                                {ref.progress_note ? (
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() => handleCiteReference(ref)}
+                                            data-testid={`sup-report-cite-${ref.code || ref.key}`}
+                                        >
+                                            引用此参考
+                                        </Button>
+                                    </div>
+                                ) : null}
                             </div>
-                        );
-                    })}
+                        ))}
+                    </aside>
                 </div>
-            ) : null}
+            ) : (
+                editorBody
+            )}
 
             <CollapseBox open={reportStatus === '延期'} testId="sup-report-delay-collapse">
                 <Field label="延期说明与整改节点" required>
@@ -579,40 +578,41 @@ export function ReportForm({
                         <span>已线下汇报领导</span>
                     </div>
 
-                    {equalLinkedTasks.length > 0 ? (
-                        <div
-                            className="sup-switch-label"
-                            onClick={() => setSyncLinked((prev) => !prev)}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            icon="clock"
+                            busy={noProgBusy}
+                            disabled={submitBusy}
+                            onClick={handleNoProgressSubmit}
+                            data-testid="sup-report-no-progress"
                         >
-                            <Switch checked={syncLinked} onChange={setSyncLinked} label="同步更新等价关联任务" testId="sup-report-sync" />
-                            <span>{`同步更新等价任务（${equalLinkedTasks.length} 项）`}</span>
-                        </div>
-                    ) : null}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        icon="clock"
-                        busy={noProgBusy}
-                        disabled={submitBusy}
-                        onClick={handleNoProgressSubmit}
-                        data-testid="sup-report-no-progress"
-                    >
-                        {noProgressLabel}
-                    </Button>
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        busy={submitBusy}
-                        disabled={noProgBusy}
-                        data-testid="sup-report-submit"
-                    >
-                        提交进展
-                    </Button>
+                            {noProgressLabel}
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            busy={submitBusy}
+                            disabled={noProgBusy}
+                            data-testid="sup-report-submit"
+                        >
+                            提交进展
+                        </Button>
+                    </div>
                 </div>
             </div>
+
+            {simOpen ? (
+                <SimilarSearchModal
+                    open={simOpen}
+                    taskId={taskId}
+                    deptId={action.dept_id}
+                    selectedCodes={(linkedTasks || []).map((l) => l.code)}
+                    onSelectCode={handleBindLink}
+                    onClose={() => setSimOpen(false)}
+                />
+            ) : null}
         </form>
     );
 }

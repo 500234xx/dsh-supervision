@@ -61,9 +61,9 @@ function TaskStageBar({ detail }) {
         },
         {
             title: '销项归档',
-            currentSub: '待销项评定',
-            doneSub: detail.score ? `已归档 · ${detail.score}` : '已归档',
-            pendingSub: '完成后评定',
+            currentSub: '待销项归档',
+            doneSub: detail.final_score || detail.score ? `已归档 · ${detail.final_score || detail.score}` : '已归档',
+            pendingSub: '完成后归档',
         },
     ];
 
@@ -107,10 +107,7 @@ export function TaskDrawer({ taskId, onClose }) {
     const [editOpen, setEditOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [directiveOpen, setDirectiveOpen] = useState(false);
-    const [leaderReportOpen, setLeaderReportOpen] = useState(false);
-    const [leaderReportPrefill, setLeaderReportPrefill] = useState('');
     const [changeOpen, setChangeOpen] = useState(false);
-    const [assessOpen, setAssessOpen] = useState(false);
     const [previewAtt, setPreviewAtt] = useState(null);
 
     const fetchDetail = useCallback(async () => {
@@ -148,9 +145,10 @@ export function TaskDrawer({ taskId, onClose }) {
     const isInspector = Boolean(me?.inspector);
     const isAdmin = Boolean(me?.sup_admin || me?.platform_admin);
 
+    // 严格收窄「下达要求」权限：仅任务下达领导与牵头领导，督办专责不可见且后端 403
     const canDirect = useMemo(() => {
         if (!me || !detail || detail.stage === 'archived') return false;
-        if (me.inspector) return true;
+        if (typeof detail.can_direct === 'boolean') return detail.can_direct;
         if ((detail.issue_leaders || []).includes(me.username)) return true;
         return (detail.lead_leaders || []).includes(me.username);
     }, [me, detail]);
@@ -183,36 +181,6 @@ export function TaskDrawer({ taskId, onClose }) {
 
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
 
-    const canSynthesizeLeaderReport = Boolean(
-        detail &&
-            detail.stage !== 'archived' &&
-            (detail.issue_leaders || []).length > 0 &&
-            (detail.can_leader_report || isInspector),
-    );
-
-    const handleSynthesizeLeaderReport = useCallback(() => {
-        if (!detail) return;
-        const allLines = detail.lines || [];
-        const respCnt = allLines.filter((l) => l.kind === 'resp').length;
-        const coopCnt = allLines.filter((l) => l.kind !== 'resp').length;
-        const doneCnt = allLines.filter(
-            (l) => l.line_status === 'line_completed' || l.line_status === 'archived' || l.line_status === 'coop_acked',
-        ).length;
-        const linesOut = [
-            `整体推进概况：共涉及主办 ${respCnt} 个部门${coopCnt > 0 ? `、配合 ${coopCnt} 个部门` : ''}（已完结/协同到位 ${doneCnt} 个）。`,
-        ];
-        for (const ln of allLines) {
-            const tag = ln.kind === 'resp' ? '主办' : '配合';
-            const pct = ln.kind === 'resp' && ln.progress_pct != null ? `（${Math.round(ln.progress_pct)}%）` : '';
-            const note = String(
-                (ln.kind === 'coop' ? ln.coop_note || ln.progress_note : ln.progress_note) || '',
-            ).trim();
-            linesOut.push(`【${tag}·${ln.dept_name}】${note || '推进中（待更新本期进展）'}${pct}`);
-        }
-        setLeaderReportPrefill(linesOut.join('\n'));
-        setLeaderReportOpen(true);
-    }, [detail]);
-
     const eyebrow = detail ? (
         <span>
             <span className="q-mono" data-testid="sup-detail-code">{displayCode(detail)}</span>
@@ -235,17 +203,6 @@ export function TaskDrawer({ taskId, onClose }) {
                     申请变更
                 </Button>
             ) : null}
-            {detail.can_leader_report ? (
-                <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="send"
-                    onClick={() => setLeaderReportOpen(true)}
-                    data-testid="sup-detail-leader-report-btn"
-                >
-                    向任务下达领导汇报
-                </Button>
-            ) : null}
             {canDirect ? (
                 <Button
                     size="sm"
@@ -255,17 +212,6 @@ export function TaskDrawer({ taskId, onClose }) {
                     data-testid="sup-detail-directive-btn"
                 >
                     下达要求
-                </Button>
-            ) : null}
-            {isInspector ? (
-                <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="shield"
-                    onClick={() => setAssessOpen(true)}
-                    data-testid="sup-detail-assess-btn"
-                >
-                    发起考核
                 </Button>
             ) : null}
             {(isInspector || isAdmin) ? (
@@ -340,11 +286,8 @@ export function TaskDrawer({ taskId, onClose }) {
 
                         <BranchesSection
                             detail={detail}
-                            me={me}
                             isInspector={isInspector}
                             canViewQc={Boolean(detail.can_view_qc)}
-                            canSynthesizeLeaderReport={canSynthesizeLeaderReport}
-                            onSynthesizeLeaderReport={handleSynthesizeLeaderReport}
                             onReloadDetail={handleActionDone}
                             onPreviewAttachment={setPreviewAtt}
                         />
@@ -353,10 +296,6 @@ export function TaskDrawer({ taskId, onClose }) {
                             detail={detail}
                             createOpen={directiveOpen}
                             onCloseCreate={() => setDirectiveOpen(false)}
-                            leaderReportOpen={leaderReportOpen}
-                            prefillSummary={leaderReportPrefill}
-                            onClearPrefill={() => setLeaderReportPrefill('')}
-                            onCloseLeaderReport={() => setLeaderReportOpen(false)}
                             onReload={() => handleCloseAfterAction()}
                         />
 
@@ -365,8 +304,6 @@ export function TaskDrawer({ taskId, onClose }) {
                             myEditableLines={myEditableLines}
                             changeModalOpen={changeOpen}
                             onCloseChangeModal={() => setChangeOpen(false)}
-                            assessModalOpen={assessOpen}
-                            onCloseAssessModal={() => setAssessOpen(false)}
                             onPreviewAttachment={setPreviewAtt}
                             onReload={() => handleCloseAfterAction()}
                         />

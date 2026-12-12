@@ -1,14 +1,10 @@
-// 督办专责免审批维护任务抽屉（纯中文日期、并排多领导并行会签配置、阶段里程碑与移除已有支线防误删确认提示）
+// 督办专责免审批维护任务抽屉（纯中文日期、并排多领导并行会签配置、配合部门仅展示与防误删确认）
 import React, { useMemo, useState } from 'react';
 import {
     Button,
-    CheckControl,
     Combobox,
     Drawer,
     Field,
-    HelpTip,
-    IconButton,
-    Input,
     PersonPicker,
     SuggestInput,
     Tag,
@@ -19,86 +15,16 @@ import {
 import { supApi } from '../../app/api.js';
 import { FREQ_OPTIONS } from '../../lib/status.js';
 import { confirmDiscardDirty, displayCode } from '../../lib/helpers.js';
-import { DateInputCn, DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
+import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from './CustomFieldsGrid.jsx';
 
-function parseSpecMilestones(raw) {
-    let list = raw;
-    if (typeof list === 'string') {
-        try {
-            list = JSON.parse(list);
-        } catch {
-            list = [];
-        }
-    }
-    if (!Array.isArray(list)) return [];
-    return list.map((m, idx) => ({
-        id: m?.id || `m${idx + 1}`,
-        title: String(m?.title || ''),
-        due_date: String(m?.due_date || ''),
-        done: Boolean(m?.done),
-        done_at: String(m?.done_at || ''),
-    }));
-}
-
-function BranchSpecCard({ kind, spec, taskId, isPrimaryResp = false, deptName, catFields, personList, toast, onUpdate, onRemove }) {
-    const isResp = kind === 'resp';
-    const [msAiBusy, setMsAiBusy] = useState(false);
-    const milestones = Array.isArray(spec.milestones) ? spec.milestones : [];
-
-    const addMilestone = () => {
-        onUpdate(kind, spec.dept_id, {
-            milestones: [
-                ...milestones,
-                {
-                    id: `m${Date.now()}_${milestones.length + 1}`,
-                    title: '',
-                    due_date: spec.deadline || '',
-                    done: false,
-                    done_at: '',
-                },
-            ],
-        });
-    };
-
-    const updateMilestone = (idx, patch) => {
-        onUpdate(kind, spec.dept_id, {
-            milestones: milestones.map((m, i) => (i === idx ? { ...m, ...patch } : m)),
-        });
-    };
-
-    const removeMilestone = (idx) => {
-        onUpdate(kind, spec.dept_id, {
-            milestones: milestones.filter((_, i) => i !== idx),
-        });
-    };
-
-    const handleAiExtract = async () => {
-        if (!taskId || !spec.dept_id) return;
-        setMsAiBusy(true);
-        try {
-            const res = await supApi(`/tasks/${taskId}/branches/${spec.dept_id}/milestones-ai`, {
-                method: 'POST',
-                body: {
-                    standard: (spec.standard || '').trim(),
-                    deadline: spec.deadline || '',
-                },
-            });
-            const nextMs = parseSpecMilestones(res.milestones || []);
-            onUpdate(kind, spec.dept_id, { milestones: nextMs });
-            toast?.(`已为「${deptName}」提取 ${nextMs.length} 个阶段里程碑节点`);
-        } catch (err) {
-            toast?.(err.message || '提取里程碑节点失败', 'danger');
-        } finally {
-            setMsAiBusy(false);
-        }
-    };
+function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate, onRemove }) {
     return (
         <div className="sup-branch-card">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Tag>{isResp ? '主办' : '配合'}</Tag>
+                    <Tag>主办</Tag>
                     <span style={{ fontWeight: 600 }}>{deptName}</span>
                 </div>
                 {onRemove ? (
@@ -108,7 +34,7 @@ function BranchSpecCard({ kind, spec, taskId, isPrimaryResp = false, deptName, c
                 ) : null}
             </div>
             <div className="sup-kv-grid">
-                <Field label={isResp ? '具体执行人' : '配合人员'}>
+                <Field label="具体执行人">
                     <PersonPicker
                         users={personList}
                         preferDeptName={deptName}
@@ -126,7 +52,7 @@ function BranchSpecCard({ kind, spec, taskId, isPrimaryResp = false, deptName, c
                         />
                     </Field>
                 ) : null}
-                {isResp && catFields.lead_leader !== false ? (
+                {catFields.lead_leader !== false ? (
                     <Field label="牵头领导（可选）">
                         <SerialLeaderPicker
                             users={personList}
@@ -136,26 +62,22 @@ function BranchSpecCard({ kind, spec, taskId, isPrimaryResp = false, deptName, c
                         />
                     </Field>
                 ) : null}
-                {isResp ? (
-                    <>
-                        <Field label="支线时限">
-                            <DatePickerCn
-                                value={spec.deadline}
-                                onChange={(v) => onUpdate(kind, spec.dept_id, { deadline: v })}
-                            />
-                        </Field>
-                        <Field label="反馈频率">
-                            <Combobox
-                                value={spec.freq}
-                                onChange={(v) => onUpdate(kind, spec.dept_id, { freq: v })}
-                                options={FREQ_OPTIONS}
-                            />
-                        </Field>
-                    </>
-                ) : null}
+                <Field label="支线时限">
+                    <DatePickerCn
+                        value={spec.deadline}
+                        onChange={(v) => onUpdate(kind, spec.dept_id, { deadline: v })}
+                    />
+                </Field>
+                <Field label="反馈频率">
+                    <Combobox
+                        value={spec.freq}
+                        onChange={(v) => onUpdate(kind, spec.dept_id, { freq: v })}
+                        options={FREQ_OPTIONS}
+                    />
+                </Field>
             </div>
-            {isResp && catFields.standard !== false ? (
-                <Field label="完成标准">
+            {catFields.standard !== false ? (
+                <Field label="完成标准" hint="含阶段时间点的子标准将由系统在后台自动同步至工作日历">
                     <Textarea
                         rows={2}
                         value={spec.standard || ''}
@@ -163,83 +85,6 @@ function BranchSpecCard({ kind, spec, taskId, isPrimaryResp = false, deptName, c
                         placeholder="本部门量化完成标准…"
                     />
                 </Field>
-            ) : null}
-            {isResp ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>阶段里程碑节点（可选）</span>
-                            <HelpTip
-                                label="阶段里程碑说明"
-                                text="为长周期主办支线设定关键阶段节点与到期日，执行人填报进展时可直接勾选完成情况。"
-                            />
-                        </div>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            {taskId ? (
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    icon="spark"
-                                    busy={msAiBusy}
-                                    onClick={handleAiExtract}
-                                    data-testid={isPrimaryResp ? 'sup-milestone-ai-btn' : `sup-edit-ms-ai-${spec.dept_id}`}
-                                >
-                                    AI 提取里程碑
-                                </Button>
-                            ) : null}
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                icon="plus"
-                                onClick={addMilestone}
-                                data-testid={isPrimaryResp ? 'sup-edit-ms-add' : `sup-edit-ms-add-${spec.dept_id}`}
-                            >
-                                添加阶段节点
-                            </Button>
-                        </div>
-                    </div>
-                    {milestones.length > 0 ? (
-                        <div className="sup-milestone-list">
-                            {milestones.map((ms, mIdx) => (
-                                <div
-                                    key={ms.id || mIdx}
-                                    className="sup-milestone-row"
-                                    style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
-                                >
-                                    <div style={{ flex: '1 1 200px', minWidth: 150 }}>
-                                        <Input
-                                            size="sm"
-                                            value={ms.title || ''}
-                                            onChange={(e) => updateMilestone(mIdx, { title: e.target.value })}
-                                            placeholder={`阶段节点 #${mIdx + 1} 交付目标…`}
-                                        />
-                                    </div>
-                                    <div style={{ width: 164 }}>
-                                        <DateInputCn
-                                            size="sm"
-                                            value={ms.due_date || ''}
-                                            onChange={(v) => updateMilestone(mIdx, { due_date: v || '' })}
-                                            allowClear
-                                            placeholder="节点时限"
-                                        />
-                                    </div>
-                                    <CheckControl
-                                        checked={Boolean(ms.done)}
-                                        onChange={(val) => updateMilestone(mIdx, { done: val })}
-                                    >
-                                        已完成
-                                    </CheckControl>
-                                    <IconButton
-                                        size="sm"
-                                        icon="trash"
-                                        label="移除该里程碑节点"
-                                        onClick={() => removeMilestone(mIdx)}
-                                    />
-                                </div>
-                            ))}
-                        </div>
-                    ) : null}
-                </div>
             ) : null}
         </div>
     );
@@ -263,7 +108,6 @@ function mapLineSpec(ln, fallbackRoles = {}, { preserveExplicitEmpty = false } =
         standard: ln.standard || '',
         deadline: ln.deadline || '',
         freq: ln.freq || 'weekly',
-        milestones: parseSpecMilestones(ln.milestones),
     };
 }
 
@@ -416,18 +260,6 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
         }
         setBusy(true);
         try {
-            const cleanRespSpecs = respSpecs.map((sp) => ({
-                ...sp,
-                milestones: (sp.milestones || [])
-                    .filter((m) => String(m.title || '').trim())
-                    .map((m, idx) => ({
-                        id: m.id || `m${idx + 1}`,
-                        title: String(m.title || '').trim(),
-                        due_date: m.due_date || '',
-                        done: Boolean(m.done),
-                        ...(m.done_at ? { done_at: m.done_at } : {}),
-                    })),
-            }));
             await supApi(`/tasks/${detail.id}`, {
                 method: 'PATCH',
                 body: {
@@ -441,8 +273,8 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                     issue_leaders: issueLeaders,
                     included: true,
                     extra,
-                    resp_depts: cleanRespSpecs,
-                    coop_depts: coopSpecs,
+                    resp_depts: respSpecs,
+                    coop_depts: coopSpecs.map((s) => ({ dept_id: s.dept_id })),
                 },
             });
             setDirty(false);
@@ -614,17 +446,14 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                             .map((d) => ({ value: String(d.id), label: d.name }))}
                         placeholder="点击下拉添加主办部门…"
                     />
-                    {respSpecs.map((sp, rIdx) => (
+                    {respSpecs.map((sp) => (
                         <BranchSpecCard
                             key={sp.dept_id}
                             kind="resp"
                             spec={sp}
-                            taskId={detail.id}
-                            isPrimaryResp={rIdx === 0}
                             deptName={deptsById[sp.dept_id]?.name || `#${sp.dept_id}`}
                             catFields={catFields}
                             personList={personList}
-                            toast={toast}
                             onUpdate={updateBranch}
                             onRemove={() => {
                                 const dObj = deptsById[sp.dept_id] || { id: sp.dept_id, name: `#${sp.dept_id}` };
@@ -636,7 +465,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
 
                 {catFields.coop_depts !== false ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div className="q-section-title">配合部门列表</div>
+                        <div className="q-section-title">会办 / 配合部门（仅展示，不触发线上流转）</div>
                         <Combobox
                             searchable
                             value=""
@@ -654,21 +483,21 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                                 .map((d) => ({ value: String(d.id), label: d.name }))}
                             placeholder="可选添加配合部门…"
                         />
-                        {coopSpecs.map((sp) => (
-                            <BranchSpecCard
-                                key={sp.dept_id}
-                                kind="coop"
-                                spec={sp}
-                                deptName={deptsById[sp.dept_id]?.name || `#${sp.dept_id}`}
-                                catFields={catFields}
-                                personList={personList}
-                                onUpdate={updateBranch}
-                                onRemove={() => {
-                                    const dObj = deptsById[sp.dept_id] || { id: sp.dept_id, name: `#${sp.dept_id}` };
-                                    toggleDept('coop', dObj);
-                                }}
-                            />
-                        ))}
+                        {coopSpecs.length > 0 ? (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {coopSpecs.map((sp) => (
+                                    <Tag
+                                        key={sp.dept_id}
+                                        onRemove={() => {
+                                            setDirty(true);
+                                            setCoopSpecs((prev) => prev.filter((x) => x.dept_id !== sp.dept_id));
+                                        }}
+                                    >
+                                        {deptsById[sp.dept_id]?.name || `#${sp.dept_id}`}
+                                    </Tag>
+                                ))}
+                            </div>
+                        ) : null}
                     </div>
                 ) : null}
 

@@ -214,8 +214,7 @@ def test_item3_and_4_cockpit_invariants_and_qa_filters():
     ck_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx").read_text(encoding="utf-8")
     dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/DueApprovalDrawer.jsx").read_text(encoding="utf-8")
 
-    # 1) 顶部指标条按筛选子集实时重算（统一 4 指标 + task-level 本周已办/应办 + visibleCatIds 去重）
-    assert "!visibleCatIds.has(tk.category_id)" in ck_jsx
+    # 1) 顶部指标条按筛选子集实时重算（v2.5.0 统一 4 指标 + 部门排行 + 可选月日历 + 三层树批量处理）
     assert "待我处理" in ck_jsx
     assert "本周已办 / 应办" in ck_jsx
     assert "全部任务" in ck_jsx
@@ -354,9 +353,7 @@ def test_urge_single_rejects_department_with_zero_items():
 
     list_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/mreport/MReportList.jsx").read_text(encoding="utf-8")
     view_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/mreport/MReportView.jsx").read_text(encoding="utf-8")
-    assert "reportMatchesPeriod" in list_jsx
-    assert "本期无督办事项" in list_jsx
-    assert "reportCanUrge" in list_jsx
+    assert "本期无主办督办事项" in list_jsx
     assert "listSeq" in view_jsx
     ledger = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/ledger/LedgerView.jsx").read_text(encoding="utf-8")
     assert "立项派单" in ledger

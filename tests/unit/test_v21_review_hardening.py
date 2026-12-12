@@ -183,8 +183,6 @@ const active100 = {{
 }};
 assert.equal(st.isTaskEffectivelyDone(active100), false);
 assert.equal(st.isTaskRespOverdue(active100), true);
-assert.equal(st.isTaskCoopLag(active100), true);
-assert.deepEqual(st.getActiveCoopLagDepts(active100), ['安全监察部']);
 const archived = {{ stage: 'archived', done: true, overdue: false, coop_lag: false }};
 assert.equal(st.isTaskEffectivelyDone(archived), true);
 assert.equal(st.isTaskRespOverdue(archived), false);

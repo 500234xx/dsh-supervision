@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Field, InlineNotice, SuggestInput, Tag, Textarea } from '@dsh-web/ui';
+import { Button, Combobox, Field, InlineNotice, SuggestInput, Tag, Textarea } from '@dsh-web/ui';
 import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { displayCode, extractUnresolvedDepts } from '../../lib/helpers.js';
+import { FREQ_OPTIONS } from '../../lib/status.js';
 
 function calcAutoRows(text) {
     const s = String(text || '');
@@ -290,11 +291,21 @@ export function CandidateList({
 
                         {badDepts.length > 0 ? (
                             <InlineNotice
-                                tone="danger"
+                                tone="warn"
                                 title={`存在未识别的外部或未知单位：${badDepts.join('、')}`}
                                 testId={`sup-cand-unknown-notice-${idx}`}
                             >
                                 请在下方主办或配合部门下拉框中改选本单位合法部门，或点击未知单位胶囊右侧关闭按钮移除后方可发布。
+                            </InlineNotice>
+                        ) : null}
+
+                        {cand.leader_pair_warning ? (
+                            <InlineNotice
+                                tone="warn"
+                                title="牵头领导与主办部门对应提醒"
+                                testId={`sup-cand-pair-warn-${idx}`}
+                            >
+                                {cand.leader_pair_warning}
                             </InlineNotice>
                         ) : null}
 
@@ -360,7 +371,26 @@ export function CandidateList({
                                     onChange={(v) => updateAt(idx, { deadline: v })}
                                 />
                             </Field>
+                            <Field label="反馈频率">
+                                <Combobox
+                                    value={cand.feedback_freq || 'weekly'}
+                                    onChange={(v) => updateAt(idx, { feedback_freq: v || 'weekly' })}
+                                    options={FREQ_OPTIONS}
+                                    testId={`sup-cand-freq-${idx}`}
+                                />
+                            </Field>
                         </div>
+
+                        {cand.standard !== undefined ? (
+                            <Field label="完成标准（可选，系统将后台隐式提取阶段节点）">
+                                <Textarea
+                                    rows={2}
+                                    value={cand.standard || ''}
+                                    onChange={(e) => updateAt(idx, { standard: e.target.value })}
+                                    placeholder="可选填写量化完成标准…"
+                                />
+                            </Field>
+                        ) : null}
 
                         <Field label="主办部门（选入后自动建议牵头领导，可留空或修改）" required>
                             <DeptLeaderListPicker
@@ -397,7 +427,7 @@ export function CandidateList({
                             ) : null}
                         </Field>
 
-                        <Field label="配合部门（可选）">
+                        <Field label="配合部门（仅展示，不触发线上流转）">
                             <DeptLeaderListPicker
                                 kindLabel="配合"
                                 selectedIds={cand.coop_dept_ids || []}

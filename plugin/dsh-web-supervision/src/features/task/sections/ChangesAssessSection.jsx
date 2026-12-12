@@ -6,7 +6,6 @@ import {
     FileDropzone,
     InlineNotice,
     Modal,
-    Segmented,
     StatusDot,
     Tag,
     Textarea,
@@ -23,8 +22,6 @@ export function ChangesAssessSection({
     myEditableLines = [],
     changeModalOpen,
     onCloseChangeModal,
-    assessModalOpen,
-    onCloseAssessModal,
     onPreviewAttachment,
     onReload,
 }) {
@@ -60,11 +57,6 @@ export function ChangesAssessSection({
     const pendingChangeForBranch = selectedBranch
         ? changes.find((c) => c.status === 'flow' && Number(c.dept_id) === Number(selectedBranch.dept_id))
         : changes.find((c) => c.status === 'flow');
-
-    const [asType, setAsType] = useState('正向激励');
-    const [asNote, setAsNote] = useState('');
-    const [asFiles, setAsFiles] = useState([]);
-    const [asBusy, setAsBusy] = useState(false);
 
     const submitChange = async () => {
         if (pendingChangeForBranch) {
@@ -110,38 +102,6 @@ export function ChangesAssessSection({
             toast?.(err.message || '发起变更失败', 'danger');
         } finally {
             setChBusy(false);
-        }
-    };
-
-    const submitAssess = async () => {
-        if (!asNote.trim()) {
-            toast?.('请填写任务考核说明', 'danger');
-            return;
-        }
-        if (asFiles.length === 0) {
-            toast?.('发起任务考核必须上传考核佐证文件', 'danger');
-            return;
-        }
-        setAsBusy(true);
-        try {
-            const rawNote = asNote.trim();
-            const prefixedNote = rawNote.startsWith('【') ? rawNote : `【${asType}】${rawNote}`;
-            const res = await supApi(`/tasks/${detail.id}/assess`, {
-                method: 'POST',
-                body: {
-                    note: prefixedNote,
-                    attachments: asFiles,
-                },
-            });
-            setAsNote('');
-            setAsFiles([]);
-            onCloseAssessModal();
-            toast?.(res?.status === 'archived' ? '任务考核已备案归档' : '任务考核已提交逐级签批');
-            await onReload();
-        } catch (err) {
-            toast?.(err.message || '发起考核失败', 'danger');
-        } finally {
-            setAsBusy(false);
         }
     };
 
@@ -334,67 +294,6 @@ export function ChangesAssessSection({
                                     icon="paperclip"
                                     onRemove={() => setChFiles((p) => p.filter((_, i) => i !== idx))}
                                 >
-                                    {f.file_name}
-                                </Tag>
-                            ))}
-                        </div>
-                    ) : null}
-                </div>
-            </Modal>
-
-            <Modal
-                open={assessModalOpen}
-                size="m"
-                title="发起任务考核"
-                onClose={onCloseAssessModal}
-                testId="sup-assess-modal"
-                footer={
-                    <>
-                        <Button variant="ghost" onClick={onCloseAssessModal}>取消</Button>
-                        <Button variant="primary" busy={asBusy} onClick={submitAssess} data-testid="sup-assess-submit">
-                            提交考核审批
-                        </Button>
-                    </>
-                }
-            >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <Field label="考核性质">
-                        <Segmented
-                            items={[
-                                { value: '正向激励', label: '正向激励（通报表扬）' },
-                                { value: '负向问责', label: '负向问责（督办通报）' },
-                            ]}
-                            value={asType}
-                            onChange={setAsType}
-                            testId="sup-assess-type"
-                        />
-                    </Field>
-                    <Field label="考核说明" required>
-                        <Textarea
-                            rows={3}
-                            value={asNote}
-                            onChange={(e) => setAsNote(e.target.value)}
-                            placeholder="请填写正向激励表扬或负向通报问责说明…"
-                            data-testid="sup-assess-note"
-                        />
-                    </Field>
-                    <FileDropzone
-                        label="上传考核佐证文件（必填）"
-                        hint="支持通报文件、验收记录或过程台账"
-                        onFiles={async (fs) => {
-                            try {
-                                const items = await readFilesAsAttachments(fs);
-                                setAsFiles(items);
-                            } catch (err) {
-                                toast?.(err.message || '读取附件失败', 'danger');
-                            }
-                        }}
-                        testId="sup-assess-file"
-                    />
-                    {asFiles.length > 0 ? (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            {asFiles.map((f, idx) => (
-                                <Tag key={idx} icon="paperclip" onRemove={() => setAsFiles([])}>
                                     {f.file_name}
                                 </Tag>
                             ))}

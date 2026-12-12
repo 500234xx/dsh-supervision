@@ -34,7 +34,6 @@ export function DataProvider({ children }) {
     const [importState, setImportState] = useState(null); // null | { importId?, categoryId?, initialMinutesText?, initialMinutesTitle?, fromScenarioIntent? }
     const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
     const [activeMReportId, setActiveMReportId] = useState(null);
-    const [activeMReportInputTodo, setActiveMReportInputTodo] = useState(null);
     const [jumpMReportId, setJumpMReportId] = useState(null);
     const [qaOpen, setQaOpen] = useState(false);
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
@@ -228,7 +227,6 @@ export function DataProvider({ children }) {
     );
 
     const [ackingDirectiveId, setAckingDirectiveId] = useState(null);
-    const [ackingCoopKey, setAckingCoopKey] = useState(null);
     const [ackingNoticeId, setAckingNoticeId] = useState(null);
 
     const ackDirective = useCallback(
@@ -249,7 +247,7 @@ export function DataProvider({ children }) {
         [reload, toast],
     );
 
-    const dismissBranchTodo = useCallback((taskId, deptId, kinds = ['branch_plan', 'branch_assign', 'coop_ack']) => {
+    const dismissBranchTodo = useCallback((taskId, deptId, kinds = ['branch_plan', 'branch_assign']) => {
         setTodos((prev) => {
             const next = (prev || []).filter(
                 (td) =>
@@ -265,29 +263,6 @@ export function DataProvider({ children }) {
             return next;
         });
     }, []);
-
-    const ackCoopBranch = useCallback(
-        async (taskId, deptId, { onAfter } = {}) => {
-            if (!taskId || deptId == null) return;
-            const key = `${taskId}-${deptId}`;
-            setAckingCoopKey(key);
-            try {
-                await supApi(`/tasks/${taskId}/branches/${deptId}/coop-ack`, {
-                    method: 'POST',
-                    body: {},
-                });
-                toast?.('已确认知晓配合事项');
-                dismissBranchTodo(taskId, deptId, ['coop_ack']);
-                await reload();
-                if (onAfter) await onAfter();
-            } catch (err) {
-                toast?.(err.message || '操作失败', 'danger');
-            } finally {
-                setAckingCoopKey(null);
-            }
-        },
-        [dismissBranchTodo, reload, toast],
-    );
 
     const ackNotice = useCallback(
         async (noticeId, { onAfter } = {}) => {
@@ -340,8 +315,6 @@ export function DataProvider({ children }) {
             dismissBranchTodo,
             ackingDirectiveId,
             ackDirective,
-            ackingCoopKey,
-            ackCoopBranch,
             ackingNoticeId,
             ackNotice,
             activeTaskId,
@@ -364,11 +337,6 @@ export function DataProvider({ children }) {
                 if (id) setActiveMReportId(Number(id));
             },
             closeMReportEditor: () => setActiveMReportId(null),
-            activeMReportInputTodo,
-            openMReportInput: (todo) => {
-                if (todo && todo.mreport_id) setActiveMReportInputTodo(todo);
-            },
-            closeMReportInput: () => setActiveMReportInputTodo(null),
             jumpMReportId,
             setJumpMReportId,
             qaOpen,
@@ -403,8 +371,6 @@ export function DataProvider({ children }) {
             dismissBranchTodo,
             ackingDirectiveId,
             ackDirective,
-            ackingCoopKey,
-            ackCoopBranch,
             ackingNoticeId,
             ackNotice,
             activeTaskId,
@@ -412,7 +378,6 @@ export function DataProvider({ children }) {
             importState,
             taskListModal,
             activeMReportId,
-            activeMReportInputTodo,
             jumpMReportId,
             qaOpen,
             cockpitQaCtx,

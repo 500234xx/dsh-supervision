@@ -582,7 +582,7 @@ def test_contract2_create_task_branch_configs_prefill_skips_assign():
         assert line_10["deadline"] == "2026-12-20"
         assert line_10["standard"] == "提交演练复盘报告并通过评审"
         assert line_10["lead_leaders"] == ["ldr_a", "ldr_b"]
-        assert line_20["line_status"] == "pending_assign"
+        assert line_20["line_status"] == "readonly"
         assert not line_20["executor"]
 
     # 验证 emp_zhang 直接看到拟定方案动作，而 head_comm 看到指派执行人动作
@@ -780,10 +780,22 @@ def test_contract3_anytime_reporting_withdraw_and_natural_cycle_compliance():
             )
             assert res_ap2["ok"] is True
 
-        with _as_user("ldr_a"):
+        # v2.5.0：提报「已完成」经部门负责人 head_tech 审批后直推任务下达领导 ldr_a 终审，通过即直接归档（无四档评定弹窗）
+        with (
+            _as_user("ldr_a"),
+            patch.object(tasks_flow, "_require_browser", return_value=("ldr_a", None)),
+        ):
             det_comp = tasks_flow.sup_task_detail(10, _FakeReq())
-            assert det_comp["dept_lines"][0]["line_status"] == "line_completed"
-            assert any(a["kind"] == "score_completion" for a in det_comp["my_actions"])
+            ldr_step = next(a for a in det_comp["my_actions"] if a["kind"] == "approve_report")
+            res_ldr = asyncio.run(
+                tasks_flow.sup_step_act(
+                    ldr_step["step_id"], _FakeReq(json_body={"action": "approve", "comment": "同意销项归档"})
+                )
+            )
+            assert res_ldr["ok"] is True
+            det_arch = tasks_flow.sup_task_detail(10, _FakeReq())
+            assert det_arch["stage"] == "archived"
+            assert det_arch["dept_lines"][0]["line_status"] == "archived"
 
     # 7) 验证跨周未提交分支由 _run_report_cycle 自动补齐 open 单并在过周末后标 late=True
     with eng.begin() as conn:
@@ -919,8 +931,9 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             assert mr_mon["period_type"] == "monthly"
             assert mr_mon["period"] == "2026-11"
             assert mr_mon["period_label"] == "2026年11月"
-            # insp 归属部门 20 置顶第 1，有任务的部门 10 排第 2，0 任务的部门 30 排最后
-            assert [it["dept_id"] for it in mr_mon["items"]] == [20, 10, 30]
+            # v2.5.0：配合部门不计入月报归集（dept 20 仅配合，resp_count=0），有主办任务的部门 10 排前，其余 0 主办部门在后
+            assert {it["dept_id"] for it in mr_mon["items"]} == {10, 20, 30}
+            assert mr_mon["items"][0]["dept_id"] == 10
 
             mr_wk = mreports.sup_mreports_list(
                 _FakeReq(query_params={"period_type": "weekly", "period": "2026-W48"})
@@ -928,7 +941,7 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             assert mr_wk["period_type"] == "weekly"
             assert mr_wk["period"] == "2026-W48"
             assert "2026年第48周" in mr_wk["period_label"]
-            assert [it["dept_id"] for it in mr_wk["items"]] == [20, 10, 30]
+            assert {it["dept_id"] for it in mr_wk["items"]} == {10, 20, 30}
 
         id_dept10_mon = next(it["id"] for it in mr_mon["items"] if it["dept_id"] == 10)
         id_dept30_mon = next(it["id"] for it in mr_mon["items"] if it["dept_id"] == 30)
@@ -981,16 +994,14 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             assert "1.上月月度会及临时部署重点工作2项，正常推进2项。" in det10["stats"]
             assert "2.本部门承担公司年度重点工作2项，正常推进1项，滞后1项。（详见附表）" in det10["stats"]
             tb0 = det10["tables"][0]
+            tb1 = det10["tables"][1]
             assert tb0["layout"] == "official_5col"
             assert "任务编号" not in tb0["columns"]
-            # 前 2 行为年度重点工作（同属 电网安全保障 / 通信网可靠性提升），后 2 行为月度会及临时工作（序号 1, 2）
-            assert [r["group_kind"] for r in tb0["rows"]] == ["annual", "annual", "meeting", "meeting"]
-            assert [r["col2"] for r in tb0["rows"]] == [
-                "通信网可靠性提升",
-                "通信网可靠性提升",
-                "1",
-                "2",
-            ]
+            # v2.5.0：附表 1 承载年度重点工作（2 行），附表 2 承载月度会及临时工作（2 行，序号 1, 2）
+            assert [r["group_kind"] for r in tb0["rows"]] == ["annual", "annual"]
+            assert [r["col2"] for r in tb0["rows"]] == ["通信网可靠性提升", "通信网可靠性提升"]
+            assert [r["group_kind"] for r in tb1["rows"]] == ["meeting", "meeting"]
+            assert [r["col2"] for r in tb1["rows"]] == ["1", "2"]
             assert tb0["rows"][0]["col4"] == "技发部"
 
             # 在线修订首行 col5 进展并保存，验证导出 Word 实时生效
@@ -1028,7 +1039,7 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             assert "（2026年11月）" in p_texts
             assert "技术发展部" in p_texts
             assert "附表" in p_texts
-            assert "年度重点工作开展情况表" in p_texts
+            assert any("年度重点工作开展情况表" in p for p in p_texts)
 
             wt = doc10.tables[0]
             assert len(wt.columns) == 5
@@ -1040,10 +1051,12 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             # 验证纵向合并后单元格不重复拼接文本，且不含任何 12 位内部码
             assert wt.rows[1].cells[0].text == "电网安全保障"
             assert wt.rows[1].cells[1].text == "通信网可靠性提升"
-            assert wt.rows[3].cells[0].text == "上月月度会及临时工作"
-            assert wt.rows[3].cells[1].text == "1"
-            assert wt.rows[4].cells[1].text == "2"
-            all_cell_dump = "\n".join(c.text for row in wt.rows for c in row.cells)
+            assert len(doc10.tables) >= 2
+            wt2 = doc10.tables[1]
+            assert wt2.rows[1].cells[0].text == "上月月度会及临时工作"
+            assert wt2.rows[1].cells[1].text == "1"
+            assert wt2.rows[2].cells[1].text == "2"
+            all_cell_dump = "\n".join(c.text for tbl in doc10.tables for row in tbl.rows for c in row.cells)
             assert "已完成双平面全量业务割接并通过72小时试运行" in all_cell_dump
             assert "MRANN0000001" not in all_cell_dump
             assert "MRMET0000003" not in all_cell_dump

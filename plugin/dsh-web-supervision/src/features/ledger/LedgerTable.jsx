@@ -1,8 +1,7 @@
 import React, { useMemo } from 'react';
-import { Button, CheckControl, DataTable, StatusDot, Tag } from '@dsh-web/ui';
+import { Button, CheckControl, DataTable, StatusDot } from '@dsh-web/ui';
 import {
     daysUntil,
-    getActiveCoopLagDepts,
     isTaskEffectivelyDone,
     resolveTaskStatusMeta,
     STAGE_LABELS,
@@ -162,24 +161,10 @@ export function LedgerTable({
                 render: (row) => {
                     const stMeta = resolveTaskStatusMeta(row, today);
                     const holdText = formatHoldSummary(row);
-                    const coopLag = getActiveCoopLagDepts(row);
                     const pct =
                         row.progress_pct != null
                             ? Math.max(0, Math.min(100, Math.round(Number(row.progress_pct) || 0)))
                             : null;
-                    const msTotal =
-                        Number(
-                            row.milestone_total_count ??
-                                (Array.isArray(row.milestones) ? row.milestones.length : 0),
-                        ) || 0;
-                    const msDone =
-                        Number(
-                            row.milestone_done_count ??
-                                (Array.isArray(row.milestones)
-                                    ? row.milestones.filter((m) => m?.done).length
-                                    : 0),
-                        ) || 0;
-                    const msOverdue = Boolean(row.milestone_overdue);
                     return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                             <div className="sup-status-line">
@@ -199,33 +184,8 @@ export function LedgerTable({
                                         <span className="q-subtle q-mono">{pct}%</span>
                                     </span>
                                 ) : null}
-                                {msTotal > 0 ? (
-                                    <Tag
-                                        className="sup-milestone-badge"
-                                        tone={msOverdue ? 'warn' : msDone >= msTotal ? 'ok' : undefined}
-                                    >
-                                        {`节点 ${msDone}/${msTotal}`}
-                                    </Tag>
-                                ) : null}
                             </div>
-                            {msOverdue && stMeta.label !== '里程碑滞后' ? (
-                                <div>
-                                    <StatusDot tone="warn" label="里程碑滞后" />
-                                </div>
-                            ) : null}
                             {holdText ? <div className="q-cell-meta">{holdText}</div> : null}
-                            {coopLag.length > 0 ? (
-                                <div>
-                                    <StatusDot
-                                        tone="warn"
-                                        label={
-                                            coopLag.length > 2
-                                                ? `配合滞后：${coopLag.slice(0, 2).join('、')}等${coopLag.length}个部门`
-                                                : `配合滞后：${coopLag.join('、')}`
-                                        }
-                                    />
-                                </div>
-                            ) : null}
                         </div>
                     );
                 },

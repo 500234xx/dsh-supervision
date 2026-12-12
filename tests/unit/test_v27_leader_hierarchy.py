@@ -637,8 +637,9 @@ def test_cross_dept_lead_endorsement_delay_escalation_and_leader_report_flow():
                 )
             )
         assert lr_res["ok"] is True
+        # v2.5.0：已取消「向任务下达领导汇报」待办入口，但保留直接审阅接口与最新要求四方直达能力
         zjm_todos = tasks_flow._my_todos("zhangjinming")
-        assert any(td["kind"] == "leader_report_review" and td["leader_report_id"] == lr_res["id"] for td in zjm_todos)
+        assert not any(td["kind"] == "leader_report_review" for td in zjm_todos)
 
         with patch.object(tasks_flow, "_require_browser", return_value=("zhangjinming", None)):
             rev_res = asyncio.run(
@@ -954,6 +955,8 @@ def test_one_level_workflow_no_lead_leader_stops_at_issue_leader():
             with patch.object(tasks_flow, "_require_browser", return_value=(st_row["approver"], None)):
                 assert asyncio.run(tasks_flow.sup_step_act(st_row["id"], _FakeReq(json_body={"action": "approve", "comment": "同意办结"})))["ok"] is True
 
+        # v2.5.0：常规任务提报「已完成」在 report 阶段经部门负责人直推 issue_leader(dengjunlin) 终审，通过即直接归档，零 lead_leader 且无独立 completion 四档评定环节
+        assert [(s["role"], s["approver"]) for s in r3_steps][-1] == ("issue_leader", "dengjunlin")
         with eng.connect() as conn:
             comp_steps = conn.execute(
                 text("SELECT id, role, approver FROM sup_steps WHERE task_id = :t AND stage = 'completion' ORDER BY step_no"),
@@ -964,12 +967,7 @@ def test_one_level_workflow_no_lead_leader_stops_at_issue_leader():
                 {"t": tid},
             ).scalar()
         assert any_lead == 0
-        assert [(s["role"], s["approver"]) for s in comp_steps] == [("issue_leader", "dengjunlin")]
-        with patch.object(tasks_flow, "_require_browser", return_value=("dengjunlin", None)):
-            comp_res = asyncio.run(
-                tasks_flow.sup_step_act(comp_steps[0]["id"], _FakeReq(json_body={"action": "approve", "score": "优秀", "comment": "同意销项"}))
-            )
-        assert comp_res["ok"] is True
+        assert comp_steps == []
         with patch.object(tasks_flow, "_require_user", return_value=("yikedeng", None)):
             assert tasks_flow.sup_task_detail(tid, _FakeReq(method="GET"))["stage"] == "archived"
 

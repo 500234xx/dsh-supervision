@@ -46,13 +46,10 @@ export function DeptHomeView() {
         reload,
         ackingDirectiveId,
         ackDirective,
-        ackingCoopKey,
-        ackCoopBranch,
         ackingNoticeId,
         ackNotice,
         openTask,
         openMReportEditor,
-        openMReportInput,
     } = useSupData();
     const toast = useToast();
     const today = todayIsoCn();
@@ -408,14 +405,6 @@ export function DeptHomeView() {
     }, [filteredTodos]);
 
     const handleTodoClick = (item) => {
-        if (item.kind === 'mreport_input' && item.mreport_id) {
-            openMReportInput?.(item);
-            return;
-        }
-        if ((item.kind === 'mr_urge' || item.kind === 'mreport_signoff') && item.mreport_id) {
-            openMReportEditor(item.mreport_id);
-            return;
-        }
         if (item.task_id) openTask(item.task_id);
     };
 
@@ -471,7 +460,7 @@ export function DeptHomeView() {
                 key: 'risk',
                 label: '超期任务',
                 value: riskTasks.length,
-                tone: 'danger',
+                tone: riskTasks.length > 0 ? 'warn' : undefined,
                 sub: '主办超期预警事项',
                 testId: 'sup-dept-kpi-risk',
             },
@@ -730,7 +719,7 @@ export function DeptHomeView() {
                         onClick={openDeptMReport}
                         data-testid="sup-dept-kpi-mreport"
                     >
-                        {`${curY}年${curM}月周/月报 · ${mrStatusMeta.label}`}
+                        {`${curY}年${curM}月月报 · ${mrStatusMeta.label}`}
                     </Button>
                 </div>
             </div>
@@ -787,8 +776,6 @@ export function DeptHomeView() {
                             onItemClick={handleTodoClick}
                             onQuickAck={ackDirective}
                             ackingId={ackingDirectiveId}
-                            onQuickCoopAck={ackCoopBranch}
-                            ackingCoopKey={ackingCoopKey}
                         />
                     </div>
                 )

@@ -1,6 +1,6 @@
-# 架构视图（2.4.0 现行基线）
+# 架构视图（2.5.0 现行基线）
 
-督办业务应用（`dsh-supervision @ 2.4.0`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
+督办业务应用（`dsh-supervision @ 2.5.0`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
 
 ## 一、业务架构
 
@@ -11,20 +11,20 @@ flowchart TB
         DICT["督办专责维护「一、二、三级分类标准词库」（预置八大类全量目录 · Excel 导入/CRUD）<br/>5 大标准类别全开两级领导 + 支持新建类别自定义字段显隐与统计开关"]
     end
 
-    subgraph 立项生效["1.1 原文识文 & 分解表通配拆单 → 1.2 手工下达领导与可选牵头领导独立审批"]
-        INIT["1.1 纪要/台账即传即析(.doc/.docx/.pdf/.ofd + vision/ocr · 年度分解表多级列头向下继承与各部门/各中心通配展开)<br/>先手选「任务下达领导 *」，选入主办部门按分管领导自动建议可选「牵头领导」(可清空) · 发布生成 DB-YYYY-NNN"]
-        ACCEPT["1.2 部门主任或部门管理员指派执行人（错派退转 · 部门管理员全流程代办补位但无审批权）<br/>执行人「确认完成标准」 → 本中心负责人审批 → [若有牵头领导则经牵头领导] → 任务下达领导终审生效"]
+    subgraph 立项生效["1.1 纪要识文 & 14列大表修订/年度打分 → 1.2 纯主办承接（年度直达常态）"]
+        INIT["1.1 纪要/台账即传即析(含反馈频率·弹性年月日期·领导部门1对1配对) & 14/17列标准大表导出/线下修订打分/左右Diff回导/一键回滚<br/>会办/配合部门降级为纯只读元数据（零配合待办与线上流转）"]
+        ACCEPT["1.2 常规任务：部门指派 → 主办执行人确认完成标准（后台静默提取隐式子时间节点）→ 逐级审结生效<br/>年度目标任务：发布直达常态推进(active·quarterly)，免常规周催报，专责勾选「发起填报（N）」柔性推单"]
     end
 
-    subgraph 过程管控["2.1 5%步进/实际完成时间/线下汇报免检/无进展免审 → 2.2/2.3 动态管控"]
-        CYCLE["2.1 生效即推 + 周期首日推入「待我办理」（填报或点「本周无进展」免推免审即刻清零）<br/>5% 步进下拉 · 可选实际完成时间(completed_date) · 「已线下汇报领导」免空话检测 · 管理员可配质检可见角色范围"]
-        SCORE["有牵头领导时正常推进审至牵头领导止、异常/销项呈下达领导；无牵头领导时全部直达任务下达领导止<br/>全支线完成后统一呈任务下达领导四档销项评定（未完成单独退回整改）"]
-        CTRL["2.2 执行人(或部门管理员代办)变更经本线负责人+[可选牵头领导]呈下达领导终审 · 专责免审直改<br/>下达领导「最新要求」直推四级角色 · 2.3 专项任务考核"]
+    subgraph 过程管控["2.1 5%步进/关联参考卡/无进展防躺平 → 2.2 常规已完成直归档 & 仅领导下达要求"]
+        CYCLE["2.1 生效即推常态填报（+ 关联任务与右侧参考卡一键引用 · 实际完成时间 · 流转撤回重填）<br/>异步 AI 填报质检 · 变更与专责直改无损快照恢复原填报草稿与附件"]
+        SCORE["有牵头领导时正常推进审至牵头领导止、异常/完结呈下达领导；常规任务报结「已完成」终审直接归档（零四档弹窗）<br/>年度目标任务结项由专责经 17 列大表线下终评打分回导归档（自动作废在途工单）"]
+        CTRL["2.2 执行人申请变更 / 专责免审维护任务<br/>「下达要求」权限收窄仅限任务下达领导与牵头领导（专责 403）· 移除发起考核与阶段专报入口"]
     end
 
-    subgraph 指挥与汇编["千人千面单主场（零列表强交互驾驶舱·上会通报导出）& 周月报合并套打/快照回滚"]
-        CKP["首页去底部长表 + 高频看板置前 · 上会通报版督办台账导出(总体情况导语 + 本周更新#C6EFCE淡绿高亮)<br/>点击任意指标卡/横条色段/未办部门/扇区/周柱/日历滑出「联动事项快览抽屉」"]
-        MR["周报(周一)+月报(1日)自动幂等就绪（含已合并胶囊筛选 · 完成度条 · 1.2s静默保存 · 线下Word回填）<br/>.docx母版防幻觉套打(30磅行距四级字体) + 跨部门【简称】合并总表/全套Word打包/回写台账 + 期次快照一键回滚"]
+    subgraph 指挥与汇编["极简双栏驾驶舱（三层树抽屉·琥珀橘降噪·可选月日历）& 纯月报 Univer 协同"]
+        CKP["4 格核心指标 + 部门履约排行 + 可选月工作日历（含隐式子节点与上月工作计划，无驾驶舱角色顶栏直唤）<br/>四大抽屉统一三层树形模板（仅周月会默认展开，支持按类/按部门一键处理）· 全界面琥珀橘色降噪"]
+        MR["纯「月报」（纯公司领导隐藏入口，全员本部门协作直编）：专责传母版发起 / 封期锁定 409 / 一键打包 Word<br/>左底座 ADR 0010 Univer 实时协同（未开通透明降级双附表直编·序号隐藏编号）+ 右 AI 参考栏（任务点击滑出抽屉）+ 静默回写台账"]
     end
 
     ORG & DICT --> INIT --> ACCEPT --> CYCLE
@@ -32,7 +32,7 @@ flowchart TB
     SCORE & CTRL --> CKP & MR
 ```
 
-角色单主场分工（全流程统一划分为 **`立项派单`（仅督办专责可见，`暂存核对` 草稿自动关窗入库）→ `标准确认/变更` → `常态推进` → `销项归档`**）：**公司领导 / 督办专责巡检**展示精简 **4 指标驾驶舱**（`待我处理`统一汇集全部待办与签批并支持多选勾选一键 **`批量处理`** / `本周已办·应办`按任务维度统计+月季末周自动折算与主动填报动态计入 / `全部任务`默认在办+近30天完结配完结日历区间 / `超期任务`），督办专责驾驶舱可见全公司全部任务；**部门负责人/部门管理员**直达「部门督办工作台」（同样收敛为同款 4 指标，支持切换本部门驾驶舱，部门管理员除无审批权外拥有完整指派与代填报权）；**具体执行人**直达「我的督办」（`待我办理 / 我的工作台账`，主办完整填报与变更自动撤回在途工单并重发，配合仅指派并点击「已知晓」即移入只读台账且零阻塞主链路）；**督办专责**直达「重点工作督办」（`立项派单` 专责独占与全量 4 阶段流程筛选 + 多选批量删除）；**纯督办/平台管理员**默认「组织与权限」。所有弹窗与抽屉提交/操作完成后自动关闭，表单必填 `*` 统一标红，搜索框无编号提示，填报开关去掉括号文案。
+角色单主场分工（顶栏原 `规则配置` + `组织与权限` 合并为唯一 **`系统管理`**）：**公司领导 / 督办专责巡检**直达极简双栏 **「指挥驾驶舱」**（4 格核心指标 + 部门履约排行 + 可选月工作日历；四大抽屉统一采用三层树形一键批处理模板；纯公司领导自动隐藏 `月报`）；**部门负责人/部门管理员**直达「部门督办工作台」（同源 4 格指标 + AB 角批量移交 + 本部门 `月报`）；**具体执行人**直达「我的督办」（`待我办理 / 我的工作台账`，顶栏配备 `工作日历` 与本部门 `月报`）；**督办专责**直达「重点工作督办」（4 阶段流程筛选 + 勾选柔性 `发起填报（N）` + 14/17 列 `修订 / 打分回导`）；**纯督办/平台管理员**默认直达 `系统管理`。全界面超期预警改用青衡温和琥珀橘降噪，红色仅保留在危险删除二次确认。
 
 ## 二、应用与模块化架构
 
@@ -44,8 +44,8 @@ flowchart LR
         subgraph WebApp["dsh-web-supervision 前端插件（青衡 2.0 + 千人千面单主场 src/）"]
             SHELL["app/ + 共享 @dsh-web/ui<br/>QinghengRoot / DocumentSurface(Univer) / 吸顶 Panel(无底座品牌徽章) / 全角色督办助手抽屉(QaDrawer)"]
             FEAT_CORE["features/{ledger,todo,dept,task,create-import}<br/>专责全景台 / 部门工作台 / 我的督办 / 流转进度条 + 外露动作详情抽屉(Done Auto-Close)"]
-            CKP_UI["features/cockpit/<br/>4 指标 MetricStrip + 统一「待我处理(多选批量处理)」+ 按部门中心/牵头领导排行 + 联动快览抽屉"]
-            CFG_MR["features/{mreport,admin}<br/>周报+月报双周期工作台(合并总表/快照回滚/线下Word回填/Univer预览) / 结构化规则配置(.docx母版) / 组织与权限"]
+            CKP_UI["features/cockpit/<br/>4 指标 MetricStrip + 双栏(部门排行 + 可选月工作日历) + 统一三层树形抽屉(UnifiedTaskTreeDrawer)"]
+            CFG_MR["features/{mreport,admin}<br/>纯月报左右分栏(Univer协同/双附表直编 + 右侧AI参考栏) / 合并单一「系统管理」(AdminHubView)"]
         end
     end
 
@@ -65,7 +65,7 @@ flowchart LR
         HUB["hub :31081<br/>统一门户与反向代理 (/services/platform/apps/supervision/* 或 /services/supervision/*)"]
         PLAT["platform :8000<br/>全栈一体包托管反代 + /api/idp/directory + /api/open/v1/*"]
         GW["开放模型网关 ${DSH_OPEN_API_URL}/llm/v1 (Bearer DSH_SERVICE_TOKEN · 单一配置档位)"]
-        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db · Alembic 0001..0033)")]
+        DBX[("PostgreSQL 16 (dsh_app_supervision 独立库 / platform-db · Alembic 0001..0034)")]
     end
 
     UI --> SHELL --> FEAT_CORE & CKP_UI & CFG_MR
@@ -87,11 +87,11 @@ flowchart TB
         end
         subgraph SUP_T["督办核心业务域（唯一固定 code 贯穿关联）"]
             T1[("sup_tasks（唯一不可变 code + seq_no）<br/>公共属性、一二三级分类、手工必填任务下达领导、主办合并主状态/主进度")]
-            T2[("sup_task_depts（kind='resp'|'coop' 职责分离支线）<br/>主办(resp)：执行人/负责人/可选牵头领导/标准/时限/completed_date/阶段里程碑/saved_draft/mreport_sync_hint<br/>配合(coop)：部门与配合人员 + 已知晓(acked_at) + 免审协同随手记(coop_note)，零阻塞主线")]
-            T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / completion / change / assess 同层多领导并行会签与同人后置合并步")]
-            T4[("sup_reports / sup_report_checks / sup_leader_reports / sup_attachments<br/>常态填报(含 completed_date 与无进展熔断预警)、AI 质检诊断、牵头领导阶段专报、各类佐证附件")]
-            T5[("sup_task_links(relation_type) / sup_task_notices / sup_changes / sup_directives / sup_assessments<br/>有向关联(等于/包含/被包含)、退回全链路知晓、变更单、最新要求与签收、专项考核")]
-            T6[("sup_imports(raw_xlsx_b64) / sup_mreport_templates(docx_data·markers) / sup_mreport_issues(merged_stale·stats_from/to·master_sections) / sup_mreports / sup_mreport_inputs / sup_mreport_snapshots<br/>分解表存档、Word母版配置、经办人素材征集、主任审签、公司级综合总报告草稿与期次快照回滚")]
+            T2[("sup_task_depts（kind='resp'|'coop'）<br/>主办(resp)：执行人/负责人/可选牵头领导/标准/时限/隐式子节点 milestones/saved_draft/mreport_sync_hint<br/>配合(coop)：line_status='readonly' 纯只读元数据，零配合待办与流转")]
+            T3[("sup_steps（多阶段统一审批引擎）<br/>accept / report / change 同层多领导并行会签与同人后置合并步（常规已完成审结直归档）")]
+            T4[("sup_reports / sup_report_checks / sup_attachments<br/>常态填报(含 completed_date 与无进展熔断预警)、AI 质检诊断、各类佐证附件")]
+            T5[("sup_task_links(relation_type) / sup_task_notices / sup_changes / sup_directives / sup_ledger_revisions<br/>有向关联参考、退回知晓、变更单、仅领导下达要求、14列大表修订快照一键回滚")]
+            T6[("sup_imports / sup_mreport_templates / sup_mreport_issues(template_docx_b64·closed) / sup_mreports(collab_id·collab_rev·last_synced_at)<br/>纯月报当月母版、封期只读控制、底座 ADR 0010 Univer 协同房绑定与静默台账回写")]
             V[("sup_alembic_version<br/>独立迁移版本表")]
         end
         subgraph BASE_T["平台底座域（严禁场景 SQL 直查）"]
@@ -107,7 +107,7 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Mount["底座 V3 标准双模业务应用挂载"]
-        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.4.0.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
+        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.0.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
         W2["模式 B 开发叠加 + 单一 DSH_SERVICE_TOKEN 开放网关<br/>compose.yml DSH_SEED_SERVICES 自注册 / /ops 人员级 assigned 授权 / api.js 禁写误回退"]
     end
     subgraph Guard["工程与运行硬保障（verify.py fast --strict + CI）"]
@@ -119,10 +119,11 @@ flowchart TB
 ```
 
 核心新增与演进接口域（完整装配见 [service/app/main.py](../service/app/main.py)）：
-- **组织、只读视野与零硬编码治理**：`GET /api/admin/directory`、`GET /api/admin/members/template`、`POST /api/admin/members/import`、`PUT /api/admin/members/{username}`（含 `company_readonly_view`）、`PUT /api/admin/org/qc-policy`、`GET|PUT /api/admin/org/mreport-policy`、`GET|PUT /api/admin/org/dept-aliases`
-- **待办统一、退回知晓、批量处理与上会通报导出**：`GET /api/supervision/todos`、`POST /api/supervision/todos/batch-handle`、`POST /api/supervision/notices/{id}/ack`、`GET /api/supervision/export`、`GET /api/supervision/export/briefing`（含 `highlight_window`）
-- **主配流转、里程碑、随手记、AB 角移交与阶段汇报**：`POST .../assign`、`POST .../coop-ack`、`POST .../coop-note`、`POST .../milestones-ai`、`POST /api/supervision/depts/{id}/batch-reassign`、`POST .../return-inspector`、`POST .../transfer-dept`、`POST .../plan`、`POST .../report`（含 `completed_date` 与无进展熔断）、`POST .../changes`、`POST .../directives`、`POST .../leader-reports`
-- **周月报素材征集、主任审签、母版套打、合并核查与公司总报告**：`GET|POST /api/supervision/mreports/{id}/inputs*`、`POST /api/supervision/mreport/templates/parse-docx`、`POST /api/supervision/mreports/{id}/import-docx`、`PUT /api/supervision/mreport/period-config`、`GET /api/supervision/mreport/merge-preview`、`POST /api/supervision/mreport/merge`、`GET /api/supervision/mreport/fulfillment-check`、`POST /api/supervision/mreport/master-ai-draft`、`PUT /api/supervision/mreport/master-sections`、`GET /api/supervision/mreport/export-master-docx`、`GET /api/supervision/mreport/export-merged-xlsx`、`GET /api/supervision/mreport/export-all-words`、`GET|POST /api/supervision/mreport/snapshots*`
+- **组织、只读视野与零硬编码治理**：`GET /api/admin/directory`、`GET /api/admin/members/template`、`POST /api/admin/members/import`、`PUT /api/admin/members/{username}`（含 `company_readonly_view`）、`PUT /api/admin/org/qc-policy`、`GET|PUT /api/admin/org/dept-aliases`
+- **14 列标准大表修订/离线打分 Diff 与回滚、柔性发起填报及全角色工作日历**：`GET /api/supervision/ledger/export-revision`、`POST /api/supervision/ledger/import-revision/{preview,apply}`、`GET /api/supervision/ledger/revisions`、`POST /api/supervision/ledger/revisions/{id}/rollback`、`POST /api/supervision/tasks/batch-dispatch-report`、`GET /api/supervision/calendar?month=YYYY-MM`
+- **待办统一三级树、退回知晓、批量处理与上会通报导出**：`GET /api/supervision/todos`、`POST /api/supervision/todos/batch-handle`、`POST /api/supervision/notices/{id}/ack`、`GET /api/supervision/export`、`GET /api/supervision/export/briefing`（含 `highlight_window`）
+- **纯主办流转、隐式子标准、AB 角移交与仅领导下达要求**：`POST .../assign`、`POST /api/supervision/depts/{id}/batch-reassign`、`POST .../return-inspector`、`POST .../transfer-dept`、`POST .../plan`、`POST .../report`（含 `completed_date`、无进展熔断与关联任务参考）、`POST .../changes`、`POST .../directives`（仅下达/牵头领导）
+- **纯月报底座 Univer 协同与 AI 对照栏**：`POST /api/supervision/mreport/initiate`、`POST /api/supervision/mreport/close-period`、`GET /api/supervision/mreport/export-all-words`、`GET|PUT /api/supervision/mreports/{id}`、`POST /api/supervision/mreports/{id}/sync-tasks`、`POST /api/supervision/mreports/{id}/save-to-library`、`POST /api/supervision/mreports/{id}/ai-draft`、`GET /api/supervision/mreports/{id}/export`
 
 ## 五、全生命周期闭环调用时序
 
@@ -148,6 +149,6 @@ sequenceDiagram
     SUP-->>INSP: 质检命中问题推送至专责全景台「需要关注」栏与授权角色审核卡
     LEAD->>SUP: 有牵头领导时正常推进审至牵头领导止、异常/销项呈下达领导；无牵头领导时全部直达任务下达领导止
     LEAD->>UI: 严格本人下达∪牵头驾驶舱 · 首格「待我处理」复选框多选一键「批量处理」 · 督办助手问数与下达要求
-    DEPT->>SUP: 周初/月初自动就绪周月报(1.2s静默保存/线下Word回填) · 母版高保真套打导出 Word 并提交回写台账
-    INSP->>SUP: 跨部门【简称】合并预览与执行(留存快照) · 导出合并总表 .xlsx / 全部门 Word .zip / 上会通报台账
+    DEPT->>SUP: 纯月报左右分栏协同（左 Univer 协同/纯主办双表 + 右 AI 辅助参考栏）· 实时静默回写督办台账
+    INSP->>SUP: 14/17 列标准大表修订打分 Diff 回导与一键回滚 · 传月报母版发起 / 封期只读 / 一键打包全部门 Word
 ```

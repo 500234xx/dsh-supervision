@@ -1955,7 +1955,7 @@ def prepare_all_words_zip_items(
     pt_col = ", i.period_type" if "period_type" in iss_cols else ""
 
     iss_win_cols = "".join(
-        f", i.{c}" for c in ("stats_from", "stats_to") if c in iss_cols
+        f", i.{c}" for c in ("stats_from", "stats_to", "template_docx_b64") if c in iss_cols
     )
     sql = (
         f"SELECT m.*, i.month, i.template_id{pt_col}{iss_win_cols}, d.name AS dept_name"

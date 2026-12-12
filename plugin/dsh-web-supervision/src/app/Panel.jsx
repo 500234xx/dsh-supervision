@@ -5,13 +5,13 @@ import { sanitizeErrorMessage } from './api.js';
 import { DataProvider, useSupData } from './DataProvider.jsx';
 import { useRoles } from './useRoles.js';
 import { LedgerView } from '../features/ledger/LedgerView.jsx';
-import { MReportInputFillModal, TodoView } from '../features/todo/TodoView.jsx';
+import { TodoView } from '../features/todo/TodoView.jsx';
 import { DeptHomeView } from '../features/dept/DeptHomeView.jsx';
 import { CockpitView } from '../features/cockpit/CockpitView.jsx';
+import { WorkCalendarDrawer } from '../features/cockpit/TrendCalendarPanel.jsx';
 import { MReportView } from '../features/mreport/MReportView.jsx';
 import { MReportEditor } from '../features/mreport/MReportEditor.jsx';
-import { ConfigView } from '../features/admin/ConfigView.jsx';
-import { OrgAdminView } from '../features/admin/OrgAdminView.jsx';
+import { AdminHubView } from '../features/admin/AdminHubView.jsx';
 import { TaskDrawer } from '../features/task/TaskDrawer.jsx';
 import { CreateDrawer } from '../features/create-import/CreateDrawer.jsx';
 import { ImportDrawer } from '../features/create-import/ImportDrawer.jsx';
@@ -19,15 +19,14 @@ import { TaskListDrawer } from '../features/create-import/TaskListDrawer.jsx';
 import { QaDrawer } from '../features/cockpit/QaDrawer.jsx';
 
 const SUBVIEW_TITLES = {
-    mreport: '周月报工作台',
-    config: '督办规则配置',
-    manage: '组织与权限',
+    mreport: '月报工作台',
+    admin: '系统管理',
 };
 
 const PATROL_TITLES = {
     ledger: '重点工作督办',
     cockpit: '指挥驾驶舱',
-    manage: '组织与权限',
+    admin: '系统管理',
 };
 
 function ShellInner({ t }) {
@@ -52,8 +51,6 @@ function ShellInner({ t }) {
         closeTaskList,
         activeMReportId,
         closeMReportEditor,
-        activeMReportInputTodo,
-        closeMReportInput,
         jumpMReportId,
         qaOpen,
         openQa,
@@ -65,7 +62,8 @@ function ShellInner({ t }) {
 
     const roleProfile = useRoles(me);
     const [patrolView, setPatrolView] = useState(null);
-    const [subView, setSubView] = useState(null); // null | 'mreport' | 'config' | 'manage'
+    const [subView, setSubView] = useState(null); // null | 'mreport' | 'admin'
+    const [calDrawerOpen, setCalDrawerOpen] = useState(false);
 
     useEffect(() => {
         if (jumpMReportId && roleProfile.canMReport) {
@@ -194,6 +192,18 @@ function ShellInner({ t }) {
                 </div>
 
                 <div className="sup-head__right">
+                    {!roleProfile.hasCockpit ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            icon="calendar"
+                            onClick={() => setCalDrawerOpen(true)}
+                            data-testid="sup-topbar-calendar-btn"
+                        >
+                            工作日历
+                        </Button>
+                    ) : null}
+
                     {roleProfile.canMReport ? (
                         <Button
                             size="sm"
@@ -202,31 +212,19 @@ function ShellInner({ t }) {
                             onClick={() => setSubView((v) => (v === 'mreport' ? null : 'mreport'))}
                             data-testid="sup-view-mreport"
                         >
-                            周月报
+                            月报
                         </Button>
                     ) : null}
 
-                    {roleProfile.canConfig ? (
+                    {roleProfile.canSystemAdmin ? (
                         <Button
                             size="sm"
-                            variant={subView === 'config' ? 'secondary' : 'ghost'}
+                            variant={subView === 'admin' ? 'secondary' : 'ghost'}
                             icon="sliders"
-                            onClick={() => setSubView((v) => (v === 'config' ? null : 'config'))}
-                            data-testid="sup-view-config"
+                            onClick={() => setSubView((v) => (v === 'admin' ? null : 'admin'))}
+                            data-testid="sup-view-admin"
                         >
-                            规则配置
-                        </Button>
-                    ) : null}
-
-                    {roleProfile.canManageOrg ? (
-                        <Button
-                            size="sm"
-                            variant={subView === 'manage' ? 'secondary' : 'ghost'}
-                            icon="users"
-                            onClick={() => setSubView((v) => (v === 'manage' ? null : 'manage'))}
-                            data-testid="sup-view-manage"
-                        >
-                            组织与权限
+                            系统管理
                         </Button>
                     ) : null}
 
@@ -276,13 +274,24 @@ function ShellInner({ t }) {
                 <div key={effectiveView} className="sup-view-stage">
                     {effectiveView === 'ledger' ? <LedgerView /> : null}
                     {effectiveView === 'dept' ? <DeptHomeView /> : null}
-                    {effectiveView === 'todo' ? <TodoView onNavigateMReport={() => setSubView('mreport')} /> : null}
+                    {effectiveView === 'todo' ? <TodoView /> : null}
                     {effectiveView === 'cockpit' ? <CockpitView /> : null}
                     {effectiveView === 'mreport' ? <MReportView /> : null}
-                    {effectiveView === 'config' ? <ConfigView /> : null}
-                    {effectiveView === 'manage' ? <OrgAdminView /> : null}
+                    {effectiveView === 'admin' ? (
+                        <AdminHubView
+                            canConfig={roleProfile.canConfig}
+                            canManageOrg={roleProfile.canManageOrg || roleProfile.pureAdmin}
+                            initialTab={roleProfile.pureAdmin ? 'manage' : 'config'}
+                        />
+                    ) : null}
                 </div>
             </main>
+
+            <WorkCalendarDrawer
+                open={calDrawerOpen}
+                onClose={() => setCalDrawerOpen(false)}
+                onOpenTask={openTask}
+            />
 
             <QaDrawer
                 open={qaOpen}
@@ -300,13 +309,6 @@ function ShellInner({ t }) {
                     onClose={closeMReportEditor}
                     onSavedList={reload}
                     onOpenTask={openTask}
-                />
-            ) : null}
-
-            {activeMReportInputTodo ? (
-                <MReportInputFillModal
-                    todo={activeMReportInputTodo}
-                    onClose={closeMReportInput}
                 />
             ) : null}
 

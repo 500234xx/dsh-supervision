@@ -400,10 +400,17 @@ async def sup_import_ai_extract(import_id: int, request: Request):
             bad_coop = [b for b in bad_coop if b in explicit_ctx]
         coop_ids = [d for d in coop_ids if d not in resp_ids]
 
-        raw_ad = str(item.get("assign_date") or "").strip()[:10]
-        raw_dl = str(item.get("deadline") or "").strip()[:10]
-        assign_date = raw_ad if _safe_date(raw_ad) else ""
-        deadline = raw_dl if _safe_date(raw_dl) else ""
+        from app.ledger_sync import is_annual_direct_active_category, normalize_flex_date
+
+        assign_date = normalize_flex_date(item.get("assign_date"), default_today=False)
+        deadline = normalize_flex_date(item.get("deadline"), default_today=False)
+        cat_default_freq = (
+            "quarterly"
+            if is_annual_direct_active_category(cat)
+            else str((cat or {}).get("config", {}).get("default_freq") or "weekly")
+        )
+        raw_fq = str(item.get("feedback_freq") or item.get("freq") or "").strip()
+        eff_fq = raw_fq if raw_fq in ("weekly", "monthly", "quarterly") else cat_default_freq
 
         default_lls: list[str] = []
         for r_did in resp_ids:
@@ -427,6 +434,7 @@ async def sup_import_ai_extract(import_id: int, request: Request):
             "unresolved_coop_depts": bad_coop,
             "assign_date": assign_date,
             "deadline": deadline,
+            "feedback_freq": eff_fq,
             "included": True,
             "remark": "",
         }
@@ -723,7 +731,7 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         insp = sa.inspect(conn)
         iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
         extra_iss_cols = "".join(
-            f", i.{c}" for c in ("period_type", "stats_from", "stats_to") if c in iss_cols
+            f", i.{c}" for c in ("period_type", "stats_from", "stats_to", "closed") if c in iss_cols
         )
         mr = conn.execute(
             text(
@@ -739,6 +747,8 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
+        if bool(mr.get("closed")):
+            return JSONResponse({"error": "本期月报收集已关闭并锁定为只读，无法执行 AI 汇编"}, status_code=409)
         st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
         if not st_ok:
             return JSONResponse({"error": st_err}, status_code=409)
@@ -988,11 +998,36 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
     sections = _mr_guard_stats(
         sections, stats_line, sec_names[0] if sec_names else None
     )
+    # 构建与左侧月报章节与两张附表逐项对齐的右侧 AI 辅助参考卡（支持点击任务徽章滑出 TaskDrawer）
+    aligned_cards: list[dict] = []
+    all_related_tasks = [
+        {
+            "task_id": int(b["task_id"]),
+            "title": b["title"],
+            "group_kind": b["group_kind"],
+            "status": b["status_label"],
+            "progress_pct": b["progress_pct"],
+            "progress_note": b["progress_note"],
+        }
+        for b in branches
+        if b.get("line_kind") == "resp"
+    ]
+    for s_key in sec_names:
+        aligned_cards.append(
+            {
+                "kind": "section",
+                "target_key": s_key,
+                "title": s_key,
+                "suggested_text": sections.get(s_key, ""),
+                "related_tasks": all_related_tasks[:6] if ("开展" in s_key or "计划" in s_key) else [],
+            }
+        )
     if preview_only:
         return {
             "ok": True,
             "preview_only": True,
             "sections": sections,
+            "aligned_cards": aligned_cards,
             "stats": stats_line,
             "version": int(mr.get("version") or 1),
         }
@@ -1044,6 +1079,7 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         "ok": True,
         "preview_only": False,
         "sections": sections,
+        "aligned_cards": aligned_cards,
         "stats": stats_line,
         "version": new_ver,
     }

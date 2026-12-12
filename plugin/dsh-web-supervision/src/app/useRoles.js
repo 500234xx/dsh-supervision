@@ -22,6 +22,8 @@ function computeRoleProfile(me) {
             canMReport: false,
             canConfig: false,
             canManageOrg: false,
+            canSystemAdmin: false,
+            hasCockpit: false,
             canQa: false,
             canHelp: false,
             defaultHelpCard: 'executor',
@@ -48,10 +50,10 @@ function computeRoleProfile(me) {
     let patrolViews = [];
 
     if (pureAdmin) {
-        homeView = 'manage';
-        homeTitle = '组织与权限';
+        homeView = 'admin';
+        homeTitle = '系统管理';
         patrolViews = [
-            { value: 'manage', label: '组织与权限', testId: 'sup-view-manage' },
+            { value: 'admin', label: '系统管理', testId: 'sup-view-admin' },
             { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
             { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
         ];
@@ -109,6 +111,23 @@ function computeRoleProfile(me) {
         defaultHelpCard = 'dept_head';
     }
 
+    const canConfig = Boolean(isInspector || isAnyAdmin);
+    const canManageOrg = Boolean(isAnyAdmin && !pureAdmin);
+    const canSystemAdmin = Boolean((canConfig || canManageOrg) && !pureAdmin);
+    const hasCockpit = Boolean(
+        homeView === 'cockpit' || patrolViews.some((v) => v.value === 'cockpit'),
+    );
+    const hasMemberDept = Boolean((me.member_dept_ids || []).length > 0);
+    const fallbackCanMReport = Boolean(
+        isInspector ||
+            isAnyAdmin ||
+            isDeptManager ||
+            (hasMemberDept && !isLeader) ||
+            (canCompanyReadonlyView && !isLeader),
+    );
+    const canMReport =
+        typeof me.can_mreport === 'boolean' ? Boolean(me.can_mreport) : fallbackCanMReport;
+
     return {
         isInspector,
         isLeader,
@@ -124,9 +143,11 @@ function computeRoleProfile(me) {
         homeTitle,
         patrolViews,
         canCreateImport: Boolean(isInspector || isAnyAdmin),
-        canMReport: Boolean(isInspector || isLeader || isDeptManager || isAnyAdmin || canCompanyReadonlyView),
-        canConfig: Boolean(isInspector || isAnyAdmin),
-        canManageOrg: Boolean(isAnyAdmin && !pureAdmin),
+        canMReport,
+        canConfig,
+        canManageOrg,
+        canSystemAdmin,
+        hasCockpit,
         canQa: Boolean(isLeader || isInspector || isDeptManager || isAnyAdmin || canCompanyReadonlyView),
         canHelp: true,
         defaultHelpCard,

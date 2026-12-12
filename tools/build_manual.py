@@ -98,7 +98,7 @@ def _add_header_footer(doc: Document):
     hp = hdr.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     _zh_font(
-        hp.add_run("重点工作督办 · 系统功能与操作说明书（v2.4.0）"),
+        hp.add_run("重点工作督办 · 系统功能与操作说明书（v2.5.0）"),
         size=8.5,
         color=GREY,
     )
@@ -161,10 +161,10 @@ def new_doc() -> Document:
     )
 
     meta_rows = [
-        ["应用包与版本", "dsh-web-supervision @ 2.4.0（青衡 2.0 · V3 全栈一体包双模正式版）"],
+        ["应用包与版本", "dsh-web-supervision @ 2.5.0（青衡 2.0 · V3 全栈一体包双模正式版）"],
         ["挂载运行方式", "平台工作台左侧一级主导航栏「重点工作督办」及工具箱展陈分发（复用 ISC 统一身份会话）"],
         ["适用岗位对象", "公司与分管领导、部门负责人 / 部门管理员、具体执行人、督办专责、督办与平台管理员"],
-        ["核心管控范围", "周月会部署任务、年度目标任务、“1388”“235”落地举措、月度目标任务、领导指示批示任务及自定义专项类别"],
+        ["核心管控范围", "纯主办闭环管控、14/17 列标准大表 Diff 回导与一键回滚、可选月工作日历、统一三层树形抽屉与纯「月报」Univer 协同工作台"],
         ["编制更新日期", "2026 年 12 月"],
     ]
     mt = doc.add_table(rows=len(meta_rows), cols=2)

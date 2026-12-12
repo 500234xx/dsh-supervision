@@ -20,7 +20,6 @@ from app.auth_org import (
     _is_inspector,
     _is_sup_admin,
     _my_dept_roles,
-    _my_leader_depts,
     _my_supervisor_depts,
     _real_names_map,
     _require_browser,
@@ -100,14 +99,16 @@ _MR_DEFAULT_MONTHLY_TEMPLATE = {
     ],
     "tables": [
         {
-            "name": "年度重点工作开展情况表",
+            "name": "附表1 · 年度重点工作开展情况表",
+            "table_kind": "annual",
             "role_kind": "resp",
             "layout": "official_5col",
             "columns": list(_OFFICIAL_5COL_HEADERS),
         },
         {
-            "name": "配合重点工作开展情况表",
-            "role_kind": "coop",
+            "name": "附表2 · 本月重点督办及在办例会任务进展表",
+            "table_kind": "meeting",
+            "role_kind": "resp",
             "layout": "official_5col",
             "columns": list(_OFFICIAL_5COL_HEADERS),
         },
@@ -123,14 +124,16 @@ _MR_DEFAULT_WEEKLY_TEMPLATE = {
     ],
     "tables": [
         {
-            "name": "重点工作开展情况表",
+            "name": "附表1 · 年度重点工作开展情况表",
+            "table_kind": "annual",
             "role_kind": "resp",
             "layout": "official_5col",
             "columns": list(_OFFICIAL_5COL_HEADERS),
         },
         {
-            "name": "配合重点工作开展情况表",
-            "role_kind": "coop",
+            "name": "附表2 · 本月重点督办及在办例会任务进展表",
+            "table_kind": "meeting",
+            "role_kind": "resp",
             "layout": "official_5col",
             "columns": list(_OFFICIAL_5COL_HEADERS),
         },
@@ -397,8 +400,10 @@ def get_dept_mreport_branches(
     meta = format_period_meta(pt, month) if month else None
     insp = sa.inspect(conn)
     td_cols = {c["name"] for c in insp.get_columns("sup_task_depts")} if insp.has_table("sup_task_depts") else set()
+    t_cols = {c["name"] for c in insp.get_columns("sup_tasks")} if insp.has_table("sup_tasks") else set()
     coop_sel = ", d.coop_note AS line_coop_note" if "coop_note" in td_cols else ""
     exec_sel = ", d.executor AS line_executor" if "executor" in td_cols else ""
+    sd_where = " AND COALESCE(t.soft_deleted, FALSE) = FALSE" if "soft_deleted" in t_cols else ""
 
     sql = (
         "SELECT d.kind AS line_kind, d.line_status, d.standard AS line_standard,"
@@ -409,7 +414,7 @@ def get_dept_mreport_branches(
         " FROM sup_task_depts d"
         " JOIN sup_tasks t ON t.id = d.task_id"
         " JOIN sup_categories c ON c.id = t.category_id"
-        " WHERE d.dept_id = :d"
+        f" WHERE d.dept_id = :d AND d.kind = 'resp'{sd_where}"
     )
     params: dict = {"d": dept_id}
     custom_win = resolve_effective_stats_window(stats_from, stats_to, meta)
@@ -577,91 +582,54 @@ def _mr_fill_tables(
             if dc:
                 prev_rows_by_disp[(rk_prev, dc)] = dict(pr)
 
-    default_tpl = _default_tpl_for_period_type(pt)
-    tpl_tables = cfg.get("tables") or default_tpl["tables"]
     meeting_col1_label = (
         "本周周例会及临时工作" if pt == "weekly" else "上月月度会及临时工作"
     )
 
     out = []
-    for tb in tpl_tables:
-        raw_name = str(tb.get("name") or "").strip()
-        rk = tb.get("role_kind") or tb.get("kind")
-        if rk not in ("resp", "coop"):
-            rk = "coop" if "配合" in raw_name else "resp"
+    # v2.5.0 纯月报仅保留主办双附表（取消配合附表，彻底隐藏任务编号改用序号 1, 2, 3...）：
+    # 附表 1：年度目标任务表；附表 2：本月专责导入重点事项（置顶）+ 跨月在办周月会/批示任务进展表
+    resp_branches = [b for b in branches if b["line_kind"] == "resp"]
+    annual_items = sorted(
+        [b for b in resp_branches if b["group_kind"] == "annual"],
+        key=lambda x: (
+            x["raw_l1"] or x["category_name"],
+            x["raw_l2"] or x["category_name"],
+            x["task_id"],
+        ),
+    )
+    meeting_items = sorted(
+        [b for b in resp_branches if b["group_kind"] != "annual"],
+        key=lambda x: (
+            0 if (month and str(x.get("deadline") or "").startswith(month)) else 1,
+            x["task_id"],
+        ),
+    )
 
-        if rk == "coop":
-            t_name = "配合重点工作开展情况表"
-        else:
-            t_name = "重点工作开展情况表" if pt == "weekly" else "年度重点工作开展情况表"
-            if raw_name and raw_name not in (
-                "一、本部门主办重点工作开展情况表",
-                "年度重点工作开展情况表",
-                "重点工作开展情况表",
-            ):
-                t_name = raw_name
-
-        cats_filter = tb.get("categories") or []
-        matched = [
-            b
-            for b in branches
-            if b["line_kind"] == rk
-            and (not cats_filter or b["category_id"] in cats_filter)
-        ]
-
-        annual_items = sorted(
-            [b for b in matched if b["group_kind"] == "annual"],
-            key=lambda x: (
-                x["raw_l1"] or x["category_name"],
-                x["raw_l2"] or x["category_name"],
-                x["task_id"],
-            ),
-        )
-        meeting_items = sorted(
-            [b for b in matched if b["group_kind"] == "meeting"],
-            key=lambda x: x["task_id"],
-        )
-
-        rows: list[dict] = []
-        ordered_with_cols: list[tuple[dict, str, str]] = [
-            (
-                b,
-                b["raw_l1"] or b["category_name"],
-                b["raw_l2"] or b["category_name"],
-            )
-            for b in annual_items
-        ] + [
-            (b, meeting_col1_label, str(seq_i))
-            for seq_i, b in enumerate(meeting_items, start=1)
-        ]
-
-        for b, col1, col2 in ordered_with_cols:
+    def _build_rows(items: list[dict], *, table_kind: str) -> list[dict]:
+        rows_out: list[dict] = []
+        for seq_i, b in enumerate(items, start=1):
+            col1 = (b["raw_l1"] or b["category_name"]) if table_kind == "annual" else meeting_col1_label
+            col2 = (b["raw_l2"] or str(seq_i)) if table_kind == "annual" else str(seq_i)
             saved_row = (
-                prev_rows_by_code.get((rk, b["code"]))
-                or prev_rows_by_disp.get((rk, b["display_code"]))
+                prev_rows_by_code.get(("resp", b["code"]))
+                or prev_rows_by_disp.get(("resp", b["display_code"]))
                 or {}
             )
             saved_title = str(
                 saved_row.get("col3") or saved_row.get("任务内容") or ""
             ).strip()
-            # 仅当用户显式改过 col3（且非旧标题滞后）时优先，默认同步最新任务内容除非 saved_row 明确有 col3
             col3 = str(saved_row.get("col3") or "").strip() or b["title"] or saved_title
-
             default_col4 = b["resp_short_label"] or shorten_dept_name(dept_name, short_map=short_map)
             col4 = (
                 str(saved_row.get("col4") or saved_row.get("牵头部门（中心）") or "").strip()
                 or default_col4
             )
-
             has_saved_col5_key = bool(
-                saved_row
-                and any(k in saved_row for k in ("col5", "工作进展", "配合进展"))
+                saved_row and any(k in saved_row for k in ("col5", "工作进展", "配合进展"))
             )
             saved_prog = str(
-                saved_row.get("col5")
-                or saved_row.get("工作进展")
-                or saved_row.get("配合进展")
-                or ""
+                saved_row.get("col5") or saved_row.get("工作进展") or ""
             ).strip()
             if preserve_empty_saved and has_saved_col5_key and not saved_prog:
                 col5 = ""
@@ -677,18 +645,19 @@ def _mr_fill_tables(
                     elif b["progress_pct"] is not None and not prog_txt:
                         prog_txt = f"形象进度 {int(b['progress_pct'])}%"
                 col5 = prog_txt
-
             row_item = {
+                "seq": seq_i,
                 "_code": b["code"],
-                "display_code": b["display_code"],
                 "task_id": b["task_id"],
                 "group_kind": b["group_kind"],
                 "status_label": b["status_label"],
+                "progress_pct": b["progress_pct"],
                 "col1": col1,
                 "col2": col2,
                 "col3": col3,
                 "col4": col4,
                 "col5": col5,
+                "序号": seq_i,
                 "Ⅰ级分类": col1,
                 "Ⅱ级分类": col2,
                 "任务内容": col3,
@@ -697,19 +666,33 @@ def _mr_fill_tables(
             }
             if "sync_pct" in saved_row and saved_row["sync_pct"] is not None:
                 row_item["sync_pct"] = saved_row["sync_pct"]
-            rows.append(row_item)
+            rows_out.append(row_item)
+        return rows_out
 
-        out.append(
-            {
-                "name": t_name,
-                "role_kind": rk,
-                "kind": rk,
-                "layout": "official_5col",
-                "columns": list(_OFFICIAL_5COL_HEADERS),
-                "group_cols": ["Ⅰ级分类", "Ⅱ级分类"],
-                "rows": rows,
-            }
-        )
+    out.append(
+        {
+            "name": "附表1 · 年度重点工作开展情况表",
+            "table_kind": "annual",
+            "role_kind": "resp",
+            "kind": "resp",
+            "layout": "official_5col",
+            "columns": list(_OFFICIAL_5COL_HEADERS),
+            "group_cols": ["Ⅰ级分类", "Ⅱ级分类"],
+            "rows": _build_rows(annual_items, table_kind="annual"),
+        }
+    )
+    out.append(
+        {
+            "name": "附表2 · 本月重点督办及在办例会任务进展表",
+            "table_kind": "meeting",
+            "role_kind": "resp",
+            "kind": "resp",
+            "layout": "official_5col",
+            "columns": list(_OFFICIAL_5COL_HEADERS),
+            "group_cols": ["Ⅰ级分类", "Ⅱ级分类"],
+            "rows": _build_rows(meeting_items, table_kind="meeting"),
+        }
+    )
     return out
 
 
@@ -980,6 +963,10 @@ def _mr_editable(request: Request, mr) -> str | None:
         return None
     if _is_inspector(name) or _is_sup_admin(name) or _is_admin(name):
         return name
+    from app.auth_org import _has_leader_role
+
+    if _has_leader_role(name):
+        return None
     if (
         mr["dept_id"] in _my_dept_roles(name)
         or mr["dept_id"] in _user_member_depts(name)
@@ -1368,15 +1355,20 @@ async def sup_mreport_template_delete(template_id: int, request: Request):
 
 
 def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
-    """统一计算用户对周月报的全盘可见性与归属/分管部门集合。"""
+    """v2.5.0：月报面向部门全员/部门管理层与督办专责/管理员，对纯公司领导/分管领导隐藏。"""
+    see_all = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
+    if see_all:
+        return True, set()
+    from app.auth_org import _has_leader_role
+
+    if _has_leader_role(name):
+        return False, set()
     my_depts = (
         _my_dept_roles(name)
         | _user_member_depts(name)
-        | _my_leader_depts(name)
         | _my_supervisor_depts(name)
     )
-    see_all = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
-    return see_all, my_depts
+    return False, my_depts
 
 
 def _check_company_readonly_view(conn, username: str) -> bool:
@@ -1590,6 +1582,9 @@ def sup_mreports_list(request: Request):
     is_insp_or_sup = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
 
     with engine.begin() as conn:
+        from app.ledger_sync import ensure_v25_schema
+
+        ensure_v25_schema(conn)
         ensure_period_mreports(conn, pt, norm_key, actor="system")
         has_ro_company = _check_company_readonly_view(conn, name)
         readonly_supervision = bool(has_ro_company and scope_q == "company" and not see_all)
@@ -1618,6 +1613,12 @@ def sup_mreports_list(request: Request):
             **issue_meta,
             "stats_from": eff_sf,
             "stats_to": eff_st,
+            "closed": bool(issue_row.get("closed")) if issue_row else False,
+            "closed_at": str(issue_row.get("closed_at") or "") if issue_row else "",
+            "closed_by": str(issue_row.get("closed_by") or "") if issue_row else "",
+            "template_filename": str(issue_row.get("template_filename") or "") if issue_row else "",
+            "initiated_by": str(issue_row.get("initiated_by") or "") if issue_row else "",
+            "initiated_at": str(issue_row.get("initiated_at") or "") if issue_row else "",
         }
         countdown_hours, is_past_deadline = _compute_deadline_countdown(
             issue_meta_out["submit_deadline"]
@@ -1661,7 +1662,8 @@ def sup_mreports_list(request: Request):
             task_cnt = resp_cnt + coop_cnt
             is_mine = bool(r["dept_id"] in my_depts)
             can_edit_item = bool(
-                (is_insp_or_sup or (r["dept_id"] in edit_scope_depts))
+                not issue_meta_out["closed"]
+                and (is_insp_or_sup or (r["dept_id"] in edit_scope_depts))
                 and _can_edit_mreport_status(
                     conn, name, r, is_insp_or_sup=is_insp_or_sup
                 )[0]
@@ -1778,6 +1780,12 @@ def sup_mreport_detail(report_id: int, request: Request):
                 "submit_deadline",
                 "stats_from",
                 "stats_to",
+                "closed",
+                "closed_at",
+                "closed_by",
+                "template_filename",
+                "initiated_by",
+                "initiated_at",
             )
             if col in iss_cols
         )
@@ -1805,8 +1813,10 @@ def sup_mreport_detail(report_id: int, request: Request):
         req_signoff = _get_require_head_signoff(conn)
         is_head, is_dept_adm = _get_dept_role_flags(conn, int(mr["dept_id"]), name)
         is_insp_or_sup = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
+        is_period_closed = bool(mr.get("closed") or False)
         can_edit_detail = bool(
-            _mr_editable(request, mr)
+            not is_period_closed
+            and _mr_editable(request, mr)
             and _can_edit_mreport_status(conn, name, mr)[0]
         )
         can_signoff = bool(is_head or is_insp_or_sup)
@@ -1862,6 +1872,15 @@ def sup_mreport_detail(report_id: int, request: Request):
             "submit_deadline": str(mr.get("submit_deadline") or ""),
             "stats_from": iss_sf,
             "stats_to": iss_st,
+            "closed": is_period_closed,
+            "closed_at": str(mr.get("closed_at") or ""),
+            "closed_by": str(mr.get("closed_by") or ""),
+            "template_filename": str(mr.get("template_filename") or ""),
+            "initiated_by": str(mr.get("initiated_by") or ""),
+            "initiated_at": str(mr.get("initiated_at") or ""),
+            "collab_id": str(mr.get("collab_id") or ""),
+            "collab_rev": int(mr.get("collab_rev") or 0),
+            "last_synced_at": str(mr.get("last_synced_at") or ""),
         }
     return {
         **dict(mr),
@@ -1926,7 +1945,7 @@ def _load_mreport_with_issue(conn, report_id: int):
     iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
     extra_cols = "".join(
         f", i.{c}"
-        for c in ("period_type", "stats_from", "stats_to", "submit_deadline")
+        for c in ("period_type", "stats_from", "stats_to", "submit_deadline", "closed")
         if c in iss_cols
     )
     return conn.execute(
@@ -1955,6 +1974,8 @@ async def sup_mreport_save(report_id: int, request: Request):
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
+        if bool(mr.get("closed")):
+            return JSONResponse({"error": "本期月报收集已关闭并锁定为只读，如需修改请联系督办专责重新开启"}, status_code=409)
         st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
         if not st_ok:
             return JSONResponse({"error": st_err}, status_code=409)
@@ -2021,6 +2042,17 @@ async def sup_mreport_save(report_id: int, request: Request):
                 {"error": "报告已被他人更新，请刷新最新内容后重试", "code": "conflict"},
                 status_code=409,
             )
+        sync_summary = None
+        if body.get("sync_tasks", True):
+            from app.mreport_collab import sync_mreport_tables_to_tasks_in_tx
+
+            sync_summary = sync_mreport_tables_to_tasks_in_tx(
+                conn,
+                report_id=report_id,
+                dept_id=int(mr["dept_id"]),
+                tables=tables,
+                actor=actor,
+            )
     return {
         "ok": True,
         "version": new_ver,
@@ -2028,6 +2060,7 @@ async def sup_mreport_save(report_id: int, request: Request):
         "updated_at": now_iso,
         "sections": guarded,
         "stats": stats,
+        **({"sync_summary": sync_summary} if sync_summary is not None else {}),
     }
 
 
@@ -2141,6 +2174,8 @@ async def sup_mreport_import_docx(report_id: int, request: Request):
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
+        if bool(mr.get("closed")):
+            return JSONResponse({"error": "本期月报收集已关闭并锁定为只读，如需修改请联系督办专责重新开启"}, status_code=409)
         st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
         if not st_ok:
             return JSONResponse({"error": st_err}, status_code=409)
@@ -2167,6 +2202,8 @@ async def sup_mreport_import_docx(report_id: int, request: Request):
             return JSONResponse({"error": "报告不存在"}, status_code=404)
         if not _mr_editable(request, mr):
             return JSONResponse({"error": "无权编辑该部门报告"}, status_code=403)
+        if bool(mr.get("closed")):
+            return JSONResponse({"error": "本期月报收集已关闭并锁定为只读，如需修改请联系督办专责重新开启"}, status_code=409)
         st_ok, st_err = _can_edit_mreport_status(conn, actor, mr)
         if not st_ok:
             return JSONResponse({"error": st_err}, status_code=409)
@@ -2727,9 +2764,11 @@ def prepare_single_mreport_docx_data(conn, mr, *, pt: str, meta: dict) -> dict:
             raw_secs, stats, secs_order[0] if secs_order else None
         )
     sections = {s: raw_secs.get(s, "") for s in secs_order}
+    issue_tpl_b64 = str(mr.get("template_docx_b64") or "").strip()
     return {
-        "raw_tpl_b64": str(tpl_rec.get("docx_data") or "").strip(),
-        "markers": tpl_rec.get("markers"),
+        "raw_tpl_b64": issue_tpl_b64 or str(tpl_rec.get("docx_data") or "").strip(),
+        "markers": None if issue_tpl_b64 else tpl_rec.get("markers"),
+        "collab_id": str(mr.get("collab_id") or "").strip(),
         "doc_title": meta["doc_title"],
         "sections": sections,
         "tables": tables,
@@ -2740,7 +2779,14 @@ def prepare_single_mreport_docx_data(conn, mr, *, pt: str, meta: dict) -> dict:
 
 
 def render_prepared_mreport_docx(prepared: dict) -> bytes:
-    """纯内存执行单份部门公文 Word 渲染（无数据库事务占用）。"""
+    """纯内存执行单份部门公文 Word 渲染（优先拉取底座 ADR 0010 Univer 协同文档实时内容，否则套打当月母版或内置公文生成器）。"""
+    cid = str(prepared.get("collab_id") or "").strip()
+    if cid:
+        from app.mreport_collab import export_collab_docx
+
+        collab_bytes, _rev, avail = export_collab_docx(cid)
+        if avail and collab_bytes:
+            return collab_bytes
     raw_tpl_b64 = prepared.get("raw_tpl_b64") or ""
     if raw_tpl_b64:
         tpl_bytes = _decode_docx_b64(raw_tpl_b64)
@@ -2779,7 +2825,7 @@ def sup_mreport_export(report_id: int, request: Request):
     with engine.connect() as conn:
         iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
         extra_cols = "".join(
-            f", i.{c}" for c in ("period_type", "stats_from", "stats_to") if c in iss_cols
+            f", i.{c}" for c in ("period_type", "stats_from", "stats_to", "template_docx_b64") if c in iss_cols
         )
         mr = conn.execute(
             text(

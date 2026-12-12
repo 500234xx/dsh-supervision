@@ -53,7 +53,6 @@ from app.tasks_flow import (
     _attachments_by_entity,
     _branch_role_pairs,
     _finish_report_approval,
-    _highest_completion_approvers,
     _linked_tasks_for_code,
     _save_attachments,
     _task_issue_leaders,
@@ -124,13 +123,20 @@ def _run_report_cycle(today: datetime.date) -> dict:
         rep_cols = {c["name"] for c in insp.get_columns("sup_reports")} if insp.has_table("sup_reports") else set()
         sd_sel_cycle = ", d.saved_draft" if "saved_draft" in td_cols_cycle else ""
 
+        t_cols_cyc = {c["name"] for c in insp.get_columns("sup_tasks")} if insp.has_table("sup_tasks") else set()
+        sd_cyc = " AND COALESCE(t.soft_deleted, FALSE) = FALSE" if "soft_deleted" in t_cols_cyc else ""
+        cat_code_map = (
+            {int(c.id): str(c.code or "") for c in conn.execute(text("SELECT id, code FROM sup_categories")).all()}
+            if insp.has_table("sup_categories")
+            else {}
+        )
         active_branches = conn.execute(
             text(
                 "SELECT d.task_id, d.dept_id, d.freq, d.score, d.progress_note,"
-                f" d.report_status, d.progress_pct{sd_sel_cycle}, t.activated_at, t.created_at"
+                f" d.report_status, d.progress_pct{sd_sel_cycle}, t.category_id, t.activated_at, t.created_at"
                 " FROM sup_task_depts d"
                 " JOIN sup_tasks t ON t.id = d.task_id"
-                " WHERE t.stage = 'active' AND d.kind = 'resp' AND d.line_status = 'active'"
+                f" WHERE t.stage = 'active'{sd_cyc} AND d.kind = 'resp' AND d.line_status = 'active'"
                 " AND NOT EXISTS ("
                 "   SELECT 1 FROM sup_steps s"
                 "   WHERE s.task_id = t.id AND s.stage = 'completion'"
@@ -141,6 +147,9 @@ def _run_report_cycle(today: datetime.date) -> dict:
 
         now_iso = _now_iso()
         for br in active_branches:
+            # v2.5.0：年度目标任务（NDMB）默认按季不自动强催，由专责按需勾选「发起填报」定向推单
+            if cat_code_map.get(int(br.get("category_id") or 0)) == "NDMB":
+                continue
             freq = br["freq"] if br["freq"] in ("weekly", "monthly", "quarterly") else "weekly"
             p_start, p_end = current_natural_period(freq, today)
 
@@ -451,6 +460,9 @@ def sup_attention(request: Request):
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
     real_names = _real_names_map()
     with engine.connect() as conn:
+        insp_att = sa.inspect(conn)
+        task_att_cols = {c["name"] for c in insp_att.get_columns("sup_tasks")}
+        sd_filter = " AND COALESCE(t.soft_deleted, FALSE) = FALSE" if "soft_deleted" in task_att_cols else ""
         rows = conn.execute(
             text(
                 "SELECT c.*, t.title, t.code, t.assign_date AS task_assign_date,"
@@ -462,26 +474,25 @@ def sup_attention(request: Request):
                 " JOIN sup_tasks t ON t.id = c.task_id"
                 " JOIN sup_reports r ON r.id = c.report_id"
                 " LEFT JOIN sup_task_depts d ON d.task_id = r.task_id AND d.dept_id = r.dept_id"
-                " WHERE c.has_issue AND t.stage != 'archived' AND r.status != 'voided'"
+                f" WHERE c.has_issue AND t.stage != 'archived' AND r.status != 'voided'{sd_filter}"
                 " ORDER BY c.id DESC"
             )
         ).mappings().all()
         ev_rows = []
-        if sa.inspect(conn).has_table("sup_branch_events"):
+        if insp_att.has_table("sup_branch_events"):
             ev_rows = conn.execute(
                 text(
                     "SELECT e.*, t.title, t.code, t.assign_date AS task_assign_date,"
                     " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq"
                     " FROM sup_branch_events e"
                     " JOIN sup_tasks t ON t.id = e.task_id"
-                    " WHERE t.stage != 'archived'"
+                    f" WHERE t.stage != 'archived'{sd_filter}"
                     " AND ((e.action = 'return_inspector' AND e.resolved_at IS NULL)"
                     "      OR e.action = 'transfer_dept')"
                     " ORDER BY e.id DESC LIMIT 50"
                 )
             ).mappings().all()
         ms_rows = []
-        insp_att = sa.inspect(conn)
         if insp_att.has_table("sup_task_depts"):
             td_att_cols = {c["name"] for c in insp_att.get_columns("sup_task_depts")}
             if "milestones" in td_att_cols:
@@ -494,7 +505,7 @@ def sup_attention(request: Request):
                         " t.seq_no AS task_seq_no, t.seq AS task_seq"
                         " FROM sup_task_depts d"
                         " JOIN sup_tasks t ON t.id = d.task_id"
-                        " WHERE t.stage != 'archived' AND d.kind = 'resp'"
+                        f" WHERE t.stage != 'archived'{sd_filter} AND d.kind = 'resp'"
                         " AND d.milestones IS NOT NULL AND d.milestones != '' AND d.milestones != '[]'"
                         " ORDER BY d.id DESC"
                     )
@@ -636,7 +647,6 @@ def _submit_single_report(
     - no_progress=True：本周期无新进展，免往上推、免审批，直接 status='done' 闭环本期（若命中防躺平熔断则同步写预警）；
     - offline_reported=True：已线下向领导汇报，免 AI 空话套话检测，线上正常走本中心负责人→分管领导签批。
     """
-    all_lines = _task_lines(conn, task_row["id"])
     cat = get_category_row(conn, task_row["category_id"])
     cat_fields = (cat or {}).get("config", {}).get("fields", {})
     if not cat_fields.get("progress_pct", True):
@@ -762,34 +772,9 @@ def _submit_single_report(
         )
     else:
         raw_pairs = _branch_role_pairs(cat_fields, line_row)
-    # 若本次支线填报「已完成」，与后续全单四档销项打分终审人做同人后置合并：
-    # - 无下达领导/牵头领导的多部门任务（如领导指示批示任务）：仅当其余支线均已结项（本单审结后立即触发全单汇总打分）
-    #   且本线负责人确实位列全单汇总终审节点时才合并，严禁在其他支线尚未完成时跳过本线部门负责人审核！
-    will_converge = status == "已完成"
-    all_other_done = all(
-        l["line_status"] in ("line_completed", "archived")
-        for l in all_lines
-        if l["id"] != line_row["id"]
-    )
-    later_comp_users: set[str] = set()
-    if will_converge:
-        comp_pairs = _highest_completion_approvers(cat_fields, task_row, all_lines)
-        comp_roles = {ro for ro, _ in comp_pairs}
-        comp_users = {u for _, u in comp_pairs}
-        if comp_roles == {"dept_head"}:
-            if all_other_done:
-                later_comp_users = comp_users
-        else:
-            later_comp_users = comp_users
-
-    step_defs = build_deduped_steps(
-        raw_pairs,
-        later_users=later_comp_users,
-        later_label="销项打分终审",
-    )
-    if will_converge and not all_other_done and raw_pairs:
-        if sum(1 for s in step_defs if s["status"] in ("active", "pending")) == 0:
-            step_defs = build_deduped_steps(raw_pairs)
+    # v2.5.0 常规任务填报「已完成」直接走完整审批链（部门负责人 -> [牵头领导] -> 任务下达领导），
+    # 审批通过即由 trigger_completion_convergence 直接归档，不再切出二次四档打分弹窗。
+    step_defs = build_deduped_steps(raw_pairs)
 
     next_round = (
         conn.execute(
@@ -1728,6 +1713,10 @@ def sup_report_detail(report_id: int, request: Request):
             {"r": report_id},
         ).mappings().all()
         atts = _attachments_by_entity(conn, r["task_id"]).get(("report", report_id), [])
+        from app.tasks_flow import _linked_tasks_for_code
+
+        all_links = _linked_tasks_for_code(conn, task["code"])
+        linked_refs = [lk for lk in all_links if lk.get("relation") in ("contains", "equal")]
     disp = format_display_code(task)
     return {
         **dict(r),
@@ -1738,4 +1727,5 @@ def sup_report_detail(report_id: int, request: Request):
         "task_title": task["title"],
         "steps": [dict(s) for s in steps],
         "attachments": atts,
+        "linked_references": linked_refs,
     }

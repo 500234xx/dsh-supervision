@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Button, CollapseBox, Field, InlineNotice, Switch, Tabs, Tag, Textarea, useToast } from '@dsh-web/ui';
-import { supApi } from '../../app/api.js';
+import { Button, InlineNotice, Tabs, Tag } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { AssignForm } from './actions/AssignForm.jsx';
 import { PlanForm } from './actions/PlanForm.jsx';
@@ -11,19 +10,16 @@ import { ScoreForm } from './actions/ScoreForm.jsx';
 import { AckForm } from './actions/AckForm.jsx';
 
 const ACTION_TITLES = {
-    assign: '指派本部门人员',
-    coop_ack: '配合事项知晓确认',
+    assign: '指派本部门执行人',
     returned_reassign: '错派退回 · 核实改派部门',
     plan: '确认完成标准',
     report: '填报工作进展',
     withdraw_report: '本期填报正在签批流转中',
     approve_accept: '审核完成标准',
     approve_report: '审核进展填报',
-    approve_completion: '牵头领导完结把关呈报',
-    score_completion: '销项四档评定',
+    approve_completion: '销项归档审批',
+    score_completion: '销项评定',
     approve_change: '签批任务变更',
-    approve_assess: '签批任务考核',
-    review_leader_report: '审阅牵头领导阶段汇报',
     ack_directive: '签收领导最新要求',
     ack_return_notice: '退回知晓',
 };
@@ -60,134 +56,6 @@ function ReturnNoticeAckForm({ action, onDone }) {
             >
                 已知晓
             </Button>
-        </div>
-    );
-}
-
-function CoopAckForm({ taskId, action, onDone }) {
-    const toast = useToast();
-    const [busy, setBusy] = useState(false);
-
-    const handleAck = async () => {
-        setBusy(true);
-        try {
-            await supApi(`/tasks/${taskId}/branches/${action.dept_id}/coop-ack`, {
-                method: 'POST',
-                body: {},
-            });
-            toast?.('已确认知晓，配合任务已归入工作台账（只读）');
-            await onDone();
-        } catch (err) {
-            toast?.(err.message || '确认知晓失败', 'danger');
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-            <span className="q-subtle">
-                您在本任务中担任配合部门执行人，点击「已知晓」后将自动移入个人工作台账（只读查阅），不阻塞主办部门推进。
-            </span>
-            <Button
-                variant="primary"
-                icon="check"
-                busy={busy}
-                onClick={handleAck}
-                data-testid="sup-coop-ack-btn"
-            >
-                已知晓
-            </Button>
-        </div>
-    );
-}
-
-function LeaderReportReviewForm({ action, onDone, onPreviewAttachment }) {
-    const toast = useToast();
-    const [reply, setReply] = useState('');
-    const [syncDir, setSyncDir] = useState(false);
-    const [busy, setBusy] = useState(false);
-
-    const submit = async () => {
-        setBusy(true);
-        try {
-            await supApi(`/leader-reports/${action.leader_report_id}/review`, {
-                method: 'POST',
-                body: {
-                    reply_comment: reply.trim(),
-                    sync_directive: Boolean(syncDir && reply.trim()),
-                },
-            });
-            toast?.(syncDir && reply.trim() ? '已审阅批复并同步下发为最新工作要求' : '已审阅牵头领导阶段汇报');
-            await onDone();
-        } catch (err) {
-            toast?.(err.message || '审阅提交失败', 'danger');
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ background: 'var(--q-bg)', padding: '10px 12px', borderRadius: 'var(--q-r-md)' }}>
-                <div className="q-cell-meta" style={{ marginBottom: 4 }}>
-                    <strong>{`汇报牵头领导：${action.leader_report_author_name || action.leader_report_author || ''}`}</strong>
-                </div>
-                <div className="q-prose">{action.leader_report_summary || action.prefill_note}</div>
-            </div>
-
-            {(action.attachments || []).length > 0 && onPreviewAttachment ? (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {action.attachments.map((att) => (
-                        <Button
-                            key={att.id}
-                            size="sm"
-                            variant="secondary"
-                            icon="paperclip"
-                            onClick={() => onPreviewAttachment(att)}
-                        >
-                            {att.file_name}
-                        </Button>
-                    ))}
-                </div>
-            ) : null}
-
-            <Field label="审阅批复意见（可选）">
-                <Textarea
-                    rows={2}
-                    value={reply}
-                    onChange={(e) => setReply(e.target.value)}
-                    placeholder="可填写审阅批示或协调意见，留空默认记录「已审阅知悉」…"
-                    data-testid="sup-lr-review-comment"
-                />
-            </Field>
-
-            <CollapseBox open={Boolean(reply.trim())}>
-                <div
-                    className="sup-switch-label"
-                    onClick={() => setSyncDir((prev) => !prev)}
-                >
-                    <Switch
-                        checked={syncDir}
-                        onChange={setSyncDir}
-                        label="将批复意见同步转为最新工作要求下发全链路"
-                        testId="sup-lr-sync-directive"
-                    />
-                    <span>将批复意见同步转为最新工作要求下发至牵头领导、部门负责人、具体执行人与督办专责</span>
-                </div>
-            </CollapseBox>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <Button
-                    variant="primary"
-                    icon="check"
-                    busy={busy}
-                    onClick={submit}
-                    data-testid="sup-lr-review-submit"
-                >
-                    确认审阅批复
-                </Button>
-            </div>
         </div>
     );
 }
@@ -241,7 +109,7 @@ export function MyActionCard({
 
             {cur.bounced_comment ? (
                 <InlineNotice
-                    tone="danger"
+                    tone="warn"
                     title={
                         cur.kind === 'returned_reassign'
                             ? '部门退回原因'
@@ -297,21 +165,11 @@ export function MyActionCard({
                 />
             ) : null}
 
-            {cur.kind === 'coop_ack' ? (
-                <CoopAckForm
-                    key={`coop-ack-${cur.dept_id}`}
-                    taskId={detail.id}
-                    action={cur}
-                    onDone={finishAndClose}
-                />
-            ) : null}
-
             {cur.kind === 'plan' ? (
                 <PlanForm
                     key={`plan-${cur.dept_id}`}
                     taskId={detail.id}
                     action={cur}
-                    branchLine={activeBranch}
                     catFields={catFields}
                     initialLinks={detail.links || []}
                     onDone={onDone}
@@ -328,12 +186,13 @@ export function MyActionCard({
                     branchLine={activeBranch}
                     catFields={catFields}
                     linkedTasks={detail.links || []}
+                    linkedReferences={detail.linked_references || []}
                     priorReport={
                         (detail.resp_lines || [])
-                            .concat(detail.coop_lines || [])
                             .find((l) => Number(l.dept_id) === Number(cur.dept_id))?.prior || null
                     }
                     onDone={finishAndClose}
+                    onReloadDetail={onDone}
                     onDirtyChange={onDirtyChange}
                 />
             ) : null}
@@ -358,15 +217,6 @@ export function MyActionCard({
                         (detail.lines || []).find((l) => Number(l.dept_id) === Number(cur.dept_id))?.standard || ''
                     }
                     canViewQc={Boolean(detail.can_view_qc)}
-                    onDone={finishAndClose}
-                    onPreviewAttachment={onPreviewAttachment}
-                />
-            ) : null}
-
-            {cur.kind === 'review_leader_report' ? (
-                <LeaderReportReviewForm
-                    key={`lr-review-${cur.leader_report_id}`}
-                    action={cur}
                     onDone={finishAndClose}
                     onPreviewAttachment={onPreviewAttachment}
                 />

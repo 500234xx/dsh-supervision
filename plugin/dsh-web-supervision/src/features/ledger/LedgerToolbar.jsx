@@ -24,7 +24,10 @@ export function LedgerToolbar({
     selectedIds,
     canBatchDelete = false,
     onClearSelection,
+    onBatchDispatchReport,
+    batchDispatching = false,
     onBatchDelete,
+    onOpenRevisionDrawer,
     highlightWindow = '7d',
     onHighlightWindowChange,
     highlightSinceDate = '',
@@ -116,6 +119,18 @@ export function LedgerToolbar({
                         >
                             {`取消已选（${selectedCount}）`}
                         </Button>
+                        {onBatchDispatchReport ? (
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                icon="send"
+                                busy={batchDispatching}
+                                onClick={onBatchDispatchReport}
+                                data-testid="sup-ledger-batch-dispatch"
+                            >
+                                {`发起填报（${selectedCount}）`}
+                            </Button>
+                        ) : null}
                         <Button
                             variant="danger-solid"
                             size="sm"
@@ -126,6 +141,17 @@ export function LedgerToolbar({
                             {`批量删除（${selectedCount}）`}
                         </Button>
                     </div>
+                ) : null}
+                {onOpenRevisionDrawer ? (
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        icon="upload"
+                        onClick={onOpenRevisionDrawer}
+                        data-testid="sup-ledger-revision-btn"
+                    >
+                        修订 / 打分回导
+                    </Button>
                 ) : null}
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     {onHighlightWindowChange ? (

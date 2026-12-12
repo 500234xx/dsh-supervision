@@ -7,8 +7,6 @@ import {
     Drawer,
     Field,
     Icon,
-    IconButton,
-    Input,
     PersonPicker,
     SuggestInput,
     Tag,
@@ -20,7 +18,7 @@ import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { confirmDiscardDirty } from '../../lib/helpers.js';
 import { FREQ_OPTIONS, todayIsoCn } from '../../lib/status.js';
-import { DateInputCn, DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
+import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 import { CustomFieldsGrid } from '../task/CustomFieldsGrid.jsx';
@@ -225,14 +223,6 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 catFields.lead_leader !== false
                     ? (cfg.lead_leaders !== undefined ? cfg.lead_leaders : getDefaultLeaders(did))
                     : [];
-            const cleanMs = (cfg.milestones || [])
-                .filter((m) => String(m?.title || '').trim())
-                .map((m, idx) => ({
-                    id: m.id || `m${idx + 1}`,
-                    title: String(m.title || '').trim(),
-                    due_date: m.due_date || '',
-                    done: false,
-                }));
             branchLeadersPayload[String(did)] = leadList;
             branchConfigsPayload[String(did)] = {
                 lead_leaders: leadList,
@@ -240,7 +230,6 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 deadline: cfg.deadline || '',
                 freq: cfg.freq || defaultFreq,
                 standard: catFields.standard !== false ? (cfg.standard || '').trim() : '',
-                ...(cleanMs.length > 0 ? { milestones: cleanMs } : {}),
             };
             return {
                 dept_id: did,
@@ -251,7 +240,6 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 ...(catFields.standard !== false && cfg.standard?.trim()
                     ? { standard: cfg.standard.trim() }
                     : {}),
-                ...(cleanMs.length > 0 ? { milestones: cleanMs } : {}),
             };
         };
 
@@ -293,10 +281,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
         }
     };
 
-    const selectedBranches = [
-        ...respIds.map((did) => ({ did, tag: '主办' })),
-        ...coopIds.map((did) => ({ did, tag: '配合' })),
-    ];
+    const selectedBranches = respIds.map((did) => ({ did, tag: '主办' }));
 
     const requestDiscard = (action) => confirmDiscardDirty(dirty, confirm, action);
 
@@ -455,7 +440,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                 </Field>
 
                 {catFields.coop_depts !== false ? (
-                    <Field label="配合部门（可选，仅下达配合人员知晓协同）">
+                    <Field label="会办 / 配合部门（仅展示，不触发线上流转）">
                         <DeptLeaderListPicker
                             kindLabel="配合"
                             selectedIds={coopIds}
@@ -502,7 +487,6 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                 {selectedBranches.map(({ did, tag }) => {
                                     const dName = deptsById[did]?.name || `#${did}`;
                                     const cfg = branchConfigs[did] || {};
-                                    const isCoopBranch = tag === '配合';
                                     return (
                                         <div key={`${tag}-${did}`} className="sup-branch-card">
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -510,7 +494,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                 <span style={{ fontWeight: 600 }}>{dName}</span>
                                             </div>
                                             <div className="sup-kv-grid">
-                                                <Field label={isCoopBranch ? '配合人员（可选预填）' : '具体执行人（可选预填）'}>
+                                                <Field label="具体执行人（可选预填）">
                                                     <PersonPicker
                                                         users={personList}
                                                         preferDeptName={dName}
@@ -520,26 +504,22 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                         testId={`sup-create-exec-${did}`}
                                                     />
                                                 </Field>
-                                                {!isCoopBranch ? (
-                                                    <>
-                                                        <Field label="支线完成时限（可选）">
-                                                            <DatePickerCn
-                                                                value={cfg.deadline || ''}
-                                                                onChange={(v) => updateBranchCfg(did, { deadline: v })}
-                                                                testId={`sup-create-dl-${did}`}
-                                                            />
-                                                        </Field>
-                                                        <Field label="反馈频率">
-                                                            <Combobox
-                                                                value={cfg.freq || defaultFreq}
-                                                                onChange={(v) => updateBranchCfg(did, { freq: v })}
-                                                                options={FREQ_OPTIONS}
-                                                            />
-                                                        </Field>
-                                                    </>
-                                                ) : null}
+                                                <Field label="支线完成时限（可选）">
+                                                    <DatePickerCn
+                                                        value={cfg.deadline || ''}
+                                                        onChange={(v) => updateBranchCfg(did, { deadline: v })}
+                                                        testId={`sup-create-dl-${did}`}
+                                                    />
+                                                </Field>
+                                                <Field label="反馈频率">
+                                                    <Combobox
+                                                        value={cfg.freq || defaultFreq}
+                                                        onChange={(v) => updateBranchCfg(did, { freq: v })}
+                                                        options={FREQ_OPTIONS}
+                                                    />
+                                                </Field>
                                             </div>
-                                            {!isCoopBranch && catFields.standard !== false ? (
+                                            {catFields.standard !== false ? (
                                                 <Field label="本支线完成标准（可选预填）">
                                                     <Textarea
                                                         rows={2}
@@ -548,83 +528,6 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                         placeholder="可选预填量化交付标准，或留空交由执行人确认完成标准…"
                                                     />
                                                 </Field>
-                                            ) : null}
-                                            {!isCoopBranch ? (
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                                        <span className="q-subtle">阶段里程碑节点（可选预填）</span>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            icon="plus"
-                                                            onClick={() => {
-                                                                const curMs = cfg.milestones || [];
-                                                                updateBranchCfg(did, {
-                                                                    milestones: [
-                                                                        ...curMs,
-                                                                        {
-                                                                            id: `m${Date.now()}_${curMs.length + 1}`,
-                                                                            title: '',
-                                                                            due_date: cfg.deadline || deadline || '',
-                                                                            done: false,
-                                                                        },
-                                                                    ],
-                                                                });
-                                                            }}
-                                                            data-testid={`sup-create-ms-add-${did}`}
-                                                        >
-                                                            添加阶段节点
-                                                        </Button>
-                                                    </div>
-                                                    {(cfg.milestones || []).length > 0 ? (
-                                                        <div className="sup-milestone-list">
-                                                            {(cfg.milestones || []).map((ms, mIdx) => (
-                                                                <div
-                                                                    key={ms.id || mIdx}
-                                                                    className="sup-milestone-row"
-                                                                    style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
-                                                                >
-                                                                    <div style={{ flex: '1 1 200px', minWidth: 150 }}>
-                                                                        <Input
-                                                                            size="sm"
-                                                                            value={ms.title || ''}
-                                                                            onChange={(e) => {
-                                                                                const nextMs = (cfg.milestones || []).map((item, i) =>
-                                                                                    i === mIdx ? { ...item, title: e.target.value } : item,
-                                                                                );
-                                                                                updateBranchCfg(did, { milestones: nextMs });
-                                                                            }}
-                                                                            placeholder={`阶段节点 #${mIdx + 1} 交付目标…`}
-                                                                        />
-                                                                    </div>
-                                                                    <div style={{ width: 164 }}>
-                                                                        <DateInputCn
-                                                                            size="sm"
-                                                                            value={ms.due_date || ''}
-                                                                            onChange={(v) => {
-                                                                                const nextMs = (cfg.milestones || []).map((item, i) =>
-                                                                                    i === mIdx ? { ...item, due_date: v || '' } : item,
-                                                                                );
-                                                                                updateBranchCfg(did, { milestones: nextMs });
-                                                                            }}
-                                                                            allowClear
-                                                                            placeholder="节点时限"
-                                                                        />
-                                                                    </div>
-                                                                    <IconButton
-                                                                        size="sm"
-                                                                        icon="trash"
-                                                                        label="移除阶段节点"
-                                                                        onClick={() => {
-                                                                            const nextMs = (cfg.milestones || []).filter((_, i) => i !== mIdx);
-                                                                            updateBranchCfg(did, { milestones: nextMs });
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    ) : null}
-                                                </div>
                                             ) : null}
                                         </div>
                                     );

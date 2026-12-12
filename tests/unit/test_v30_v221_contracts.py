@@ -642,13 +642,13 @@ def test_batch_a_weak_coop_change_withdraw_and_weekly_tasks():
             )
         task_id = created["id"]
 
-        # 验证配合支线默认进入 pending_assign，且不会阻断主办/任务统计为配合滞后
+        # v2.5.0：配合支线默认进入 readonly（纯展示元数据，绝不触发指派/知晓/审批流转）
         with eng.begin() as conn:
             coop_line = conn.execute(
                 text("SELECT * FROM sup_task_depts WHERE task_id = :t AND dept_id = 20"), {"t": task_id}
             ).mappings().first()
             assert coop_line["kind"] == "coop"
-            assert coop_line["line_status"] == "pending_assign"
+            assert coop_line["line_status"] == "readonly"
 
         # 配合部门负责人王吉哲指派执行人陈露 -> 配合支线进入 pending_ack
         with (

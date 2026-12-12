@@ -1159,7 +1159,7 @@ def render_mreport_with_docx_template(
 
             anchor_el = new_first_tbl._tbl
             for extra_tb in non_empty_tables[1:]:
-                t_name = str(extra_tb.get("name") or "配合重点工作开展情况表")
+                t_name = str(extra_tb.get("name") or "本月重点督办及在办例会任务进展表")
                 p_tn = doc.add_paragraph()
                 p_tn.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p_tn.paragraph_format.first_line_indent = Pt(0)
@@ -1299,7 +1299,10 @@ def parse_filled_department_docx(
             if is_template_tail_start(txt, markers) or txt in (
                 "附表",
                 "年度重点工作开展情况表",
+                "附表1 · 年度重点工作开展情况表",
                 "重点工作开展情况表",
+                "本月重点督办及在办例会任务进展表",
+                "附表2 · 本月重点督办及在办例会任务进展表",
                 "配合重点工作开展情况表",
             ):
                 break

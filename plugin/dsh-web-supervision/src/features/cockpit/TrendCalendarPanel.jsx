@@ -1,161 +1,332 @@
-// 驾驶舱近 12 周办结趋势与本月到期日历并列组件（已办结事项自动过滤超期红标）
-import React, { useMemo } from 'react';
-import { StatusDot, getChartTokens } from '@dsh-web/ui';
-import { EChartBox } from './EChartBox.jsx';
-import { isBranchEffectivelyDone, isTaskEffectivelyDone } from '../../lib/status.js';
+// 通用可选月紧凑工作与到期日历面板（内嵌于驾驶舱，亦通过顶栏「工作日历」抽屉向无驾驶舱一线角色开放）
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Drawer, EmptyState, IconButton, Modal, StatusDot, Tag, useToast } from '@dsh-web/ui';
+import { supApi } from '../../app/api.js';
+import { displayCode } from '../../lib/helpers.js';
+import { todayIsoCn } from '../../lib/status.js';
 
-export function TrendPanel({ dynamicTrend = [], chartTheme = 'light', onSelectWeek }) {
-    const tokens = getChartTokens(chartTheme);
-
-    const trendOption = useMemo(
-        () => ({
-            animationDuration: 220,
-            grid: { top: 26, right: 16, bottom: 24, left: 36 },
-            tooltip: {
-                trigger: 'axis',
-                backgroundColor: tokens.tooltipBg,
-                borderColor: tokens.grid,
-                textStyle: { color: tokens.text1, fontSize: 12 },
-            },
-            legend: {
-                top: 0,
-                right: 0,
-                textStyle: { color: tokens.text2, fontSize: 11 },
-                itemWidth: 10,
-                itemHeight: 8,
-            },
-            xAxis: {
-                type: 'category',
-                data: dynamicTrend.map((w) => w.week),
-                axisLine: { lineStyle: { color: tokens.grid } },
-                axisTick: { show: false },
-                axisLabel: { color: tokens.text3, fontSize: 11 },
-            },
-            yAxis: {
-                type: 'value',
-                minInterval: 1,
-                splitLine: { lineStyle: { color: tokens.grid } },
-                axisLabel: { color: tokens.text3, fontSize: 11 },
-            },
-            series: [
-                {
-                    name: '应到期',
-                    type: 'bar',
-                    barMaxWidth: 14,
-                    itemStyle: { color: tokens.coop },
-                    data: dynamicTrend.map((w) => w.due),
-                },
-                {
-                    name: '按期办结',
-                    type: 'line',
-                    smooth: true,
-                    symbolSize: 6,
-                    itemStyle: { color: tokens.brand },
-                    lineStyle: { width: 2, color: tokens.brand },
-                    data: dynamicTrend.map((w) => w.done_on_time),
-                },
-            ],
-        }),
-        [dynamicTrend, tokens],
-    );
-
-    return (
-        <div className="sup-panel" data-testid="sup-ck-trend">
-            <div className="sup-panel__head">
-                <span className="sup-panel__title">近 12 周办结趋势</span>
-                <span className="q-subtle">点击任一周柱查看当周到期事项</span>
-            </div>
-            <EChartBox
-                height={206}
-                option={trendOption}
-                onBarOrSliceClick={(params) => {
-                    const idx = params?.dataIndex;
-                    if (idx == null || !dynamicTrend[idx]) return;
-                    onSelectWeek?.(dynamicTrend[idx]);
-                }}
-            />
-        </div>
-    );
+function shiftYearMonth(ym, deltaMonths) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ''));
+    const y = m ? Number(m[1]) : Number(todayIsoCn().slice(0, 4));
+    const mo = m ? Number(m[2]) : Number(todayIsoCn().slice(5, 7));
+    const d = new Date(Date.UTC(y, mo - 1 + deltaMonths, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
 export function CalendarPanel({
-    tasks = [],
-    bounds = {},
-    roleMode = 'resp',
-    selectedDueDate = null,
-    onSelectDueDate,
+    scopeCompany = false,
+    onOpenTask,
+    titlePrefix = '到期与计划日历',
 }) {
-    const baseStr = bounds.month_start || `${String(bounds.today || '2026-11-01').slice(0, 7)}-01`;
-    const [yy, mm] = baseStr.split('-').map(Number);
+    const toast = useToast();
+    const today = todayIsoCn();
+    const currentYm = today.slice(0, 7);
+    const [month, setMonth] = useState(currentYm);
+    const [calData, setCalData] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [selectedIso, setSelectedIso] = useState(null);
+    const [planModalOpen, setPlanModalOpen] = useState(false);
+
+    const loadCalendar = useCallback(async () => {
+        setLoading(true);
+        try {
+            const qs = new URLSearchParams({ month });
+            if (scopeCompany) qs.set('scope', 'company');
+            const res = await supApi(`/calendar?${qs.toString()}`);
+            setCalData(res);
+        } catch (err) {
+            toast?.(err.message || '加载工作日历失败', 'danger');
+        } finally {
+            setLoading(false);
+        }
+    }, [month, scopeCompany, toast]);
+
+    useEffect(() => {
+        loadCalendar();
+    }, [loadCalendar]);
+
+    const [yy, mm] = useMemo(() => {
+        const m = /^(\d{4})-(\d{2})$/.exec(String(month || currentYm));
+        return m ? [Number(m[1]), Number(m[2])] : [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+    }, [month, currentYm, today]);
+
+    const byDate = useMemo(() => {
+        if (calData?.by_date && typeof calData.by_date === 'object') {
+            return calData.by_date;
+        }
+        return {};
+    }, [calData]);
 
     const calendarCells = useMemo(() => {
         const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
         const firstDow = (new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay() + 6) % 7;
-
-        const byDate = {};
-        for (const t of tasks) {
-            const tDone = isTaskEffectivelyDone(t);
-            if (roleMode === 'coop') {
-                for (const b of t.coop_branches || []) {
-                    if (b.deadline) {
-                        const bDone = isBranchEffectivelyDone(b, t);
-                        byDate[b.deadline] = byDate[b.deadline] || { total: 0, overdue: 0 };
-                        byDate[b.deadline].total += 1;
-                        if (!bDone && b.overdue) byDate[b.deadline].overdue += 1;
-                    }
-                }
-            } else if (t.deadline) {
-                byDate[t.deadline] = byDate[t.deadline] || { total: 0, overdue: 0 };
-                byDate[t.deadline].total += 1;
-                if (!tDone && t.overdue) byDate[t.deadline].overdue += 1;
-            }
-        }
-
         const cells = [];
         for (let i = 0; i < firstDow; i += 1) {
             cells.push({ empty: true, key: `pad-${i}` });
         }
         for (let d = 1; d <= daysInMonth; d += 1) {
             const iso = `${yy}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            const hit = byDate[iso] || { total: 0, overdue: 0 };
-            cells.push({ empty: false, key: iso, iso, day: d, ...hit });
+            const dayEvents = Array.isArray(byDate[iso]) ? byDate[iso] : [];
+            const dueCount = dayEvents.filter((e) => e.type === 'due').length;
+            const msCount = dayEvents.filter((e) => e.type !== 'due').length;
+            const total = dayEvents.length;
+            const hasWarn = dayEvents.some((x) => !x.done && (x.overdue || iso < today));
+            cells.push({
+                empty: false,
+                key: iso,
+                iso,
+                day: d,
+                total,
+                taskCount: dueCount,
+                msCount,
+                hasWarn,
+            });
         }
         return cells;
-    }, [yy, mm, tasks, roleMode]);
+    }, [yy, mm, byDate, today]);
+
+    const prevPlanObj = calData?.prev_month_plan || null;
+    const planDepts = Array.isArray(prevPlanObj?.depts) ? prevPlanObj.depts : [];
+    const planSummaryText = useMemo(() => {
+        if (!prevPlanObj || !planDepts.length) {
+            return '本月工作计划：暂无上月月报转入计划';
+        }
+        const prefix =
+            planDepts.length > 1
+                ? `本月工作计划（${planDepts.length} 个部门）：`
+                : `本月工作计划（${planDepts[0].dept_name || '本部门'}）：`;
+        return `${prefix}${prevPlanObj.summary || planDepts[0].text || ''}`;
+    }, [prevPlanObj, planDepts]);
+
+    const selectedDay = useMemo(() => {
+        if (!selectedIso) return null;
+        const evs = Array.isArray(byDate[selectedIso]) ? byDate[selectedIso] : [];
+        return {
+            date: selectedIso,
+            tasks: evs.filter((e) => e.type === 'due'),
+            milestones: evs.filter((e) => e.type !== 'due'),
+        };
+    }, [selectedIso, byDate]);
 
     return (
-        <div className="sup-panel" data-testid="sup-ck-calendar">
-            <div className="sup-panel__head">
-                <span className="sup-panel__title">{`本月到期日历（${yy}年${mm}月）`}</span>
-                <span className="q-subtle">点击日期弹出当日到期事项</span>
+        <>
+            <div className="sup-panel" data-testid="sup-ck-calendar">
+                <div className="sup-panel__head">
+                    <span className="sup-panel__title">{titlePrefix}</span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <IconButton
+                            size="sm"
+                            icon="chevronLeft"
+                            label="上一月"
+                            onClick={() => setMonth((m) => shiftYearMonth(m, -1))}
+                            data-testid="sup-cal-prev-month"
+                        />
+                        <span className="q-mono" style={{ fontWeight: 600, minWidth: 82, textAlign: 'center' }} data-testid="sup-cal-month-label">
+                            {`${yy}年${mm}月`}
+                        </span>
+                        <IconButton
+                            size="sm"
+                            icon="chevronRight"
+                            label="下一月"
+                            onClick={() => setMonth((m) => shiftYearMonth(m, 1))}
+                            data-testid="sup-cal-next-month"
+                        />
+                        {month !== currentYm ? (
+                            <Button size="sm" variant="ghost" onClick={() => setMonth(currentYm)} data-testid="sup-cal-today-btn">
+                                本月
+                            </Button>
+                        ) : null}
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    className="sup-cal-plan-bar"
+                    onClick={() => setPlanModalOpen(true)}
+                    data-testid="sup-cal-plan-bar"
+                >
+                    <span className="sup-cal-plan-bar__text">{planSummaryText}</span>
+                    <span className="q-subtle" style={{ flexShrink: 0 }}>展开 ›</span>
+                </button>
+
+                <div className="sup-cal-grid" aria-busy={loading ? 'true' : undefined}>
+                    {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
+                        <div key={w} className="q-subtle" style={{ textAlign: 'center' }}>{w}</div>
+                    ))}
+                    {calendarCells.map((c) =>
+                        c.empty ? (
+                            <div key={c.key} />
+                        ) : (
+                            <button
+                                key={c.key}
+                                type="button"
+                                className="sup-cal-cell"
+                                data-active={selectedIso === c.iso ? 'true' : undefined}
+                                data-today={today === c.iso ? 'true' : undefined}
+                                data-testid={`sup-cal-day-${c.iso}`}
+                                onClick={() => setSelectedIso(c.iso)}
+                            >
+                                <span className="q-mono">{c.day}</span>
+                                {c.total > 0 ? (
+                                    <span className="sup-cal-dots">
+                                        <span className={c.hasWarn ? 'sup-cal-dot-warn' : 'sup-cal-dot-brand'} />
+                                        <span className="q-mono">{`${c.total}`}</span>
+                                    </span>
+                                ) : null}
+                            </button>
+                        ),
+                    )}
+                </div>
             </div>
-            <div className="sup-cal-grid">
-                {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
-                    <div key={w} className="q-subtle" style={{ textAlign: 'center' }}>{w}</div>
-                ))}
-                {calendarCells.map((c) =>
-                    c.empty ? (
-                        <div key={c.key} />
-                    ) : (
-                        <button
-                            key={c.key}
-                            type="button"
-                            className="sup-cal-cell"
-                            data-active={selectedDueDate === c.iso ? 'true' : undefined}
-                            data-today={bounds.today === c.iso ? 'true' : undefined}
-                            onClick={() => onSelectDueDate?.(c.iso)}
-                        >
-                            <span className="q-mono">{c.day}</span>
-                            {c.total > 0 ? (
-                                <StatusDot
-                                    tone={c.overdue > 0 ? 'danger' : 'active'}
-                                    label={`${c.total}项`}
-                                />
-                            ) : null}
-                        </button>
-                    ),
+
+            <Drawer
+                open={Boolean(selectedDay)}
+                size="m"
+                title={selectedDay ? `${selectedDay.date} 到期与节点提醒` : '当日提醒'}
+                onClose={() => setSelectedIso(null)}
+                testId="sup-cal-day-drawer"
+            >
+                {selectedDay &&
+                (selectedDay.tasks?.length || 0) === 0 &&
+                (selectedDay.milestones?.length || 0) === 0 ? (
+                    <EmptyState
+                        icon="checkCircle"
+                        title="当日无到期督办事项或阶段节点"
+                        desc="可切换其他日期或点击上方月度计划查看本月重点安排。"
+                    />
+                ) : selectedDay ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        {(selectedDay.tasks || []).length > 0 ? (
+                            <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div className="q-section-title">{`任务完成时限到期（${selectedDay.tasks.length} 项）`}</div>
+                                <div className="sup-flat-list">
+                                    {selectedDay.tasks.map((tk) => (
+                                        <div
+                                            key={`cal-tk-${tk.task_id}`}
+                                            className="sup-todo-row"
+                                            onClick={() => {
+                                                setSelectedIso(null);
+                                                onOpenTask?.(tk.task_id);
+                                            }}
+                                        >
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                <div className="q-cell-title">{tk.title}</div>
+                                                <div className="q-cell-meta">
+                                                    <span className="sup-meta-seg q-mono">{displayCode(tk)}</span>
+                                                    {tk.category_name ? <span className="sup-meta-seg">{tk.category_name}</span> : null}
+                                                    {(tk.dept_names || []).length > 0 ? (
+                                                        <span className="sup-meta-seg">{tk.dept_names.join('、')}</span>
+                                                    ) : null}
+                                                    <span className="sup-meta-seg">
+                                                        <StatusDot
+                                                            tone={tk.done ? 'done' : tk.overdue ? 'warn' : 'active'}
+                                                            label={tk.done ? '已归档' : tk.overdue ? '超期推进' : '到期提醒'}
+                                                        />
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <Button size="sm" variant="secondary">查看</Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+                        ) : null}
+
+                        {(selectedDay.milestones || []).length > 0 ? (
+                            <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div className="q-section-title">{`完成标准隐式阶段节点（${selectedDay.milestones.length} 项）`}</div>
+                                <div className="sup-flat-list">
+                                    {selectedDay.milestones.map((ms, idx) => (
+                                        <div
+                                            key={`cal-ms-${ms.task_id}-${idx}`}
+                                            className="sup-todo-row"
+                                            onClick={() => {
+                                                setSelectedIso(null);
+                                                onOpenTask?.(ms.task_id);
+                                            }}
+                                        >
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                <div className="q-cell-title">{ms.detail || '阶段节点'}</div>
+                                                <div className="q-cell-meta">
+                                                    <span className="sup-meta-seg">{ms.title}</span>
+                                                    {(ms.dept_names || []).length > 0 ? (
+                                                        <span className="sup-meta-seg">{ms.dept_names.join('、')}</span>
+                                                    ) : null}
+                                                    <span className="sup-meta-seg">
+                                                        <Tag tone={ms.done ? 'ok' : 'warn'}>
+                                                            {ms.done ? '已达成' : '节点到期'}
+                                                        </Tag>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <Button size="sm" variant="secondary">查看任务</Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+                        ) : null}
+                    </div>
+                ) : null}
+            </Drawer>
+
+            <Modal
+                open={planModalOpen}
+                size="m"
+                title={`${yy}年${mm}月工作计划（源自上月月报）`}
+                onClose={() => setPlanModalOpen(false)}
+                testId="sup-cal-plan-modal"
+                footer={
+                    <Button variant="primary" onClick={() => setPlanModalOpen(false)}>
+                        关闭
+                    </Button>
+                }
+            >
+                {planDepts.length === 0 ? (
+                    <EmptyState
+                        icon="fileText"
+                        title="暂未汇总到上月月报的下月工作计划"
+                        desc="各部门在上月月报「下月工作计划」章节填写并保存后，系统将自动提取并展示在此处。"
+                    />
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        {planDepts.map((p, idx) => (
+                            <div key={`${p.dept_id || idx}`} className="sup-branch-card">
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                    <span style={{ fontWeight: 600 }}>{p.dept_name || '本部门'}</span>
+                                    {prevPlanObj?.source_period ? (
+                                        <Tag>{`源自 ${prevPlanObj.source_period} 月报`}</Tag>
+                                    ) : null}
+                                </div>
+                                <div className="q-prose" style={{ whiteSpace: 'pre-wrap' }}>
+                                    {p.text}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
                 )}
-            </div>
-        </div>
+            </Modal>
+        </>
+    );
+}
+
+export function WorkCalendarDrawer({ open, onClose, onOpenTask }) {
+    return (
+        <Drawer
+            open={open}
+            size="m"
+            title="工作日历与本月计划"
+            onClose={onClose}
+            testId="sup-work-calendar-drawer"
+        >
+            {open ? (
+                <CalendarPanel
+                    titlePrefix="月度到期与节点日历"
+                    onOpenTask={(id) => {
+                        onClose?.();
+                        onOpenTask?.(id);
+                    }}
+                />
+            ) : null}
+        </Drawer>
     );
 }

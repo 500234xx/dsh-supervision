@@ -946,7 +946,9 @@ def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = Fals
         all_task_rows = conn.execute(
             text("SELECT * FROM sup_tasks ORDER BY id DESC")
         ).mappings().all()
-        task_rows = list(all_task_rows)
+        from app.ledger_sync import is_task_soft_deleted
+
+        task_rows = [r for r in all_task_rows if not is_task_soft_deleted(r)]
         excluded_task_rows = []
         line_rows = conn.execute(
             text(
@@ -2198,6 +2200,9 @@ def sup_export_tasks(request: Request):
             ).mappings().all()
 
         t_ids_filter = request.query_params.get("ids")
+        from app.ledger_sync import is_task_soft_deleted
+
+        tasks = [t for t in tasks if not is_task_soft_deleted(t)]
         if t_ids_filter is not None:
             wanted_ids = {
                 int(tok.strip())
@@ -2232,7 +2237,6 @@ def sup_export_tasks(request: Request):
         "责任部门",
         "主办进展与状态",
         "配合部门",
-        "配合进展与状态",
         "完成时限",
         "完成状态",
     ]
@@ -2298,7 +2302,6 @@ def sup_export_tasks(request: Request):
             resp_names,
             _fmt_branch_prog(resp_l),
             coop_names,
-            _fmt_branch_prog(coop_l),
             t["deadline"] or "",
             "已完成" if t["stage"] == "archived" else (t["status"] or "推进中"),
         ]

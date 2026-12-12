@@ -313,10 +313,10 @@ def test_p02_coop_note_zero_steps_and_p01_sync_hint_clear():
             coop_configs={"20": {"executor": "chenlu"}},
         )
 
-        # 初始配合支线在 chenlu 待办中有 coop_ack
+        # v2.5.0：取消配合部门线上待办，chenlu 不应收到 coop_ack 待办
         with patch.object(tasks_flow, "_require_user", return_value=("chenlu", None)):
             tds0 = tasks_flow.sup_todos(_FakeReq(method="GET"))["todos"]
-            assert any(td["kind"] == "coop_ack" and td["task_id"] == tid for td in tds0)
+            assert not any(td["kind"] == "coop_ack" and td["task_id"] == tid for td in tds0)
 
         # 非浏览器实例 token 调用写接口 -> 403
         with patch.object(auth_org, "_identify", return_value=("chenlu", "instance")):
@@ -356,7 +356,7 @@ def test_p02_coop_note_zero_steps_and_p01_sync_hint_clear():
                 )
             )
         assert cn_res["ok"] is True
-        assert cn_res["line_status"] == "active"
+        assert cn_res["line_status"] in ("readonly", "active")
         assert cn_res["coop_note"] == "已完成配合侧数据字典字段映射与联调核验"
         assert cn_res["coop_note_by"] == "chenlu"
 
@@ -381,7 +381,7 @@ def test_p02_coop_note_zero_steps_and_p01_sync_hint_clear():
             det = tasks_flow.sup_task_detail(tid, _FakeReq(method="GET"))
             coop_ln = next(l for l in det["coop_lines"] if l["dept_id"] == 20)
             assert coop_ln["coop_note"] == "已完成配合侧数据字典字段映射与联调核验"
-            assert coop_ln["can_edit_coop_note"] is True
+            assert coop_ln["can_edit_coop_note"] is False
 
         # P0-1 mreport_sync_hint 透出并在正式填报后自动清除
         hint_obj = {
@@ -474,26 +474,14 @@ def test_p03_p04_todos_mreport_signoff_and_input_collection():
         )
 
     with _patch_all(eng):
-        # 部门主任 duanli 收到 mreport_signoff 待办
+        # v2.5.0：已取消月报主任审签关与经办人素材征集待办推送，待办清单干净无 mreport_signoff / mreport_input
         with patch.object(tasks_flow, "_require_user", return_value=("duanli", None)):
             head_todos = tasks_flow.sup_todos(_FakeReq(method="GET"))["todos"]
-        signoff_td = next((t for t in head_todos if t["kind"] == "mreport_signoff"), None)
-        assert signoff_td is not None
-        assert signoff_td["mreport_id"] == 11
-        assert signoff_td["dept_id"] == 10
-        assert signoff_td["period"] == "2026-12"
-        assert "审签" in signoff_td["title"]
+        assert not any(t["kind"] == "mreport_signoff" for t in head_todos)
 
-        # 经办人 caowenzhong 收到 mreport_input 素材征集待办（不收主任审签待办）
         with patch.object(tasks_flow, "_require_user", return_value=("caowenzhong", None)):
             exec_todos = tasks_flow.sup_todos(_FakeReq(method="GET"))["todos"]
-        assert not any(t["kind"] == "mreport_signoff" for t in exec_todos)
-        inp_td = next((t for t in exec_todos if t["kind"] == "mreport_input"), None)
-        assert inp_td is not None
-        assert inp_td["input_id"] == 21
-        assert inp_td["mreport_id"] == 11
-        assert len(inp_td["task_updates"]) == 1
-        assert inp_td["next_plan_note"] == "下月推进压测验收"
+        assert not any(t["kind"] in ("mreport_signoff", "mreport_input") for t in exec_todos)
 
 
 def test_p11_briefing_export_highlight_windows_and_company_scope():

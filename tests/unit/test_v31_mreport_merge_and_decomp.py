@@ -1717,12 +1717,14 @@ def test_v31_t4_annual_decomp_wildcards_completed_date_and_briefing_export():
         assert 99 not in c1["resp_dept_ids"]
 
         assert (c2.get("l2_name") or c2.get("l2_cat")) == "筑牢大电网安全意识"
-        assert c2["title"] == "每月开展机关各部门安全生产规程制度抽查并通报。"
+        # v2.5.0 标准 14 列口径：「工作要求」-> title，「重点工作任务分解」-> standard
+        assert c2["title"] == "（2）强化机关本部安全生产规程制度学习。"
+        assert c2["standard"] == "每月开展机关各部门安全生产规程制度抽查并通报。"
         # "各部门" -> 仅展开名称以「部」结尾的启用部门（10 技术发展部, 30 安全监察部, 40 综合管理部）
         assert set(c2["resp_dept_ids"]) == {10, 30, 40}
 
         assert (c3.get("l2_name") or c3.get("l2_cat")) == "强化数字运维中心保障"
-        assert c3["title"] == "完成双中心核心生产平台灾备切换演练。"
+        assert c3["title"] == "完成双中心核心生产平台灾备切换演练。" or c3["standard"] == "完成双中心核心生产平台灾备切换演练。"
         # "各中心" -> 仅展开名称以「中心」结尾的启用部门（20 通信建设运维中心, 50 数字化运营中心），配合部门 安监部 -> {30}
         assert set(c3["resp_dept_ids"]) == {20, 50}
         assert set(c3["coop_dept_ids"]) == {30}

@@ -1,146 +1,74 @@
-// 周报 + 月报双周期自动就绪工作台（状态筛选、跨部门合并预览总表、全部门 Word 打包导出、快照回滚与失效预警）
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// 纯月报工作台（v2.5.0：取消周报、取消审批/催办/签发/总表，仅保留月度模板发起、收集开关、打包导出与部门协同编写）
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Button,
-    copyToClipboard,
-    Field,
-    HelpTip,
+    FileDropzone,
     InlineNotice,
     Modal,
-    Segmented,
-    StatusDot,
     Tag,
+    useConfirm,
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
 import { todayIsoCn } from '../../lib/status.js';
-import {
-    currentIsoWeekCn,
-    DateInputCn,
-    formatIsoWeekCompact,
-    MonthPickerCn,
-    WeekPickerCn,
-} from '../../shared/ChineseDateInputs.jsx';
+import { MonthPickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { MReportEditor } from './MReportEditor.jsx';
-import { MReportList, reportCanUrge, reportItemCount, reportMatchesPeriod } from './MReportList.jsx';
-import { MReportMergeDrawer } from './MReportMergeDrawer.jsx';
-import { MReportSnapshotDrawer } from './MReportSnapshotDrawer.jsx';
+import { MReportList } from './MReportList.jsx';
 
-function selectedPeriodCaption(periodType, periodKey) {
-    if (periodType === 'weekly') return formatIsoWeekCompact(periodKey);
-    const m = /^(\d{4})-(\d{2})$/.exec(String(periodKey || '').trim());
+function formatMonthCaption(ym) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(ym || '').trim());
     if (m) return `${Number(m[1])}年${Number(m[2])}月`;
-    return String(periodKey || '');
+    return String(ym || '');
 }
 
 export function MReportView() {
     const { me, refreshTick, reload, openTask, jumpMReportId, setJumpMReportId, companyViewMode } = useSupData();
     const toast = useToast();
+    const confirm = useConfirm();
 
-    const [periodType, setPeriodType] = useState('monthly'); // 'monthly' | 'weekly'
     const [monthPeriod, setMonthPeriod] = useState(() => todayIsoCn().slice(0, 7));
-    const [weekPeriod, setWeekPeriod] = useState(() => currentIsoWeekCn());
-    const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'draft' | 'editing' | 'pending_head' | 'rejected' | 'submitted' | 'merged'
     const [items, setItems] = useState([]);
-    const [mergedStale, setMergedStale] = useState(false);
-    const [mergedStaleReason, setMergedStaleReason] = useState('');
-    const [periodMeta, setPeriodMeta] = useState({
-        submit_deadline: '',
-        stats_from: '',
-        stats_to: '',
-        countdown_hours: null,
-        is_past_deadline: false,
-        require_head_signoff: false,
-        unsubmitted_urge_text: '',
-    });
+    const [periodClosed, setPeriodClosed] = useState(false);
+    const [templateFilename, setTemplateFilename] = useState('');
     const [loading, setLoading] = useState(true);
-    const [urgeAllBusy, setUrgeAllBusy] = useState(false);
-    const [urgingId, setUrgingId] = useState(null);
     const [editorId, setEditorId] = useState(null);
-    const [mergeDrawerOpen, setMergeDrawerOpen] = useState(false);
-    const [mergeInitialTab, setMergeInitialTab] = useState('merge');
-    const [snapshotDrawerOpen, setSnapshotDrawerOpen] = useState(false);
-    const [periodCfgOpen, setPeriodCfgOpen] = useState(false);
-    const [cfgStatsFrom, setCfgStatsFrom] = useState('');
-    const [cfgStatsTo, setCfgStatsTo] = useState('');
-    const [cfgDeadline, setCfgDeadline] = useState('');
-    const [periodCfgBusy, setPeriodCfgBusy] = useState(false);
-    const listSeq = useRef(0);
 
+    const [initModalOpen, setInitModalOpen] = useState(false);
+    const [initFile, setInitFile] = useState(null);
+    const [initBusy, setInitBusy] = useState(false);
+    const [closeBusy, setCloseBusy] = useState(false);
+
+    const listSeq = useRef(0);
     const isInspector = Boolean(me?.inspector);
     const canManagePeriod = Boolean(isInspector || me?.sup_admin || me?.platform_admin);
     const isCompanyReadonly = Boolean(
         companyViewMode === 'company' && me?.company_readonly_view && !canManagePeriod,
     );
-    const activePeriod = periodType === 'weekly' ? weekPeriod : monthPeriod;
-    const periodCaption = selectedPeriodCaption(periodType, activePeriod);
+    const periodCaption = formatMonthCaption(monthPeriod);
 
     const loadList = useCallback(async () => {
         const seq = ++listSeq.current;
-        const requestedType = periodType;
-        const requestedPeriod = activePeriod;
         setLoading(true);
         try {
-            const params = new URLSearchParams();
-            params.set('period_type', requestedType);
-            if (requestedPeriod) params.set('period', requestedPeriod);
+            const params = new URLSearchParams({
+                period_type: 'monthly',
+                period: monthPeriod,
+            });
             if (companyViewMode === 'company') params.set('scope', 'company');
             const res = await supApi(`/mreports?${params.toString()}`);
             if (seq !== listSeq.current) return;
-            const responseType = res.period_type || requestedType;
-            const responsePeriod = String(res.period || res.month || requestedPeriod);
-            if (responseType !== requestedType || responsePeriod !== requestedPeriod) {
-                setItems([]);
-                setMergedStale(false);
-                setMergedStaleReason('');
-                setPeriodMeta({
-                    submit_deadline: '',
-                    stats_from: '',
-                    stats_to: '',
-                    countdown_hours: null,
-                    is_past_deadline: false,
-                    require_head_signoff: false,
-                    unsubmitted_urge_text: '',
-                });
-                return;
-            }
-            const rows = (res.items || []).filter((row) =>
-                reportMatchesPeriod(row, requestedType, requestedPeriod),
-            );
-            const rowStale = rows.find((r) => r.merged_stale);
-            const isStale = Boolean(
-                res.merged_stale ?? res.issue?.merged_stale ?? Boolean(rowStale),
-            );
-            const staleReason = String(
-                res.merged_stale_reason ||
-                    res.issue?.merged_stale_reason ||
-                    rowStale?.merged_stale_reason ||
-                    '',
-            );
-            const rawCountdown = res.countdown_hours ?? res.issue?.countdown_hours;
+            const rows = Array.isArray(res?.items) ? res.items : [];
             setItems(rows);
-            setMergedStale(isStale);
-            setMergedStaleReason(staleReason);
-            setPeriodMeta({
-                submit_deadline: String(res.submit_deadline ?? res.issue?.submit_deadline ?? ''),
-                stats_from: String(res.stats_from ?? res.issue?.stats_from ?? ''),
-                stats_to: String(res.stats_to ?? res.issue?.stats_to ?? ''),
-                countdown_hours:
-                    rawCountdown !== undefined && rawCountdown !== null && rawCountdown !== ''
-                        ? Number(rawCountdown)
-                        : null,
-                is_past_deadline: Boolean(res.is_past_deadline ?? res.issue?.is_past_deadline),
-                require_head_signoff: Boolean(res.require_head_signoff),
-                unsubmitted_urge_text: String(res.unsubmitted_urge_text || ''),
-            });
+            setPeriodClosed(Boolean(res?.closed ?? res?.issue?.closed));
+            setTemplateFilename(String(res?.template_filename ?? res?.issue?.template_filename ?? ''));
         } catch (err) {
             if (seq !== listSeq.current) return;
-            toast?.(err.message || '加载周月报列表失败', 'danger');
+            toast?.(err.message || '加载月报列表失败', 'danger');
         } finally {
             if (seq === listSeq.current) setLoading(false);
         }
-    }, [periodType, activePeriod, companyViewMode, toast]);
+    }, [monthPeriod, companyViewMode, toast]);
 
     useEffect(() => {
         loadList();
@@ -153,153 +81,68 @@ export function MReportView() {
         }
     }, [jumpMReportId, setJumpMReportId]);
 
-    const visibleItems = useMemo(
-        () => items.filter((row) => reportMatchesPeriod(row, periodType, activePeriod)),
-        [items, periodType, activePeriod],
-    );
-
-    const statusCounts = useMemo(() => {
-        const counts = {
-            all: visibleItems.length,
-            draft: 0,
-            editing: 0,
-            pending_head: 0,
-            rejected: 0,
-            submitted: 0,
-            merged: 0,
-        };
-        for (const row of visibleItems) {
-            const st = row?.status;
-            if (st && st in counts) counts[st] += 1;
-        }
-        return counts;
-    }, [visibleItems]);
-
-    const filteredItems = useMemo(() => {
-        if (statusFilter === 'all') return visibleItems;
-        return visibleItems.filter((row) => row.status === statusFilter);
-    }, [visibleItems, statusFilter]);
-
-    const urgeableItems = useMemo(() => visibleItems.filter((row) => reportCanUrge(row)), [visibleItems]);
-    const periodHasItems = visibleItems.some((row) => reportItemCount(row) > 0);
-
-    const effectiveUrgeText = useMemo(() => {
-        if (periodMeta.unsubmitted_urge_text) return periodMeta.unsubmitted_urge_text;
-        if (!urgeableItems.length) return '';
-        const names = urgeableItems.map((r) => r.dept_name).filter(Boolean).join('、');
-        const ddlTxt = periodMeta.submit_deadline
-            ? `（截稿期限：${periodMeta.submit_deadline.replace('T', ' ')}）`
-            : '';
-        return `【督办催办通报】${periodCaption}部门工作情况汇报${ddlTxt}尚有 ${urgeableItems.length} 个部门未正式提交：${names}。请抓紧核对附表进展与正文章节并按期提交。`;
-    }, [periodMeta.unsubmitted_urge_text, periodMeta.submit_deadline, urgeableItems, periodCaption]);
-
-    const openPeriodCfgModal = () => {
-        setCfgStatsFrom(periodMeta.stats_from ? String(periodMeta.stats_from).slice(0, 10) : '');
-        setCfgStatsTo(periodMeta.stats_to ? String(periodMeta.stats_to).slice(0, 10) : '');
-        setCfgDeadline(periodMeta.submit_deadline ? String(periodMeta.submit_deadline).slice(0, 10) : '');
-        setPeriodCfgOpen(true);
-    };
-
-    const handleSavePeriodCfg = async () => {
-        if (cfgStatsFrom && cfgStatsTo && cfgStatsFrom > cfgStatsTo) {
-            toast?.('实绩统计起日不能晚于统计止日', 'danger');
-            return;
-        }
-        setPeriodCfgBusy(true);
+    const handleInitiatePeriod = async () => {
+        setInitBusy(true);
         try {
-            await supApi('/mreport/period-config', {
-                method: 'PUT',
-                body: {
-                    period_type: periodType,
-                    period: activePeriod,
-                    stats_from: cfgStatsFrom || '',
-                    stats_to: cfgStatsTo || '',
-                    submit_deadline: cfgDeadline || '',
-                },
-            });
-            setPeriodCfgOpen(false);
-            toast?.('已保存本期例会实绩统计时间窗与截稿设置');
+            let res;
+            if (initFile) {
+                const fd = new FormData();
+                fd.append('month', monthPeriod);
+                fd.append('file', initFile);
+                res = await supApi('/mreport/initiate', { method: 'POST', body: fd });
+            } else {
+                res = await supApi('/mreport/initiate', {
+                    method: 'POST',
+                    body: { month: monthPeriod },
+                });
+            }
+            setInitModalOpen(false);
+            setInitFile(null);
+            toast?.(
+                res?.collab_available
+                    ? `已发起 ${periodCaption} 月报收集并初始化 ${res.dept_count || 0} 个部门协同文档`
+                    : `已发起 ${periodCaption} 月报收集（共 ${res.dept_count || 0} 个部门，当前使用单人版式与双表直编模式）`,
+            );
             await loadList();
         } catch (err) {
-            toast?.(err.message || '保存期次窗口与截稿设置失败', 'danger');
+            toast?.(err.message || '发起本月月报失败', 'danger');
         } finally {
-            setPeriodCfgBusy(false);
+            setInitBusy(false);
         }
     };
 
-    const handleCopyUrgeText = async () => {
-        if (!effectiveUrgeText) {
-            toast?.('当前期次暂无未交承办部门，无需复制催办通报词');
-            return;
+    const handleToggleClosePeriod = async () => {
+        const nextClosed = !periodClosed;
+        if (nextClosed && confirm) {
+            const ok = await confirm({
+                title: `确认关闭 ${periodCaption} 月报收集？`,
+                body: '关闭收集后，全部门月报将锁定为只读归档态，并自动将附表最新进展终次同步回写督办台账。随时可点击「重新开启收集」解除锁定。',
+                confirmText: '确认关闭收集',
+                cancelText: '取消',
+            });
+            if (!ok) return;
         }
-        const ok = await copyToClipboard(effectiveUrgeText);
-        if (ok) {
-            toast?.('已复制未交部门催办通报文案，可直接粘贴至工作群');
-        } else {
-            toast?.('复制催办通报文案失败，请检查剪贴板权限', 'danger');
-        }
-    };
-
-    const selectPeriodType = (next) => {
-        if (next === periodType) return;
-        setLoading(true);
-        setMergedStale(false);
-        setMergedStaleReason('');
-        setPeriodType(next);
-    };
-    const selectMonth = (next) => {
-        setLoading(true);
-        setMergedStale(false);
-        setMergedStaleReason('');
-        setMonthPeriod(next);
-    };
-    const selectWeek = (next) => {
-        setLoading(true);
-        setMergedStale(false);
-        setMergedStaleReason('');
-        setWeekPeriod(next);
-    };
-
-    const handleUrgeAll = async () => {
-        if (!urgeableItems.length) return;
-        setUrgeAllBusy(true);
+        setCloseBusy(true);
         try {
-            const res = await supApi('/mreport/urge-all', {
+            const res = await supApi('/mreport/close-period', {
                 method: 'POST',
-                body: {
-                    period_type: periodType,
-                    period: activePeriod,
-                    month: activePeriod,
-                },
+                body: { month: monthPeriod, closed: nextClosed },
             });
-            const n = Number(res.urged_count || 0);
-            toast?.(n > 0 ? `已向 ${n} 个未提交部门发送催办提醒` : '本期没有可催办的承办事项');
-            await loadList();
+            toast?.(
+                nextClosed
+                    ? `已关闭 ${periodCaption} 月报收集并终次同步 ${res?.synced_count ?? 0} 条台账进展`
+                    : `已重新开启 ${periodCaption} 月报编辑收集`,
+            );
+            await Promise.all([loadList(), reload()]);
         } catch (err) {
-            toast?.(err.message || '批量催办失败', 'danger');
+            toast?.(err.message || '切换收集状态失败', 'danger');
         } finally {
-            setUrgeAllBusy(false);
-        }
-    };
-
-    const handleUrgeSingle = async (id) => {
-        setUrgingId(id);
-        try {
-            await supApi(`/mreports/${id}/urge`, { method: 'POST', body: {} });
-            toast?.('已发送催办提醒');
-            await loadList();
-        } catch (err) {
-            toast?.(err.message || '催办失败', 'danger');
-        } finally {
-            setUrgingId(null);
+            setCloseBusy(false);
         }
     };
 
     const handleExportAllWordsZip = () => {
-        const qs = new URLSearchParams({
-            period_type: periodType,
-            period: activePeriod,
-        });
+        const qs = new URLSearchParams({ period_type: 'monthly', period: monthPeriod });
         window.open(
             buildSupDownloadUrl(`/mreport/export-all-words?${qs.toString()}`),
             '_blank',
@@ -315,224 +158,77 @@ export function MReportView() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="sup-view-body-mreport">
             <div className="sup-subhead sup-stagger-item" style={{ '--sup-i': 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <Segmented
-                        items={[
-                            { value: 'monthly', label: '月报', testId: 'sup-mr-tab-monthly' },
-                            { value: 'weekly', label: '周报', testId: 'sup-mr-tab-weekly' },
-                        ]}
-                        value={periodType}
-                        onChange={selectPeriodType}
-                        testId="sup-mr-period-type"
+                    <MonthPickerCn
+                        value={monthPeriod}
+                        onChange={(next) => {
+                            setLoading(true);
+                            setMonthPeriod(next);
+                        }}
+                        testId="sup-mr-month"
                     />
-
-                    <div
-                        key={periodType}
-                        className="sup-stagger-item"
-                        style={{ '--sup-i': 0, display: 'inline-flex', alignItems: 'center' }}
-                    >
-                        {periodType === 'monthly' ? (
-                            <MonthPickerCn
-                                value={monthPeriod}
-                                onChange={selectMonth}
-                                testId="sup-mr-month"
-                            />
-                        ) : (
-                            <WeekPickerCn
-                                value={weekPeriod}
-                                onChange={selectWeek}
-                                testId="sup-mr-week"
-                            />
-                        )}
-                    </div>
-
-                    <span className="sup-title-with-help">
-                        <span className="q-subtle" data-testid="sup-mr-period-caption">
-                            {`当前期次 ${periodCaption}`}
-                        </span>
-                        <HelpTip text="系统已按各部门在办事项自动汇总附表，点击本部门行「编写」即可智能汇编正文、导入线下 Word 回填、在线版式微调并导出公文 Word。" />
+                    <span className="q-subtle" data-testid="sup-mr-period-caption">
+                        {`${periodCaption} 部门月报`}
                     </span>
+                    {periodClosed ? (
+                        <Tag tone="brand" data-testid="sup-mr-closed-tag">本期已封期归档（只读）</Tag>
+                    ) : null}
+                    {templateFilename ? (
+                        <Tag icon="fileText">{`母版：${templateFilename}`}</Tag>
+                    ) : null}
                 </div>
 
                 {canManagePeriod ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <Button
                             size="sm"
-                            variant="ghost"
-                            icon="sliders"
-                            onClick={openPeriodCfgModal}
-                            data-testid="sup-mr-period-cfg-btn"
+                            variant="primary"
+                            icon="upload"
+                            onClick={() => {
+                                setInitFile(null);
+                                setInitModalOpen(true);
+                            }}
+                            data-testid="sup-mr-initiate-btn"
                         >
-                            期次窗口与截稿设置
+                            导入本月模板发起
                         </Button>
                         <Button
                             size="sm"
                             variant="secondary"
-                            icon="copy"
-                            disabled={!effectiveUrgeText}
-                            onClick={handleCopyUrgeText}
-                            data-testid="sup-mr-copy-urge-btn"
+                            busy={closeBusy}
+                            onClick={handleToggleClosePeriod}
+                            data-testid="sup-mr-close-period-btn"
                         >
-                            复制催办通报词
+                            {periodClosed ? '重新开启收集' : '关闭本期收集'}
                         </Button>
                         <Button
-                            variant="secondary"
-                            busy={urgeAllBusy}
-                            disabled={urgeableItems.length === 0}
-                            onClick={handleUrgeAll}
-                            data-testid="sup-mr-urge-all"
-                        >
-                            一键催办未交部门
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            icon="history"
-                            onClick={() => setSnapshotDrawerOpen(true)}
-                            data-testid="sup-mr-snapshots-btn"
-                        >
-                            快照历史
-                        </Button>
-                        <Button
+                            size="sm"
                             variant="secondary"
                             icon="download"
                             onClick={handleExportAllWordsZip}
                             data-testid="sup-mr-export-zip-btn"
                         >
-                            打包导出 Word
-                        </Button>
-                        <Button
-                            variant="primary"
-                            icon="layers"
-                            onClick={() => {
-                                setMergeInitialTab('merge');
-                                setMergeDrawerOpen(true);
-                            }}
-                            data-testid="sup-mr-merge-open-btn"
-                        >
-                            合并预览与总表
+                            打包导出全部门 Word
                         </Button>
                     </div>
                 ) : null}
             </div>
 
-            {periodMeta.submit_deadline || periodMeta.stats_from || periodMeta.stats_to ? (
-                <div
-                    className="sup-deadline-banner sup-stagger-item"
-                    style={{
-                        '--sup-i': 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                        padding: '8px 14px',
-                        borderRadius: 'var(--q-r-md)',
-                        background: 'var(--q-surface-1)',
-                        border: '1px solid var(--q-line)',
-                    }}
-                    data-testid="sup-mr-deadline-banner"
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                        {periodMeta.submit_deadline ? (
-                            periodMeta.is_past_deadline ||
-                            (periodMeta.countdown_hours != null && periodMeta.countdown_hours < 0) ? (
-                                <StatusDot
-                                    tone="danger"
-                                    label={`已超报送截稿时间（截止 ${periodMeta.submit_deadline.replace('T', ' ')}）`}
-                                />
-                            ) : periodMeta.countdown_hours != null && periodMeta.countdown_hours <= 24 ? (
-                                <StatusDot
-                                    tone="warn"
-                                    label={`距截稿剩余 ${Math.max(0.1, Math.round(periodMeta.countdown_hours * 10) / 10)} 小时（截止 ${periodMeta.submit_deadline.replace('T', ' ')}）`}
-                                />
-                            ) : periodMeta.countdown_hours != null ? (
-                                <StatusDot
-                                    tone="active"
-                                    label={`距截稿剩余约 ${Math.floor(periodMeta.countdown_hours / 24)} 天 ${Math.round(periodMeta.countdown_hours % 24)} 小时（截止 ${periodMeta.submit_deadline.replace('T', ' ')}）`}
-                                />
-                            ) : (
-                                <StatusDot
-                                    tone="active"
-                                    label={`本期报送截稿：${periodMeta.submit_deadline.replace('T', ' ')}`}
-                                />
-                            )
-                        ) : null}
-                        {periodMeta.stats_from || periodMeta.stats_to ? (
-                            <Tag icon="calendar">
-                                {`例会实绩统计窗：${periodMeta.stats_from || '期初'} 至 ${periodMeta.stats_to || '期末'}`}
-                            </Tag>
-                        ) : null}
-                    </div>
-                    {urgeableItems.length > 0 ? (
-                        <span className="q-subtle">{`尚有 ${urgeableItems.length} 个承办部门待正式提交`}</span>
-                    ) : null}
-                </div>
+            {periodClosed ? (
+                <InlineNotice tone="info" title={`${periodCaption} 月报收集已关闭`} testId="sup-mr-closed-banner">
+                    当前期次已锁定为只读归档，全部门月报可正常查阅、导出 Word 或另存至个人资料库。
+                </InlineNotice>
             ) : null}
 
-            {mergedStale ? (
-                <div className="sup-stagger-item" style={{ '--sup-i': 1 }}>
-                    <InlineNotice
-                        tone="warn"
-                        title="汇总总表待重新合并"
-                        action={
-                            canManagePeriod ? (
-                                <Button
-                                    size="sm"
-                                    variant="primary"
-                                    onClick={() => setMergeDrawerOpen(true)}
-                                    data-testid="sup-mr-stale-merge-btn"
-                                >
-                                    合并预览与总表
-                                </Button>
-                            ) : null
-                        }
-                        testId="sup-mr-merged-stale-notice"
-                    >
-                        {mergedStaleReason ||
-                            '部分已合并部门报告已被退回重编，旧汇总总表已失效，请待重交后重新执行合并。'}
-                    </InlineNotice>
-                </div>
-            ) : null}
-
-            <div className="sup-secondary-bar sup-stagger-item" style={{ '--sup-i': 1 }}>
-                <Segmented
-                    items={[
-                        { value: 'all', label: '全部', count: statusCounts.all, testId: 'sup-mr-filter-all' },
-                        { value: 'draft', label: '草稿待编', count: statusCounts.draft, testId: 'sup-mr-filter-draft' },
-                        { value: 'editing', label: '编写中', count: statusCounts.editing, testId: 'sup-mr-filter-editing' },
-                        { value: 'pending_head', label: '待主任签发', count: statusCounts.pending_head, testId: 'sup-mr-filter-pending-head' },
-                        { value: 'rejected', label: '已退回', count: statusCounts.rejected, testId: 'sup-mr-filter-rejected' },
-                        { value: 'submitted', label: '已提交', count: statusCounts.submitted, testId: 'sup-mr-filter-submitted' },
-                        { value: 'merged', label: '已合并', count: statusCounts.merged, testId: 'sup-mr-filter-merged' },
-                    ]}
-                    value={statusFilter}
-                    onChange={setStatusFilter}
-                    testId="sup-mr-status-filter"
-                />
-                {!loading && visibleItems.length > 0 && !periodHasItems ? (
-                    <span className="q-subtle" data-testid="sup-mr-nothing-to-urge">
-                        本期各部门均无承办事项，无需催办。
-                    </span>
-                ) : null}
-            </div>
-
-            <div className="sup-stagger-item" style={{ '--sup-i': 2 }}>
+            <div className="sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <MReportList
-                    items={filteredItems}
-                    periodType={periodType}
-                    periodKey={activePeriod}
+                    items={items}
+                    periodKey={monthPeriod}
+                    periodClosed={periodClosed}
                     me={me}
                     loading={loading}
                     isInspector={canManagePeriod}
                     companyReadonly={isCompanyReadonly}
                     onOpenEditor={setEditorId}
-                    onUrgeSingle={handleUrgeSingle}
-                    urgingId={urgingId}
-                    emptyTitle={statusFilter !== 'all' ? '当前筛选状态下暂无部门汇报' : '本期暂无承办事项'}
-                    emptyDesc={
-                        statusFilter !== 'all'
-                            ? '可切换上方状态标签查看其他部门报送情况。'
-                            : '当前期次没有可催办的部门汇报。切换期次后只显示该期已就绪的草稿。'
-                    }
                 />
             </div>
 
@@ -540,89 +236,46 @@ export function MReportView() {
                 <MReportEditor
                     reportId={editorId}
                     me={me}
+                    periodClosed={periodClosed}
                     onClose={() => setEditorId(null)}
                     onOpenTask={openTask}
                     onSavedList={refreshAll}
                 />
             ) : null}
 
-            <MReportMergeDrawer
-                open={mergeDrawerOpen}
-                initialTab={mergeInitialTab}
-                periodType={periodType}
-                periodKey={activePeriod}
-                periodCaption={periodCaption}
-                onClose={() => setMergeDrawerOpen(false)}
-                onMerged={refreshAll}
-                onOpenTask={openTask}
-            />
-
-            <MReportSnapshotDrawer
-                open={snapshotDrawerOpen}
-                periodType={periodType}
-                periodKey={activePeriod}
-                periodCaption={periodCaption}
-                onClose={() => setSnapshotDrawerOpen(false)}
-                onRolledBack={refreshAll}
-            />
-
             <Modal
-                open={periodCfgOpen}
-                size="s"
-                title={`期次统计窗口与截稿设置 · ${periodCaption}`}
-                onClose={() => !periodCfgBusy && setPeriodCfgOpen(false)}
-                testId="sup-mr-period-cfg-modal"
+                open={initModalOpen}
+                size="m"
+                title={`发起 ${periodCaption} 部门月报`}
+                onClose={() => !initBusy && setInitModalOpen(false)}
+                testId="sup-mr-initiate-modal"
                 footer={
                     <>
-                        <Button
-                            variant="ghost"
-                            disabled={periodCfgBusy}
-                            onClick={() => setPeriodCfgOpen(false)}
-                        >
+                        <Button variant="ghost" disabled={initBusy} onClick={() => setInitModalOpen(false)}>
                             取消
                         </Button>
                         <Button
                             variant="primary"
-                            busy={periodCfgBusy}
-                            onClick={handleSavePeriodCfg}
-                            data-testid="sup-mr-period-cfg-save"
+                            busy={initBusy}
+                            onClick={handleInitiatePeriod}
+                            data-testid="sup-mr-initiate-confirm"
                         >
-                            保存期次设置
+                            {initFile ? '上传母版并发起' : '使用默认模板发起'}
                         </Button>
                     </>
                 }
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <Field
-                        label="实绩统计起日"
-                        helpTip="对齐提前开例会窗口（如上月 26 日至本月 25 日），设置后本期自动按该时间窗归集新增与在办事项；留空按默认自然周期统计。"
-                    >
-                        <DateInputCn
-                            value={cfgStatsFrom}
-                            onChange={setCfgStatsFrom}
-                            placeholder="YYYY-MM-DD（可选）"
-                            testId="sup-mr-cfg-stats-from"
-                        />
-                    </Field>
-                    <Field label="实绩统计止日">
-                        <DateInputCn
-                            value={cfgStatsTo}
-                            onChange={setCfgStatsTo}
-                            placeholder="YYYY-MM-DD（可选）"
-                            testId="sup-mr-cfg-stats-to"
-                        />
-                    </Field>
-                    <Field
-                        label="本期截稿日期"
-                        helpTip="设置后在工作台顶部展示截稿倒计时提醒，并自动带入未交部门催办通报文案。"
-                    >
-                        <DateInputCn
-                            value={cfgDeadline}
-                            onChange={setCfgDeadline}
-                            placeholder="YYYY-MM-DD（可选）"
-                            testId="sup-mr-cfg-deadline"
-                        />
-                    </Field>
+                    <div className="q-subtle">
+                        可选上传公司当月标准 Word 母版（.docx）；系统将为各承办部门幂等生成月报草稿（自动带入附表 1 年度重点工作与附表 2 本月督办任务）并按需初始化协同编辑文档。
+                    </div>
+                    <FileDropzone
+                        label={initFile ? `已选择母版：${initFile.name}` : '拖拽或点击选择本月 Word 母版（.docx，可选）'}
+                        accept=".docx"
+                        disabled={initBusy}
+                        onFiles={(files) => setInitFile(files?.[0] || null)}
+                        testId="sup-mr-initiate-dropzone"
+                    />
                 </div>
             </Modal>
         </div>

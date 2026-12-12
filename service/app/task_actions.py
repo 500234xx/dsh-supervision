@@ -907,54 +907,7 @@ def build_my_actions(
             **extra,
         }
 
-    # 0.5 配合支线极简闭环（不区分主任务 pending_accept / active，只要未归档且未知晓即允许指派或点已知晓）
-    if task["stage"] != "archived":
-        for dl in dept_lines:
-            if dl.get("kind") != "coop":
-                continue
-            did = dl["dept_id"]
-            if dl["line_status"] == "returned_inspector" and is_inspector:
-                actions.append(
-                    _base_item(
-                        "returned_reassign",
-                        dept_id=did,
-                        dept_name=dl["dept_name"],
-                        branch_kind="coop",
-                        bounced_comment=dl.get("bounced_comment") or "",
-                        bounced_by=dl.get("bounced_by") or "",
-                        bounced_at=dl.get("bounced_at") or "",
-                    )
-                )
-            elif dl["line_status"] == "pending_assign" and (
-                caller in (dl.get("dept_head"), dl.get("dept_admin")) or did in dept_roles_me
-            ):
-                actions.append(
-                    _base_item(
-                        "assign",
-                        dept_id=did,
-                        dept_name=dl["dept_name"],
-                        branch_kind="coop",
-                        prefill_executor=dl.get("executor") or "",
-                        prefill_dept_head=dl.get("dept_head") or "",
-                    )
-                )
-            elif dl["line_status"] == "pending_ack" and (
-                dl.get("executor") == caller
-                or caller in (dl.get("dept_head"), dl.get("dept_admin"))
-                or did in dept_roles_me
-            ):
-                ex_u = str(dl.get("executor") or "")
-                actions.append(
-                    _base_item(
-                        "coop_ack",
-                        dept_id=did,
-                        dept_name=dl["dept_name"],
-                        branch_kind="coop",
-                        is_proxy=bool(ex_u and ex_u != caller),
-                        executor=ex_u,
-                        executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
-                    )
-                )
+    # 0.5 v2.5.0 全量取消配合部门线上流转（会办/配合部门仅作为只读元数据展示，不产生指派/知晓/随手记动作）
 
     # 1. 主办支线承接阶段：错派退回专责重派（returned_reassign）、指派执行人（assign）与确认完成标准（plan）
     if task["stage"] == "pending_accept":

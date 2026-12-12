@@ -391,21 +391,6 @@ export function getTodoBatchSpec(td) {
     if (td.kind === 'directive' && td.directive_id) {
         return { key: `directive:${td.directive_id}`, kind: 'directive', directive_id: Number(td.directive_id) };
     }
-    if (td.kind === 'coop_ack' && td.task_id && td.dept_id != null) {
-        return {
-            key: `coop_ack:${td.task_id}:${td.dept_id}`,
-            kind: 'coop_ack',
-            task_id: Number(td.task_id),
-            dept_id: Number(td.dept_id),
-        };
-    }
-    if (td.kind === 'leader_report_review' && td.leader_report_id) {
-        return {
-            key: `leader_report_review:${td.leader_report_id}`,
-            kind: 'leader_report_review',
-            leader_report_id: Number(td.leader_report_id),
-        };
-    }
     if (td.kind === 'return_notice' && td.notice_id) {
         return {
             key: `return_notice:${td.notice_id}`,

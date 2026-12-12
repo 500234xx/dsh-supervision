@@ -1,12 +1,9 @@
+// 完成标准确认表单（v2.5.0：隐藏手动里程碑编辑，后端从完成标准文本静默提取阶段节点至日历）
 import React, { useMemo, useState } from 'react';
 import {
     Button,
-    CheckControl,
     Combobox,
     Field,
-    HelpTip,
-    IconButton,
-    Input,
     Tag,
     Textarea,
     useToast,
@@ -14,32 +11,12 @@ import {
 import { supApi } from '../../../app/api.js';
 import { FREQ_OPTIONS } from '../../../lib/status.js';
 import { displayCode, LINK_RELATION_LABELS } from '../../../lib/helpers.js';
-import { DateInputCn, DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
+import { DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
-
-function normalizePlanMilestones(raw) {
-    let list = raw;
-    if (typeof list === 'string') {
-        try {
-            list = JSON.parse(list);
-        } catch {
-            list = [];
-        }
-    }
-    if (!Array.isArray(list)) return [];
-    return list.map((m, idx) => ({
-        id: m?.id || `m${idx + 1}`,
-        title: String(m?.title || ''),
-        due_date: String(m?.due_date || ''),
-        done: Boolean(m?.done),
-        done_at: String(m?.done_at || ''),
-    }));
-}
 
 export function PlanForm({
     taskId,
     action,
-    branchLine = null,
     catFields,
     initialLinks = [],
     onDone,
@@ -51,10 +28,6 @@ export function PlanForm({
     const [standard, setStandard] = useState(action.prefill_note || '');
     const [deadline, setDeadline] = useState(action.prefill_deadline || '');
     const [freq, setFreq] = useState(action.prefill_freq || 'weekly');
-    const [milestones, setMilestones] = useState(() =>
-        normalizePlanMilestones(action.milestones ?? action.prefill_milestones ?? branchLine?.milestones),
-    );
-    const [msAiBusy, setMsAiBusy] = useState(false);
     const [similarItems, setSimilarItems] = useState(() => {
         const seen = new Set();
         const out = [];
@@ -78,62 +51,6 @@ export function PlanForm({
         if (onDirtyChange) onDirtyChange(true);
     };
 
-    const buildCleanMilestones = () =>
-        milestones
-            .filter((m) => String(m.title || '').trim())
-            .map((m, idx) => ({
-                id: m.id || `m${idx + 1}`,
-                title: String(m.title || '').trim(),
-                due_date: m.due_date || '',
-                done: Boolean(m.done),
-                ...(m.done_at ? { done_at: m.done_at } : {}),
-            }));
-
-    const addMilestone = () => {
-        setMilestones((prev) => [
-            ...prev,
-            {
-                id: `m${Date.now()}_${prev.length + 1}`,
-                title: '',
-                due_date: deadline || '',
-                done: false,
-                done_at: '',
-            },
-        ]);
-        markDirty();
-    };
-
-    const updateMilestone = (idx, patch) => {
-        setMilestones((prev) => prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)));
-        markDirty();
-    };
-
-    const removeMilestone = (idx) => {
-        setMilestones((prev) => prev.filter((_, i) => i !== idx));
-        markDirty();
-    };
-
-    const handleAiMilestones = async () => {
-        setMsAiBusy(true);
-        try {
-            const res = await supApi(`/tasks/${taskId}/branches/${action.dept_id}/milestones-ai`, {
-                method: 'POST',
-                body: {
-                    standard: standard.trim(),
-                    deadline,
-                },
-            });
-            const nextMs = normalizePlanMilestones(res.milestones || []);
-            setMilestones(nextMs);
-            markDirty();
-            toast?.(`已智能提取 ${nextMs.length} 个阶段里程碑节点`);
-        } catch (err) {
-            toast?.(err.message || '智能提取里程碑失败', 'danger');
-        } finally {
-            setMsAiBusy(false);
-        }
-    };
-
     const similarPayload = useMemo(
         () => similarItems.map(({ code, relation }) => ({ code, relation: relation || 'equal' })),
         [similarItems],
@@ -150,7 +67,6 @@ export function PlanForm({
                     deadline,
                     freq,
                     similar_codes: similarPayload,
-                    milestones: buildCleanMilestones(),
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
@@ -183,7 +99,6 @@ export function PlanForm({
                     deadline,
                     freq,
                     similar_codes: similarPayload,
-                    milestones: buildCleanMilestones(),
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
@@ -202,7 +117,7 @@ export function PlanForm({
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {needStandard ? (
-                <Field label="完成标准" required>
+                <Field label="完成标准" required hint="含阶段时间点的子标准将由系统在后台自动识别并同步至工作日历提醒">
                     <Textarea
                         rows={3}
                         value={standard}
@@ -239,91 +154,6 @@ export function PlanForm({
                         testId="sup-plan-freq"
                     />
                 </Field>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>阶段里程碑节点（可选）</span>
-                        <HelpTip
-                            label="阶段里程碑说明"
-                            text="跨月或长周期任务可拆解 2 至 5 个关键时间节点，后续推进填报可直接勾选达成进度，节点逾期系统自动标警提示。"
-                        />
-                    </div>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="spark"
-                            busy={msAiBusy}
-                            disabled={anyBusy}
-                            onClick={handleAiMilestones}
-                            data-testid="sup-milestone-ai-btn"
-                        >
-                            AI 提取里程碑
-                        </Button>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="plus"
-                            disabled={anyBusy}
-                            onClick={addMilestone}
-                            data-testid="sup-milestone-add-btn"
-                        >
-                            添加阶段节点
-                        </Button>
-                    </div>
-                </div>
-                {milestones.length > 0 ? (
-                    <div className="sup-milestone-list" data-testid="sup-plan-milestone-list">
-                        {milestones.map((ms, idx) => (
-                            <div
-                                key={ms.id || idx}
-                                className="sup-milestone-row"
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 8,
-                                    flexWrap: 'wrap',
-                                }}
-                            >
-                                <div style={{ flex: '1 1 220px', minWidth: 160 }}>
-                                    <Input
-                                        size="sm"
-                                        value={ms.title || ''}
-                                        onChange={(e) => updateMilestone(idx, { title: e.target.value })}
-                                        placeholder={`阶段节点 #${idx + 1} 交付目标…`}
-                                        data-testid={`sup-plan-ms-title-${idx}`}
-                                    />
-                                </div>
-                                <div style={{ width: 164 }}>
-                                    <DateInputCn
-                                        size="sm"
-                                        value={ms.due_date || ''}
-                                        onChange={(v) => updateMilestone(idx, { due_date: v || '' })}
-                                        allowClear
-                                        placeholder="节点完成时限"
-                                        testId={`sup-plan-ms-due-${idx}`}
-                                    />
-                                </div>
-                                <CheckControl
-                                    checked={Boolean(ms.done)}
-                                    onChange={(val) => updateMilestone(idx, { done: val })}
-                                    testId={`sup-plan-ms-done-${idx}`}
-                                >
-                                    已完成
-                                </CheckControl>
-                                <IconButton
-                                    size="sm"
-                                    icon="trash"
-                                    label="移除该阶段节点"
-                                    onClick={() => removeMilestone(idx)}
-                                    data-testid={`sup-plan-ms-del-${idx}`}
-                                />
-                            </div>
-                        ))}
-                    </div>
-                ) : null}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>

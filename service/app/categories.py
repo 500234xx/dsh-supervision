@@ -250,7 +250,7 @@ PRESET_CATEGORIES = [
             dept_head=True,
             lead_leader=True,
             issue_leader=True,
-            default_freq="monthly",
+            default_freq="quarterly",
             cockpit_collapse=True,
             mreport_group="annual",
         ),

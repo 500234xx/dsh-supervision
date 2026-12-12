@@ -131,10 +131,10 @@ def test_doc_extract_legacy_doc_via_open_gateway_and_fail_loud(monkeypatch):
 
 
 def test_all_in_one_tgz_layout_and_offline_dockerfile():
-    """验证唯一现行全栈一体包 tools/toolbox/dsh-web-supervision-2.4.0.tgz 满足 V3 全栈一体包离线规范。"""
+    """验证唯一现行全栈一体包 tools/toolbox/dsh-web-supervision-2.5.0.tgz 满足 V3 全栈一体包离线规范。"""
     pkg_json = json.loads((REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json").read_text(encoding="utf-8"))
     ver = pkg_json["version"]
-    assert ver == "2.4.0"
+    assert ver == "2.5.0"
     tgz_path = REPO_ROOT / "tools" / "toolbox" / f"dsh-web-supervision-{ver}.tgz"
     assert tgz_path.is_file(), f"缺少一体包产物: {tgz_path}"
     with tarfile.open(tgz_path, "r:gz") as tf:
@@ -143,7 +143,7 @@ def test_all_in_one_tgz_layout_and_offline_dockerfile():
         dockerfile_txt = tf.extractfile("package/service/Dockerfile").read().decode("utf-8")
 
     assert pkg_meta["version"] == ver
-    assert pkg_meta["version"] == "2.4.0"
+    assert pkg_meta["version"] == "2.5.0"
     assert pkg_meta["dsh"]["backend"] == {
         "serviceName": "supervision",
         "port": 8000,
@@ -310,12 +310,12 @@ def test_browser_api_dual_gateway_fallback_html_sanitization_and_univer_editable
     ).read_text(encoding="utf-8")
     assert "!subView && roleProfile.canCreateImport" in panel_src
     assert "<DocumentSurface" in att_modal_src and "readOnly" not in att_modal_src
-    assert "<DocumentSurface" in mr_editor_src and "testId=\"sup-mr-doc-surface\"" in mr_editor_src
+    assert "<DocumentSurface" in mr_editor_src and 'testId="sup-mr-doc-surface"' in mr_editor_src
     mr_surface_snippet = mr_editor_src.split("<DocumentSurface", 1)[1].split("/>", 1)[0]
     assert "readOnly={true}" not in mr_surface_snippet
     assert "readOnly={!canEdit}" in mr_surface_snippet
-    assert "editorRef={previewEditorRef}" in mr_surface_snippet
-    assert "onDirty={setUniverDirty}" in mr_surface_snippet
+    assert "collabId={collabInfo.collabId}" in mr_surface_snippet
+    assert "bytes={previewBytes}" in mr_editor_src
     assert 'data-testid="sup-mr-save-lib-btn"' in mr_editor_src
 
     plugin_dir = REPO_ROOT / "plugin" / "dsh-web-supervision"
