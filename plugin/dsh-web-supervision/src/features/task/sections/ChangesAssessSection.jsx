@@ -6,6 +6,7 @@ import {
     FileDropzone,
     InlineNotice,
     Modal,
+    Segmented,
     StatusDot,
     Tag,
     Textarea,
@@ -22,6 +23,8 @@ export function ChangesAssessSection({
     myEditableLines = [],
     changeModalOpen,
     onCloseChangeModal,
+    assessModalOpen = false,
+    onCloseAssessModal,
     onPreviewAttachment,
     onReload,
 }) {
@@ -50,6 +53,11 @@ export function ChangesAssessSection({
     const [chReason, setChReason] = useState('');
     const [chFiles, setChFiles] = useState([]);
     const [chBusy, setChBusy] = useState(false);
+
+    const [asType, setAsType] = useState('正向激励');
+    const [asNote, setAsNote] = useState('');
+    const [asFiles, setAsFiles] = useState([]);
+    const [asBusy, setAsBusy] = useState(false);
 
     const allowStandard = detail.category_config?.fields?.standard !== false;
     const selectedBranch =
@@ -102,6 +110,41 @@ export function ChangesAssessSection({
             toast?.(err.message || '发起变更失败', 'danger');
         } finally {
             setChBusy(false);
+        }
+    };
+
+    const submitAssess = async () => {
+        if (!asNote.trim()) {
+            toast?.('请填写考核说明', 'danger');
+            return;
+        }
+        if (asFiles.length === 0) {
+            toast?.('发起任务考核必须上传考核佐证文件', 'danger');
+            return;
+        }
+        setAsBusy(true);
+        try {
+            const first = asFiles[0];
+            await supApi(`/tasks/${detail.id}/assess`, {
+                method: 'POST',
+                body: {
+                    note: `【${asType}】${asNote.trim()}`,
+                    file_name: first.file_name,
+                    file_data: first.file_data,
+                    mime_type: first.mime_type,
+                    attachments: asFiles,
+                },
+            });
+            setAsType('正向激励');
+            setAsNote('');
+            setAsFiles([]);
+            onCloseAssessModal?.();
+            toast?.('专项考核已发起并推送领导审批');
+            await onReload();
+        } catch (err) {
+            toast?.(err.message || '发起任务考核失败', 'danger');
+        } finally {
+            setAsBusy(false);
         }
     };
 
@@ -293,6 +336,86 @@ export function ChangesAssessSection({
                                     key={idx}
                                     icon="paperclip"
                                     onRemove={() => setChFiles((p) => p.filter((_, i) => i !== idx))}
+                                >
+                                    {f.file_name}
+                                </Tag>
+                            ))}
+                        </div>
+                    ) : null}
+                </div>
+            </Modal>
+
+            <Modal
+                open={Boolean(assessModalOpen)}
+                size="m"
+                title="发起专项考核（督办专责）"
+                onClose={() => !asBusy && onCloseAssessModal?.()}
+                testId="sup-assess-modal"
+                footer={
+                    <>
+                        <Button variant="ghost" disabled={asBusy} onClick={() => onCloseAssessModal?.()}>
+                            取消
+                        </Button>
+                        <Button
+                            variant="primary"
+                            busy={asBusy}
+                            onClick={submitAssess}
+                            data-testid="sup-assess-submit"
+                        >
+                            提交考核审批
+                        </Button>
+                    </>
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <InlineNotice tone="info" title="督办专责独有专项考核流转">
+                        不限是否超期均可发起；提交后自动呈「牵头领导（若有）→ 任务下达领导（若有）」同人合并审批并归档留痕。
+                    </InlineNotice>
+                    <Field label="考核类型" required>
+                        <div style={{ display: 'inline-flex', alignSelf: 'flex-start' }}>
+                            <Segmented
+                                items={[
+                                    { value: '正向激励', label: '正向激励' },
+                                    { value: '负向考核', label: '负向考核' },
+                                ]}
+                                value={asType}
+                                onChange={setAsType}
+                                testId="sup-assess-type"
+                            />
+                        </div>
+                    </Field>
+                    <Field label="考核说明" required>
+                        <Textarea
+                            rows={3}
+                            value={asNote}
+                            onChange={(e) => setAsNote(e.target.value)}
+                            placeholder="请写明考核事由、涉及部门表现与拟激励/扣分依据…"
+                            data-testid="sup-assess-note"
+                        />
+                    </Field>
+                    <Field label="考核佐证文件" required>
+                        <FileDropzone
+                            label="拖拽或点击上传考核佐证文件（必填）"
+                            multiple
+                            disabled={asBusy}
+                            onFiles={async (fs) => {
+                                try {
+                                    const items = await readFilesAsAttachments(fs);
+                                    setAsFiles((prev) => [...prev, ...items]);
+                                } catch (err) {
+                                    toast?.(err.message || '读取附件失败', 'danger');
+                                }
+                            }}
+                            testId="sup-assess-files"
+                        />
+                    </Field>
+                    {asFiles.length > 0 ? (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {asFiles.map((f, idx) => (
+                                <Tag
+                                    key={idx}
+                                    icon="paperclip"
+                                    onRemove={() => setAsFiles((p) => p.filter((_, i) => i !== idx))}
                                 >
                                     {f.file_name}
                                 </Tag>

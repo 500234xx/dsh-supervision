@@ -1,9 +1,86 @@
-// 通用可选月紧凑工作与到期日历面板（内嵌于驾驶舱，亦通过顶栏「工作日历」抽屉向无驾驶舱一线角色开放）
+// 驾驶舱近 12 周办结趋势 + 通用可选月紧凑工作与到期日历面板（内嵌于驾驶舱，亦向无驾驶舱一线角色开放抽屉）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Drawer, EmptyState, IconButton, Modal, StatusDot, Tag, useToast } from '@dsh-web/ui';
+import { Button, Drawer, EmptyState, IconButton, Modal, StatusDot, Tag, getChartTokens, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { displayCode } from '../../lib/helpers.js';
 import { todayIsoCn } from '../../lib/status.js';
+import { EChartBox } from './EChartBox.jsx';
+
+export function TrendPanel({ dynamicTrend = [], chartTheme = 'light', onSelectWeek }) {
+    const tokens = getChartTokens(chartTheme);
+
+    const trendOption = useMemo(
+        () => ({
+            animationDuration: 220,
+            grid: { top: 28, right: 14, bottom: 24, left: 34 },
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: tokens.tooltipBg,
+                borderColor: tokens.grid,
+                textStyle: { color: tokens.text1, fontSize: 12 },
+            },
+            legend: {
+                top: 0,
+                right: 0,
+                textStyle: { color: tokens.text2, fontSize: 11 },
+                itemWidth: 10,
+                itemHeight: 8,
+            },
+            xAxis: {
+                type: 'category',
+                data: dynamicTrend.map((w) => w.week),
+                axisLine: { lineStyle: { color: tokens.grid } },
+                axisTick: { show: false },
+                axisLabel: { color: tokens.text3, fontSize: 11 },
+            },
+            yAxis: {
+                type: 'value',
+                min: 0,
+                minInterval: 1,
+                splitLine: { lineStyle: { color: tokens.grid } },
+                axisLabel: { color: tokens.text3, fontSize: 11 },
+            },
+            series: [
+                {
+                    name: '应到期',
+                    type: 'bar',
+                    barMaxWidth: 14,
+                    itemStyle: { color: tokens.coop },
+                    data: dynamicTrend.map((w) => w.due),
+                },
+                {
+                    name: '按期办结',
+                    type: 'line',
+                    smooth: false,
+                    symbol: 'circle',
+                    symbolSize: 5,
+                    itemStyle: { color: tokens.brand },
+                    lineStyle: { width: 2, color: tokens.brand },
+                    data: dynamicTrend.map((w) => w.done_on_time),
+                },
+            ],
+        }),
+        [dynamicTrend, tokens],
+    );
+
+    return (
+        <div className="sup-panel" data-testid="sup-ck-trend">
+            <div className="sup-panel__head">
+                <span className="sup-panel__title">近 12 周办结趋势</span>
+                <span className="q-subtle">点击周柱查看当周到期</span>
+            </div>
+            <EChartBox
+                height={216}
+                option={trendOption}
+                onBarOrSliceClick={(params) => {
+                    const idx = params?.dataIndex;
+                    if (idx == null || !dynamicTrend[idx]) return;
+                    onSelectWeek?.(dynamicTrend[idx]);
+                }}
+            />
+        </div>
+    );
+}
 
 function shiftYearMonth(ym, deltaMonths) {
     const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ''));
@@ -17,6 +94,7 @@ export function CalendarPanel({
     scopeCompany = false,
     onOpenTask,
     titlePrefix = '到期与计划日历',
+    showMonthlyList = false,
 }) {
     const toast = useToast();
     const today = todayIsoCn();
@@ -108,6 +186,18 @@ export function CalendarPanel({
         };
     }, [selectedIso, byDate]);
 
+    const monthlyEvents = useMemo(() => {
+        if (!showMonthlyList) return [];
+        const rows = [];
+        for (const iso of Object.keys(byDate).sort()) {
+            const evs = Array.isArray(byDate[iso]) ? byDate[iso] : [];
+            for (const ev of evs) {
+                rows.push({ ...ev, iso });
+            }
+        }
+        return rows;
+    }, [showMonthlyList, byDate]);
+
     return (
         <>
             <div className="sup-panel" data-testid="sup-ck-calendar">
@@ -178,6 +268,56 @@ export function CalendarPanel({
                     )}
                 </div>
             </div>
+
+            {showMonthlyList ? (
+                <div className="sup-panel" style={{ marginTop: 12 }} data-testid="sup-cal-month-list">
+                    <div className="sup-panel__head">
+                        <span className="sup-panel__title">{`${yy}年${mm}月到期与节点明细（${monthlyEvents.length} 项）`}</span>
+                        <span className="q-subtle">点击直接进入任务详情</span>
+                    </div>
+                    {monthlyEvents.length === 0 ? (
+                        <EmptyState
+                            icon="checkCircle"
+                            title={`${yy}年${mm}月暂无到期事项或阶段节点`}
+                            desc="可点击上方左右箭头切换月份，或点击「展开 ›」查看上月月报转入的本月工作计划。"
+                        />
+                    ) : (
+                        <div className="sup-flat-list">
+                            {monthlyEvents.map((ev, idx) => (
+                                <div
+                                    key={`ml-${ev.iso}-${ev.task_id}-${idx}`}
+                                    className="sup-todo-row"
+                                    onClick={() => onOpenTask?.(ev.task_id)}
+                                >
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div className="q-cell-title">
+                                            {ev.type === 'due' ? ev.title : ev.detail || ev.title}
+                                        </div>
+                                        <div className="q-cell-meta">
+                                            <span className="sup-meta-seg q-mono">{ev.iso}</span>
+                                            <span className="sup-meta-seg">
+                                                <Tag tone={ev.type === 'due' ? 'brand' : 'neutral'}>
+                                                    {ev.type === 'due' ? '任务到期' : '阶段节点'}
+                                                </Tag>
+                                            </span>
+                                            {ev.type !== 'due' && ev.title ? (
+                                                <span className="sup-meta-seg">{ev.title}</span>
+                                            ) : null}
+                                            <span className="sup-meta-seg">
+                                                <StatusDot
+                                                    tone={ev.done ? 'done' : ev.overdue || ev.iso < today ? 'warn' : 'active'}
+                                                    label={ev.done ? '已完成' : ev.overdue || ev.iso < today ? '超期提醒' : '按期推进'}
+                                                />
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <Button size="sm" variant="secondary">查看</Button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            ) : null}
 
             <Drawer
                 open={Boolean(selectedDay)}
@@ -321,6 +461,7 @@ export function WorkCalendarDrawer({ open, onClose, onOpenTask }) {
             {open ? (
                 <CalendarPanel
                     titlePrefix="月度到期与节点日历"
+                    showMonthlyList
                     onOpenTask={(id) => {
                         onClose?.();
                         onOpenTask?.(id);

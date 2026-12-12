@@ -1,15 +1,12 @@
-// 部门负责人 / 部门管理员专属单主场：统一 4 格总览条（待我处理 | 本周已办/应办(按任务计) | 全部任务(3阶段+主配+完结筛选) | 超期任务）+ 周月报直达
+// 部门负责人 / 部门管理员专属单主场：统一 4 格总览条（待我处理 | 本周已办/应办(一键代办) | 全部任务(多选+导出台账) | 超期任务）+ 月报直达
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
+    CheckControl,
     Combobox,
     DataTable,
     EmptyState,
-    Field,
-    HelpTip,
-    Input,
     MetricStrip,
-    Modal,
     SearchInput,
     Segmented,
     StatusDot,
@@ -18,7 +15,7 @@ import {
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { supApi } from '../../app/api.js';
+import { buildSupDownloadUrl, supApi } from '../../app/api.js';
 import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
 import {
     daysUntil,
@@ -32,6 +29,7 @@ import {
     todayIsoCn,
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
+import { buildLedgerExportQueryParams, ExportLedgerMenu } from '../../shared/ExportLedgerMenu.jsx';
 import { TodoGroup } from '../todo/TodoGroup.jsx';
 
 export function DeptHomeView() {
@@ -40,10 +38,8 @@ export function DeptHomeView() {
         tasks,
         todos,
         depts,
-        personList,
         loading,
         refreshTick,
-        reload,
         ackingDirectiveId,
         ackDirective,
         ackingNoticeId,
@@ -88,12 +84,9 @@ export function DeptHomeView() {
     const [execFilter, setExecFilter] = useState('');
     const [deptMReport, setDeptMReport] = useState(null);
     const [weeklyTasks, setWeeklyTasks] = useState([]);
-
-    const [reassignOpen, setReassignOpen] = useState(false);
-    const [fromUser, setFromUser] = useState('');
-    const [toUser, setToUser] = useState('');
-    const [reassignReason, setReassignReason] = useState('');
-    const [reassignBusy, setReassignBusy] = useState(false);
+    const [selectedIds, setSelectedIds] = useState(() => new Set());
+    const [highlightWindow, setHighlightWindow] = useState('7d');
+    const [highlightSinceDate, setHighlightSinceDate] = useState('');
 
     const activeDeptSet = useMemo(() => {
         if (selectedDeptId) return new Set([Number(selectedDeptId)]);
@@ -101,17 +94,6 @@ export function DeptHomeView() {
     }, [selectedDeptId, managedDeptIds]);
 
     const primaryDeptId = selectedDeptId ? Number(selectedDeptId) : managedDeptIds[0] || null;
-    const primaryDeptName = useMemo(
-        () => (depts || []).find((d) => Number(d.id) === Number(primaryDeptId))?.name || '',
-        [depts, primaryDeptId],
-    );
-    const canBatchReassign = useMemo(() => {
-        if (!primaryDeptId || !me) return false;
-        if (me.inspector || me.sup_admin || me.platform_admin) return true;
-        const headIds = (me.dept_head_of || []).map(Number);
-        const adminIds = (me.dept_admin_of || []).map(Number);
-        return headIds.includes(Number(primaryDeptId)) || adminIds.includes(Number(primaryDeptId));
-    }, [me, primaryDeptId]);
 
     const loadDeptAux = useCallback(async () => {
         if (!primaryDeptId) return;
@@ -223,96 +205,6 @@ export function DeptHomeView() {
         return opts;
     }, [allDeptTasks, activeDeptSet]);
 
-    const fromExecOptions = useMemo(() => {
-        if (!primaryDeptId) return [];
-        const counts = new Map();
-        for (const t of allDeptTasks) {
-            if (t.stage === 'archived') continue;
-            for (const b of t.branches_summary || []) {
-                if (Number(b.dept_id) !== Number(primaryDeptId)) continue;
-                if (b.line_status === 'archived') continue;
-                if (b.executor) {
-                    counts.set(b.executor, (counts.get(b.executor) || 0) + 1);
-                }
-            }
-        }
-        return [...counts.entries()]
-            .map(([u, cnt]) => ({
-                value: u,
-                label: `${uName(u)}（在办 ${cnt} 项）`,
-                count: cnt,
-            }))
-            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'zh-CN'));
-    }, [allDeptTasks, primaryDeptId]);
-
-    const toExecOptions = useMemo(() => {
-        const raw = (personList || []).filter((p) => {
-            const val = p.value || p.username;
-            return val && val !== fromUser;
-        });
-        const sorted = [...raw].sort((a, b) => {
-            const aDept = a.dept_tag || a.deptName || a.department || '';
-            const bDept = b.dept_tag || b.deptName || b.department || '';
-            const aMatch = primaryDeptName && aDept === primaryDeptName ? 0 : 1;
-            const bMatch = primaryDeptName && bDept === primaryDeptName ? 0 : 1;
-            if (aMatch !== bMatch) return aMatch - bMatch;
-            return String(a.label || a.display_name || a.username || '').localeCompare(
-                String(b.label || b.display_name || b.username || ''),
-                'zh-CN',
-            );
-        });
-        return sorted.map((p) => {
-            const val = p.value || p.username;
-            const name = p.label || p.display_name || uName(val);
-            const deptLabel = p.dept_tag || p.deptName || p.department || '';
-            return {
-                value: val,
-                label: deptLabel && !String(name).includes(deptLabel) ? `${name} · ${deptLabel}` : name,
-            };
-        });
-    }, [personList, fromUser, primaryDeptName]);
-
-    const openBatchReassignModal = () => {
-        setFromUser(fromExecOptions[0]?.value || '');
-        setToUser('');
-        setReassignReason('');
-        setReassignOpen(true);
-    };
-
-    const handleBatchReassignSubmit = async () => {
-        if (!primaryDeptId) return;
-        if (!fromUser) {
-            toast?.('请选择待移交的原执行人', 'danger');
-            return;
-        }
-        if (!toUser) {
-            toast?.('请选择接收执行人', 'danger');
-            return;
-        }
-        if (fromUser === toUser) {
-            toast?.('接收执行人不能与原执行人相同', 'danger');
-            return;
-        }
-        setReassignBusy(true);
-        try {
-            const res = await supApi(`/depts/${primaryDeptId}/batch-reassign`, {
-                method: 'POST',
-                body: {
-                    from_user: fromUser,
-                    to_user: toUser,
-                    reason: reassignReason.trim(),
-                },
-            });
-            toast?.(`已批量移交 ${res.reassigned_count ?? 0} 项在办任务`);
-            setReassignOpen(false);
-            if (reload) await reload();
-        } catch (err) {
-            toast?.(err.message || '批量移交执行人失败', 'danger');
-        } finally {
-            setReassignBusy(false);
-        }
-    };
-
     const filteredTaskRows = useMemo(() => {
         const q = kw.trim().toLowerCase();
         const source = effectiveTab === 'risk' ? riskTasks : allDeptTasks;
@@ -391,21 +283,101 @@ export function DeptHomeView() {
     }, [deptTodos, kw]);
 
     const todoGroups = useMemo(() => {
+        const mreport = [];
         const returned = [];
         const assign = [];
         const approve = [];
         const other = [];
         for (const td of filteredTodos) {
-            if (td.kind === 'return_notice') returned.push(td);
+            if (td.kind === 'mreport_fill') mreport.push(td);
+            else if (td.kind === 'return_notice') returned.push(td);
             else if (td.kind === 'branch_assign') assign.push(td);
             else if (td.kind && td.kind.endsWith('_approve')) approve.push(td);
             else other.push(td);
         }
-        return { returned, assign, approve, other };
+        return { mreport, returned, assign, approve, other };
     }, [filteredTodos]);
 
     const handleTodoClick = (item) => {
+        if (item.kind === 'mreport_fill' && item.mreport_id) {
+            openMReportEditor(item.mreport_id);
+            return;
+        }
         if (item.task_id) openTask(item.task_id);
+    };
+
+    const deptTaskIdSet = useMemo(() => new Set(allDeptTasks.map((t) => t.id)), [allDeptTasks]);
+    const validSelectedIds = useMemo(() => {
+        const next = new Set();
+        for (const id of selectedIds) {
+            if (deptTaskIdSet.has(id)) next.add(id);
+        }
+        return next;
+    }, [deptTaskIdSet, selectedIds]);
+
+    const filteredRowIds = useMemo(() => filteredTaskRows.map((r) => r.id), [filteredTaskRows]);
+    const allFilteredSelected = Boolean(
+        filteredRowIds.length > 0 && filteredRowIds.every((id) => validSelectedIds.has(id)),
+    );
+    const someFilteredSelected = Boolean(
+        filteredRowIds.length > 0 && filteredRowIds.some((id) => validSelectedIds.has(id)),
+    );
+
+    const toggleSelectOne = (id, checked) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (checked) next.add(id);
+            else next.delete(id);
+            return next;
+        });
+    };
+
+    const toggleSelectAll = (checked, rowIds) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of rowIds) {
+                if (checked) next.add(id);
+                else next.delete(id);
+            }
+            return next;
+        });
+    };
+
+    const buildDeptExportQueryParams = ({ forBriefing = false } = {}) => {
+        const isTableTab = effectiveTab === 'all' || effectiveTab === 'risk';
+        const hasActiveFilter = Boolean(
+            isTableTab &&
+                (effectiveTab === 'risk' ||
+                    kw ||
+                    execFilter ||
+                    stageFilter !== 'all' ||
+                    kindFilter !== 'all' ||
+                    finishFrom ||
+                    finishTo ||
+                    windowMode !== 'all'),
+        );
+        return buildLedgerExportQueryParams({
+            forBriefing,
+            deptId: selectedDeptId,
+            selectedIds: validSelectedIds,
+            filteredRows: isTableTab ? filteredTaskRows : allDeptTasks,
+            hasActiveFilter,
+            highlightWindow,
+            highlightSinceDate,
+            toast,
+        });
+    };
+
+    const handleExportStandard = () => {
+        const qs = buildDeptExportQueryParams({ forBriefing: false });
+        if (qs == null) return;
+        window.open(buildSupDownloadUrl(`/export/tasks${qs}`), '_blank', 'noopener');
+    };
+
+    const handleExportBriefing = () => {
+        const qs = buildDeptExportQueryParams({ forBriefing: true });
+        if (qs == null) return;
+        window.open(buildSupDownloadUrl(`/export/briefing${qs}`), '_blank', 'noopener');
     };
 
     const mrStatusMeta = deptMReport
@@ -471,6 +443,39 @@ export function DeptHomeView() {
     const columns = useMemo(
         () => [
             {
+                key: 'select',
+                className: 'q-col-check',
+                width: 40,
+                title: (
+                    <div
+                        className="sup-check-cell"
+                        onClick={(e) => e.stopPropagation()}
+                        title="全选当前筛选结果用于导出台账"
+                    >
+                        <CheckControl
+                            checked={allFilteredSelected}
+                            indeterminate={someFilteredSelected && !allFilteredSelected}
+                            onChange={(val) => toggleSelectAll(val, filteredRowIds)}
+                            label="全选当前本部门列表任务"
+                            testId="sup-dept-select-all"
+                        />
+                    </div>
+                ),
+                render: (row) => {
+                    const checked = Boolean(validSelectedIds.has(row.id));
+                    return (
+                        <div className="sup-check-cell" onClick={(e) => e.stopPropagation()}>
+                            <CheckControl
+                                checked={checked}
+                                onChange={(val) => toggleSelectOne(row.id, val)}
+                                label={`选择任务 ${displayCode(row)}`}
+                                testId={`sup-dept-sel-${row.id}`}
+                            />
+                        </div>
+                    );
+                },
+            },
+            {
                 key: 'title',
                 title: '事项',
                 className: 'q-col-main',
@@ -508,7 +513,11 @@ export function DeptHomeView() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                 <Tag>{b.kind === 'coop' ? '配合' : '主办'}</Tag>
-                                <span>{b.executor ? uName(b.executor) : '待指派'}</span>
+                                {b.kind === 'coop' ? (
+                                    <span className="q-subtle">仅展示</span>
+                                ) : (
+                                    <span>{b.executor ? uName(b.executor) : '待指派'}</span>
+                                )}
                             </div>
                             <div className="q-cell-meta">
                                 <span className="sup-meta-seg">
@@ -589,7 +598,7 @@ export function DeptHomeView() {
                 },
             },
         ],
-        [activeDeptSet, today, openTask],
+        [activeDeptSet, today, openTask, allFilteredSelected, someFilteredSelected, filteredRowIds, validSelectedIds],
     );
 
     if (loading && (tasks || []).length === 0 && (todos || []).length === 0) {
@@ -701,17 +710,27 @@ export function DeptHomeView() {
                     ) : null}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {canBatchReassign ? (
+                    {validSelectedIds.size > 0 ? (
                         <Button
                             size="sm"
-                            variant="secondary"
-                            icon="users"
-                            onClick={openBatchReassignModal}
-                            data-testid="sup-dept-batch-reassign-btn"
+                            variant="ghost"
+                            onClick={() => setSelectedIds(new Set())}
+                            data-testid="sup-dept-clear-sel"
                         >
-                            批量移交执行人
+                            {`取消已选（${validSelectedIds.size}）`}
                         </Button>
                     ) : null}
+                    <ExportLedgerMenu
+                        selectedCount={validSelectedIds.size}
+                        filteredCount={effectiveTab === 'all' || effectiveTab === 'risk' ? filteredTaskRows.length : allDeptTasks.length}
+                        highlightWindow={highlightWindow}
+                        onHighlightWindowChange={setHighlightWindow}
+                        highlightSinceDate={highlightSinceDate}
+                        onHighlightSinceDateChange={setHighlightSinceDate}
+                        onExportStandard={handleExportStandard}
+                        onExportBriefing={handleExportBriefing}
+                        testId="sup-dept-export-menu"
+                    />
                     <Button
                         size="sm"
                         variant="secondary"
@@ -759,6 +778,11 @@ export function DeptHomeView() {
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                        <TodoGroup
+                            title="月报填写通知"
+                            items={todoGroups.mreport}
+                            onItemClick={handleTodoClick}
+                        />
                         <TodoGroup
                             title="退回知晓提醒"
                             items={todoGroups.returned}
@@ -848,76 +872,6 @@ export function DeptHomeView() {
                     testId="sup-dept-table"
                 />
             )}
-
-            <Modal
-                open={reassignOpen}
-                size="s"
-                title="批量移交本部门承办任务"
-                onClose={() => {
-                    if (!reassignBusy) setReassignOpen(false);
-                }}
-                testId="sup-dept-batch-reassign-modal"
-                footer={
-                    <>
-                        <Button
-                            variant="ghost"
-                            disabled={reassignBusy}
-                            onClick={() => setReassignOpen(false)}
-                        >
-                            取消
-                        </Button>
-                        <Button
-                            variant="primary"
-                            busy={reassignBusy}
-                            disabled={!fromUser || !toUser || fromUser === toUser}
-                            onClick={handleBatchReassignSubmit}
-                            data-testid="sup-dept-reassign-confirm"
-                        >
-                            确认批量移交
-                        </Button>
-                    </>
-                }
-            >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span className="q-subtle">
-                            {primaryDeptName ? `目标部门：${primaryDeptName}` : '按原执行人名下在办支线无缝移交'}
-                        </span>
-                        <HelpTip
-                            label="批量移交说明"
-                            text="一键将该人员在本部门名下未归档的主办与配合支线无缝移交至接收人（保留已生效完成标准及在途填报单，不触发重新立项）。"
-                        />
-                    </div>
-                    <Field label="原执行人" required>
-                        <Combobox
-                            searchable
-                            value={fromUser}
-                            onChange={setFromUser}
-                            options={fromExecOptions}
-                            placeholder={fromExecOptions.length > 0 ? '选择待移交的原执行人' : '本部门暂无在办执行人可移交'}
-                            testId="sup-dept-reassign-from"
-                        />
-                    </Field>
-                    <Field label="接收执行人（AB 角）" required>
-                        <Combobox
-                            searchable
-                            value={toUser}
-                            onChange={setToUser}
-                            options={toExecOptions}
-                            placeholder="选择接收执行人"
-                            testId="sup-dept-reassign-to"
-                        />
-                    </Field>
-                    <Field label="移交说明（可选）">
-                        <Input
-                            value={reassignReason}
-                            onChange={(e) => setReassignReason(e.target.value)}
-                            placeholder="如：岗位轮换、休假或出差期间 AB 角移交"
-                            data-testid="sup-dept-reassign-reason"
-                        />
-                    </Field>
-                </div>
-            </Modal>
         </div>
     );
 }
