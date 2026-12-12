@@ -399,7 +399,8 @@ def test_assessment_single_write_attachment_and_plan_executor_guard():
         }],
     })
     with patch.object(tasks_flow, "engine", eng), \
-         patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
+         patch.object(tasks_flow, "_require_browser", return_value=("yikedeng", None)), \
+         patch.object(tasks_flow, "_is_inspector", return_value=True):
         created = asyncio.run(tasks_flow.sup_assess_create(300, assess_req))
     assert getattr(created, "status_code", None) == 201
     aid = json.loads(created.body.decode("utf-8"))["id"]

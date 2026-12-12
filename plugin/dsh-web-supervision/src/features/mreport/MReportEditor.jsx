@@ -152,26 +152,38 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         return ['上月工作开展情况', '本月工作计划', '工作提醒', '存在问题及建议'];
     }, [sections]);
 
-    // 从双表提取所有关联督办任务，在右侧 AI 辅助栏默认展示（使用「序号」，彻底隐藏任务编号）
+    // 从双表提取所有关联督办任务，在右侧 AI 辅助栏默认展示（按「表1-1 / 表2-1」清晰区分附表序号，彻底隐藏任务编号）
     const linkedTableTasks = useMemo(() => {
         const out = [];
-        let seqNo = 0;
-        for (const tb of tables || []) {
+        (tables || []).forEach((tb, tbIdx) => {
+            const tbNo = tbIdx + 1;
+            let rowSeq = 0;
             for (const row of tb.rows || []) {
-                seqNo += 1;
+                rowSeq += 1;
                 if (row?.task_id) {
+                    const dispSeq = row.seq || rowSeq;
                     out.push({
-                        seq: row.seq || seqNo,
+                        key: `t${tbNo}-${rowSeq}-${row.task_id}`,
+                        badge: `表${tbNo}-${dispSeq}`,
+                        seq: dispSeq,
                         task_id: Number(row.task_id),
                         title: String(row.col3 || row['任务内容'] || '').trim(),
-                        tableName: tb.name || '附表',
+                        tableName: tb.name || `附表${tbNo}`,
                         progress: String(row.col5 || row['工作进展'] || '').trim(),
                     });
                 }
             }
-        }
+        });
         return out;
     }, [tables]);
+
+    const linkedBadgeByTaskId = useMemo(() => {
+        const m = new Map();
+        for (const tk of linkedTableTasks) {
+            if (!m.has(tk.task_id)) m.set(tk.task_id, tk.badge);
+        }
+        return m;
+    }, [linkedTableTasks]);
 
     const loadWordPreview = useCallback(async () => {
         if (!reportId) return;
@@ -594,18 +606,23 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                                             </div>
                                             {(card.related_tasks || []).length > 0 ? (
                                                 <div className="sup-mr-task-pills">
-                                                    {card.related_tasks.map((rt, rti) => (
-                                                        <button
-                                                            key={`${rt.task_id}-${rti}`}
-                                                            type="button"
-                                                            className="sup-mr-task-pill"
-                                                            onClick={() => onOpenTask?.(rt.task_id)}
-                                                            data-testid={`sup-mr-ai-task-pill-${rt.task_id}`}
-                                                        >
-                                                            <span className="q-mono">{`#${rti + 1}`}</span>
-                                                            <span>{String(rt.title || '').slice(0, 22)}</span>
-                                                        </button>
-                                                    ))}
+                                                    {card.related_tasks.map((rt, rti) => {
+                                                        const badge =
+                                                            linkedBadgeByTaskId.get(Number(rt.task_id)) || `#${rti + 1}`;
+                                                        return (
+                                                            <button
+                                                                key={`${rt.task_id}-${rti}`}
+                                                                type="button"
+                                                                className="sup-mr-task-pill"
+                                                                onClick={() => onOpenTask?.(rt.task_id)}
+                                                                title={String(rt.title || '')}
+                                                                data-testid={`sup-mr-ai-task-pill-${rt.task_id}`}
+                                                            >
+                                                                <span className="sup-mr-task-pill__seq q-mono">{badge}</span>
+                                                                <span className="sup-mr-task-pill__title">{String(rt.title || '')}</span>
+                                                            </button>
+                                                        );
+                                                    })}
                                                 </div>
                                             ) : null}
                                         </div>
@@ -623,14 +640,15 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                                     <div className="sup-mr-task-pills">
                                         {linkedTableTasks.map((tk) => (
                                             <button
-                                                key={`tk-pill-${tk.task_id}-${tk.seq}`}
+                                                key={tk.key}
                                                 type="button"
                                                 className="sup-mr-task-pill"
                                                 onClick={() => onOpenTask?.(tk.task_id)}
+                                                title={`${tk.tableName} · ${tk.title}`}
                                                 data-testid={`sup-mr-task-pill-${tk.task_id}`}
                                             >
-                                                <span className="q-mono">{`序号 ${tk.seq}`}</span>
-                                                <span>{tk.title.length > 20 ? `${tk.title.slice(0, 20)}…` : tk.title}</span>
+                                                <span className="sup-mr-task-pill__seq q-mono">{tk.badge}</span>
+                                                <span className="sup-mr-task-pill__title">{tk.title}</span>
                                             </button>
                                         ))}
                                     </div>

@@ -274,7 +274,12 @@ function ShellInner({ t }) {
                 <div key={effectiveView} className="sup-view-stage">
                     {effectiveView === 'ledger' ? <LedgerView /> : null}
                     {effectiveView === 'dept' ? <DeptHomeView /> : null}
-                    {effectiveView === 'todo' ? <TodoView /> : null}
+                    {effectiveView === 'todo' ? (
+                        <TodoView
+                            onOpenCalendar={() => setCalDrawerOpen(true)}
+                            onOpenMReport={roleProfile.canMReport ? () => setSubView('mreport') : undefined}
+                        />
+                    ) : null}
                     {effectiveView === 'cockpit' ? <CockpitView /> : null}
                     {effectiveView === 'mreport' ? <MReportView /> : null}
                     {effectiveView === 'admin' ? (
@@ -297,7 +302,6 @@ function ShellInner({ t }) {
                 open={qaOpen}
                 onClose={closeQa}
                 roleProfile={roleProfile}
-                effectiveView={effectiveView}
                 qaCtx={effectiveView === 'cockpit' ? cockpitQaCtx : null}
                 onOpenTask={openTask}
             />

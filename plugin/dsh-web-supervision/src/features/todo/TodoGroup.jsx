@@ -11,7 +11,10 @@ function describeTodoMeta(item) {
     if (item.branch_kind === 'resp') parts.push({ tag: '主办' });
     else if (item.branch_kind === 'coop') parts.push({ tag: '配合' });
 
-    if (item.kind === 'branch_assign') {
+    if (item.kind === 'mreport_fill') {
+        parts.push({ tag: '月报通知' });
+        parts.push({ text: item.template_filename ? `母版：${item.template_filename}` : '专责已发起，点击协同填报' });
+    } else if (item.kind === 'branch_assign') {
         parts.push({ text: '承接指派执行人' });
     } else if (item.kind === 'branch_plan') {
         if (item.is_returned) {
@@ -51,6 +54,7 @@ function describeTodoMeta(item) {
 }
 
 function actionLabelFor(item) {
+    if (item.kind === 'mreport_fill') return '去填报';
     if (item.kind && item.kind.endsWith('_approve')) return '签批';
     if (item.kind === 'branch_assign') return '指派';
     if (item.kind === 'branch_plan') return item.is_returned ? '修改重提' : '确认标准';
@@ -83,7 +87,7 @@ export function TodoGroup({
             <div className="sup-todo-list">
                 {items.map((item, idx) => {
                     const meta = describeTodoMeta(item);
-                    const key = `${item.kind}-${item.notice_id || item.task_id || 'td'}-${item.step_id || item.report_id || item.directive_id || item.dept_id || idx}`;
+                    const key = `${item.kind}-${item.mreport_id || item.notice_id || item.task_id || 'td'}-${item.step_id || item.report_id || item.directive_id || item.dept_id || idx}`;
                     const mainTitle = item.title;
 
                     return (

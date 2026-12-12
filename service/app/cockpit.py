@@ -19,6 +19,7 @@ from app.auth_org import (
     _has_leader_role,
     _inspectors,
     _is_admin,
+    _is_inspector,
     _is_sup_admin,
     _load_sup_members_map,
     _my_admin_depts,
@@ -26,7 +27,6 @@ from app.auth_org import (
     _my_supervisor_depts,
     _org_map,
     _real_names_map,
-    _require_inspector,
     _require_user,
     _user_member_depts,
     can_user_view_qc,
@@ -2156,15 +2156,34 @@ async def sup_cockpit_qa(request: Request):
 
 
 def sup_export_tasks(request: Request):
-    """督办专责导出标准台账 Excel：
+    """统一选单导出标准台账 Excel（督办专责全量、部门负责人/管理员仅本部门、领导仅本人下达∪牵头）：
     第 1 列恒为唯一不可变「任务编号」，完整包含任务类别、任务下达领导、牵头领导与扩展字段，支持无损幂等回导！
     """
-    _, err = _require_inspector(request)
+    username, err = _require_user(request)
     if err:
         return err
     cat_id = request.query_params.get("category_id")
     if cat_id and not str(cat_id).isdigit():
         return JSONResponse({"error": "category_id 参数格式非法"}, status_code=400)
+    req_dept_id = request.query_params.get("dept_id")
+    if req_dept_id and not str(req_dept_id).isdigit():
+        return JSONResponse({"error": "dept_id 参数格式非法"}, status_code=400)
+    req_scope = (request.query_params.get("scope") or "").strip().lower()
+    view_mode = (request.query_params.get("view_mode") or "").strip().lower()
+    want_company_ro = bool(
+        (req_scope == "company" or view_mode == "company")
+        and _has_company_readonly_view(username)
+    )
+    is_full_scope = bool(
+        _is_inspector(username)
+        or _is_sup_admin(username)
+        or _is_admin(username)
+        or want_company_ro
+    )
+    visible_task_ids: set[int] | None = None
+    if not is_full_scope:
+        slice_data = _collect_cockpit_slice(username, force_company_readonly=False)
+        visible_task_ids = {int(t["id"]) for t in (slice_data.get("tasks") or [])}
     org = _org_map()
     dept_names = {d["id"]: d["name"] for d in org["departments"]}
     real_names = _real_names_map()
@@ -2203,6 +2222,8 @@ def sup_export_tasks(request: Request):
         from app.ledger_sync import is_task_soft_deleted
 
         tasks = [t for t in tasks if not is_task_soft_deleted(t)]
+        if visible_task_ids is not None:
+            tasks = [t for t in tasks if int(t["id"]) in visible_task_ids]
         if t_ids_filter is not None:
             wanted_ids = {
                 int(tok.strip())
@@ -2223,6 +2244,13 @@ def sup_export_tasks(request: Request):
     lines_by_task: dict[int, list] = {}
     for lr in line_rows:
         lines_by_task.setdefault(lr["task_id"], []).append(lr)
+    if req_dept_id:
+        want_did = int(req_dept_id)
+        tasks = [
+            t
+            for t in tasks
+            if any(int(l["dept_id"]) == want_did for l in lines_by_task.get(t["id"], []))
+        ]
 
     base_headers = [
         "任务编号",
@@ -2382,6 +2410,18 @@ def sup_export_briefing_tasks(request: Request):
             cat_title_prefix = f"{raw_cname}督办台账"
     else:
         cat_title_prefix = "周月例会重点部署工作督办台账"
+
+    req_dept_id = request.query_params.get("dept_id")
+    if req_dept_id and not str(req_dept_id).isdigit():
+        return JSONResponse({"error": "dept_id 参数格式非法"}, status_code=400)
+    if req_dept_id:
+        want_did = int(req_dept_id)
+        vis_tasks = [
+            t
+            for t in vis_tasks
+            if want_did in [int(x) for x in (t.get("dept_ids") or [])]
+            or want_did in [int(x) for x in (t.get("coop_ids") or [])]
+        ]
 
     t_ids_filter = request.query_params.get("ids")
     if t_ids_filter is not None:

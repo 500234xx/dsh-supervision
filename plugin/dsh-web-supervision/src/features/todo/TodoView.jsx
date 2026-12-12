@@ -13,7 +13,7 @@ import {
     Tag,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
+import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
 import {
     FREQ_LABELS,
     resolveBranchStatusMeta,
@@ -24,7 +24,7 @@ import {
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { TodoGroup } from './TodoGroup.jsx';
 
-export function TodoView() {
+export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
     const {
         me,
         cats,
@@ -37,6 +37,7 @@ export function TodoView() {
         ackingNoticeId,
         ackNotice,
         openTask,
+        openMReportEditor,
     } = useSupData();
     const today = todayIsoCn();
 
@@ -50,6 +51,7 @@ export function TodoView() {
     const [finishTo, setFinishTo] = useState('');
 
     const groups = useMemo(() => {
+        const mreport = [];
         const decide = [];
         const periodFill = [];
         const planOrOther = [];
@@ -60,7 +62,9 @@ export function TodoView() {
                 const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) continue;
             }
-            if (td.kind && td.kind.endsWith('_approve')) {
+            if (td.kind === 'mreport_fill') {
+                mreport.push(td);
+            } else if (td.kind && td.kind.endsWith('_approve')) {
                 decide.push(td);
             } else if (td.kind === 'directive' || td.kind === 'return_notice') {
                 ack.push(td);
@@ -70,7 +74,7 @@ export function TodoView() {
                 planOrOther.push(td);
             }
         }
-        return { decide, periodFill, planOrOther, ack };
+        return { mreport, decide, periodFill, planOrOther, ack };
     }, [todos, kw]);
 
     // 合并「我承办推进中 + 配合知晓 + 我已办结归档」为统一的员工个人工作事项台账
@@ -154,6 +158,10 @@ export function TodoView() {
     }, [myLedgerList, ledgerStageFilter, ledgerKindFilter, ledgerCatFilter, kw, windowMode, finishFrom, finishTo, today]);
 
     const handleItemClick = (item) => {
+        if (item.kind === 'mreport_fill' && item.mreport_id) {
+            openMReportEditor?.(item.mreport_id);
+            return;
+        }
         if (item.task_id) {
             openTask(item.task_id);
         }
@@ -274,7 +282,9 @@ export function TodoView() {
     };
 
     const hasFilteredTodos =
-        groups.decide.length + groups.periodFill.length + groups.planOrOther.length + groups.ack.length > 0;
+        groups.mreport.length + groups.decide.length + groups.periodFill.length + groups.planOrOther.length + groups.ack.length > 0;
+    const greetingDisplayName =
+        me?.real_name || me?.display_name || (me?.username ? uName(me.username) : '');
     const hasLedgerFilters = Boolean(
         ledgerStageFilter !== 'all' ||
             ledgerKindFilter !== 'all' ||
@@ -290,7 +300,7 @@ export function TodoView() {
                 <div>
                     <div style={{ fontSize: 'var(--q-fs-headline)', fontWeight: 600 }}>
                         {greetingNow()}
-                        {me?.real_name || me?.username ? `，${me?.real_name || me?.username}` : ''}
+                        {greetingDisplayName ? `，${greetingDisplayName}` : ''}
                     </div>
                     <div className="q-subtle" style={{ marginTop: 4 }}>
                         {totalTodos === 0
@@ -300,13 +310,37 @@ export function TodoView() {
                             : `当前共有 ${totalTodos} 项本周期应报或待办事项需处理（提交后自动清零，未完结任务将在下一周期首日再次推送）`}
                     </div>
                 </div>
-                <SearchInput
-                    value={kw}
-                    onChange={setKw}
-                    placeholder="搜索事项内容…"
-                    className="sup-search"
-                    data-testid="sup-todo-search"
-                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {onOpenCalendar ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="calendar"
+                            onClick={onOpenCalendar}
+                            data-testid="sup-todo-quick-calendar"
+                        >
+                            工作日历
+                        </Button>
+                    ) : null}
+                    {onOpenMReport ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="fileText"
+                            onClick={onOpenMReport}
+                            data-testid="sup-todo-quick-mreport"
+                        >
+                            本部门月报
+                        </Button>
+                    ) : null}
+                    <SearchInput
+                        value={kw}
+                        onChange={setKw}
+                        placeholder="搜索事项内容…"
+                        className="sup-search"
+                        data-testid="sup-todo-search"
+                    />
+                </div>
             </div>
 
             <MetricStrip
@@ -337,6 +371,11 @@ export function TodoView() {
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                        <TodoGroup
+                            title="月报填写通知"
+                            items={groups.mreport}
+                            onItemClick={handleItemClick}
+                        />
                         <TodoGroup
                             title="本期填报"
                             items={groups.periodFill}

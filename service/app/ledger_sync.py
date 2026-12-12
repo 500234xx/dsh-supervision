@@ -17,6 +17,7 @@ import io
 import json
 import re
 import urllib.parse
+import weakref
 from typing import Any
 
 from fastapi import Request
@@ -91,13 +92,13 @@ _SUB_QUARTER_RE = re.compile(r"(?:第)?([一二三四1234])季度(?:末|底)?(?:
 _Q_MONTH_MAP = {"一": 3, "1": 3, "二": 6, "2": 6, "三": 9, "3": 9, "四": 12, "4": 12}
 
 
-_V25_SCHEMA_READY: set[int] = set()
+_V25_SCHEMA_READY: weakref.WeakSet = weakref.WeakSet()
 
 
 def ensure_v25_schema(conn) -> dict[str, set[str]]:
-    """幂等补齐 0034 迁移列与表（进程级按 Engine 缓存，避免每次读请求重复 DDL 探测）。"""
-    eng_id = id(getattr(conn, "engine", conn))
-    if eng_id in _V25_SCHEMA_READY:
+    """幂等补齐 0034 迁移列与表（进程级按 Engine 对象弱引用缓存，杜绝 GC 后 id() 复用撞车）。"""
+    eng_obj = getattr(conn, "engine", conn)
+    if eng_obj in _V25_SCHEMA_READY:
         return {}
     insp = sa.inspect(conn)
     out: dict[str, set[str]] = {}
@@ -166,12 +167,12 @@ def ensure_v25_schema(conn) -> dict[str, set[str]]:
                 ")"
             )
         )
-    _V25_SCHEMA_READY.add(eng_id)
+    _V25_SCHEMA_READY.add(eng_obj)
     return out
 
 
 def _ensure_v25_schema_once() -> None:
-    if id(engine) in _V25_SCHEMA_READY:
+    if engine in _V25_SCHEMA_READY:
         return
     with engine.begin() as conn:
         ensure_v25_schema(conn)

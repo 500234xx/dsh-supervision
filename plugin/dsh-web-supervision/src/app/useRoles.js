@@ -119,11 +119,7 @@ function computeRoleProfile(me) {
     );
     const hasMemberDept = Boolean((me.member_dept_ids || []).length > 0);
     const fallbackCanMReport = Boolean(
-        isInspector ||
-            isAnyAdmin ||
-            isDeptManager ||
-            (hasMemberDept && !isLeader) ||
-            (canCompanyReadonlyView && !isLeader),
+        isInspector || isAnyAdmin || isDeptManager || (hasMemberDept && !isLeader),
     );
     const canMReport =
         typeof me.can_mreport === 'boolean' ? Boolean(me.can_mreport) : fallbackCanMReport;

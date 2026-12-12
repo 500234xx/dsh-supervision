@@ -1,14 +1,7 @@
-// 全景台账精简工具栏（搜索、类别、部门筛选、多选批量删除、导出 Excel 与上会通报台账）
+// 全景台账瘦身分层工具栏（左侧筛选 · 右侧 3 组清晰闭环动作：常驻发起填报 / 线下修订打分 / 统一导出台账）
 import React from 'react';
-import { Button, Combobox, CountBadge, HelpTip, SearchInput } from '@dsh-web/ui';
-import { buildSupDownloadUrl } from '../../app/api.js';
-import { DateInputCn } from '../../shared/ChineseDateInputs.jsx';
-
-const BRIEFING_WINDOW_OPTIONS = [
-    { value: '7d', label: '近 7 天更新标绿（推荐例会）' },
-    { value: 'week', label: '自然本周更新标绿' },
-    { value: 'since_date', label: '指定日期以来标绿' },
-];
+import { Button, Combobox, SearchInput } from '@dsh-web/ui';
+import { ExportLedgerMenu } from '../../shared/ExportLedgerMenu.jsx';
 
 export function LedgerToolbar({
     kw,
@@ -21,7 +14,6 @@ export function LedgerToolbar({
     deptOptions = [],
     filteredCount = 0,
     selectedCount = 0,
-    selectedIds,
     canBatchDelete = false,
     onClearSelection,
     onBatchDispatchReport,
@@ -32,39 +24,11 @@ export function LedgerToolbar({
     onHighlightWindowChange,
     highlightSinceDate = '',
     onHighlightSinceDateChange,
-    companyViewMode = 'mine',
     onExport,
     onExportBriefing,
     onReset,
 }) {
     const hasFilter = Boolean(kw || (catFilter && catFilter !== 'all') || deptId);
-
-    const handleBriefingExport = () => {
-        if (typeof onExportBriefing === 'function') {
-            onExportBriefing();
-            return;
-        }
-        const params = new URLSearchParams();
-        if (companyViewMode === 'company') {
-            params.set('scope', 'company');
-        }
-        if (catFilter && catFilter !== 'all') {
-            params.set('category_id', String(catFilter));
-        }
-        const selArr = selectedIds ? [...selectedIds] : [];
-        if (selArr.length > 0) {
-            params.set('ids', selArr.join(','));
-        }
-        params.set('highlight_window', highlightWindow || '7d');
-        if (highlightWindow === 'since_date' && highlightSinceDate) {
-            params.set('since_date', highlightSinceDate);
-        }
-        const qs = params.toString();
-        const queryParams = qs ? `?${qs}` : '';
-        window.open(buildSupDownloadUrl(`/export/briefing${queryParams}`), '_blank', 'noopener');
-    };
-
-    const exportTargetCount = selectedCount > 0 ? selectedCount : filteredCount;
 
     return (
         <div className="sup-toolbar" data-testid="sup-ledger-toolbar">
@@ -103,45 +67,47 @@ export function LedgerToolbar({
             </div>
 
             <div className="sup-toolbar__actions">
-                {canBatchDelete && selectedCount > 0 ? (
-                    <div
-                        className="sup-batch-pill"
-                        role="region"
-                        aria-label="已选督办事项批量操作"
-                        aria-live="polite"
+                {canBatchDelete && onBatchDispatchReport ? (
+                    <Button
+                        variant={selectedCount > 0 ? 'primary' : 'secondary'}
+                        size="sm"
+                        icon="send"
+                        disabled={selectedCount === 0}
+                        busy={batchDispatching}
+                        title={
+                            selectedCount > 0
+                                ? `向已勾选的 ${selectedCount} 项在办任务发起本期填报待办`
+                                : '请先在下方列表左侧勾选需要发起填报的任务（如年度目标任务）'
+                        }
+                        onClick={onBatchDispatchReport}
+                        data-testid="sup-ledger-batch-dispatch"
                     >
-                        <CountBadge count={selectedCount} tone="brand" />
+                        {selectedCount > 0 ? `发起填报（${selectedCount}）` : '发起填报'}
+                    </Button>
+                ) : null}
+
+                {canBatchDelete && selectedCount > 0 ? (
+                    <>
+                        <Button
+                            variant="danger"
+                            size="sm"
+                            icon="trash"
+                            onClick={onBatchDelete}
+                            data-testid="sup-ledger-batch-delete"
+                        >
+                            {`删除（${selectedCount}）`}
+                        </Button>
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={onClearSelection}
                             data-testid="sup-ledger-clear-sel"
                         >
-                            {`取消已选（${selectedCount}）`}
+                            取消已选
                         </Button>
-                        {onBatchDispatchReport ? (
-                            <Button
-                                variant="primary"
-                                size="sm"
-                                icon="send"
-                                busy={batchDispatching}
-                                onClick={onBatchDispatchReport}
-                                data-testid="sup-ledger-batch-dispatch"
-                            >
-                                {`发起填报（${selectedCount}）`}
-                            </Button>
-                        ) : null}
-                        <Button
-                            variant="danger-solid"
-                            size="sm"
-                            icon="trash"
-                            onClick={onBatchDelete}
-                            data-testid="sup-ledger-batch-delete"
-                        >
-                            {`批量删除（${selectedCount}）`}
-                        </Button>
-                    </div>
+                    </>
                 ) : null}
+
                 {onOpenRevisionDrawer ? (
                     <Button
                         variant="secondary"
@@ -150,54 +116,21 @@ export function LedgerToolbar({
                         onClick={onOpenRevisionDrawer}
                         data-testid="sup-ledger-revision-btn"
                     >
-                        修订 / 打分回导
+                        线下修订 / 打分
                     </Button>
                 ) : null}
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {onHighlightWindowChange ? (
-                        <Combobox
-                            inline
-                            value={highlightWindow || '7d'}
-                            onChange={(v) => onHighlightWindowChange(v || '7d')}
-                            options={BRIEFING_WINDOW_OPTIONS}
-                            testId="sup-briefing-window-select"
-                        />
-                    ) : null}
-                    {highlightWindow === 'since_date' && onHighlightSinceDateChange ? (
-                        <div style={{ width: 156 }}>
-                            <DateInputCn
-                                size="sm"
-                                value={highlightSinceDate}
-                                onChange={(v) => onHighlightSinceDateChange(v || '')}
-                                allowClear
-                                placeholder="选择标绿起日"
-                                testId="sup-briefing-since-date"
-                            />
-                        </div>
-                    ) : null}
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        icon="download"
-                        onClick={handleBriefingExport}
-                        data-testid="sup-export-briefing-btn"
-                    >
-                        {`导出上会通报台账（${exportTargetCount}）`}
-                    </Button>
-                    <HelpTip
-                        label="标绿时间窗说明"
-                        text="切换标绿时间窗可按例会周期精准标亮近期新填报进展（默认近 7 天，避免周一早例会漏标上周进展）。"
-                    />
-                </div>
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="download"
-                    onClick={onExport}
-                    data-testid="sup-ledger-export"
-                >
-                    {`导出 Excel（${exportTargetCount}）`}
-                </Button>
+
+                <ExportLedgerMenu
+                    selectedCount={selectedCount}
+                    filteredCount={filteredCount}
+                    highlightWindow={highlightWindow}
+                    onHighlightWindowChange={onHighlightWindowChange}
+                    highlightSinceDate={highlightSinceDate}
+                    onHighlightSinceDateChange={onHighlightSinceDateChange}
+                    onExportStandard={onExport}
+                    onExportBriefing={onExportBriefing}
+                    testId="sup-ledger-export-menu"
+                />
             </div>
         </div>
     );

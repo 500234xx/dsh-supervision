@@ -1,4 +1,4 @@
-// 指挥驾驶舱主场（v2.5.0 大瘦身：4 核心指标卡 + 部门履约排行 + 可选月工作计划与到期日历，全部抽屉统一三层树）
+// 指挥驾驶舱主场（v2.5.1 丰满五面板：4 核心指标卡 + 中排[部门/领导排行 + 琥珀橘本周未办督导榜] + 下排[类别环图 + 近12周趋势 + 可选月日历]，全部抽屉统一三层树）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -12,7 +12,9 @@ import { supApi } from '../../app/api.js';
 import { taskMatchesDept, uName } from '../../lib/helpers.js';
 import { isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
 import { RankingPanel } from './RankingPanel.jsx';
-import { CalendarPanel } from './TrendCalendarPanel.jsx';
+import { CycleDeptPanel } from './CycleDeptPanel.jsx';
+import { CategoryDonutPanel } from './CategoryDonutPanel.jsx';
+import { CalendarPanel, TrendPanel } from './TrendCalendarPanel.jsx';
 import { DueApprovalDrawer } from './DueApprovalDrawer.jsx';
 import { CockpitDrillDrawer } from './CockpitDrillDrawer.jsx';
 
@@ -165,6 +167,32 @@ export function CockpitView() {
         };
     }, [baseScopedTasks, matchedWeeklyTasks, pendingTodos.length]);
 
+    const dynamicTrend = useMemo(() => {
+        const weeks = ds?.bounds?.weeks_12 || [];
+        return weeks.map((w) => {
+            let due = 0;
+            let doneOnTime = 0;
+            for (const t of baseScopedTasks) {
+                if (t.deadline && w.start <= t.deadline && t.deadline <= w.end) {
+                    due += 1;
+                    if (isTaskEffectivelyDone(t) && (!t.archived_at || t.archived_at <= t.deadline)) {
+                        doneOnTime += 1;
+                    }
+                }
+            }
+            return { week: w.label, start: w.start, end: w.end, due, done_on_time: doneOnTime };
+        });
+    }, [ds?.bounds?.weeks_12, baseScopedTasks]);
+
+    const chartTheme = useMemo(() => {
+        if (typeof document === 'undefined') return 'light';
+        const dt =
+            document.documentElement.getAttribute('data-theme') ||
+            document.body?.getAttribute('data-theme') ||
+            '';
+        return dt === 'dark' || document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    }, [ds]);
+
     const openDrill = (payload) => {
         setDrillDrawer({
             initialStatusTab: 'all',
@@ -309,6 +337,47 @@ export function CockpitView() {
         });
     };
 
+    const handleInspectDeptCycle = (deptRow, filterMode = 'all') => {
+        if (!deptRow) return;
+        const targetIds =
+            filterMode === 'undue'
+                ? deptRow.undueTaskIds
+                : filterMode === 'done'
+                  ? new Set([...deptRow.taskIds].filter((id) => !deptRow.undueTaskIds.has(id)))
+                  : deptRow.taskIds;
+        const matched = baseScopedTasks.filter((tk) => targetIds.has(tk.id));
+        const modeLabel =
+            filterMode === 'undue' ? '本周未办' : filterMode === 'done' ? '本周已办' : '本周应办';
+        openDrill({
+            title: `${deptRow.deptName} · ${modeLabel}`,
+            subtitle: `${modeLabel}事项共 ${matched.length} 项`,
+            tasks: matched,
+            focusDeptId: Number(deptRow.deptId) > 0 ? Number(deptRow.deptId) : null,
+        });
+    };
+
+    const handleSelectCategory = (catId) => {
+        const catObj = (ds?.categories || []).find((c) => Number(c.id) === Number(catId));
+        const matched = baseScopedTasks.filter((tk) => Number(tk.category_id) === Number(catId));
+        openDrill({
+            title: `${catObj?.name || '所选类别'} · 督办事项`,
+            subtitle: `该类别当前视野共 ${matched.length} 项任务`,
+            tasks: matched,
+        });
+    };
+
+    const handleSelectWeek = (wk) => {
+        if (!wk) return;
+        const matched = baseScopedTasks.filter(
+            (tk) => tk.deadline && wk.start <= tk.deadline && tk.deadline <= wk.end,
+        );
+        openDrill({
+            title: `${wk.week} 到期事项`,
+            subtitle: `${wk.start} 至 ${wk.end} 应到期任务共 ${matched.length} 项`,
+            tasks: matched,
+        });
+    };
+
     if (loading && !ds) {
         return <TableSkeleton rows={6} />;
     }
@@ -410,6 +479,27 @@ export function CockpitView() {
                     }}
                     onDrillDept={(did) => setDrillDeptId(did)}
                     onInspectRow={handleInspectRankingRow}
+                />
+
+                <CycleDeptPanel
+                    weeklyTasks={matchedWeeklyTasks}
+                    depts={ds?.departments || []}
+                    onInspectDeptCycle={handleInspectDeptCycle}
+                />
+            </div>
+
+            <div className="sup-ck-grid sup-ck-grid--triple sup-stagger-item" style={{ '--sup-i': 2 }}>
+                <CategoryDonutPanel
+                    tasks={baseScopedTasks}
+                    categories={ds?.categories || []}
+                    chartTheme={chartTheme}
+                    onSelectCategory={handleSelectCategory}
+                />
+
+                <TrendPanel
+                    dynamicTrend={dynamicTrend}
+                    chartTheme={chartTheme}
+                    onSelectWeek={handleSelectWeek}
                 />
 
                 <CalendarPanel

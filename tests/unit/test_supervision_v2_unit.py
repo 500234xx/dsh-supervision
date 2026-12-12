@@ -280,7 +280,7 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "2.5.0"
+    assert pkg["version"] == "2.5.1"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "重点工作督办"
     assert pkg["dsh"]["market"]["title"] == "重点工作督办"
@@ -300,7 +300,7 @@ def test_plugin_package_json_business_app_contract():
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
     assert tgz_files[0].name == f"dsh-web-supervision-{pkg['version']}.tgz"
-    assert tgz_files[0].name == "dsh-web-supervision-2.5.0.tgz"
+    assert tgz_files[0].name == "dsh-web-supervision-2.5.1.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
@@ -419,7 +419,9 @@ def test_export_rfc5987_utf8_filename_and_micro_polish_contracts():
 
     with (
         patch.object(cockpit, "engine", eng),
-        patch.object(cockpit, "_require_inspector", return_value=("inspector_u", None)),
+        patch.object(cockpit, "_require_user", return_value=("inspector_u", None)),
+        patch.object(cockpit, "_is_inspector", return_value=True),
+        patch.object(cockpit, "_has_company_readonly_view", return_value=False),
         patch.object(cockpit, "_org_map", return_value={"departments": [{"id": 10, "name": "数字化部"}]}),
         patch.object(cockpit, "_real_names_map", return_value={"inspector_u": "张专责"}),
     ):

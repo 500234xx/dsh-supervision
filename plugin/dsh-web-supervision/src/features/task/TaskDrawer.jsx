@@ -108,6 +108,7 @@ export function TaskDrawer({ taskId, onClose }) {
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [directiveOpen, setDirectiveOpen] = useState(false);
     const [changeOpen, setChangeOpen] = useState(false);
+    const [assessOpen, setAssessOpen] = useState(false);
     const [previewAtt, setPreviewAtt] = useState(null);
 
     const fetchDetail = useCallback(async () => {
@@ -151,6 +152,13 @@ export function TaskDrawer({ taskId, onClose }) {
         if (typeof detail.can_direct === 'boolean') return detail.can_direct;
         if ((detail.issue_leaders || []).includes(me.username)) return true;
         return (detail.lead_leaders || []).includes(me.username);
+    }, [me, detail]);
+
+    // 督办专责独有「发起考核」（正向/负向 + 必填佐证 → 牵头/下达领导合并审批归档，不限是否超期）
+    const canAssess = useMemo(() => {
+        if (!me || !detail || detail.readonly_supervision) return false;
+        if (typeof detail.can_assess === 'boolean') return detail.can_assess;
+        return Boolean(me.inspector);
     }, [me, detail]);
 
     const myEditableLines = useMemo(() => {
@@ -212,6 +220,17 @@ export function TaskDrawer({ taskId, onClose }) {
                     data-testid="sup-detail-directive-btn"
                 >
                     下达要求
+                </Button>
+            ) : null}
+            {canAssess ? (
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="shield"
+                    onClick={() => setAssessOpen(true)}
+                    data-testid="sup-detail-assess-btn"
+                >
+                    发起考核
                 </Button>
             ) : null}
             {(isInspector || isAdmin) ? (
@@ -304,6 +323,8 @@ export function TaskDrawer({ taskId, onClose }) {
                             myEditableLines={myEditableLines}
                             changeModalOpen={changeOpen}
                             onCloseChangeModal={() => setChangeOpen(false)}
+                            assessModalOpen={assessOpen}
+                            onCloseAssessModal={() => setAssessOpen(false)}
                             onPreviewAttachment={setPreviewAtt}
                             onReload={() => handleCloseAfterAction()}
                         />

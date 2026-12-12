@@ -1,16 +1,16 @@
 # dsh-supervision
 
-平级底座仓 `../dsh-web-intranet`（内网多用户智能体平台底座）之上的独立业务应用仓：**「重点工作督办（智能督察督办 2.5.0）」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、开放模型与公共能力网关（含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、个人资料库/工具箱/数字员工与静态合规审计；本仓作为独立 GUI **「业务应用」** 经底座以用户为中心授权挂载侧栏（界面内不展示底座品牌徽章），负责督办全生命周期（单入口授权名录 + 4 列成员 Excel + 合并顶栏 `系统管理`、全量取消配合流转仅留只读元数据、14 列标准大表导出/线下修订打分/左右 Diff 回导与 `sup_ledger_revisions` 一键回滚、年度目标直达 `常态推进` 与专责按勾选柔性 `发起填报（N）`、导入页可编辑 `反馈频率` 与年月自动折算月末日及领导-部门按序 1 对 1 匹配、后台静默提取完成标准子时间节点与全角色可选月紧凑工作日历［含上月计划，执行人顶栏可唤出］、仅下达/牵头领导可发 `下达要求` 与常规任务完成直归档、填报页内 `+ 关联任务` 与右侧 `关联任务填报参考` 一键引用、驾驶舱瘦身双面板 + 琥珀橘色降噪 + 四大抽屉统一三层树一键处理、以及对接底座 Univer 协同的纯月报一屏左文档右 AI 对照栏与静默台账回写）。
+平级底座仓 `../dsh-web-intranet`（内网多用户智能体平台底座）之上的独立业务应用仓：**「重点工作督办（智能督察督办 2.5.1）」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、开放模型与公共能力网关（含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、个人资料库/工具箱/数字员工与静态合规审计；本仓作为独立 GUI **「业务应用」** 经底座以用户为中心授权挂载侧栏（界面内不展示底座品牌徽章），负责督办全生命周期（单入口授权名录 + 4 列成员 Excel + 合并顶栏 `系统管理`、全量取消配合流转仅留只读元数据、14 列标准大表导出/线下修订打分/左右 Diff 回导与 `sup_ledger_revisions` 一键回滚、年度目标直达 `常态推进` 与专责常驻按勾选柔性 `发起填报`、专责与部门统一选单 `导出台账 ▾`、导入页可编辑 `反馈频率` 与年月自动折算月末日及领导-部门按序 1 对 1 匹配、后台静默提取完成标准子时间节点与全角色可选月紧凑工作日历［含上月计划，执行人首屏与顶栏直唤］、仅下达/牵头领导可发 `下达要求` 与常规任务完成直归档、督办专责独有 `发起考核`［正向/负向+必填佐证→领导审结］、填报页内 `+ 关联任务` 与右侧 `关联任务填报参考` 一键引用、丰满五面板驾驶舱［4 KPI + 排行/琥珀橘本周未办榜 + 类别环图/12周趋势/可选月日历，普通领导严格本人下达∪牵头］与四大抽屉统一三层树一键处理、以及对接底座 Univer 协同的纯月报一屏左文档右 AI 对照栏［发起即推无审批填写通知］与静默台账回写）。
 
 ## 与底座的挂载契约、安全红线及跨仓规矩
 
 1. **三大标准挂载契约（零侵入底座）**：
    - **双模服务与路由**：支持 **模式 A（生产首选 · 全栈一体包 `.tgz`）** 在底座 `/ops` 经 7 项离线兼容性体检通过后一键部署 `dsh-app-supervision`（`32200~32299` 端口池 + 独立隔离库 `DSH_APP_DB_URL` + `:31081/services/platform/apps/supervision/*` 受信反代），以及 **模式 B（开发叠加 · `compose.yml`）** 经 `DSH_SEED_SERVICES` 自注册 `:31081/services/supervision/*`（配 `GET /healthz` 探针与北京时间实名业务审计日志）；模型与开放能力统一消费 `${DSH_OPEN_API_URL}`（`/llm/v1`、`/doc/extract`、`/doc/convert`、`/vision/ocr`）+ `Bearer ${DSH_SERVICE_TOKEN}` 单一持久令牌（单一配置模型档位，不追加硬编码 `"dsh-default"`），前端 `api.js` 对写操作与非 HTML 结构化 JSON 错误立即停止跨网关重放。
    - **身份、禁写防伪与名录**：不自建账号体系，复用底座统一会话与宿主代理 `Symbol.for('dsh.hostHubToken')`；所有业务写接口强制校验浏览器通道（`source == "browser"`）与同源 `Origin / Referer`（实例通道调用写接口一律 `403`）；**严禁直连底座表 SQL、严禁在代码/文档留存明文口令、严禁越界调 `/hub/api-ext/*`**，100% 经底座标准只读接口 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `/api/idp/user_groups` 消费已在底座 `/ops` 获授本场景的在用实名账号（零强依赖底座 `orgs` 组织树，由督办内部维护 `sup_members` 成员归口配置表与 4 列 Excel 批量导入）。
-   - **业务应用标准装载**：`tools/toolbox/` 内**仅保留唯一现行最新版本全栈一体包 `dsh-web-supervision-2.5.0.tgz`**，经底座 `/ops` 授权并在实例启动期自动履约挂载侧栏（全角色「督办助手」图文指南/分角色速查卡/台账智能问数三合一内聚于本应用顶栏右侧抽屉，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
+   - **业务应用标准装载**：`tools/toolbox/` 内**仅保留唯一现行最新版本全栈一体包 `dsh-web-supervision-2.5.1.tgz`**，经底座 `/ops` 授权并在实例启动期自动履约挂载侧栏（全角色「督办助手」图文指南/分角色速查卡/台账智能问数三合一内聚于本应用顶栏右侧抽屉，不在底座对话侧另设督办数字员工）；督办审批链与填报历史属本仓 `sup_*` 业务表，绝不写入底座 `action_log`。
 2. **跨仓边界与联调**：
    - 本仓会话可**只读查阅**底座仓 `../dsh-web-intranet/GLOSSARY.md`、`../dsh-web-intranet/docs/specs/platform.md`、`../dsh-web-intranet/docs/adr/` 与 `../dsh-web-intranet/docs/scenario-onboarding.md` 对齐契约，但**严禁在本仓会话中跨仓混入业务代码**；若需底座调整通用契约，先向维护者提出契约需求由底座仓先行落地。
-   - 凡改动 `plugin/` 或 `service/`，须同步运行 `python3 tools/pack_all_in_one.py` 重新生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.0.tgz`（递增版本号时同步删除旧 `.tgz`），并通过底座 7 项离线兼容性预检与 `python3 tools/verify.py fast --strict`。
+   - 凡改动 `plugin/` 或 `service/`，须同步运行 `python3 tools/pack_all_in_one.py` 重新生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.1.tgz`（递增版本号时同步删除旧 `.tgz`），并通过底座 7 项离线兼容性预检与 `python3 tools/verify.py fast --strict`。
 
 ## Workflow & 铁律（与底座仓完全同标）
 
@@ -26,7 +26,7 @@
 
 - 日常快检门禁（必跑）：`python3 tools/verify.py fast`（CI 开启 `--strict`）
 - 仓内文档与合规防漂移巡检：`python3 tools/repo-check.py`（加 `--strict` 严检 `.docx` 同步）
-- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.0.tgz`）
+- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动编译 `plugin/dsh-web-supervision` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.1.tgz`）
 - 一键规范发版（Tag + Release + 成品附件 + SHA256）：`python3 tools/release_github.py`（支持 `--dry-run` 预演与 `--bump X.Y.Z` 升版）
 - 本机叠加底座起栈（含 `mock-isc` / `mock-llm`）：
   `SCENARIO_DIR=$(pwd) docker compose --profile dev-mock -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build`

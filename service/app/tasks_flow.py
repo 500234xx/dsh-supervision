@@ -1819,16 +1819,23 @@ def sup_me(request: Request):
     dept_admin_of = sorted(_my_admin_depts(name))
     dept_head_of = sorted(_my_head_depts(name))
     dept_leader_of = sorted(_my_leader_depts(name))
+    supervisor_depts = sorted(_my_supervisor_depts(name))
     member_dept_ids = sorted(_user_member_depts(name))
-    # v2.5.0：月报对公司领导/分管领导隐藏（除非兼任专责或系统管理员）；部门负责人/管理员/成员与专责均可见
+    rnames = _real_names_map()
+    real_name = rnames.get(name, name)
+    # v2.5.1：月报面向部门全员/负责人/管理员与专责/管理员；兼任部门负责人/管理员的领导可看本部门月报，纯公司领导严格隐藏（避免「公司领导」行政归口误放行）
+    has_dept_mgmt = bool(dept_head_of or dept_admin_of or supervisor_depts)
     can_mreport = bool(
         is_insp
         or is_plat
         or is_sup
-        or (not is_ldr and (dept_head_of or dept_admin_of or member_dept_ids))
+        or has_dept_mgmt
+        or (not is_ldr and member_dept_ids)
     )
     return {
         "username": name,
+        "real_name": real_name,
+        "display_name": real_name,
         "product_name": PRODUCT_NAME,
         "inspector": is_insp,
         "platform_admin": is_plat,
@@ -1842,8 +1849,8 @@ def sup_me(request: Request):
         "dept_admin_of": dept_admin_of,
         "dept_head_of": dept_head_of,
         "dept_leader_of": dept_leader_of,
-        "supervisor_head_of": sorted(_my_supervisor_depts(name)),
-        "supervisor_dept_ids": sorted(_my_supervisor_depts(name)),
+        "supervisor_head_of": supervisor_depts,
+        "supervisor_dept_ids": supervisor_depts,
         "member_dept_ids": member_dept_ids,
     }
 
@@ -3087,9 +3094,10 @@ def sup_task_detail(task_id: int, request: Request):
         name in (base_task.get("lead_leaders") or [])
         or name in (base_task.get("line_lead_leaders") or [])
     )
-    # v2.5.0：删除「向任务下达领导汇报」与「发起考核」；「下达要求」严格收窄为仅任务下达领导或本任务牵头领导
+    # v2.5.1：保持删除「向任务下达领导汇报」；恢复督办专责独有「发起考核」（正向/负向+必填佐证→牵头/下达领导审结）；
+    # 「下达要求」严格收窄为仅任务下达领导或本任务牵头领导
     can_leader_report = False
-    can_assess = False
+    can_assess = bool(not readonly_detail and _is_inspector(name))
     can_direct = bool(
         not readonly_detail
         and r["stage"] != "archived"
@@ -6748,10 +6756,15 @@ def sup_directive_ack(directive_id: int, request: Request):
 
 
 async def sup_assess_create(task_id: int, request: Request):
-    """2.3 督办专责随时发起任务考核（不限是否超期）：说明 + 必填佐证文件 → 牵头领导(若有) → 任务下达领导(若有)同人合并审批归档。"""
-    actor, err = _require_inspector(request)
+    """2.3 督办专责独有随时发起任务考核（不限是否超期）：说明 + 必填佐证文件 → 牵头领导(若有) → 任务下达领导(若有)同人合并审批归档。"""
+    actor, err = _require_browser(request)
     if err:
         return err
+    if not _is_inspector(actor):
+        return JSONResponse(
+            {"error": "仅督办专责可发起专项考核", "code": "INSPECTOR_ONLY"},
+            status_code=403,
+        )
     cl_err = check_content_length_limit(request, label="考核佐证文件")
     if cl_err is not None:
         return cl_err
@@ -8295,11 +8308,81 @@ def _my_todos(name: str) -> list[dict]:
                     }
                 )
 
-        # v2.5.0：月报彻底取消审批/主任签发/催办/素材征集待办；统一补齐类别元数据与可批量处理标记（供三层树抽屉使用）
+        # 5. v2.5.1：督办专责发起当月月报后，向各承办部门（负责人/管理员/成员，含兼任部门负责人的领导；排除纯公司领导）自动推送无审批「月报填写通知」；
+        # 部门任意成员保存更新（status 离开 draft 或 collab 同步）或专责关闭本期收集（closed=TRUE）后通知自动消解。
+        mgmt_mr_depts = set(dept_roles_me) | set(_my_supervisor_depts(name))
+        my_mr_depts = sorted(
+            mgmt_mr_depts if _has_leader_role(name) else (mgmt_mr_depts | set(member_depts))
+        )
+        insp_db = sa.inspect(conn)
+        if (
+            my_mr_depts
+            and insp_db.has_table("sup_mreport_issues")
+            and insp_db.has_table("sup_mreports")
+        ):
+            iss_cols = {c["name"] for c in insp_db.get_columns("sup_mreport_issues")}
+            mr_cols = {c["name"] for c in insp_db.get_columns("sup_mreports")}
+            if "initiated_at" in iss_cols:
+                closed_clause = " AND COALESCE(i.closed, FALSE) = FALSE" if "closed" in iss_cols else ""
+                pt_clause = (
+                    " AND (i.period_type = 'monthly' OR i.period_type IS NULL)"
+                    if "period_type" in iss_cols
+                    else ""
+                )
+                tpl_sel = ", i.template_filename" if "template_filename" in iss_cols else ", NULL AS template_filename"
+                sync_sel = ", m.last_synced_at" if "last_synced_at" in mr_cols else ", NULL AS last_synced_at"
+                mr_rows = conn.execute(
+                    text(
+                        f"SELECT m.id AS mreport_id, m.dept_id, m.status AS mr_status{sync_sel},"
+                        f" i.month, i.initiated_at{tpl_sel}"
+                        " FROM sup_mreports m"
+                        " JOIN sup_mreport_issues i ON i.id = m.issue_id"
+                        f" WHERE i.initiated_at IS NOT NULL{closed_clause}{pt_clause}"
+                        " AND m.dept_id IN :dids"
+                        " AND COALESCE(m.status, 'draft') = 'draft'"
+                        " ORDER BY i.month DESC, m.id ASC"
+                    ).bindparams(bindparam("dids", expanding=True)),
+                    {"dids": my_mr_depts},
+                ).mappings().all()
+                for mr_r in mr_rows:
+                    init_at = str(mr_r.get("initiated_at") or "").strip()
+                    sync_at = str(mr_r.get("last_synced_at") or "").strip()
+                    if init_at and sync_at and sync_at >= init_at:
+                        continue
+                    month_k = str(mr_r.get("month") or "").strip()
+                    p_label = _format_todo_period_label("monthly", month_k)
+                    dnm = dept_names.get(int(mr_r["dept_id"]), "")
+                    todos.append(
+                        {
+                            "kind": "mreport_fill",
+                            "mreport_id": int(mr_r["mreport_id"]),
+                            "task_id": None,
+                            "code": f"MR-{month_k}-{mr_r['dept_id']}",
+                            "display_code": f"{p_label}月报",
+                            "title": f"{p_label}部门月报已发起，请协同填报",
+                            "month": month_k,
+                            "period_label": p_label,
+                            "category_id": 0,
+                            "category_code": "MREPORT",
+                            "category_name": "部门月报通知",
+                            "dept_id": int(mr_r["dept_id"]),
+                            "dept_name": dnm,
+                            "initiated_at": init_at,
+                            "template_filename": str(mr_r.get("template_filename") or ""),
+                            "branch_kind": None,
+                            "branch_label": "部门月报",
+                            "batch_handleable": False,
+                        }
+                    )
+
+        # 统一补齐类别元数据与可批量处理标记（供三层树抽屉使用；月报填写通知为纯通知不参与批量审批）
         batch_ok_kinds = frozenset(
             {"accept_approve", "report_approve", "change_approve", "assess_approve", "directive", "return_notice"}
         )
         for td in todos:
+            if td.get("kind") == "mreport_fill":
+                td["batch_handleable"] = False
+                continue
             c_info = cat_info_map.get(int(td.get("category_id") or 0)) or {}
             td.setdefault("category_code", c_info.get("code") or "")
             td.setdefault("category_name", c_info.get("name") or "未分类")

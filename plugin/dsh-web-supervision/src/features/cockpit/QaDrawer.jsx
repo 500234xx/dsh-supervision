@@ -8,13 +8,13 @@ import { displayCode } from '../../lib/helpers.js';
 const GUIDE_PRESET_QUESTIONS = [
     '填报提交错了怎么撤回重填？',
     '怎么承接任务并确认完成标准？',
-    '周报和月报怎么编辑并导出横版附表？',
-    '会议纪要怎么上传自动拆单立项？',
+    '月报怎么协同编辑并导出 Word？',
+    '如何导出 14 列标准大表线下修订或打分回导？',
 ];
 
 const LEDGER_PRESET_QUESTIONS = [
     '哪些部门主办任务存在超期？',
-    '各部门配合协同滞后情况如何？',
+    '本周应办未办任务分布在哪些部门？',
     '本月即将到期的重点事项有哪些？',
     '按分类汇总当前重点督办事项推进情况',
 ];
@@ -285,7 +285,6 @@ export function QaDrawer({
     open,
     onClose,
     roleProfile = null,
-    effectiveView = '',
     qaCtx = null,
     onOpenTask,
 }) {
@@ -312,16 +311,15 @@ export function QaDrawer({
     const [previewShot, setPreviewShot] = useState(null);
     const endRef = useRef(null);
 
-    const isCockpitContext = effectiveView === 'cockpit' || (!effectiveView && Boolean(qaCtx));
     const activeMode = useMemo(() => {
         if (!canQa) {
-            return userPickedMode === 'cards' ? 'cards' : 'guide';
+            return userPickedMode === 'guide' ? 'guide' : 'cards';
         }
-        if (userPickedMode && ['guide', 'cards', 'ledger'].includes(userPickedMode)) {
+        if (userPickedMode && ['cards', 'guide', 'ledger'].includes(userPickedMode)) {
             return userPickedMode;
         }
-        return isCockpitContext ? 'ledger' : 'guide';
-    }, [canQa, userPickedMode, isCockpitContext]);
+        return 'cards';
+    }, [canQa, userPickedMode]);
 
     const selectedCardId = userCardId || defaultRoleCard;
 
@@ -488,8 +486,8 @@ export function QaDrawer({
 
     const modeItems = useMemo(() => {
         const base = [
-            { value: 'guide', label: '功能使用指南', testId: 'sup-help-mode-guide' },
             { value: 'cards', label: '分角色速查卡', testId: 'sup-help-mode-cards' },
+            { value: 'guide', label: '功能使用指南', testId: 'sup-help-mode-guide' },
         ];
         if (canQa) {
             base.push({ value: 'ledger', label: '台账智能问数', testId: 'sup-help-mode-ledger' });

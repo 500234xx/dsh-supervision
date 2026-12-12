@@ -12,12 +12,14 @@ const TODO_KIND_LABELS = {
     report_approve: '进展填报审核',
     completion_approve: '销项归档审批',
     change_approve: '任务变更签批',
+    assess_approve: '任务考核审批',
     branch_assign: '指派执行人',
     branch_plan: '确认完成标准',
     branch_returned: '错派退回重派',
     report_fill: '填报工作进展',
     directive: '最新工作要求',
     return_notice: '退回知晓',
+    mreport_fill: '月报填写通知',
 };
 
 export function DueApprovalDrawer({
@@ -37,6 +39,7 @@ export function DueApprovalDrawer({
         ackDirective,
         ackingNoticeId,
         ackNotice,
+        openMReportEditor,
     } = useSupData();
     const [tab, setTab] = useState(initialTab);
     const [kw, setKw] = useState('');
@@ -150,6 +153,10 @@ export function DueApprovalDrawer({
 
     const handleOpenTodoTarget = (td) => {
         onClose?.();
+        if (td.kind === 'mreport_fill' && td.mreport_id) {
+            openMReportEditor?.(td.mreport_id);
+            return;
+        }
         if (td.task_id) {
             onOpenTask?.(td.task_id);
         }
@@ -301,10 +308,10 @@ export function DueApprovalDrawer({
                     ) : null}
                     <Button
                         size="sm"
-                        variant="secondary"
+                        variant={td.kind === 'mreport_fill' ? 'primary' : 'secondary'}
                         onClick={() => handleOpenTodoTarget(td)}
                     >
-                        查看
+                        {td.kind === 'mreport_fill' ? '去填报' : '查看'}
                     </Button>
                 </div>
             </div>

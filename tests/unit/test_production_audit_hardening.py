@@ -331,7 +331,8 @@ def test_upload_cap_413_enforced_across_endpoints(monkeypatch):
     assert r1.status_code == 413
 
     # 2) tasks_flow.sup_assess_create (multipart + JSON b64)
-    with patch.object(tasks_flow, "_require_inspector", return_value=("insp", None)):
+    with patch.object(tasks_flow, "_require_browser", return_value=("insp", None)), \
+         patch.object(tasks_flow, "_is_inspector", return_value=True):
         r2a = asyncio.run(
             tasks_flow.sup_assess_create(
                 1,

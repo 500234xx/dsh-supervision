@@ -11,6 +11,7 @@ import {
     todayIsoCn,
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
+import { buildLedgerExportQueryParams } from '../../shared/ExportLedgerMenu.jsx';
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
@@ -271,44 +272,47 @@ export function LedgerView() {
         [depts],
     );
 
-    const attentionSegments = useMemo(() => {
+    const combinedAlertSegments = useMemo(() => {
         const segs = [];
-        if (attention.length > 0) {
-            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条错派退转与质量诊断需关注` });
+        if ((todos || []).length > 0) {
+            segs.push({
+                key: 'my-todos',
+                tone: (todos || []).some((t) => t.kind === 'return_notice' || t.kind === 'branch_returned')
+                    ? 'warn'
+                    : 'active',
+                label: `${todos.length} 项待我处理`,
+            });
         }
-        if (pendingImports.length > 0) {
-            segs.push({ key: 'imp', tone: 'active', label: `${pendingImports.length} 批纪要待核对入库` });
+        if (isInspector && attention.length > 0) {
+            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条质量与错派关注` });
+        }
+        if (isInspector && pendingImports.length > 0) {
+            segs.push({ key: 'imp', tone: 'active', label: `${pendingImports.length} 批待核对入库` });
         }
         return segs;
-    }, [attention.length, pendingImports.length]);
+    }, [todos, isInspector, attention.length, pendingImports.length]);
 
-    const buildExportQueryParams = ({ forBriefing = false } = {}) => {
-        const params = new URLSearchParams();
-        if (companyViewMode === 'company') {
-            params.set('scope', 'company');
+    const handleCombinedAlertClick = () => {
+        if ((todos || []).length > 0) {
+            setTodosDrawerOpen(true);
+        } else if (isInspector && (attention.length > 0 || pendingImports.length > 0)) {
+            setAttentionOpen(true);
         }
-        if (catFilter !== 'all') {
-            params.set('category_id', String(catFilter));
-        }
-        if (validSelectedIds.size > 0) {
-            params.set('ids', [...validSelectedIds].join(','));
-        } else if (kw || deptId || statusTab !== 'all' || finishFrom || finishTo || windowMode !== 'all') {
-            params.set('ids', filteredRows.length > 0 ? filteredRows.map((r) => r.id).join(',') : 'none');
-        }
-        if (forBriefing) {
-            const hw = highlightWindow || '7d';
-            params.set('highlight_window', hw);
-            if (hw === 'since_date') {
-                if (!highlightSinceDate) {
-                    toast?.('请先选择上会通报标绿起始日期', 'danger');
-                    return null;
-                }
-                params.set('since_date', highlightSinceDate);
-            }
-        }
-        const qs = params.toString();
-        return qs ? `?${qs}` : '';
     };
+
+    const buildExportQueryParams = ({ forBriefing = false } = {}) =>
+        buildLedgerExportQueryParams({
+            forBriefing,
+            companyViewMode,
+            catFilter,
+            deptId,
+            selectedIds: validSelectedIds,
+            filteredRows,
+            hasActiveFilter: Boolean(kw || deptId || statusTab !== 'all' || finishFrom || finishTo || windowMode !== 'all'),
+            highlightWindow,
+            highlightSinceDate,
+            toast,
+        });
 
     const handleExport = () => {
         const queryParams = buildExportQueryParams({ forBriefing: false });
@@ -355,28 +359,31 @@ export function LedgerView() {
                 testId="sup-ledger-kpis"
             />
 
-            {(todos || []).length > 0 ? (
-                <AttentionStrip
-                    segments={[
-                        {
-                            key: 'my-todos',
-                            tone: (todos || []).some((t) => t.kind === 'return_notice' || t.kind === 'branch_returned') ? 'warn' : 'active',
-                            label: `${todos.length} 项待我处理（含退回知晓与提醒）`,
-                        },
-                    ]}
-                    actionText="打开待我处理"
-                    onClick={() => setTodosDrawerOpen(true)}
-                    testId="sup-ledger-todos-strip"
-                />
-            ) : null}
-
-            {isInspector && attentionSegments.length > 0 ? (
-                <AttentionStrip
-                    segments={attentionSegments}
-                    actionText="查看诊断与待入库批次"
-                    onClick={() => setAttentionOpen(true)}
-                    testId="sup-attention-strip"
-                />
+            {combinedAlertSegments.length > 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 260 }}>
+                        <AttentionStrip
+                            segments={combinedAlertSegments}
+                            actionText={
+                                (todos || []).length > 0
+                                    ? '打开待我处理'
+                                    : '查看诊断与待入库批次'
+                            }
+                            onClick={handleCombinedAlertClick}
+                            testId="sup-attention-strip"
+                        />
+                    </div>
+                    {(todos || []).length > 0 && isInspector && (attention.length > 0 || pendingImports.length > 0) ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setAttentionOpen(true)}
+                            data-testid="sup-open-attention-btn"
+                        >
+                            查看质量诊断与草稿
+                        </Button>
+                    ) : null}
+                </div>
             ) : null}
 
             {statusTab === 'draft' ? (
@@ -454,7 +461,6 @@ export function LedgerView() {
                         deptOptions={deptOptions}
                         filteredCount={filteredRows.length}
                         selectedCount={validSelectedIds.size}
-                        selectedIds={validSelectedIds}
                         canBatchDelete={canBatchDelete}
                         onClearSelection={() => setSelectedIds(new Set())}
                         onBatchDispatchReport={handleBatchDispatchReport}
@@ -465,7 +471,6 @@ export function LedgerView() {
                         onHighlightWindowChange={setHighlightWindow}
                         highlightSinceDate={highlightSinceDate}
                         onHighlightSinceDateChange={setHighlightSinceDate}
-                        companyViewMode={companyViewMode}
                         onExport={handleExport}
                         onExportBriefing={handleExportBriefing}
                         onReset={resetFilters}

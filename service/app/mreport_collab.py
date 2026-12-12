@@ -195,11 +195,17 @@ def save_collab_to_library(
     return {"ok": True, "collab_available": True, **(resp.json() or {})}
 
 
-def _build_dept_mreport_acl(conn, dept_id: int) -> list[dict[str, str]]:
-    """计算某部门月报协同房间成员白名单（本部门全员 + 部门负责人/管理员 + 督办专责/管理员；公司领导不在名单内）。"""
-    org = _org_map()
-    dept = next((d for d in org["departments"] if int(d["id"]) == int(dept_id)), None)
-    editors: set[str] = set(_inspectors())
+def _build_dept_mreport_acl(
+    conn,
+    dept_id: int,
+    *,
+    org: dict | None = None,
+    inspectors: list[str] | set[str] | None = None,
+) -> list[dict[str, str]]:
+    """计算某部门月报协同房间成员白名单（本部门全员 + 部门负责人/管理员 + 督办专责/管理员；纯公司领导不在名单内）。"""
+    org_data = org if org is not None else _org_map()
+    dept = next((d for d in org_data["departments"] if int(d["id"]) == int(dept_id)), None)
+    editors: set[str] = set(inspectors if inspectors is not None else _inspectors())
     if dept:
         for m in dept.get("members") or []:
             u = str(m.get("username") if isinstance(m, dict) else m or "").strip()
@@ -441,6 +447,8 @@ async def sup_mreport_initiate(request: Request):
         return JSONResponse({"error": v_err or "月份格式须为 YYYY-MM"}, status_code=400)
 
     now_iso = _now_iso()
+    org_snap = _org_map()
+    insp_snap = set(_inspectors())
     dept_jobs: list[dict] = []
     with engine.begin() as conn:
         ensure_v25_schema(conn)
@@ -484,7 +492,7 @@ async def sup_mreport_initiate(request: Request):
             mr_d = dict(mr)
             mr_d["month"] = norm_month
             docx_b = _render_mreport_docx_bytes(conn, mr_d, fresh_issue, mr_d["dept_name"])
-            acl = _build_dept_mreport_acl(conn, int(mr_d["dept_id"]))
+            acl = _build_dept_mreport_acl(conn, int(mr_d["dept_id"]), org=org_snap, inspectors=insp_snap)
             dept_jobs.append(
                 {
                     "report_id": int(mr_d["id"]),
@@ -685,6 +693,8 @@ async def sup_mreport_ensure_collab(report_id: int, request: Request):
 
     from app.mreports import _mr_editable
 
+    org_snap = _org_map()
+    insp_snap = set(_inspectors())
     with engine.begin() as conn:
         ensure_v25_schema(conn)
         mr = conn.execute(
@@ -723,7 +733,7 @@ async def sup_mreport_ensure_collab(report_id: int, request: Request):
             }
         issue_stub = {"month": mr_d["month"], "template_docx_b64": mr_d.get("template_docx_b64")}
         docx_bytes = _render_mreport_docx_bytes(conn, mr_d, issue_stub, mr_d["dept_name"])
-        acl = _build_dept_mreport_acl(conn, int(mr_d["dept_id"]))
+        acl = _build_dept_mreport_acl(conn, int(mr_d["dept_id"]), org=org_snap, inspectors=insp_snap)
         title = f"{mr_d['month']} {mr_d['dept_name']}月度工作汇报.docx"
 
     res = await asyncio.to_thread(
@@ -813,11 +823,21 @@ async def sup_mreport_sync_tasks(report_id: int, request: Request):
             tables=tables_to_sync,
             actor=actor,
         )
+        now_sync = _now_iso()
+        mr_upd_sets = [
+            "status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END",
+            "updated_by = :ub",
+            "updated_at = :ua",
+        ]
+        mr_upd_params: dict[str, Any] = {"ub": actor, "ua": now_sync, "id": report_id}
         if collab_rev:
-            conn.execute(
-                text("UPDATE sup_mreports SET collab_rev = :rev, tables = :tb WHERE id = :id"),
-                {"rev": collab_rev, "tb": json.dumps(tables_to_sync, ensure_ascii=False), "id": report_id},
-            )
+            mr_upd_sets.extend(["collab_rev = :rev", "tables = :tb"])
+            mr_upd_params["rev"] = collab_rev
+            mr_upd_params["tb"] = json.dumps(tables_to_sync, ensure_ascii=False)
+        conn.execute(
+            text(f"UPDATE sup_mreports SET {', '.join(mr_upd_sets)} WHERE id = :id"),
+            mr_upd_params,
+        )
     return {"ok": True, **res}
 
 

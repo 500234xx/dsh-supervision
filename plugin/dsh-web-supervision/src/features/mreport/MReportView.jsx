@@ -103,7 +103,7 @@ export function MReportView() {
                     ? `已发起 ${periodCaption} 月报收集并初始化 ${res.dept_count || 0} 个部门协同文档`
                     : `已发起 ${periodCaption} 月报收集（共 ${res.dept_count || 0} 个部门，当前使用单人版式与双表直编模式）`,
             );
-            await loadList();
+            await Promise.all([loadList(), reload()]);
         } catch (err) {
             toast?.(err.message || '发起本月月报失败', 'danger');
         } finally {

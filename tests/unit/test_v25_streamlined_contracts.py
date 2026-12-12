@@ -320,6 +320,7 @@ def _make_v25_engine(*, run_0034: bool = True):
                 task_id INTEGER NOT NULL,
                 note TEXT NOT NULL DEFAULT '',
                 file_name TEXT DEFAULT '',
+                file_data TEXT,
                 status TEXT NOT NULL DEFAULT 'flow',
                 created_by TEXT DEFAULT '',
                 created_at TEXT DEFAULT '',
@@ -597,7 +598,7 @@ def test_v25_14col_export_diff_apply_and_lossless_rollback():
         assert det1["coop_lines"][0]["line_status"] == "readonly"
         assert det1["can_direct"] is False  # 督办专责不可下达要求
         assert det1["can_leader_report"] is False
-        assert det1["can_assess"] is False
+        assert det1["can_assess"] is True  # v2.5.1：督办专责独有发起考核
 
         # 年度目标任务默认不被自动周巡检催办，专责勾选后可定向发起填报
         cyc = reports._run_report_cycle(datetime.date(2026, 6, 15))
@@ -1037,3 +1038,171 @@ def test_v25_pure_monthly_report_leader_hidden_collab_and_graceful_fallback():
                 json={"month": "2026-06", "closed": False},
             )
             assert r_reopen.status_code == 200 and r_reopen.json()["closed"] is False
+
+
+def test_v251_assess_restore_mreport_fill_notify_dual_role_and_scoped_export():
+    """校验 v2.5.1 四大核心契约：专责独有发起考核、月报发起自动推填写通知、兼任主任的领导可见本部门月报、统一选单导出权限隔离。"""
+    import base64
+
+    eng = _make_v25_engine()
+    # 模拟真实场景：duanli 兼任部门10负责人+leader（类比云机 zhangdao）；daicheng 虽归口「公司领导」虚拟部门仍为纯公司领导
+    with eng.begin() as conn:
+        conn.execute(text("INSERT OR IGNORE INTO platform_roles (role, username) VALUES ('leader', 'duanli')"))
+        conn.execute(text("INSERT OR IGNORE INTO departments (id, name, enabled, sort_no) VALUES (99, '公司领导', 1, 99)"))
+        conn.execute(text("INSERT OR REPLACE INTO user_departments (username, dept_id) VALUES ('daicheng', 99)"))
+
+    with _patch_env(eng, fixed_date=datetime.date(2026, 6, 15)), TestClient(main.app) as client:
+        # 1. /me 展示中文实名 + 复合角色 can_mreport=True + 纯领导 can_mreport=False
+        me_exec = client.get("/api/supervision/me", headers=_browser_headers("caowenzhong")).json()
+        assert me_exec["real_name"] == "曹文中"
+        assert me_exec["display_name"] == "曹文中"
+        assert me_exec["can_mreport"] is True
+
+        me_dual = client.get("/api/supervision/me", headers=_browser_headers("duanli")).json()
+        assert me_dual["can_mreport"] is True
+
+        me_pure_ldr = client.get("/api/supervision/me", headers=_browser_headers("daicheng")).json()
+        assert me_pure_ldr["can_mreport"] is False
+
+        # 创建部门 10 和部门 20 各一条任务
+        r1 = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 2,
+                "title": "部门10年度专项攻关",
+                "deadline": "2026-09-30",
+                "issue_leaders": ["zhangjinming"],
+                "resp_dept_ids": [10],
+                "_from_sheet": True,
+            },
+        )
+        assert r1.status_code in (200, 201), r1.text
+        t1_id = r1.json()["id"]
+
+        r2 = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 2,
+                "title": "部门20数据中心扩容",
+                "deadline": "2026-10-31",
+                "issue_leaders": ["zhangjinming"],
+                "resp_dept_ids": [20],
+                "_from_sheet": True,
+            },
+        )
+        assert r2.status_code in (200, 201), r2.text
+        t2_id = r2.json()["id"]
+
+        # 2. 督办专责独有「发起考核」：仅专责 can_assess=True，非专责发起返回 403
+        assert client.get(f"/api/supervision/tasks/{t1_id}", headers=_browser_headers("yikedeng")).json()["can_assess"] is True
+        assert client.get(f"/api/supervision/tasks/{t1_id}", headers=_browser_headers("duanli")).json()["can_assess"] is False
+        assert client.get(f"/api/supervision/tasks/{t1_id}", headers=_browser_headers("daicheng")).json()["can_assess"] is False
+
+        ev_b64 = base64.b64encode(b"evidence-pdf-bytes").decode("ascii")
+        assert (
+            client.post(
+                f"/api/supervision/tasks/{t1_id}/assess",
+                headers=_browser_headers("duanli"),
+                json={"note": "非专责越权考核", "file_name": "a.txt", "file_data": ev_b64},
+            ).status_code
+            == 403
+        )
+        # 纯督办管理员/平台管理员（非督办专责）亦严格返回 403
+        with patch.object(auth_org, "_is_sup_admin", return_value=True):
+            assert (
+                client.post(
+                    f"/api/supervision/tasks/{t1_id}/assess",
+                    headers=_browser_headers("duanli"),
+                    json={"note": "纯管理员不可越权发起考核", "file_name": "a.txt", "file_data": ev_b64},
+                ).status_code
+                == 403
+            )
+        r_as = client.post(
+            f"/api/supervision/tasks/{t1_id}/assess",
+            headers=_browser_headers("yikedeng"),
+            json={"note": "【正向激励】推进高效", "file_name": "proof.txt", "file_data": ev_b64},
+        )
+        assert r_as.status_code == 201, r_as.text
+        ldr_todos = client.get("/api/supervision/todos", headers=_browser_headers("daicheng")).json()["todos"]
+        assert any(td["kind"] == "assess_approve" and td["task_id"] == t1_id for td in ldr_todos)
+
+        # 3. 统一选单导出标准台账：部门负责人仅能导出本部门任务（即使参数传他部门 ID 亦被严格隔离）
+        r_exp_dept = client.get(
+            f"/api/supervision/export/tasks?ids={t1_id},{t2_id}",
+            headers=_browser_headers("duanli"),
+        )
+        assert r_exp_dept.status_code == 200, r_exp_dept.text
+        wb_d = openpyxl.load_workbook(io.BytesIO(r_exp_dept.content))
+        ws_d = wb_d.active
+        exported_titles = [
+            str(ws_d.cell(r_i, 6).value or "")
+            for r_i in range(1, ws_d.max_row + 1)
+        ]
+        assert "部门10年度专项攻关" in exported_titles
+        assert "部门20数据中心扩容" not in exported_titles
+
+        # 4. 月报发起自动推无审批「月报填写通知」→ 部门保存或专责封期自动消解（纯公司领导不接收）
+        assert not any(
+            td["kind"] == "mreport_fill"
+            for td in client.get("/api/supervision/todos", headers=_browser_headers("duanli")).json()["todos"]
+        )
+
+        class _Resp404:
+            status_code = 404
+            text = '{"error":"未知的公共能力服务：collab"}'
+            content = b""
+            headers = {}
+
+            def json(self):
+                return {"error": "未知的公共能力服务：collab"}
+
+        with patch.object(mreport_collab.httpx, "post", return_value=_Resp404()):
+            r_init = client.post(
+                "/api/supervision/mreport/initiate",
+                headers=_browser_headers("yikedeng"),
+                json={"month": "2026-06"},
+            )
+            assert r_init.status_code == 200, r_init.text
+
+        # 发起后：复合角色 duanli、普通成员 caowenzhong、部门20主任 wangjizhe 均收到 mreport_fill；纯领导 daicheng 为 0
+        for u in ("duanli", "caowenzhong", "wangjizhe"):
+            u_tds = client.get("/api/supervision/todos", headers=_browser_headers(u)).json()["todos"]
+            mr_tds = [td for td in u_tds if td["kind"] == "mreport_fill"]
+            assert len(mr_tds) == 1, f"{u} 应收到 1 条月报填写通知，实际：{mr_tds}"
+            assert mr_tds[0]["batch_handleable"] is False
+
+        daicheng_tds = client.get("/api/supervision/todos", headers=_browser_headers("daicheng")).json()["todos"]
+        assert not any(td["kind"] == "mreport_fill" for td in daicheng_tds)
+
+        # 复合角色 duanli 可以查看并保存自己部门 10 的月报，保存后本部门全员通知自动消解
+        duanli_mrs = client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers("duanli")).json()["items"]
+        assert len(duanli_mrs) == 1 and duanli_mrs[0]["dept_id"] == 10
+        mr10_id = duanli_mrs[0]["id"]
+        det10 = client.get(f"/api/supervision/mreports/{mr10_id}", headers=_browser_headers("duanli")).json()
+        r_sv = client.put(
+            f"/api/supervision/mreports/{mr10_id}",
+            headers=_browser_headers("duanli"),
+            json={"sections": det10["sections"], "tables": det10["tables"]},
+        )
+        assert r_sv.status_code == 200, r_sv.text
+        for u in ("duanli", "caowenzhong"):
+            u_tds_after = client.get("/api/supervision/todos", headers=_browser_headers(u)).json()["todos"]
+            assert not any(td["kind"] == "mreport_fill" for td in u_tds_after)
+
+        # 未保存的部门 20（wangjizhe）仍有通知，专责关闭本期收集后自动消解
+        assert any(
+            td["kind"] == "mreport_fill"
+            for td in client.get("/api/supervision/todos", headers=_browser_headers("wangjizhe")).json()["todos"]
+        )
+        r_cls = client.post(
+            "/api/supervision/mreport/close-period",
+            headers=_browser_headers("yikedeng"),
+            json={"month": "2026-06", "closed": True},
+        )
+        assert r_cls.status_code == 200
+        assert not any(
+            td["kind"] == "mreport_fill"
+            for td in client.get("/api/supervision/todos", headers=_browser_headers("wangjizhe")).json()["todos"]
+        )

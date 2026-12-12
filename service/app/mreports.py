@@ -957,21 +957,26 @@ def ensure_period_mreports(
     return issue_id
 
 
+def _user_mreport_depts(name: str) -> set[int]:
+    """计算单人可见/可编月报的归属部门集合：
+    - 兼任部门负责人/管理员的领导仅看其担任负责人/管理员的部门（避免纯公司领导因「公司领导」行政归口误显月报）；
+    - 非领导身份的部门管理层与部门全员正常看其全部归属与所辖部门。
+    """
+    from app.auth_org import _has_leader_role
+
+    mgmt_depts = _my_dept_roles(name) | _my_supervisor_depts(name)
+    if _has_leader_role(name):
+        return mgmt_depts
+    return mgmt_depts | _user_member_depts(name)
+
+
 def _mr_editable(request: Request, mr) -> str | None:
     name, _ = _identify(request)
     if not name:
         return None
     if _is_inspector(name) or _is_sup_admin(name) or _is_admin(name):
         return name
-    from app.auth_org import _has_leader_role
-
-    if _has_leader_role(name):
-        return None
-    if (
-        mr["dept_id"] in _my_dept_roles(name)
-        or mr["dept_id"] in _user_member_depts(name)
-        or mr["dept_id"] in _my_supervisor_depts(name)
-    ):
+    if mr["dept_id"] in _user_mreport_depts(name):
         return name
     return None
 
@@ -1355,20 +1360,11 @@ async def sup_mreport_template_delete(template_id: int, request: Request):
 
 
 def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
-    """v2.5.0：月报面向部门全员/部门管理层与督办专责/管理员，对纯公司领导/分管领导隐藏。"""
+    """v2.5.1：月报面向部门全员/部门管理层与督办专责/管理员；兼任部门负责人的领导可看本部门月报，纯公司领导严格隐藏。"""
     see_all = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
     if see_all:
         return True, set()
-    from app.auth_org import _has_leader_role
-
-    if _has_leader_role(name):
-        return False, set()
-    my_depts = (
-        _my_dept_roles(name)
-        | _user_member_depts(name)
-        | _my_supervisor_depts(name)
-    )
-    return False, my_depts
+    return False, _user_mreport_depts(name)
 
 
 def _check_company_readonly_view(conn, username: str) -> bool:

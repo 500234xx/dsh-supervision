@@ -461,7 +461,9 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
     with patch.object(cockpit, "engine", eng), \
          patch.object(cockpit, "_org_map", return_value=fake_org), \
          patch.object(cockpit, "_real_names_map", return_value={"heyingchun": "何迎春", "hechuang": "何闯"}), \
-         patch.object(cockpit, "_require_inspector", return_value=("yikedeng", None)):
+         patch.object(cockpit, "_require_user", return_value=("yikedeng", None)), \
+         patch.object(cockpit, "_is_inspector", return_value=True), \
+         patch.object(cockpit, "_has_company_readonly_view", return_value=False):
         exp_resp = cockpit.sup_export_tasks(req_exp)
 
     xlsx_bytes = exp_resp.body
@@ -587,7 +589,9 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
     with patch.object(cockpit, "engine", eng), \
          patch.object(cockpit, "_org_map", return_value=fake_org), \
          patch.object(cockpit, "_real_names_map", return_value={}), \
-         patch.object(cockpit, "_require_inspector", return_value=("yikedeng", None)):
+         patch.object(cockpit, "_require_user", return_value=("yikedeng", None)), \
+         patch.object(cockpit, "_is_inspector", return_value=True), \
+         patch.object(cockpit, "_has_company_readonly_view", return_value=False):
         resp_one = cockpit.sup_export_tasks(req_exp_one)
         resp_none = cockpit.sup_export_tasks(req_exp_none)
 
