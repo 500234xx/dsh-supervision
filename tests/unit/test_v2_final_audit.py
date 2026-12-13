@@ -249,18 +249,14 @@ def test_dept_admin_can_submit_mreport_while_outsider_gets_403():
     # 非本部门负责人/管理员且非专责 -> 403
     with patch.object(mreports, "engine", eng), \
          patch.object(mreports, "_require_browser", return_value=("liwenxin", None)), \
-         patch.object(mreports, "_is_inspector", return_value=False), \
-         patch.object(mreports, "_is_sup_admin", return_value=False), \
-         patch.object(mreports, "_is_admin", return_value=False):
+         patch.object(mreports, "_is_inspector", return_value=False):
         denied = asyncio.run(mreports.sup_mreport_submit(11, req))
     assert getattr(denied, "status_code", None) == 403
 
     # 本部门管理员（role='admin'）-> 200 正常提交
     with patch.object(mreports, "engine", eng), \
          patch.object(mreports, "_require_browser", return_value=("dept_admin_only", None)), \
-         patch.object(mreports, "_is_inspector", return_value=False), \
-         patch.object(mreports, "_is_sup_admin", return_value=False), \
-         patch.object(mreports, "_is_admin", return_value=False):
+         patch.object(mreports, "_is_inspector", return_value=False):
         ok_res = asyncio.run(mreports.sup_mreport_submit(11, req))
     assert ok_res["ok"] is True
     with eng.connect() as conn:

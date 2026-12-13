@@ -602,8 +602,16 @@ export function ImportDrawer({
                                                 gap: 10,
                                             }}
                                         >
-                                            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                {`${imp.filename || `导入批次 #${imp.id}`}（待核对 ${imp.candidate_count ?? (imp.candidates || []).length} 项${imp.created_at ? ` · ${fmtTime(imp.created_at)}` : ''}）`}
+                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                                                <span
+                                                    style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                                    title={imp.filename || `导入批次 #${imp.id}`}
+                                                >
+                                                    {imp.filename || `导入批次 #${imp.id}`}
+                                                </span>
+                                                <span className="q-subtle q-nowrap" style={{ flexShrink: 0 }}>
+                                                    {`（待核对 ${imp.candidate_count ?? (imp.candidates || []).length} 项${imp.created_at ? ` · ${fmtTime(imp.created_at)}` : ''}）`}
+                                                </span>
                                             </span>
                                             <Button
                                                 size="sm"

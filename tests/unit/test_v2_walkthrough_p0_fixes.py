@@ -310,7 +310,6 @@ def test_patch_task_preserves_extra_json_for_unassigned_and_assigned_executor():
          patch.object(auth_org, "_platform_directory", return_value={"orgs": [], "users": []}), \
          patch.object(tasks_flow, "_real_names_map", return_value={}), \
          patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)), \
-         patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)), \
          patch.object(tasks_flow, "_require_user", return_value=("yikedeng", None)), \
          patch.object(tasks_flow, "_is_inspector", return_value=True):
 

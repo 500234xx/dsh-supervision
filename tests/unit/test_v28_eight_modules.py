@@ -309,10 +309,10 @@ def test_dept_admin_non_approval_parity_qc_policy_and_batch_delete():
         assert det_zjm2["lines"][0]["flow_report"]["check"]["category"] == "空话套话"
 
         # 6) 批量删除：普通人员 403，督办专责一键级联删除
-        with patch.object(tasks_flow, "_require_inspector_or_admin", return_value=(None, tasks_flow.JSONResponse({"error": "forbidden"}, 403))):
+        with patch.object(tasks_flow, "_require_inspector", return_value=(None, tasks_flow.JSONResponse({"error": "forbidden"}, 403))):
             bad_del = asyncio.run(tasks_flow.sup_batch_delete_tasks(_FakeReq(json_body={"task_ids": [t1, t2]})))
         assert bad_del.status_code == 403
 
-        with patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)):
+        with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             ok_del = asyncio.run(tasks_flow.sup_batch_delete_tasks(_FakeReq(json_body={"task_ids": [t1, t2]})))
         assert ok_del == {"ok": True, "deleted_count": 2}

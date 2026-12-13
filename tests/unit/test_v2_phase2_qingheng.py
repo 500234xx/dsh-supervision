@@ -396,15 +396,16 @@ def test_decision_a3_editable_task_deadline_and_decision_a4_admin_visibility():
     })
     with patch.object(tasks_flow, "engine", eng), \
          patch.object(tasks_flow, "_org_map", return_value=fake_org), \
-         patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)):
+         patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
         res = asyncio.run(tasks_flow.sup_update_task(15, req_patch))
     assert res["ok"] is True
 
     with patch.object(auth_org, "engine", eng), eng.begin() as conn:
         row = conn.execute(text("SELECT * FROM sup_tasks WHERE id = 15")).mappings().first()
         assert row["deadline"] == "2026-12-31"
-        # Decision A4: 管理员视图可巡检全量任务
-        assert tasks_flow._task_visible(row, "dengjunlin", set(), set(), {10}, set(), is_admin_view=True) is True
+        # v2.5.3 管运分离：督办专责可巡检全量任务，非专责无参办记录不可越权查看
+        assert tasks_flow._task_visible(row, "yikedeng", {"yikedeng"}, set(), {10}, set()) is True
+        assert tasks_flow._task_visible(row, "dengjunlin", set(), set(), {10}, set()) is False
 
 
 def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard():
@@ -562,7 +563,7 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
     })
     with patch.object(tasks_flow, "engine", eng), \
          patch.object(tasks_flow, "_org_map", return_value=fake_org), \
-         patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)):
+         patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
         u_res = asyncio.run(tasks_flow.sup_update_task(32, req_clr_exec))
     assert u_res["ok"] is True
     with eng.begin() as conn:

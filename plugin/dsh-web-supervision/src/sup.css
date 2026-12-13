@@ -2905,6 +2905,118 @@
   text-align: right;
 }
 
+/* 共享青衡分页导航条 */
+.sup-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 4px 2px;
+  border-top: 1px solid var(--q-line);
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-2);
+}
+
+.sup-pagination__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sup-pagination__sep {
+  color: var(--q-text-3);
+}
+
+.sup-pagination__controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-pagination__sizes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--q-r-md);
+  background: var(--q-surface-2);
+  border: 1px solid var(--q-line);
+}
+
+.sup-pagination__size-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--q-r-sm);
+  background: transparent;
+  color: var(--q-text-2);
+  font-family: var(--q-font-sans);
+  font-size: var(--q-fs-caption);
+  cursor: pointer;
+  transition: background var(--sup-dur-micro) var(--sup-ease-out), color var(--sup-dur-micro) var(--sup-ease-out);
+}
+
+.sup-pagination__size-btn:hover {
+  color: var(--q-text-1);
+}
+
+.sup-pagination__size-btn[data-active="true"] {
+  background: var(--q-bg);
+  color: var(--q-brand-text);
+  font-weight: 600;
+  border: 1px solid var(--q-line);
+}
+
+.sup-pagination__pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sup-pagination__page-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--q-r-sm);
+  background: transparent;
+  color: var(--q-text-2);
+  font-size: var(--q-fs-caption);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--sup-dur-micro) var(--sup-ease-out), color var(--sup-dur-micro) var(--sup-ease-out), border-color var(--sup-dur-micro) var(--sup-ease-out);
+}
+
+.sup-pagination__page-btn:hover {
+  background: var(--q-surface-2);
+  color: var(--q-text-1);
+}
+
+.sup-pagination__page-btn[data-active="true"] {
+  background: var(--q-brand-subtle);
+  border-color: var(--q-brand);
+  color: var(--q-brand-text);
+  font-weight: 600;
+}
+
+.sup-pagination__ellipsis {
+  padding: 0 4px;
+  color: var(--q-text-3);
+  user-select: none;
+}
+
+.sup-cal-ev-parent-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sup-view-stage,
   .sup-stagger-item,

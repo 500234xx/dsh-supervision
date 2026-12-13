@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Button, Drawer, EmptyState, StatusDot, fmtTime } from '@dsh-web/ui';
 import { displayCode } from '../../lib/helpers.js';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 
 export function AttentionPanel({
     open,
@@ -29,6 +30,11 @@ export function AttentionPanel({
         }
         return [...map.values()];
     }, [attention]);
+
+    const attPag = usePagination(groupedAttention, {
+        defaultPageSize: 10,
+        pageSizeOptions: [10, 20, 50],
+    });
 
     return (
         <Drawer
@@ -97,7 +103,8 @@ export function AttentionPanel({
                             desc="当前各承办部门周期进展填报质量良好。"
                         />
                     ) : (
-                        groupedAttention.map((grp, idx) => (
+                        <>
+                            {attPag.pageItems.map((grp, idx) => (
                             <div
                                 key={grp.task_id}
                                 className="sup-branch-card sup-stagger-item"
@@ -144,7 +151,17 @@ export function AttentionPanel({
                                     </div>
                                 ))}
                             </div>
-                        ))
+                            ))}
+                            <Pagination
+                                total={attPag.total}
+                                page={attPag.page}
+                                pageSize={attPag.pageSize}
+                                pageSizeOptions={attPag.pageSizeOptions}
+                                onPageChange={attPag.setPage}
+                                onPageSizeChange={attPag.setPageSize}
+                                testId="sup-attention-pagination"
+                            />
+                        </>
                     )}
                 </section>
             </div>

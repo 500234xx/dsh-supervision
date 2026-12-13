@@ -12,6 +12,7 @@ import {
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { buildLedgerExportQueryParams } from '../../shared/ExportLedgerMenu.jsx';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
@@ -62,7 +63,7 @@ export function LedgerView() {
     const [highlightSinceDate, setHighlightSinceDate] = useState('');
 
     const isInspector = Boolean(me?.inspector);
-    const canBatchDelete = Boolean(me?.inspector || me?.sup_admin || me?.platform_admin);
+    const canBatchDelete = isInspector;
 
     const todoTaskIds = useMemo(
         () => new Set((todos || []).map((td) => td.task_id).filter(Boolean)),
@@ -180,6 +181,16 @@ export function LedgerView() {
             return true;
         });
     }, [deptScopedTasks, statusTab, windowMode, finishFrom, finishTo, today]);
+
+    const ledgerPag = usePagination(filteredRows, {
+        defaultPageSize: 20,
+        pageSizeOptions: [20, 50, 100],
+        resetKey: `${catFilter}|${deptId}|${statusTab}|${windowMode}|${finishFrom}|${finishTo}|${kw}`,
+    });
+    const draftsPag = usePagination(pendingImports || [], {
+        defaultPageSize: 10,
+        pageSizeOptions: [10, 20, 50],
+    });
 
     const existingIdSet = useMemo(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
     const validSelectedIds = useMemo(() => {
@@ -372,8 +383,9 @@ export function LedgerView() {
                             desc="导入会议纪要或台账时点击「暂存核对」，草稿将自动归入此处供随时继续编辑与确认发布。"
                         />
                     ) : (
+                        <>
                         <div className="sup-flat-list">
-                            {(pendingImports || []).map((imp, idx) => (
+                            {draftsPag.pageItems.map((imp, idx) => (
                                 <div
                                     key={imp.id}
                                     className="sup-todo-row sup-stagger-item"
@@ -410,6 +422,16 @@ export function LedgerView() {
                                 </div>
                             ))}
                         </div>
+                        <Pagination
+                            total={draftsPag.total}
+                            page={draftsPag.page}
+                            pageSize={draftsPag.pageSize}
+                            pageSizeOptions={draftsPag.pageSizeOptions}
+                            onPageChange={draftsPag.setPage}
+                            onPageSizeChange={draftsPag.setPageSize}
+                            testId="sup-ledger-drafts-pagination"
+                        />
+                        </>
                     )}
                 </div>
             ) : (
@@ -455,7 +477,7 @@ export function LedgerView() {
                     </div>
 
                     <LedgerTable
-                        rows={filteredRows}
+                        rows={ledgerPag.pageItems}
                         loading={loading}
                         error={loadError}
                         onRetry={reload}
@@ -489,6 +511,15 @@ export function LedgerView() {
                                 </div>
                             ) : null
                         }
+                    />
+                    <Pagination
+                        total={ledgerPag.total}
+                        page={ledgerPag.page}
+                        pageSize={ledgerPag.pageSize}
+                        pageSizeOptions={ledgerPag.pageSizeOptions}
+                        onPageChange={ledgerPag.setPage}
+                        onPageSizeChange={ledgerPag.setPageSize}
+                        testId="sup-ledger-pagination"
                     />
                 </>
             )}

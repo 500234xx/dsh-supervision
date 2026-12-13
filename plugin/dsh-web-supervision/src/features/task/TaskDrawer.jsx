@@ -143,7 +143,6 @@ export function TaskDrawer({ taskId, onClose }) {
     };
 
     const isInspector = Boolean(me?.inspector);
-    const isAdmin = Boolean(me?.sup_admin || me?.platform_admin);
 
     // 严格收窄「下达要求」权限：仅任务下达领导与牵头领导，督办专责不可见且后端 403
     const canDirect = useMemo(() => {
@@ -177,7 +176,7 @@ export function TaskDrawer({ taskId, onClose }) {
 
     const canManageLinks = useMemo(() => {
         if (!me || !detail || detail.readonly_supervision) return false;
-        if (isInspector || isAdmin) return true;
+        if (isInspector) return true;
         const isLeaderRole = Boolean(me.is_leader || (me.dept_leader_of || []).length > 0);
         const memberSet = new Set([
             ...(isLeaderRole ? [] : me.member_dept_ids || []),
@@ -187,7 +186,7 @@ export function TaskDrawer({ taskId, onClose }) {
         return (detail.lines || []).some(
             (ln) => ln.kind === 'resp' && (ln.executor === me.username || memberSet.has(ln.dept_id)),
         );
-    }, [me, detail, isInspector, isAdmin]);
+    }, [me, detail, isInspector]);
 
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
 
@@ -234,7 +233,7 @@ export function TaskDrawer({ taskId, onClose }) {
                     发起考核
                 </Button>
             ) : null}
-            {(isInspector || isAdmin) ? (
+            {isInspector ? (
                 <>
                     <Button
                         size="sm"

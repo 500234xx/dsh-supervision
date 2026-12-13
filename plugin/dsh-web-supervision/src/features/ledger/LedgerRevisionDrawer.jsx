@@ -19,6 +19,7 @@ import {
 } from '@dsh-web/ui';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
 import { uName } from '../../lib/helpers.js';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 
 export function LedgerRevisionDrawer({ open, cats = [], defaultCatId = '', onClose, onApplied }) {
     const toast = useToast();
@@ -35,6 +36,10 @@ export function LedgerRevisionDrawer({ open, cats = [], defaultCatId = '', onClo
     const [revLoading, setRevLoading] = useState(false);
     const [revisions, setRevisions] = useState([]);
     const [rollbackBusyId, setRollbackBusyId] = useState(null);
+    const revPag = usePagination(revisions, {
+        defaultPageSize: 10,
+        pageSizeOptions: [10, 20, 50],
+    });
 
     const catOptions = useMemo(
         () => (cats || []).filter((c) => c.enabled !== false).map((c) => ({ value: String(c.id), label: c.name })),
@@ -373,8 +378,9 @@ export function LedgerRevisionDrawer({ open, cats = [], defaultCatId = '', onClo
                     desc="通过「导出与 Diff 回导」成功应用修订后，每次变更都会生成可无损回滚的快照记录。"
                 />
             ) : (
+                <>
                 <div className="sup-mr-snap-list" data-testid="sup-rev-history-list">
-                    {revisions.map((rev) => (
+                    {revPag.pageItems.map((rev) => (
                         <div key={rev.id} className="sup-mr-snap-card">
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
                                 <div style={{ fontWeight: 600 }}>{rev.filename || `修订批次 #${rev.id}`}</div>
@@ -407,6 +413,16 @@ export function LedgerRevisionDrawer({ open, cats = [], defaultCatId = '', onClo
                         </div>
                     ))}
                 </div>
+                <Pagination
+                    total={revPag.total}
+                    page={revPag.page}
+                    pageSize={revPag.pageSize}
+                    pageSizeOptions={revPag.pageSizeOptions}
+                    onPageChange={revPag.setPage}
+                    onPageSizeChange={revPag.setPageSize}
+                    testId="sup-rev-history-pagination"
+                />
+                </>
             )}
         </Drawer>
     );

@@ -35,7 +35,6 @@ from app.auth_org import (
     _real_names_map,
     _require_browser,
     _require_inspector,
-    _require_inspector_or_admin,
     _require_user,
     _user_member_depts,
     _users_directory,
@@ -727,22 +726,17 @@ def _task_visible(
     dept_roles_of: set[int],
     involved: set[int] | None = None,
     people: set[str] | None = None,
-    is_admin_view: bool | None = None,
     *,
     member_depts: set[int] | None = None,
     is_leader_user: bool | None = None,
 ) -> bool:
-    """可见范围唯一口径：
-    - 督办专责、督办/平台管理员见全公司全部任务；
+    """可见范围唯一口径（v2.5.3 严格管运分离）：
+    - 督办专责见全公司全部任务（督办/平台管理员不自动附带全公司任务视野）；
     - 部门负责人/部门管理员见本部门涉办任务；
     - 领导（不区分大领导/分管领导）严格仅见本人作为任务下达领导或牵头领导的任务（分管部门配置不越权开放视野）；
     - 普通经办人见本人参办及所属非领导部门任务。
     """
     if username in inspectors:
-        return True
-    if is_admin_view is True:
-        return True
-    if is_admin_view is None and (_is_sup_admin(username) or _is_admin(username)):
         return True
     depts = involved if involved is not None else ({task["dept_id"]} if task["dept_id"] else set())
     if depts & set(dept_roles_of):
@@ -1823,15 +1817,15 @@ def sup_me(request: Request):
     member_dept_ids = sorted(_user_member_depts(name))
     rnames = _real_names_map()
     real_name = rnames.get(name, name)
-    # v2.5.1：月报面向部门全员/负责人/管理员与专责/管理员；兼任部门负责人/管理员的领导可看本部门月报，纯公司领导严格隐藏（避免「公司领导」行政归口误放行）
+    # v2.5.3 严格管运分离：月报面向部门全员/部门管理层与督办专责；纯公司领导及未兼业务角色的纯管理员严格隐藏
     has_dept_mgmt = bool(dept_head_of or dept_admin_of or supervisor_depts)
+    is_any_adm = bool(is_plat or is_sup)
     can_mreport = bool(
         is_insp
-        or is_plat
-        or is_sup
         or has_dept_mgmt
-        or (not is_ldr and member_dept_ids)
+        or (not is_ldr and not is_any_adm and member_dept_ids)
     )
+    has_calendar = bool(is_insp or is_ldr or has_dept_mgmt or not is_any_adm)
     return {
         "username": name,
         "real_name": real_name,
@@ -1840,12 +1834,12 @@ def sup_me(request: Request):
         "inspector": is_insp,
         "platform_admin": is_plat,
         "sup_admin": is_sup,
-        "company_view": bool(is_insp or is_sup or is_plat),
+        "company_view": bool(is_insp),
         "company_readonly_view": _has_company_readonly_view(name),
         "is_leader": is_ldr,
         "task_leader": _has_task_leadership(name),
         "can_mreport": can_mreport,
-        "has_calendar": True,
+        "has_calendar": has_calendar,
         "dept_admin_of": dept_admin_of,
         "dept_head_of": dept_head_of,
         "dept_leader_of": dept_leader_of,
@@ -2101,9 +2095,8 @@ def sup_tasks(request: Request):
     if err:
         return err
     inspectors = _inspectors()
-    is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = _my_dept_roles(name)
-    has_comp_view = bool((name in inspectors) or is_adm)
+    has_comp_view = bool(name in inspectors)
     is_ldr_user = _has_leader_role(name)
     my_member_depts = set() if (has_comp_view or is_ldr_user) else _user_member_depts(name)
     real_names = _real_names_map()
@@ -2206,7 +2199,6 @@ def sup_tasks(request: Request):
             dept_roles_of,
             involved,
             ppl,
-            is_admin_view=is_adm,
             member_depts=my_member_depts,
             is_leader_user=is_ldr_user,
         )
@@ -2387,7 +2379,6 @@ def sup_task_detail(task_id: int, request: Request):
     member_depts = _user_member_depts(name)
     inspectors_set = _inspectors()
     is_insp = name in inspectors_set
-    is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     real_names = _real_names_map()
 
     with engine.connect() as conn:
@@ -2404,7 +2395,6 @@ def sup_task_detail(task_id: int, request: Request):
             dept_roles_me,
             {l["dept_id"] for l in lines},
             _task_people(r, lines),
-            is_admin_view=is_adm,
         )
         readonly_detail = False
         if not normally_visible:
@@ -2746,7 +2736,6 @@ def sup_task_detail(task_id: int, request: Request):
             name in (l.get("dept_head"), l.get("dept_admin"))
             or l["dept_id"] in dept_roles_me
             or is_insp
-            or is_adm
         )
         if readonly_detail:
             can_assign = False
@@ -4217,7 +4206,7 @@ async def sup_branch_coop_note(task_id: int, dept_id: int, request: Request):
     ack_if_pending = bool(body.get("ack_if_pending", True))
 
     dept_roles_me = _my_dept_roles(actor)
-    is_global = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    is_global = bool(_is_inspector(actor))
     now_iso = _now_iso()
     with engine.begin() as conn:
         td_cols_cn = _ensure_v32_ledger_cols(conn)
@@ -4339,7 +4328,7 @@ async def sup_dept_batch_reassign(dept_id: int, request: Request):
                 wanted_tids.add(tid_int)
 
     dept_roles_me = _my_dept_roles(actor)
-    is_global = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    is_global = bool(_is_inspector(actor))
     if not (is_global or dept_id in dept_roles_me):
         return JSONResponse(
             {"error": "仅本部门负责人、部门管理员、督办专责或督办管理员可执行批量移交"},
@@ -4698,7 +4687,6 @@ def _sync_plan_similar_links(
     *,
     inspectors_set: set[str],
     dept_roles_actor: dict,
-    is_adm_actor: bool = False,
     is_ldr_actor: bool = False,
     actor_mem_depts: set[int] | None = None,
     replace_existing: bool = False,
@@ -4731,7 +4719,6 @@ def _sync_plan_similar_links(
                 dept_roles_actor,
                 {ol["dept_id"] for ol in o_lines},
                 _task_people(other_t, o_lines),
-                is_admin_view=is_adm_actor,
                 member_depts=eff_mem_depts,
                 is_leader_user=is_ldr_actor,
             ):
@@ -4822,11 +4809,10 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
     need_link_sync = bool(has_similar_key or (isinstance(similar_codes, list) and similar_codes))
     inspectors_set = _inspectors() if need_link_sync else ({actor} if is_insp else set())
     dept_roles_actor = set() if (is_insp and not need_link_sync) else set(_my_dept_roles(actor))
-    is_adm_actor = bool(_is_sup_admin(actor) or _is_admin(actor)) if need_link_sync else False
     is_ldr_actor = _has_leader_role(actor) if need_link_sync else False
     actor_mem_depts = (
         set()
-        if (not need_link_sync or is_insp or is_adm_actor or is_ldr_actor)
+        if (not need_link_sync or is_insp or is_ldr_actor)
         else _user_member_depts(actor)
     )
     with engine.begin() as conn:
@@ -4908,7 +4894,6 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
                     similar_codes,
                     inspectors_set=inspectors_set,
                     dept_roles_actor=dept_roles_actor,
-                    is_adm_actor=is_adm_actor,
                     is_ldr_actor=is_ldr_actor,
                     actor_mem_depts=actor_mem_depts,
                     replace_existing=True,
@@ -4984,7 +4969,6 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
             similar_codes,
             inspectors_set=inspectors_set,
             dept_roles_actor=dept_roles_actor,
-            is_adm_actor=is_adm_actor,
             is_ldr_actor=is_ldr_actor,
             actor_mem_depts=actor_mem_depts,
             replace_existing=has_similar_key,
@@ -5055,7 +5039,7 @@ async def sup_branch_milestones_ai(task_id: int, dept_id: int, request: Request)
 
     dept_roles_me = _my_dept_roles(actor)
     member_depts = _user_member_depts(actor)
-    is_global = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    is_global = bool(_is_inspector(actor))
     with engine.connect() as conn:
         task = conn.execute(
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": task_id}
@@ -5138,7 +5122,7 @@ async def sup_branch_milestones_ai(task_id: int, dept_id: int, request: Request)
 
 
 def _has_global_task_view(username: str) -> bool:
-    return bool(username in _inspectors() or _is_sup_admin(username) or _is_admin(username))
+    return bool(username in _inspectors())
 
 
 def _allowed_link_depts(username: str) -> set[int]:
@@ -5363,8 +5347,7 @@ async def sup_link_create(task_id: int, request: Request):
 
     inspectors_set = _inspectors()
     dept_roles_actor = set(_my_dept_roles(actor))
-    is_adm_actor = bool(_is_sup_admin(actor) or _is_admin(actor))
-    is_priv_actor = bool((actor in inspectors_set) or is_adm_actor)
+    is_priv_actor = bool(actor in inspectors_set)
     is_ldr_actor = _has_leader_role(actor)
     actor_mem_depts = set() if (is_priv_actor or is_ldr_actor) else set(_user_member_depts(actor))
     manage_depts = _link_manage_depts(actor, is_priv_actor)
@@ -5403,7 +5386,6 @@ async def sup_link_create(task_id: int, request: Request):
             dept_roles_actor,
             {ol["dept_id"] for ol in other_lines},
             _task_people(other_row, other_lines),
-            is_admin_view=is_adm_actor,
             member_depts=actor_mem_depts,
             is_leader_user=is_ldr_actor,
         ):
@@ -5445,7 +5427,7 @@ async def sup_link_delete(task_id: int, other_ref: str, request: Request):
     actor, err = _require_browser(request)
     if err:
         return err
-    is_priv_actor = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+    is_priv_actor = bool(_is_inspector(actor))
     manage_depts = _link_manage_depts(actor, is_priv_actor)
     with engine.begin() as conn:
         task = conn.execute(
@@ -5843,7 +5825,7 @@ def _sync_task_branches_on_edit(
 
 async def sup_update_task(task_id: int, request: Request):
     """督办专责免审批直接手动修改任意非编号字段及全流程节点人员（同步刷新当前节点负责人）。"""
-    actor, err = _require_inspector_or_admin(request)
+    actor, err = _require_inspector(request)
     if err:
         return err
     body = await request.json()
@@ -6227,8 +6209,8 @@ def _delete_task_cascade(conn, task_id: int, existing_tbls: set[str] | None = No
 
 
 async def sup_delete_task(task_id: int, request: Request):
-    """督办专责或督办管理员删除误建或历史测试任务。"""
-    _, err = _require_inspector_or_admin(request)
+    """督办专责删除误建或历史测试任务。"""
+    _, err = _require_inspector(request)
     if err:
         return err
     with engine.begin() as conn:
@@ -6238,8 +6220,8 @@ async def sup_delete_task(task_id: int, request: Request):
 
 
 async def sup_batch_delete_tasks(request: Request):
-    """督办专责或督办管理员批量删除已入库或历史归档任务。"""
-    _, err = _require_inspector_or_admin(request)
+    """督办专责批量删除已入库或历史归档任务。"""
+    _, err = _require_inspector(request)
     if err:
         return err
     try:
@@ -8941,7 +8923,7 @@ async def sup_import_create(request: Request):
 
 
 def _get_import(conn, import_id: int, actor: str):
-    if _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor):
+    if _is_inspector(actor):
         return conn.execute(
             text("SELECT * FROM sup_imports WHERE id = :i"),
             {"i": import_id},
@@ -8953,7 +8935,7 @@ def _get_import(conn, import_id: int, actor: str):
 
 
 def sup_import_list(request: Request):
-    actor, err = _require_inspector_or_admin(request)
+    actor, err = _require_inspector(request)
     if err:
         return err
     with engine.connect() as conn:

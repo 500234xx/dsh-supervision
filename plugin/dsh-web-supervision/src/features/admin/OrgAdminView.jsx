@@ -26,6 +26,7 @@ import {
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildRootDownloadUrl, resolveSupBase, rootApi } from '../../app/api.js';
 import { buildPersonOptions } from '../../lib/helpers.js';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 
 const _orgAdminCache = {
     orgData: null,
@@ -149,6 +150,21 @@ export function OrgAdminView() {
             return true;
         });
     }, [membersList, memberFilter, memberKw]);
+
+    const membersPag = usePagination(filteredMembers, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+        resetKey: `${memberFilter}|${memberKw}`,
+    });
+    const deptsList = orgData?.departments || [];
+    const deptsPag = usePagination(deptsList, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+    });
+    const aliasesPag = usePagination(aliasRows || [], {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+    });
 
     const handleDownloadTemplate = async () => {
         await resolveSupBase();
@@ -363,6 +379,7 @@ export function OrgAdminView() {
     const handleAddAliasRow = () => {
         const used = new Set((aliasRows || []).map((r) => r.dept_name).filter(Boolean));
         const unused = enabledDeptOptions.find((o) => !used.has(o.value))?.value || '';
+        const nextCount = (aliasRows || []).length + 1;
         setAliasRows((prev) =>
             stampAliasRows([
                 ...(prev || []),
@@ -375,6 +392,7 @@ export function OrgAdminView() {
                 },
             ]),
         );
+        aliasesPag.setPage(Math.max(1, Math.ceil(nextCount / aliasesPag.pageSize)));
     };
 
     const handleSaveDeptAliases = async () => {
@@ -786,19 +804,28 @@ export function OrgAdminView() {
 
                 <DataTable
                     columns={memberColumns}
-                    rows={filteredMembers}
+                    rows={membersPag.pageItems}
                     rowKey="username"
                     emptyTitle="暂无匹配的成员记录"
                     emptyDesc="人员增删与准入请在平台底座运营管控台（/ops）维护；本表支持在线编辑成员归口与角色或导入 4 列 Excel 模板。"
                     ariaLabel="督办成员与部门中心配置表"
                     testId="sup-admin-members-table"
                 />
+                <Pagination
+                    total={membersPag.total}
+                    page={membersPag.page}
+                    pageSize={membersPag.pageSize}
+                    pageSizeOptions={membersPag.pageSizeOptions}
+                    onPageChange={membersPag.setPage}
+                    onPageSizeChange={membersPag.setPageSize}
+                    testId="sup-admin-members-pagination"
+                />
             </section>
 
             <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <div className="sup-title-with-help">
                     <div className="sup-panel__title">全局督办角色配置</div>
-                    <HelpTip text="设置督办专责（全公司台账立项/维护/巡检）及督办场景管理员；任务下达领导与牵头领导均在立项与导入时直接按需选用，所有领导平等仅查看本人下达或牵头的任务。" />
+                    <HelpTip text="实行严格管运分离：督办专责拥有全景台账、建单/导入、全公司任务视野与月报全局管理权限；督办场景管理员与平台管理员仅负责「系统管理」配置，不自动附带全景台账或全公司任务数据视野（若管理员兼任督办业务，同时指定为督办专责即可）。" />
                 </div>
                 <div className="sup-kv-grid">
                     <Field label="督办专责（可多人）">
@@ -891,12 +918,21 @@ export function OrgAdminView() {
 
                 <DataTable
                     columns={deptColumns}
-                    rows={orgData.departments || []}
+                    rows={deptsPag.pageItems}
                     rowKey="id"
                     emptyTitle="尚未配置业务归口部门"
                     emptyDesc="在上方「督办成员与业务归口配置」中填写人员归口、批量导入 Excel 或点击「手工新增归口部门」即可创建。"
                     ariaLabel="业务归口部门角色矩阵"
                     testId="sup-admin-dept-table"
+                />
+                <Pagination
+                    total={deptsPag.total}
+                    page={deptsPag.page}
+                    pageSize={deptsPag.pageSize}
+                    pageSizeOptions={deptsPag.pageSizeOptions}
+                    onPageChange={deptsPag.setPage}
+                    onPageSizeChange={deptsPag.setPageSize}
+                    testId="sup-admin-dept-pagination"
                 />
             </section>
 
@@ -938,7 +974,7 @@ export function OrgAdminView() {
                 </div>
                 <DataTable
                     columns={aliasColumns}
-                    rows={aliasRows || []}
+                    rows={aliasesPag.pageItems}
                     rowKey="_key"
                     compact
                     emptyTitle="暂未配置自定义部门简称映射"
@@ -955,6 +991,15 @@ export function OrgAdminView() {
                     }
                     ariaLabel="部门简称与报表短名映射表"
                     testId="sup-admin-dept-aliases-table"
+                />
+                <Pagination
+                    total={aliasesPag.total}
+                    page={aliasesPag.page}
+                    pageSize={aliasesPag.pageSize}
+                    pageSizeOptions={aliasesPag.pageSizeOptions}
+                    onPageChange={aliasesPag.setPage}
+                    onPageSizeChange={aliasesPag.setPageSize}
+                    testId="sup-admin-aliases-pagination"
                 />
             </section>
 

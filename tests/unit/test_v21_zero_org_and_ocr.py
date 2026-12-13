@@ -427,8 +427,8 @@ def test_ofd_and_scanned_pdf_open_gateway_ocr_and_503_fail_loud(monkeypatch):
     with (
         patch.object(auth_org, "engine", eng),
         patch.object(tasks_flow, "engine", eng),
-        patch.object(auth_org, "_is_admin", return_value=True),
-        patch.object(auth_org, "_identify", return_value=("adm_root", "browser")),
+        patch.object(auth_org, "_is_inspector", return_value=True),
+        patch.object(auth_org, "_identify", return_value=("insp_root", "browser")),
     ):
         resp_503 = asyncio.run(
             tasks_flow.sup_import_create(
@@ -453,8 +453,8 @@ def test_cross_scenario_create_from_minutes_contract():
         patch.object(auth_org, "engine", eng),
         patch.object(tasks_flow, "engine", eng),
         patch.object(ai_assist, "engine", eng),
-        patch.object(auth_org, "_is_admin", return_value=True),
-        patch.object(auth_org, "_identify", return_value=("adm_root", "browser")),
+        patch.object(auth_org, "_is_inspector", return_value=True),
+        patch.object(auth_org, "_identify", return_value=("insp_root", "browser")),
     ):
         resp = asyncio.run(
             tasks_flow.sup_import_create(

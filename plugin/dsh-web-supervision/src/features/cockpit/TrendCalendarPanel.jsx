@@ -331,7 +331,9 @@ export function CalendarPanel({
                                                 </Tag>
                                             </span>
                                             {ev.type !== 'due' && ev.title ? (
-                                                <span className="sup-meta-seg">{ev.title}</span>
+                                                <span className="sup-meta-seg sup-cal-ev-parent-clamp" title={ev.title}>
+                                                    {ev.title}
+                                                </span>
                                             ) : null}
                                             <span className="sup-meta-seg">
                                                 <StatusDot

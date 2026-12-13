@@ -28,6 +28,7 @@ import {
     todayIsoCn,
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 import { buildLedgerExportQueryParams, ExportLedgerMenu } from '../../shared/ExportLedgerMenu.jsx';
 import { TodoGroup } from '../todo/TodoGroup.jsx';
 
@@ -327,7 +328,21 @@ export function DeptHomeView() {
         return next;
     }, [deptTaskIdSet, selectedIds]);
 
-    const filteredRowIds = useMemo(() => filteredTaskRows.map((r) => r.id), [filteredTaskRows]);
+    const deptTasksPag = usePagination(filteredTaskRows, {
+        defaultPageSize: 20,
+        pageSizeOptions: [20, 50, 100],
+        resetKey: `${effectiveTab}|${selectedDeptId}|${stageFilter}|${kindFilter}|${windowMode}|${finishFrom}|${finishTo}|${execFilter}|${kw}`,
+    });
+    const deptCyclePag = usePagination(filteredWeeklyRows, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+        resetKey: `${selectedDeptId}|${cycleSubFilter}|${kw}`,
+    });
+
+    const filteredRowIds = useMemo(
+        () => deptTasksPag.pageItems.map((r) => r.id),
+        [deptTasksPag.pageItems],
+    );
     const allFilteredSelected = Boolean(
         filteredRowIds.length > 0 && filteredRowIds.every((id) => validSelectedIds.has(id)),
     );
@@ -824,8 +839,9 @@ export function DeptHomeView() {
                         desc="按周任务每周计入，按月/按季任务在月末/季末自动计入，执行人主动填报时同步计入本周应办。"
                     />
                 ) : (
+                    <>
                     <div className="sup-todo-list" data-testid="sup-dept-cycle-list">
-                        {filteredWeeklyRows.map((wt, idx) => {
+                        {deptCyclePag.pageItems.map((wt, idx) => {
                             const isDone = Boolean(wt.scoped_done);
                             const orders = wt.scoped_orders || [];
                             const doneCnt = orders.filter((o) => o.done).length;
@@ -890,11 +906,22 @@ export function DeptHomeView() {
                             );
                         })}
                     </div>
+                    <Pagination
+                        total={deptCyclePag.total}
+                        page={deptCyclePag.page}
+                        pageSize={deptCyclePag.pageSize}
+                        pageSizeOptions={deptCyclePag.pageSizeOptions}
+                        onPageChange={deptCyclePag.setPage}
+                        onPageSizeChange={deptCyclePag.setPageSize}
+                        testId="sup-dept-cycle-pagination"
+                    />
+                    </>
                 )
             ) : (
+                <>
                 <DataTable
                     columns={columns}
-                    rows={filteredTaskRows}
+                    rows={deptTasksPag.pageItems}
                     rowKey="id"
                     onRowClick={(row) => openTask(row.id)}
                     emptyTitle="当前分类下暂无本部门事项"
@@ -902,6 +929,16 @@ export function DeptHomeView() {
                     ariaLabel="部门督办事项列表"
                     testId="sup-dept-table"
                 />
+                <Pagination
+                    total={deptTasksPag.total}
+                    page={deptTasksPag.page}
+                    pageSize={deptTasksPag.pageSize}
+                    pageSizeOptions={deptTasksPag.pageSizeOptions}
+                    onPageChange={deptTasksPag.setPage}
+                    onPageSizeChange={deptTasksPag.setPageSize}
+                    testId="sup-dept-table-pagination"
+                />
+                </>
             )}
         </div>
     );

@@ -506,13 +506,15 @@ def test_cross_dept_lead_endorsement_delay_escalation_and_leader_report_flow():
             )
         tid = created["id"]
 
-        # 1.2 两支线提交完成标准：主办支线汤卫中后置合并至全单汇总把关，配合支线经王吉哲 -> 谢禄江审核
+        # 1.2 两支线提交完成标准（使用相对未来 21 天时限避免落入最后一周触发末期升级）
+        future_dl1 = (tasks_flow.today_cn() + tasks_flow.datetime.timedelta(days=21)).isoformat()
+        future_dl2 = (tasks_flow.today_cn() + tasks_flow.datetime.timedelta(days=19)).isoformat()
         with patch.object(tasks_flow, "_require_browser", return_value=("caowenzhong", None)):
             asyncio.run(
                 tasks_flow.sup_branch_plan(
                     tid,
                     10,
-                    _FakeReq(json_body={"standard": "完成血缘映射规则", "deadline": "2026-12-20", "freq": "weekly"}),
+                    _FakeReq(json_body={"standard": "完成血缘映射规则", "deadline": future_dl1, "freq": "weekly"}),
                 )
             )
         with patch.object(tasks_flow, "_require_browser", return_value=("chenlu", None)):
@@ -520,7 +522,7 @@ def test_cross_dept_lead_endorsement_delay_escalation_and_leader_report_flow():
                 tasks_flow.sup_branch_plan(
                     tid,
                     20,
-                    _FakeReq(json_body={"standard": "完成接口联调联试", "deadline": "2026-12-18", "freq": "weekly"}),
+                    _FakeReq(json_body={"standard": "完成接口联调联试", "deadline": future_dl2, "freq": "weekly"}),
                 )
             )
 
@@ -720,12 +722,15 @@ def test_cockpit_leader_strict_isolation_and_configurable_policy():
         # 无牵头领导(lead_leaders=[])的任务在「按牵头领导」排行自动归集到下达领导 xielujiang 名下
         assert "xielujiang" in {l["username"] for l in ds_xlj["leaders"]}
 
-        # 督办管理员 dengjunlin / 督办专责 yikedeng 查看全公司
-        for role_u in ("dengjunlin", "yikedeng"):
-            with patch.object(cockpit, "_require_user", return_value=(role_u, None)):
-                ds_all = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
-            assert {t1["id"], t2["id"], t3["id"]} <= {t["id"] for t in ds_all["tasks"]}
-            assert ds_all["scope_type"] == "company"
+        # v2.5.3 严格管运分离：仅督办专责 yikedeng 查看全公司，纯督办管理员 dengjunlin 不自动附带全公司任务视野
+        with patch.object(cockpit, "_require_user", return_value=("yikedeng", None)):
+            ds_all = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+        assert {t1["id"], t2["id"], t3["id"]} <= {t["id"] for t in ds_all["tasks"]}
+        assert ds_all["scope_type"] == "company"
+        with patch.object(cockpit, "_require_user", return_value=("dengjunlin", None)):
+            ds_adm_only = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+        assert ds_adm_only["scope_type"] != "company"
+        assert ds_adm_only["tasks"] == []
 
         # 2) 跨中心多主办支线隔离：t4 含主办(10->汤卫中, 20->谢禄江)，汤卫中在驾驶舱仅计入支线10，绝不把谢禄江的支线20透出或计入统计
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):

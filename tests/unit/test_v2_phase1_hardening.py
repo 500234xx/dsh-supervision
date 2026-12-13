@@ -451,9 +451,7 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(tasks_flow, "engine", eng), \
          patch.object(tasks_flow, "_is_admin", return_value=False), \
          patch.object(cockpit, "_require_user", return_value=("heyingchun", None)), \
-         patch.object(cockpit, "_inspectors", return_value={"heyingchun"}), \
-         patch.object(cockpit, "_is_admin", return_value=False), \
-         patch.object(cockpit, "_is_sup_admin", return_value=False):
+         patch.object(cockpit, "_inspectors", return_value={"heyingchun"}):
         ck_data = cockpit.sup_cockpit_dataset(_FakeReq())
 
     assert len(ck_data["tasks"]) >= 1
@@ -470,8 +468,6 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(mreports, "_require_browser", return_value=("lidehui", None)), \
          patch.object(mreports, "_identify", return_value=("lidehui", "browser")), \
          patch.object(mreports, "_is_inspector", return_value=True), \
-         patch.object(mreports, "_is_sup_admin", return_value=False), \
-         patch.object(mreports, "_is_admin", return_value=False), \
          patch.object(mreports, "_user_member_depts", return_value={10}):
         listed = mreports.sup_mreports_list(_FakeReq(query_params={"month": cur_month}))
         mr10 = next(x for x in listed["items"] if x["dept_id"] == 10)

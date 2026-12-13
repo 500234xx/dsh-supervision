@@ -741,7 +741,7 @@ def test_batch_a_weak_coop_change_withdraw_and_weekly_tasks():
             assert reopened == 1
 
         # 3) 专责直接编辑主责支线完成标准/频率也撤回在途并重开周期
-        with patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)):
+        with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             upd = asyncio.run(
                 tasks_flow.sup_update_task(
                     task_id,

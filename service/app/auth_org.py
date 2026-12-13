@@ -2419,20 +2419,27 @@ def can_user_view_qc(
 
 
 def _require_inspector(request: Request):
-    """建单/导入/催报等督办管理业务动作：browser 会话 +（督办专责 或 督办管理员 或 平台管理员）。"""
+    """建单/导入/维护/删单/催报/14列修订/月报全局管理等督办专责业务动作：严格仅限督办专责（管运分离）。"""
     name, err = _require_browser(request)
     if err:
         return None, err
-    if not (_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)):
+    if not _is_inspector(name):
         return None, JSONResponse(
-            {"error": "仅督办专责或督办管理员可执行该操作", "code": "INSPECTOR_REQUIRED"}, 403
+            {"error": "仅督办专责可执行该操作", "code": "INSPECTOR_REQUIRED"}, 403
         )
     return name, None
 
 
 def _require_inspector_or_admin(request: Request):
-    """类别配置/月报模板维护：督办专责、督办场景管理员或平台管理员均可维护。"""
-    return _require_inspector(request)
+    """系统管理 · 业务配置（类别配置/标准分类词库/月报模板维护）：督办专责、督办场景管理员或平台管理员均可维护。"""
+    name, err = _require_browser(request)
+    if err:
+        return None, err
+    if not (_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)):
+        return None, JSONResponse(
+            {"error": "仅督办专责或系统管理员可执行该配置操作", "code": "INSPECTOR_REQUIRED"}, 403
+        )
+    return name, None
 
 
 def _read_setting_json_dict(conn, key: str) -> dict[str, str]:

@@ -69,7 +69,8 @@ function computeRoleProfile(me) {
         homeTitle = '部门督办工作台';
     }
 
-    // v2.5.2：可组合多角色导航（双角色兼任分管领导+部门负责人可自由双切，纯部门管理层不冗余暴露驾驶舱）
+    // v2.5.3 严格管运分离：全景台账/建单导入/全公司视野严格仅归督办专责（inspector）；
+    // 平台管理员与督办管理员仅负责「系统管理」，不自动附带全景台账或全公司任务视野
     const rawPatrol = [];
     const pushView = (val) => {
         if (!rawPatrol.some((x) => x.value === val)) {
@@ -78,7 +79,7 @@ function computeRoleProfile(me) {
         }
     };
     pushView(homeView);
-    if (isInspector || isAnyAdmin) {
+    if (isInspector) {
         pushView('ledger');
         pushView('cockpit');
     }
@@ -94,9 +95,7 @@ function computeRoleProfile(me) {
     }
     const patrolViews = rawPatrol.length > 1 ? rawPatrol : [];
 
-    const hasCompanyView = Boolean(
-        me.company_view || isInspector || isAnyAdmin,
-    );
+    const hasCompanyView = Boolean(me.company_view || isInspector);
 
     let defaultHelpCard = 'executor';
     if (isInspector || pureAdmin) {
@@ -115,7 +114,7 @@ function computeRoleProfile(me) {
     );
     const hasMemberDept = Boolean((me.member_dept_ids || []).length > 0);
     const fallbackCanMReport = Boolean(
-        isInspector || isAnyAdmin || isDeptManager || (hasMemberDept && !isLeader),
+        isInspector || isDeptManager || (hasMemberDept && !isLeader && !isAnyAdmin),
     );
     const canMReport =
         typeof me.can_mreport === 'boolean' ? Boolean(me.can_mreport) : fallbackCanMReport;
@@ -134,13 +133,13 @@ function computeRoleProfile(me) {
         homeView,
         homeTitle,
         patrolViews,
-        canCreateImport: Boolean(isInspector || isAnyAdmin),
+        canCreateImport: Boolean(isInspector),
         canMReport,
         canConfig,
         canManageOrg,
         canSystemAdmin,
         hasCockpit,
-        canQa: Boolean(isLeader || isInspector || isDeptManager || isAnyAdmin || canCompanyReadonlyView),
+        canQa: Boolean(isLeader || isInspector || isDeptManager || canCompanyReadonlyView),
         canHelp: true,
         defaultHelpCard,
     };

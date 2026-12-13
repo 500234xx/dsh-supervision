@@ -5,6 +5,7 @@ import { buildSupDownloadUrl } from '../../app/api.js';
 import { MREPORT_STATUS_META } from '../../lib/status.js';
 import { uName } from '../../lib/helpers.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 import { canUserEditMReport } from './MReportEditor.jsx';
 
 export function MReportList({
@@ -168,17 +169,34 @@ export function MReportList({
         [companyReadonly, me, myDeptSet, onOpenEditor, periodClosed, periodKey],
     );
 
+    const mreportPag = usePagination(items, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+        resetKey: periodKey,
+    });
+
     return (
-        <DataTable
-            columns={columns}
-            rows={items}
-            rowKey="id"
-            loading={Boolean(loading)}
-            onRowClick={(row) => onOpenEditor(row.id)}
-            emptyTitle="本期暂无部门月报"
-            emptyDesc="请切换月份或由督办专责点击右上角「导入本月模板发起」初始化当月月报。"
-            ariaLabel="部门月报列表"
-            testId="sup-mreport-table"
-        />
+        <>
+            <DataTable
+                columns={columns}
+                rows={mreportPag.pageItems}
+                rowKey="id"
+                loading={Boolean(loading)}
+                onRowClick={(row) => onOpenEditor(row.id)}
+                emptyTitle="本期暂无部门月报"
+                emptyDesc="请切换月份或由督办专责点击右上角「导入本月模板发起」初始化当月月报。"
+                ariaLabel="部门月报列表"
+                testId="sup-mreport-table"
+            />
+            <Pagination
+                total={mreportPag.total}
+                page={mreportPag.page}
+                pageSize={mreportPag.pageSize}
+                pageSizeOptions={mreportPag.pageSizeOptions}
+                onPageChange={mreportPag.setPage}
+                onPageSizeChange={mreportPag.setPageSize}
+                testId="sup-mreport-pagination"
+            />
+        </>
     );
 }

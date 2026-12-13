@@ -32,8 +32,6 @@ from app.auth_org import (
     _has_company_readonly_view,
     _has_leader_role,
     _inspectors,
-    _is_admin,
-    _is_sup_admin,
     _my_dept_roles,
     _my_supervisor_depts,
     _org_map,
@@ -1596,10 +1594,9 @@ def sup_calendar(request: Request):
     prev_month = _prev_month_key(month_key)
 
     inspectors = _inspectors()
-    is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = set(_my_dept_roles(name))
     mgmt_depts = dept_roles_of | set(_my_supervisor_depts(name))
-    has_comp_view = bool((name in inspectors) or is_adm)
+    has_comp_view = bool(name in inspectors)
     is_ldr_user = _has_leader_role(name)
     raw_member_depts = set(_user_member_depts(name))
     req_scope = (request.query_params.get("scope") or "").strip().lower()

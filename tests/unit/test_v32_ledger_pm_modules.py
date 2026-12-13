@@ -827,7 +827,7 @@ def test_p13_lossless_draft_and_attachment_preservation_on_edit_and_change():
             old_rid = sub0["report_id"]
 
         # 督办专责直改该支线时限 -> 旧 flow 单作废，自动生成新 open 单并无损恢复文字、百分比、完成时间与附件
-        with patch.object(tasks_flow, "_require_inspector_or_admin", return_value=("yikedeng", None)):
+        with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             upd = asyncio.run(
                 tasks_flow.sup_update_task(
                     tid,

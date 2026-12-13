@@ -168,7 +168,9 @@ function ShellInner({ t }) {
         return it;
     });
     const showTopbarCalendar = Boolean(
-        !subView && (!roleProfile.hasCockpit || effectiveView === 'dept' || effectiveView === 'todo'),
+        !subView &&
+            effectiveView !== 'admin' &&
+            (!roleProfile.hasCockpit || effectiveView === 'dept' || effectiveView === 'todo'),
     );
 
     return (

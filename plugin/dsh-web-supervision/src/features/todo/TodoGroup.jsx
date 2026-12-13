@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Button, CountBadge, StatusDot, Tag } from '@dsh-web/ui';
 import { ROLE_LABELS } from '../../lib/status.js';
 import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 
 function describeTodoMeta(item) {
     const parts = [];
@@ -91,6 +92,11 @@ export function TodoGroup({
         return out;
     }, [items, onBatchHandle]);
 
+    const groupPag = usePagination(items || [], {
+        defaultPageSize: 10,
+        pageSizeOptions: [10, 20, 50],
+    });
+
     if (!items || items.length === 0) return null;
 
     return (
@@ -113,7 +119,7 @@ export function TodoGroup({
                 ) : null}
             </div>
             <div className="sup-todo-list">
-                {items.map((item, idx) => {
+                {groupPag.pageItems.map((item, idx) => {
                     const meta = describeTodoMeta(item);
                     const key = `${item.kind}-${item.mreport_id || item.notice_id || item.task_id || 'td'}-${item.step_id || item.report_id || item.directive_id || item.dept_id || idx}`;
                     const mainTitle = item.title;
@@ -210,6 +216,15 @@ export function TodoGroup({
                     );
                 })}
             </div>
+            <Pagination
+                total={groupPag.total}
+                page={groupPag.page}
+                pageSize={groupPag.pageSize}
+                pageSizeOptions={groupPag.pageSizeOptions}
+                onPageChange={groupPag.setPage}
+                onPageSizeChange={groupPag.setPageSize}
+                testId={`sup-todo-group-pagination-${title}`}
+            />
         </section>
     );
 }

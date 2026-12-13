@@ -41,7 +41,7 @@ export function MReportView() {
 
     const listSeq = useRef(0);
     const isInspector = Boolean(me?.inspector);
-    const canManagePeriod = Boolean(isInspector || me?.sup_admin || me?.platform_admin);
+    const canManagePeriod = isInspector;
     const isCompanyReadonly = Boolean(
         companyViewMode === 'company' && me?.company_readonly_view && !canManagePeriod,
     );

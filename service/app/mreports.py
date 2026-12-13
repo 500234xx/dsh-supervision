@@ -16,9 +16,7 @@ from sqlalchemy import text
 
 from app.auth_org import (
     _identify,
-    _is_admin,
     _is_inspector,
-    _is_sup_admin,
     _my_dept_roles,
     _my_supervisor_depts,
     _real_names_map,
@@ -954,13 +952,13 @@ def ensure_period_mreports(
 
 def _user_mreport_depts(name: str) -> set[int]:
     """计算单人可见/可编月报的归属部门集合：
-    - 兼任部门负责人/管理员的领导仅看其担任负责人/管理员的部门（避免纯公司领导因「公司领导」行政归口误显月报）；
-    - 非领导身份的部门管理层与部门全员正常看其全部归属与所辖部门。
+    - 兼任部门负责人/管理员的领导或管理员仅看其担任负责人/管理员的部门（避免纯公司领导或纯系统管理员因行政归口误显月报）；
+    - 普通部门管理层与部门全员正常看其全部归属与所辖部门。
     """
-    from app.auth_org import _has_leader_role
+    from app.auth_org import _has_leader_role, _is_admin, _is_sup_admin
 
     mgmt_depts = _my_dept_roles(name) | _my_supervisor_depts(name)
-    if _has_leader_role(name):
+    if _has_leader_role(name) or _is_admin(name) or _is_sup_admin(name):
         return mgmt_depts
     return mgmt_depts | _user_member_depts(name)
 
@@ -969,7 +967,7 @@ def _mr_editable(request: Request, mr) -> str | None:
     name, _ = _identify(request)
     if not name:
         return None
-    if _is_inspector(name) or _is_sup_admin(name) or _is_admin(name):
+    if _is_inspector(name):
         return name
     if mr["dept_id"] in _user_mreport_depts(name):
         return name
@@ -1355,8 +1353,8 @@ async def sup_mreport_template_delete(template_id: int, request: Request):
 
 
 def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
-    """v2.5.1：月报面向部门全员/部门管理层与督办专责/管理员；兼任部门负责人的领导可看本部门月报，纯公司领导严格隐藏。"""
-    see_all = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
+    """v2.5.3 管运分离：月报全局视野仅限督办专责；各部门全员/管理层（含兼任部门负责人的领导）可见本部门月报，纯公司领导与纯管理员严格隐藏。"""
+    see_all = _is_inspector(name)
     if see_all:
         return True, set()
     return False, _user_mreport_depts(name)
@@ -1426,7 +1424,7 @@ def _is_dept_manager_or_inspector(
     insp_flag = (
         is_insp_or_sup
         if is_insp_or_sup is not None
-        else (_is_inspector(username) or _is_sup_admin(username) or _is_admin(username))
+        else _is_inspector(username)
     )
     if insp_flag:
         return True
@@ -1449,7 +1447,7 @@ def _can_edit_mreport_status(
         insp_flag = (
             is_insp_or_sup
             if is_insp_or_sup is not None
-            else (_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
+            else _is_inspector(actor)
         )
         is_head, _ = _get_dept_role_flags(conn, int(mr["dept_id"]), actor)
         if not (is_head or insp_flag):
@@ -1570,7 +1568,7 @@ def sup_mreports_list(request: Request):
         | _user_member_depts(name)
         | _my_supervisor_depts(name)
     )
-    is_insp_or_sup = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
+    is_insp_or_sup = _is_inspector(name)
 
     with engine.begin() as conn:
         from app.ledger_sync import ensure_v25_schema
@@ -1803,7 +1801,7 @@ def sup_mreport_detail(report_id: int, request: Request):
         iss_st = str(mr.get("stats_to") or "")
         req_signoff = _get_require_head_signoff(conn)
         is_head, is_dept_adm = _get_dept_role_flags(conn, int(mr["dept_id"]), name)
-        is_insp_or_sup = _is_inspector(name) or _is_sup_admin(name) or _is_admin(name)
+        is_insp_or_sup = _is_inspector(name)
         is_period_closed = bool(mr.get("closed") or False)
         can_edit_detail = bool(
             not is_period_closed
@@ -2531,7 +2529,7 @@ async def sup_mreport_submit(report_id: int, request: Request):
         if not mr:
             return JSONResponse({"error": "报告不存在"}, status_code=404)
 
-        is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+        is_insp_or_sup = _is_inspector(actor)
         if action == "reject":
             if not is_insp_or_sup:
                 return JSONResponse({"error": "仅督办专责或督办管理员可退回报告"}, status_code=403)
@@ -2860,9 +2858,9 @@ def _require_inspector_read(request: Request):
     name, err = _require_user(request)
     if err:
         return None, err
-    if not (_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)):
+    if not _is_inspector(name):
         return None, JSONResponse(
-            {"error": "仅督办专责或督办管理员可查看与导出跨部门合并数据", "code": "INSPECTOR_REQUIRED"},
+            {"error": "仅督办专责可查看与导出跨部门合并数据", "code": "INSPECTOR_REQUIRED"},
             status_code=403,
         )
     return name, None
@@ -3173,7 +3171,7 @@ async def sup_mreport_inputs_request(report_id: int, request: Request):
     body = body if isinstance(body, dict) else {}
 
     rnames = _real_names_map()
-    is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+    is_insp_or_sup = _is_inspector(actor)
     now_iso = _now_iso()
     with engine.begin() as conn:
         ensure_v32_mreport_schema(conn)
@@ -3324,7 +3322,7 @@ async def sup_mreport_inputs_submit(report_id: int, request: Request):
     next_plan_note = str(body.get("next_plan_note") or "").strip()
 
     rnames = _real_names_map()
-    is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+    is_insp_or_sup = _is_inspector(actor)
     edit_scope_depts = (
         _my_dept_roles(actor)
         | _user_member_depts(actor)
@@ -3508,7 +3506,7 @@ async def sup_mreport_inputs_adopt(report_id: int, request: Request):
     raw_ids = body.get("input_ids")
     append_next_plan = bool(body.get("append_next_plan", True))
     rnames = _real_names_map()
-    is_insp_or_sup = _is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor)
+    is_insp_or_sup = _is_inspector(actor)
     now_iso = _now_iso()
 
     with engine.begin() as conn:

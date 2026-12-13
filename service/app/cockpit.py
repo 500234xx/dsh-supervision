@@ -18,9 +18,7 @@ from app.auth_org import (
     _has_company_readonly_view,
     _has_leader_role,
     _inspectors,
-    _is_admin,
     _is_inspector,
-    _is_sup_admin,
     _load_sup_members_map,
     _my_admin_depts,
     _my_head_depts,
@@ -930,7 +928,7 @@ def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = Fals
 
     inspectors = _inspectors()
     has_crv = bool((members_map.get(username) or {}).get("company_readonly_view"))
-    is_comp = bool((username in inspectors) or _is_sup_admin(username) or _is_admin(username))
+    is_comp = bool(username in inspectors)
     is_readonly_comp = bool(not is_comp and force_company_readonly and has_crv)
     is_leader_role = _has_leader_role(username)
     my_mgmt_depts = _my_head_depts(username) | _my_admin_depts(username) | _my_supervisor_depts(username)
@@ -1542,9 +1540,7 @@ def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = Fals
             for d in (sorted(lock_depts) if scope_type == "dept" else sorted(my_mgmt_depts))
             if d in dept_names
         ],
-        "can_edit_cat_chart": bool(
-            username in inspectors or _is_sup_admin(username) or _is_admin(username)
-        ),
+        "can_edit_cat_chart": bool(username in inspectors),
         "can_direct": bool(is_leader_role or is_task_leader),
         "leaders": [
             {
@@ -2185,12 +2181,7 @@ def sup_export_tasks(request: Request):
         (req_scope == "company" or view_mode == "company")
         and _has_company_readonly_view(username)
     )
-    is_full_scope = bool(
-        _is_inspector(username)
-        or _is_sup_admin(username)
-        or _is_admin(username)
-        or want_company_ro
-    )
+    is_full_scope = bool(_is_inspector(username) or want_company_ro)
     visible_task_ids: set[int] | None = None
     if not is_full_scope:
         slice_data = _collect_cockpit_slice(username, force_company_readonly=False)

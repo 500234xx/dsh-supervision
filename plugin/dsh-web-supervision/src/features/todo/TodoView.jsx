@@ -24,6 +24,7 @@ import {
     todayIsoCn,
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 import { TodoGroup } from './TodoGroup.jsx';
 
 export function TodoView() {
@@ -309,6 +310,12 @@ export function TodoView() {
             kw,
     );
 
+    const execLedgerPag = usePagination(filteredLedger, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+        resetKey: `${ledgerStageFilter}|${ledgerCatFilter}|${windowMode}|${finishFrom}|${finishTo}|${kw}`,
+    });
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="sup-view-body-todo">
             <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
@@ -477,9 +484,20 @@ export function TodoView() {
                             desc="可切换上方状态分类、任务类别或清除搜索关键词。"
                         />
                     ) : (
-                        <div className="sup-todo-list">
-                            {filteredLedger.map((entry, idx) => renderLedgerEntryRow(entry, idx))}
-                        </div>
+                        <>
+                            <div className="sup-todo-list">
+                                {execLedgerPag.pageItems.map((entry, idx) => renderLedgerEntryRow(entry, idx))}
+                            </div>
+                            <Pagination
+                                total={execLedgerPag.total}
+                                page={execLedgerPag.page}
+                                pageSize={execLedgerPag.pageSize}
+                                pageSizeOptions={execLedgerPag.pageSizeOptions}
+                                onPageChange={execLedgerPag.setPage}
+                                onPageSizeChange={execLedgerPag.setPageSize}
+                                testId="sup-exec-ledger-pagination"
+                            />
+                        </>
                     )}
                 </section>
             )}

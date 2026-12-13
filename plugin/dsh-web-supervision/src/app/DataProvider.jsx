@@ -180,7 +180,7 @@ export function DataProvider({ children }) {
                 setLoadError(sanitizeErrorMessage(errReason, '加载督办数据失败，请点击重试'));
             }
 
-            if (meVal?.inspector || meVal?.sup_admin || meVal?.platform_admin) {
+            if (meVal?.inspector) {
                 const [rAtt, rImp] = await Promise.allSettled([supApi('/attention'), supApi('/imports')]);
                 if (seq !== reqSeqRef.current) return;
                 if (rAtt.status === 'fulfilled') setAttention(rAtt.value.items || []);

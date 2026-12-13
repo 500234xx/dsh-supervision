@@ -14,6 +14,7 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 
 export function DictConfigPanel() {
     const { dictItems, reload } = useSupData();
@@ -41,6 +42,12 @@ export function DictConfigPanel() {
             `${d.l1_name || ''} ${d.l2_name || ''} ${d.l3_name || ''}`.toLowerCase().includes(q),
         );
     }, [dictItems, kw]);
+
+    const dictPag = usePagination(filtered, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+        resetKey: kw,
+    });
 
     const handleAdd = async (e) => {
         e.preventDefault();
@@ -238,12 +245,21 @@ export function DictConfigPanel() {
 
             <DataTable
                 columns={columns}
-                rows={filtered}
+                rows={dictPag.pageItems}
                 rowKey="id"
                 compact
                 emptyTitle="词库当前为空"
                 emptyDesc="可在上方新增词条，或上传标准模板批量导入。"
                 ariaLabel="标准分类词库列表"
+            />
+            <Pagination
+                total={dictPag.total}
+                page={dictPag.page}
+                pageSize={dictPag.pageSize}
+                pageSizeOptions={dictPag.pageSizeOptions}
+                onPageChange={dictPag.setPage}
+                onPageSizeChange={dictPag.setPageSize}
+                testId="sup-dict-pagination"
             />
 
             <Modal

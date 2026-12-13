@@ -17,9 +17,7 @@ from app.auth_org import (
     _has_company_readonly_view,
     _has_leader_role,
     _inspectors,
-    _is_admin,
     _is_inspector,
-    _is_sup_admin,
     _my_dept_roles,
     _org_map,
     _real_names_map,
@@ -1579,9 +1577,8 @@ def sup_reports(request: Request):
     if err:
         return err
     inspectors = _inspectors()
-    is_adm = bool(_is_sup_admin(name) or _is_admin(name))
     dept_roles_of = _my_dept_roles(name)
-    has_comp = bool((name in inspectors) or is_adm)
+    has_comp = bool(name in inspectors)
     is_ldr_user = _has_leader_role(name)
     my_member_depts = set() if (has_comp or is_ldr_user) else _user_member_depts(name)
     task_id = request.query_params.get("task_id")
@@ -1636,7 +1633,6 @@ def sup_reports(request: Request):
             dept_roles_of,
             {l["dept_id"] for l in t_lines},
             _task_people(fake_task, t_lines),
-            is_admin_view=is_adm,
             member_depts=my_member_depts,
             is_leader_user=is_ldr_user,
         ) and not (
