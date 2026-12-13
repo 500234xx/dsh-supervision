@@ -200,7 +200,7 @@ export function buildTaskTimeline(detail) {
                 id: `brev-${ev.id}`,
                 time: ev.created_at,
                 actor: uName(ev.actor),
-                summary: `${ev.from_dept_name ? `「${ev.from_dept_name}」` : ''}周月报统稿校准`,
+                summary: `${ev.from_dept_name ? `「${ev.from_dept_name}」` : ''}月报统稿校准`,
                 comment: ev.comment || '',
                 tone: 'active',
             });
@@ -380,6 +380,11 @@ export async function confirmDiscardDirty(dirty, confirm, onConfirmed) {
     }
     onConfirmed?.();
     return true;
+}
+
+// 去除完成标准文案前导重复的「完成标准：」前缀，避免与界面标签叠字
+export function stripStandardPrefix(text) {
+    return String(text || '').trim().replace(/^完成标准[：:]\s*/, '');
 }
 
 // 判定「待我处理」单条是否支持复选框勾选一键批量处理，并返回标准批处理描述符

@@ -348,7 +348,7 @@ export function ChangesAssessSection({
             <Modal
                 open={Boolean(assessModalOpen)}
                 size="m"
-                title="发起专项考核（督办专责）"
+                title="发起专项考核"
                 onClose={() => !asBusy && onCloseAssessModal?.()}
                 testId="sup-assess-modal"
                 footer={
@@ -368,7 +368,7 @@ export function ChangesAssessSection({
                 }
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <InlineNotice tone="info" title="督办专责独有专项考核流转">
+                    <InlineNotice tone="info" title="专项考核审批流转">
                         不限是否超期均可发起；提交后自动呈「牵头领导（若有）→ 任务下达领导（若有）」同人合并审批并归档留痕。
                     </InlineNotice>
                     <Field label="考核类型" required>

@@ -1206,3 +1206,287 @@ def test_v251_assess_restore_mreport_fill_notify_dual_role_and_scoped_export():
             td["kind"] == "mreport_fill"
             for td in client.get("/api/supervision/todos", headers=_browser_headers("wangjizhe")).json()["todos"]
         )
+
+
+def test_v252_scope_isolation_and_ux_contracts():
+    """校验 v2.5.2 五大核心契约：日历按视图(cockpit/dept/todo/company)严格隔离、只读配合部门禁改关联任务、非部门管理专责免收月报通知、待办审签携带进展与标准摘要、月报统计导语零配合且主办全计。"""
+    eng = _make_v25_engine()
+    # duanli 兼任部门10负责人+leader（复现复合角色）；yikedeng 为纯专责+部门30普通成员（非部门管理）
+    with eng.begin() as conn:
+        conn.execute(text("INSERT OR IGNORE INTO platform_roles (role, username) VALUES ('leader', 'duanli')"))
+
+    with _patch_env(eng, fixed_date=datetime.date(2026, 6, 15)), TestClient(main.app) as client:
+        # 1. 创建三条任务：
+        #    T_own：部门10主办、部门20只读配合，下达领导 duanli，执行人 caowenzhong，6月20日到期
+        #    T_peer：部门10主办，下达领导 zhangjinming（非 duanli 下达/牵头），执行人 hedong，6月22日到期
+        #    T_other：部门20主办，下达领导 daicheng，执行人 chenlu，6月25日到期
+        r_own = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 1,
+                "title": "本部门本人牵头核心任务",
+                "deadline": "2026-06-20",
+                "issue_leaders": ["duanli"],
+                "lead_leaders": ["duanli"],
+                "resp_dept_ids": [10],
+                "coop_dept_ids": [20],
+                "accept_criteria": "6月18日前完成方案定稿；6月20日前验收上线。",
+            },
+        )
+        assert r_own.status_code in (200, 201), r_own.text
+        t_own = r_own.json()
+
+        r_peer = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 2,
+                "title": "本部门他领下达年度任务",
+                "deadline": "2026-06-22",
+                "issue_leaders": ["zhangjinming"],
+                "resp_dept_ids": [10],
+                "_from_sheet": True,
+            },
+        )
+        assert r_peer.status_code in (200, 201), r_peer.text
+        t_peer = r_peer.json()
+
+        r_other = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 2,
+                "title": "他部门年度专项任务",
+                "deadline": "2026-06-25",
+                "issue_leaders": ["daicheng"],
+                "resp_dept_ids": [20],
+                "_from_sheet": True,
+            },
+        )
+        assert r_other.status_code in (200, 201), r_other.text
+        t_other = r_other.json()
+
+        # 给 T_own 指派执行人 caowenzhong 并提交拟定完成标准，校验 duanli 待办含 branch_standard 摘要
+        r_asg = client.post(
+            f"/api/supervision/tasks/{t_own['id']}/branches/10/assign",
+            headers=_browser_headers("duanli"),
+            json={"executor": "caowenzhong"},
+        )
+        assert r_asg.status_code == 200, r_asg.text
+        r_pln = client.post(
+            f"/api/supervision/tasks/{t_own['id']}/branches/10/plan",
+            headers=_browser_headers("caowenzhong"),
+            json={"standard": "6月18日前完成方案定稿并评审通过", "deadline": "2026-06-20", "freq": "weekly"},
+        )
+        assert r_pln.status_code == 200, r_pln.text
+
+        duanli_accept_tds = [
+            td
+            for td in client.get("/api/supervision/todos", headers=_browser_headers("duanli")).json()["todos"]
+            if td["kind"] == "accept_approve" and td["task_id"] == t_own["id"]
+        ]
+        assert len(duanli_accept_tds) == 1
+        assert "方案定稿" in duanli_accept_tds[0]["branch_standard"]
+
+        # 审过 T_own 完成标准进入 active，给 T_peer 设置执行人 hedong，T_other 设置执行人 chenlu
+        with eng.connect() as conn:
+            acc_steps = conn.execute(
+                text(
+                    "SELECT id, approver FROM sup_steps"
+                    " WHERE task_id = :t AND stage = 'accept' AND status IN ('active', 'pending')"
+                    " ORDER BY step_no"
+                ),
+                {"t": t_own["id"]},
+            ).mappings().all()
+        for s in acc_steps:
+            assert (
+                client.post(
+                    f"/api/supervision/steps/{s['id']}",
+                    headers=_browser_headers(s["approver"]),
+                    json={"action": "approve", "comment": "同意"},
+                ).status_code
+                == 200
+            )
+        with eng.begin() as conn:
+            conn.execute(
+                text("UPDATE sup_task_depts SET executor = 'hedong' WHERE task_id = :t AND dept_id = 10"),
+                {"t": t_peer["id"]},
+            )
+            conn.execute(
+                text("UPDATE sup_task_depts SET executor = 'chenlu' WHERE task_id = :t AND dept_id = 20"),
+                {"t": t_other["id"]},
+            )
+            # 写入上月(2026-05)部门10与部门20月报计划，校验按视图隔离
+            conn.execute(text("INSERT INTO sup_mreport_issues (id, month, period_type) VALUES (60, '2026-05', 'monthly')"))
+            conn.execute(
+                text(
+                    "INSERT INTO sup_mreports (id, issue_id, dept_id, status, sections) VALUES"
+                    " (61, 60, 10, 'editing', :s10),"
+                    " (62, 60, 20, 'editing', :s20)"
+                ),
+                {
+                    "s10": json.dumps({"本月工作计划": "部门10六月核心计划"}, ensure_ascii=False),
+                    "s20": json.dumps({"本月工作计划": "部门20六月核心计划"}, ensure_ascii=False),
+                },
+            )
+
+        # 2. 验证 GET /calendar 按 view 参数严格隔离：
+        def _cal_tids(cal_json):
+            return {ev["task_id"] for evs in cal_json["by_date"].values() for ev in evs}
+
+        # 2a. 复合角色 duanli 在驾驶舱(view=cockpit)：仅看自己下达/牵头的 T_own（排除 T_peer 与 T_other）
+        cal_ck = client.get("/api/supervision/calendar?month=2026-06&view=cockpit", headers=_browser_headers("duanli")).json()
+        assert _cal_tids(cal_ck) == {t_own["id"]}
+
+        # 2b. 复合角色 duanli 在部门工作台(view=dept)：看部门10全部（T_own + T_peer），排除部门20（T_other）且计划仅含部门10
+        cal_dept = client.get("/api/supervision/calendar?month=2026-06&view=dept", headers=_browser_headers("duanli")).json()
+        assert _cal_tids(cal_dept) == {t_own["id"], t_peer["id"]}
+        assert cal_dept["prev_month_plan"] is not None
+        assert "部门10六月核心计划" in cal_dept["prev_month_plan"]["summary"]
+        assert "部门20六月核心计划" not in cal_dept["prev_month_plan"]["summary"]
+
+        # 2c. 执行人 caowenzhong 在个人工作台(view=todo)：仅看本人担任执行人的 T_own（排除同部门 hedong 的 T_peer 与他部门 T_other）
+        cal_todo = client.get("/api/supervision/calendar?month=2026-06&view=todo", headers=_browser_headers("caowenzhong")).json()
+        assert _cal_tids(cal_todo) == {t_own["id"]}
+
+        # 2d. 督办专责 yikedeng 在全公司视图(view=company)：看全量 3 条任务
+        cal_co = client.get("/api/supervision/calendar?month=2026-06&view=company", headers=_browser_headers("yikedeng")).json()
+        assert _cal_tids(cal_co) == {t_own["id"], t_peer["id"], t_other["id"]}
+
+        # 2e. 安全防越权：非全公司视野用户直接传 view=company 必须回退至自身合法视野，绝不泄漏他部门任务或计划
+        cal_exec_bypass = client.get(
+            "/api/supervision/calendar?month=2026-06&view=company",
+            headers=_browser_headers("caowenzhong"),
+        ).json()
+        assert _cal_tids(cal_exec_bypass) == {t_own["id"]}
+        assert cal_exec_bypass["prev_month_plan"] is not None
+        assert "部门20六月核心计划" not in cal_exec_bypass["prev_month_plan"]["summary"]
+
+        cal_duanli_bypass = client.get(
+            "/api/supervision/calendar?month=2026-06&view=company",
+            headers=_browser_headers("duanli"),
+        ).json()
+        assert t_other["id"] not in _cal_tids(cal_duanli_bypass)
+        assert "部门20六月核心计划" not in (cal_duanli_bypass.get("prev_month_plan") or {}).get("summary", "")
+
+        # 3. 验证只读配合部门(部门20 wangjizhe)对 T_own 绑定/解绑关联任务返回 403；主办部门(部门10 duanli)正常 200；
+        #    同时纯公司领导(daicheng)即便在 user_departments 名义归属部门10，也不得对未兼任管理岗的部门10任务绑定或解除关联(双路 403)
+        with eng.begin() as conn:
+            conn.execute(text("INSERT INTO user_departments (username, dept_id) VALUES ('daicheng', 10)"))
+        assert (
+            client.post(
+                f"/api/supervision/tasks/{t_own['id']}/links",
+                headers=_browser_headers("daicheng"),
+                json={"other_code": t_peer["code"], "relation": "equal"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/supervision/tasks/{t_own['id']}/links",
+                headers=_browser_headers("wangjizhe"),
+                json={"other_code": t_peer["code"], "relation": "equal"},
+            ).status_code
+            == 403
+        )
+        r_lk = client.post(
+            f"/api/supervision/tasks/{t_own['id']}/links",
+            headers=_browser_headers("duanli"),
+            json={"other_code": t_peer["code"], "relation": "equal"},
+        )
+        assert r_lk.status_code in (200, 201), r_lk.text
+        assert (
+            client.delete(
+                f"/api/supervision/tasks/{t_own['id']}/links/{t_peer['code']}",
+                headers=_browser_headers("daicheng"),
+            ).status_code
+            == 403
+        )
+        assert (
+            client.delete(
+                f"/api/supervision/tasks/{t_own['id']}/links/{t_peer['code']}",
+                headers=_browser_headers("wangjizhe"),
+            ).status_code
+            == 403
+        )
+        assert (
+            client.delete(
+                f"/api/supervision/tasks/{t_own['id']}/links/{t_peer['code']}",
+                headers=_browser_headers("duanli"),
+            ).status_code
+            == 200
+        )
+
+        # 4. 验证进展待审在 /todos 中直接携带 pending 报表的 progress_pct / progress_note / report_status
+        r_rep = client.post(
+            f"/api/supervision/tasks/{t_own['id']}/branches/10/report",
+            headers=_browser_headers("caowenzhong"),
+            json={"report_status": "推进中", "progress_pct": 65, "progress_note": "已完成核心接口联调与压测"},
+        )
+        assert r_rep.status_code == 200, r_rep.text
+        rep_tds = [
+            td
+            for td in client.get("/api/supervision/todos", headers=_browser_headers("duanli")).json()["todos"]
+            if td["kind"] == "report_approve" and td["task_id"] == t_own["id"]
+        ]
+        assert len(rep_tds) == 1
+        assert rep_tds[0]["progress_pct"] == 65
+        assert rep_tds[0]["report_status"] == "推进中"
+        assert "核心接口联调" in rep_tds[0]["progress_note"]
+
+        # 5. 验证非部门管理层的督办专责(yikedeng)在月报发起后不收到 mreport_fill 通知，同时月报统计导语零「配合」字样且主办全计
+        class _Resp404:
+            status_code = 404
+            text = '{"error":"unavailable"}'
+            content = b""
+            headers = {}
+
+            def json(self):
+                return {"error": "unavailable"}
+
+        with patch.object(mreport_collab.httpx, "post", return_value=_Resp404()):
+            r_init = client.post(
+                "/api/supervision/mreport/initiate",
+                headers=_browser_headers("yikedeng"),
+                json={"month": "2026-06"},
+            )
+            assert r_init.status_code == 200, r_init.text
+
+        insp_tds = client.get("/api/supervision/todos", headers=_browser_headers("yikedeng")).json()["todos"]
+        assert not any(td["kind"] == "mreport_fill" for td in insp_tds)
+        # 部门 30 负责人 moting 仍正常收到通知
+        moting_tds = client.get("/api/supervision/todos", headers=_browser_headers("moting")).json()["todos"]
+        assert any(td["kind"] == "mreport_fill" for td in moting_tds)
+
+        # 验证部门 20（作为 T_own 的配合部门 + T_other 的年度主办部门）统计导语不含「配合」且年度项数准确
+        from app import mreports as mreports_mod
+
+        with eng.connect() as conn:
+            sent_20 = mreports_mod._mr_stats_sentence(conn, 20, "2026-06", period_type="monthly")
+            sent_10 = mreports_mod._mr_stats_sentence(conn, 10, "2026-06", period_type="monthly")
+        assert "配合" not in sent_20
+        assert "年度重点工作1项" in sent_20
+        assert "配合" not in sent_10
+        assert "月度会及临时部署重点工作1项" in sent_10
+        assert "年度重点工作1项" in sent_10
+
+        # 6. 验证 _mr_guard_stats 幂等且可自动自愈历史双写导语（修复全角括弧正则笔误）
+        sample_stats = "上月月度会及临时部署重点工作13项，正常推进13项。（详见附表）"
+        doubled_sec = {
+            "上月工作开展情况": f"{sample_stats}\n{sample_stats}\n其余正文内容。"
+        }
+        healed = mreports_mod._mr_guard_stats(doubled_sec, sample_stats, "上月工作开展情况")
+        healed_again = mreports_mod._mr_guard_stats(healed, sample_stats, "上月工作开展情况")
+        assert healed["上月工作开展情况"].count("（详见附表）") == 1
+        assert healed_again["上月工作开展情况"] == healed["上月工作开展情况"]
+        assert "其余正文内容。" in healed["上月工作开展情况"]
+
+        # 7. 验证复合角色 duanli（部门 10 负责人 + leader）在 /todos 中收到 mreport_fill，但在驾驶舱 /cockpit/dataset?view_mode=mine 中 todos 严格隔离：不含 mreport_fill 且仅限本人牵头/下达范围
+        dl_all_tds = client.get("/api/supervision/todos", headers=_browser_headers("duanli")).json()["todos"]
+        assert any(td["kind"] == "mreport_fill" for td in dl_all_tds)
+        ck_dl = client.get("/api/supervision/cockpit/dataset?view_mode=mine", headers=_browser_headers("duanli")).json()
+        ck_dl_ids = {tk["id"] for tk in ck_dl["tasks"]}
+        assert t_own["id"] in ck_dl_ids and t_peer["id"] not in ck_dl_ids
+        assert not any(td["kind"] == "mreport_fill" for td in ck_dl["todos"])
+        assert all((not td.get("task_id")) or (td["task_id"] in ck_dl_ids) for td in ck_dl["todos"])

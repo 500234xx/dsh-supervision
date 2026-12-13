@@ -1,4 +1,4 @@
-// 周月报双周期公文模板配置：支持「月报模板 | 周报模板」切换、公文 Word 母版（.docx）上传规则嗅探与 AI 智能识别章节锚点
+// 公文报告模板配置：支持公文 Word 母版（.docx）上传规则嗅探与 AI 智能识别章节锚点
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,

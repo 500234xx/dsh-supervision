@@ -32,6 +32,7 @@ const PATROL_TITLES = {
 function ShellInner({ t }) {
     const {
         me,
+        todos,
         loading,
         revalidating,
         loadError,
@@ -151,7 +152,24 @@ function ShellInner({ t }) {
 
     const headTitle = subView
         ? SUBVIEW_TITLES[subView] || roleProfile.homeTitle
-        : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
+        : roleProfile.patrolViews.length > 1
+          ? '重点工作督办'
+          : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
+
+    // 督办专责/管理员的个人待办统一收口至「指挥驾驶舱」首格，并在顶栏驾驶舱页签显示实时数字角标
+    const patrolItems = roleProfile.patrolViews.map((it) => {
+        if (
+            it.value === 'cockpit' &&
+            roleProfile.homeView !== 'cockpit' &&
+            (todos || []).length > 0
+        ) {
+            return { ...it, count: todos.length };
+        }
+        return it;
+    });
+    const showTopbarCalendar = Boolean(
+        !subView && (!roleProfile.hasCockpit || effectiveView === 'dept' || effectiveView === 'todo'),
+    );
 
     return (
         <div
@@ -175,9 +193,9 @@ function ShellInner({ t }) {
 
                     <h1 className="sup-head__title">{headTitle}</h1>
 
-                    {!subView && roleProfile.patrolViews.length > 1 ? (
+                    {!subView && patrolItems.length > 1 ? (
                         <Segmented
-                            items={roleProfile.patrolViews}
+                            items={patrolItems}
                             value={activeMainView}
                             onChange={(v) => setPatrolView(v)}
                             testId="sup-patrol-switch"
@@ -192,7 +210,7 @@ function ShellInner({ t }) {
                 </div>
 
                 <div className="sup-head__right">
-                    {!roleProfile.hasCockpit ? (
+                    {showTopbarCalendar ? (
                         <Button
                             size="sm"
                             variant="ghost"
@@ -207,7 +225,7 @@ function ShellInner({ t }) {
                     {roleProfile.canMReport ? (
                         <Button
                             size="sm"
-                            variant={subView === 'mreport' ? 'secondary' : 'ghost'}
+                            variant={subView === 'mreport' ? 'primary' : 'ghost'}
                             icon="fileText"
                             onClick={() => setSubView((v) => (v === 'mreport' ? null : 'mreport'))}
                             data-testid="sup-view-mreport"
@@ -219,7 +237,7 @@ function ShellInner({ t }) {
                     {roleProfile.canSystemAdmin ? (
                         <Button
                             size="sm"
-                            variant={subView === 'admin' ? 'secondary' : 'ghost'}
+                            variant={subView === 'admin' ? 'primary' : 'ghost'}
                             icon="sliders"
                             onClick={() => setSubView((v) => (v === 'admin' ? null : 'admin'))}
                             data-testid="sup-view-admin"
@@ -274,12 +292,7 @@ function ShellInner({ t }) {
                 <div key={effectiveView} className="sup-view-stage">
                     {effectiveView === 'ledger' ? <LedgerView /> : null}
                     {effectiveView === 'dept' ? <DeptHomeView /> : null}
-                    {effectiveView === 'todo' ? (
-                        <TodoView
-                            onOpenCalendar={() => setCalDrawerOpen(true)}
-                            onOpenMReport={roleProfile.canMReport ? () => setSubView('mreport') : undefined}
-                        />
-                    ) : null}
+                    {effectiveView === 'todo' ? <TodoView /> : null}
                     {effectiveView === 'cockpit' ? <CockpitView /> : null}
                     {effectiveView === 'mreport' ? <MReportView /> : null}
                     {effectiveView === 'admin' ? (
@@ -296,6 +309,7 @@ function ShellInner({ t }) {
                 open={calDrawerOpen}
                 onClose={() => setCalDrawerOpen(false)}
                 onOpenTask={openTask}
+                view={effectiveView}
             />
 
             <QaDrawer

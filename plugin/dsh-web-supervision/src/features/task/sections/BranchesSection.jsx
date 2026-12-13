@@ -14,7 +14,7 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { FREQ_LABELS, resolveBranchStatusMeta, todayIsoCn } from '../../../lib/status.js';
-import { uName, uSerialNames } from '../../../lib/helpers.js';
+import { stripStandardPrefix, uName, uSerialNames } from '../../../lib/helpers.js';
 
 function BranchCard({
     branch,
@@ -48,7 +48,7 @@ function BranchCard({
     };
 
     const showStd = catFields?.standard !== false;
-    const stdText = String(branch.standard || '').trim();
+    const stdText = stripStandardPrefix(branch.standard);
     const progText = String(branch.progress_note || '').trim();
     const branchPct =
         catFields?.progress_pct !== false && branch.progress_pct != null
@@ -319,7 +319,7 @@ export function BranchesSection({
                 render: (row) => {
                     const note = String(row.progress_note || '').trim();
                     if (note) return <div className="q-prose">{note}</div>;
-                    const std = String(row.standard || '').trim();
+                    const std = stripStandardPrefix(row.standard);
                     if (std) return <div className="q-subtle">{`完成标准：${std}`}</div>;
                     return <span className="q-muted">暂未填报进展</span>;
                 },

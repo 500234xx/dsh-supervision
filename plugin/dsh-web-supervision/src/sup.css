@@ -283,6 +283,15 @@
   flex-shrink: 0;
 }
 
+/* 状态圆点紧邻时隐藏中圆点分隔符，消除 · • 双点视觉口吃 */
+.sup-meta-seg + .sup-meta-seg:has(> .q-status)::before {
+  content: none;
+}
+
+.sup-meta-seg + .sup-meta-seg:has(> .q-status) {
+  margin-left: 4px;
+}
+
 /* 归口部门三角色配置矩阵与面板内嵌表对齐护栏 */
 [data-testid="sup-admin-dept-table"] .q-table {
   table-layout: fixed;
@@ -1071,7 +1080,7 @@
   color: var(--q-text-on-brand);
 }
 
-/* 11. 1:1 国企公文周月报抬头与横版五列合并附表（深浅色完全自适应） */
+/* 11. 1:1 国企公文月报抬头与横版合并附表（深浅色完全自适应） */
 .sup-doc-header {
   display: flex;
   flex-direction: column;
@@ -1733,7 +1742,7 @@
   gap: 6px;
 }
 
-/* 13. 周月报完成度微进度条、合并预览及期次快照卡片（100% 消费青衡 @dsh-web/ui 令牌） */
+/* 13. 月报完成度微进度条、合并预览及期次快照卡片（100% 消费青衡 @dsh-web/ui 令牌） */
 .sup-mr-prog-cell {
   display: flex;
   flex-direction: column;
@@ -2775,6 +2784,125 @@
 /* 确保任务详情抽屉高于月报编辑抽屉（1001）且低于 Modal 遮罩（1099） */
 [data-testid="sup-task-drawer"] {
   z-index: 1020;
+}
+
+/* v2.5.2：台账勾选独立操作条（不挤压主筛选栏换行） */
+.sup-toolbar-sel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-radius: var(--q-r-md);
+  background: var(--q-brand-subtle);
+  border: 1px solid var(--q-brand);
+}
+
+/* 表格长配合部门列表 2 行截断 + title 悬停看全 */
+.sup-coop-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+
+/* 系统管理 L1 底线导航（与二级胶囊分段明确分层，避免同款胶囊叠罗汉） */
+.sup-admin-l1-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--q-line);
+  margin-bottom: 4px;
+}
+
+.sup-admin-l1-tab {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 8px 2px 10px;
+  font-family: var(--q-font-sans);
+  font-size: var(--q-fs-body);
+  font-weight: 500;
+  color: var(--q-text-2);
+  cursor: pointer;
+  transition: color var(--sup-dur-micro) var(--sup-ease-out);
+}
+
+.sup-admin-l1-tab:hover {
+  color: var(--q-text-1);
+}
+
+.sup-admin-l1-tab[data-active="true"] {
+  color: var(--q-brand-text);
+  font-weight: 600;
+}
+
+.sup-admin-l1-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--q-brand);
+}
+
+/* 类别字段开关胶囊：未启用态保留清晰浅边避免悬空漂浮 */
+.sup-field-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--q-r-pill);
+  border: 1px solid var(--q-line);
+  background: var(--q-surface-2);
+  color: var(--q-text-2);
+  font-size: var(--q-fs-caption);
+  cursor: pointer;
+  transition: border-color var(--sup-dur-micro) var(--sup-ease-out), background var(--sup-dur-micro) var(--sup-ease-out);
+}
+
+.sup-field-chip[data-on="true"] {
+  border-color: var(--q-brand);
+  background: var(--q-brand-subtle);
+  color: var(--q-brand-text);
+  font-weight: 500;
+}
+
+.sup-cal-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-3);
+}
+
+.sup-cal-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sup-cal-plan-bar--empty {
+  cursor: default;
+  color: var(--q-text-3);
+}
+
+.sup-cal-plan-bar--empty:hover {
+  background: var(--q-surface-2);
+  border-color: var(--q-line);
+}
+
+.sup-panel-scroll-hint {
+  margin-top: 6px;
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-3);
+  text-align: right;
 }
 
 @media (prefers-reduced-motion: reduce) {

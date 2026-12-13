@@ -640,6 +640,13 @@ export function buildSupDownloadUrl(path) {
     return `${SUP_BASE}${fullPath}`;
 }
 
+export async function executeBatchTodos(specs, { comment = '批量处理完成' } = {}) {
+    return supApi('/todos/batch-handle', {
+        method: 'POST',
+        body: { items: specs, comment },
+    });
+}
+
 export function buildRootDownloadUrl(path) {
     const fullPath = path.startsWith('/api/') ? path : `/api${path}`;
     return `${SUP_BASE}${fullPath}`;

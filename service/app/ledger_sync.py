@@ -35,6 +35,7 @@ from app.auth_org import (
     _is_admin,
     _is_sup_admin,
     _my_dept_roles,
+    _my_supervisor_depts,
     _org_map,
     _real_names_map,
     _require_inspector,
@@ -1594,20 +1595,48 @@ def sup_calendar(request: Request):
     today_iso = today_d.isoformat()
     prev_month = _prev_month_key(month_key)
 
-    from app.tasks_flow import _task_people, _task_visible
-
     inspectors = _inspectors()
     is_adm = bool(_is_sup_admin(name) or _is_admin(name))
-    dept_roles_of = _my_dept_roles(name)
+    dept_roles_of = set(_my_dept_roles(name))
+    mgmt_depts = dept_roles_of | set(_my_supervisor_depts(name))
     has_comp_view = bool((name in inspectors) or is_adm)
     is_ldr_user = _has_leader_role(name)
-    my_member_depts = set() if (has_comp_view or is_ldr_user) else _user_member_depts(name)
+    raw_member_depts = set(_user_member_depts(name))
     req_scope = (request.query_params.get("scope") or "").strip().lower()
+    req_view = (request.query_params.get("view") or "").strip().lower()
+    raw_dept_param = (request.query_params.get("dept_id") or "").strip()
+    req_dept_id = int(raw_dept_param) if raw_dept_param.isdigit() else None
     readonly_company_mode = bool(
         not has_comp_view
         and req_scope == "company"
         and _has_company_readonly_view(name)
     )
+
+    # v2.5.2：按当前所处视图（view=cockpit|dept|todo|company）严格隔离日历事件与上月计划，
+    # 避免兼任部门负责人的分管领导在驾驶舱混入部门任务，或纯执行人混入同部门同事任务。
+    if req_view == "todo":
+        cal_mode = "todo"
+    elif req_view == "dept":
+        cal_mode = "dept"
+    elif (
+        (req_view == "company" and (has_comp_view or _has_company_readonly_view(name)))
+        or readonly_company_mode
+        or (has_comp_view and req_view in ("", "cockpit", "ledger"))
+    ):
+        cal_mode = "company"
+    elif req_view == "cockpit" or is_ldr_user:
+        cal_mode = "leader_cockpit"
+    elif mgmt_depts:
+        cal_mode = "dept"
+    else:
+        cal_mode = "todo"
+
+    dept_scope: set[int] = set()
+    if cal_mode == "dept":
+        if req_dept_id is not None and (req_dept_id in mgmt_depts or has_comp_view):
+            dept_scope = {req_dept_id}
+        else:
+            dept_scope = set(mgmt_depts)
 
     events: list[dict] = []
     by_date: dict[str, list[dict]] = {}
@@ -1641,22 +1670,41 @@ def sup_calendar(request: Request):
 
         for r in rows:
             t_lines = lines_by_task.get(int(r["id"]), [])
-            involved = {int(l["dept_id"]) for l in t_lines}
-            ppl = _task_people(r, t_lines)
-            vis = _task_visible(
-                r,
-                name,
-                inspectors,
-                dept_roles_of,
-                involved,
-                ppl,
-                is_admin_view=is_adm,
-                member_depts=my_member_depts,
-                is_leader_user=is_ldr_user,
-            )
-            if not vis and not readonly_company_mode:
+            scoped_lines = t_lines
+            if cal_mode == "company":
+                vis = True
+            elif cal_mode == "leader_cockpit":
+                issue_ls = _jload_list(r.get("issue_leaders")) or (
+                    [r["issue_leader"]] if r.get("issue_leader") else []
+                )
+                is_my_issue = name in issue_ls
+                if is_my_issue:
+                    vis = True
+                    scoped_lines = t_lines
+                else:
+                    matched_lns = [
+                        ln
+                        for ln in t_lines
+                        if name
+                        in (
+                            _jload_list(ln.get("lead_leaders"))
+                            or ([ln["lead_leader"]] if ln.get("lead_leader") else [])
+                        )
+                    ]
+                    vis = bool(matched_lns)
+                    scoped_lines = matched_lns
+            elif cal_mode == "dept":
+                matched_lns = [ln for ln in t_lines if int(ln["dept_id"]) in dept_scope]
+                vis = bool(matched_lns)
+                scoped_lines = matched_lns
+            else:  # cal_mode == "todo"
+                matched_lns = [ln for ln in t_lines if ln.get("executor") == name]
+                vis = bool(matched_lns)
+                scoped_lines = matched_lns
+
+            if not vis:
                 continue
-            visible_task_depts.update(involved)
+            visible_task_depts.update(int(ln["dept_id"]) for ln in scoped_lines)
 
             disp = format_display_code(r)
             cat_name = cat_names.get(int(r["category_id"]), "")
@@ -1671,7 +1719,11 @@ def sup_calendar(request: Request):
                     "display_code": disp,
                     "title": r["title"],
                     "category_name": cat_name,
-                    "dept_names": [dept_names.get(int(l["dept_id"]), "") for l in t_lines if dept_names.get(int(l["dept_id"]), "")],
+                    "dept_names": [
+                        dept_names.get(int(ln["dept_id"]), "")
+                        for ln in scoped_lines
+                        if dept_names.get(int(ln["dept_id"]), "")
+                    ],
                     "overdue": bool(t_dl < today_iso),
                     "detail": f"完成时限：{t_dl}",
                 }
@@ -1679,7 +1731,7 @@ def sup_calendar(request: Request):
                 by_date.setdefault(t_dl, []).append(ev)
 
             # 后台静默提取的子标准时间节点（若尚无持久化 milestones 则现场提取兜底展示）
-            for ln in t_lines:
+            for ln in scoped_lines:
                 if ln.get("line_status") in ("line_completed", "archived"):
                     continue
                 ms_list = parse_milestones_col(ln.get("milestones"))
@@ -1710,14 +1762,17 @@ def sup_calendar(request: Request):
                     events.append(ev_sub)
                     by_date.setdefault(mdue, []).append(ev_sub)
 
-        # 读取上月月报的「本月工作计划」作为当月工作计划参考条（严格按角色部门视野隔离，严禁泄漏全公司）
+        # 读取上月月报的「本月工作计划」作为当月工作计划参考条（严格按当前视图与角色部门视野隔离，严禁泄漏全公司）
         if sa.inspect(conn).has_table("sup_mreports") and sa.inspect(conn).has_table("sup_mreport_issues"):
-            all_company_plan = bool(has_comp_view or readonly_company_mode)
-            target_depts = sorted(
-                set(dept_roles_of)
-                | set(my_member_depts)
-                | (visible_task_depts if is_ldr_user else set())
-            )
+            all_company_plan = cal_mode == "company"
+            if cal_mode == "leader_cockpit":
+                target_depts = sorted(visible_task_depts)
+            elif cal_mode == "dept":
+                target_depts = sorted(dept_scope)
+            elif cal_mode == "todo":
+                target_depts = sorted(raw_member_depts | visible_task_depts)
+            else:
+                target_depts = []
             if all_company_plan or target_depts:
                 mr_query = (
                     "SELECT m.dept_id, m.sections, d.name AS dept_name"

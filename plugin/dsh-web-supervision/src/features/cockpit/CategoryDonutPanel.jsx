@@ -1,4 +1,4 @@
-// 驾驶舱态势卡：任务类别构成环图（v2.5.1 移除环图底部重复分类胶囊，点击扇区直滑三层树抽屉）
+// 驾驶舱态势卡：任务类别构成环图（v2.5.2 全量口径与 KPI 总数严格一致，未匹配类别归入「其他类别」，点击扇区直滑三层树抽屉）
 import React, { useMemo } from 'react';
 import { EmptyState, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
@@ -12,20 +12,37 @@ export function CategoryDonutPanel({
     const tokens = getChartTokens(chartTheme);
 
     const data = useMemo(() => {
-        const counts = new Map();
-        for (const t of tasks || []) {
-            if (t.included === false) continue;
-            counts.set(t.category_id, (counts.get(t.category_id) || 0) + 1);
+        const catMap = new Map();
+        for (const c of categories || []) {
+            catMap.set(Number(c.id), c);
         }
-        return (categories || [])
-            .filter((c) => c.enabled !== false && c.in_cockpit_chart !== false)
+        const counts = new Map();
+        let otherCount = 0;
+        for (const t of tasks || []) {
+            const cid = Number(t.category_id);
+            if (catMap.has(cid)) {
+                counts.set(cid, (counts.get(cid) || 0) + 1);
+            } else {
+                otherCount += 1;
+            }
+        }
+        const items = (categories || [])
             .map((c, idx) => ({
-                id: c.id,
+                id: Number(c.id),
                 name: c.name,
-                value: counts.get(c.id) || 0,
+                value: counts.get(Number(c.id)) || 0,
                 color: tokens.series[idx % tokens.series.length],
             }))
             .filter((d) => d.value > 0);
+        if (otherCount > 0) {
+            items.push({
+                id: '__other__',
+                name: '其他类别',
+                value: otherCount,
+                color: tokens.series[items.length % tokens.series.length],
+            });
+        }
+        return items;
     }, [tasks, categories, tokens.series]);
 
     const total = useMemo(() => data.reduce((acc, d) => acc + d.value, 0), [data]);
@@ -86,7 +103,7 @@ export function CategoryDonutPanel({
                             onBarOrSliceClick={(params) => {
                                 const cid = params?.data?.catId;
                                 if (cid == null) return;
-                                onSelectCategory?.(Number(cid));
+                                onSelectCategory?.(cid === '__other__' ? '__other__' : Number(cid));
                             }}
                         />
                         <div className="sup-donut-center" aria-hidden="true">
@@ -101,7 +118,9 @@ export function CategoryDonutPanel({
                                 type="button"
                                 className="sup-donut-legend__row"
                                 title={`${d.name}：${d.value} 项`}
-                                onClick={() => onSelectCategory?.(Number(d.id))}
+                                onClick={() =>
+                                    onSelectCategory?.(d.id === '__other__' ? '__other__' : Number(d.id))
+                                }
                             >
                                 <span
                                     className="sup-donut-legend__dot"

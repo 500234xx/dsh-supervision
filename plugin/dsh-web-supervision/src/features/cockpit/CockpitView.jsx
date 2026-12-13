@@ -1,4 +1,4 @@
-// 指挥驾驶舱主场（v2.5.1 丰满五面板：4 核心指标卡 + 中排[部门/领导排行 + 琥珀橘本周未办督导榜] + 下排[类别环图 + 近12周趋势 + 可选月日历]，全部抽屉统一三层树）
+// 指挥驾驶舱主场（v2.5.2 丰满五面板：4 核心指标卡 + 中排[部门/领导排行 + 琥珀橘本周未办督导榜] + 下排[类别环图 + 近12周趋势 + 可选月日历]，全部抽屉统一三层树）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -23,7 +23,6 @@ const _cockpitCache = new Map();
 export function CockpitView() {
     const {
         me,
-        todos,
         refreshTick,
         reload,
         openTask,
@@ -133,6 +132,36 @@ export function CockpitView() {
 
     const scopedTaskIds = useMemo(() => new Set(baseScopedTasks.map((t) => t.id)), [baseScopedTasks]);
 
+    const hasMultipleLeaders = useMemo(() => {
+        const ldrSet = new Set();
+        for (const tk of baseScopedTasks) {
+            let added = false;
+            for (const b of tk.resp_branches || []) {
+                const bls = b.effective_leaders?.length
+                    ? b.effective_leaders
+                    : b.lead_leaders?.length
+                      ? b.lead_leaders
+                      : tk.issue_leaders || [];
+                for (const u of bls) {
+                    if (u) {
+                        ldrSet.add(u);
+                        added = true;
+                    }
+                }
+            }
+            if (!added) {
+                const fallback = tk.effective_leaders?.length
+                    ? tk.effective_leaders
+                    : tk.lead_leaders?.length
+                      ? tk.lead_leaders
+                      : tk.issue_leaders || [];
+                for (const u of fallback) if (u) ldrSet.add(u);
+            }
+            if (ldrSet.size > 1) return true;
+        }
+        return false;
+    }, [baseScopedTasks]);
+
     const matchedWeeklyTasks = useMemo(() => {
         const rawWeekly = ds?.weekly_tasks || [];
         return rawWeekly.filter((wt) => {
@@ -145,7 +174,14 @@ export function CockpitView() {
         });
     }, [ds?.weekly_tasks, scopedTaskIds, effectiveScopeDeptId]);
 
-    const pendingTodos = todos || ds?.todos || [];
+    const pendingTodos = useMemo(() => {
+        const raw = Array.isArray(ds?.todos) ? ds.todos : [];
+        return raw.filter((td) => {
+            if (td.kind === 'mreport_fill') return false;
+            if (td.task_id != null) return scopedTaskIds.has(Number(td.task_id));
+            return true;
+        });
+    }, [ds?.todos, scopedTaskIds]);
 
     const kpi = useMemo(() => {
         const total = baseScopedTasks.length;
@@ -218,7 +254,12 @@ export function CockpitView() {
                 label: '本周已办 / 应办',
                 value: `${kpi.weekTaskDone}/${kpi.weekTaskTotal}`,
                 tone: kpi.weekTaskUndue > 0 ? 'warn' : 'brand',
-                sub: kpi.weekTaskUndue > 0 ? `未办 ${kpi.weekTaskUndue} 项` : '本周任务全部已办',
+                sub:
+                    kpi.weekTaskTotal === 0
+                        ? '本周暂无应办事项'
+                        : kpi.weekTaskUndue > 0
+                          ? `未办 ${kpi.weekTaskUndue} 项`
+                          : '本周任务全部已办',
                 filterable: false,
                 onClick: () => setDueDrawerState('cycle'),
                 testId: 'sup-ck-weekly-due',
@@ -357,6 +398,16 @@ export function CockpitView() {
     };
 
     const handleSelectCategory = (catId) => {
+        if (catId === '__other__') {
+            const knownCatIds = new Set((ds?.categories || []).map((c) => Number(c.id)));
+            const matched = baseScopedTasks.filter((tk) => !knownCatIds.has(Number(tk.category_id)));
+            openDrill({
+                title: '其他类别 · 督办事项',
+                subtitle: `该类别当前视野共 ${matched.length} 项任务`,
+                tasks: matched,
+            });
+            return;
+        }
         const catObj = (ds?.categories || []).find((c) => Number(c.id) === Number(catId));
         const matched = baseScopedTasks.filter((tk) => Number(tk.category_id) === Number(catId));
         openDrill({
@@ -452,7 +503,7 @@ export function CockpitView() {
                     depts={ds?.departments || []}
                     leaders={ds?.leaders || []}
                     today={ds?.bounds?.today || ''}
-                    canSwitchDim={ds?.scope_type === 'company' || isCompanyReadonlyActive}
+                    canSwitchDim={Boolean((ds?.scope_type === 'company' || isCompanyReadonlyActive) && hasMultipleLeaders)}
                     rankDim={rankDim}
                     onRankDimChange={(v) => {
                         setRankDim(v);
@@ -504,6 +555,7 @@ export function CockpitView() {
 
                 <CalendarPanel
                     scopeCompany={isCompanyReadonlyActive}
+                    view={isCompanyReadonlyActive ? 'company' : 'cockpit'}
                     onOpenTask={openTask}
                 />
             </div>

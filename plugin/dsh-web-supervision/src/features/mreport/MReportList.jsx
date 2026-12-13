@@ -13,7 +13,6 @@ export function MReportList({
     periodClosed = false,
     me,
     loading,
-    isInspector,
     companyReadonly = false,
     onOpenEditor,
 }) {
@@ -68,13 +67,17 @@ export function MReportList({
                             </span>
                         );
                     }
-                    const totalProg = Number(row.total_progress_count ?? respCnt) || 0;
-                    const filledProg = Number(row.filled_progress_count ?? 0) || 0;
+                    const totalProg =
+                        Number(row.total_resp_count) ||
+                        Number(row.total_progress_count) ||
+                        respCnt;
+                    const filledProg = Number(row.filled_resp_count ?? row.filled_progress_count ?? 0) || 0;
                     const totalSec = Number(row.total_sections_count ?? 4) || 4;
                     const filledSec = Number(row.filled_sections_count ?? 0) || 0;
                     const denom = totalProg + totalSec;
                     const fillPct =
                         denom > 0 ? Math.min(100, Math.round(((filledProg + filledSec) / denom) * 100)) : 0;
+                    const isUntouched = row.status === 'draft' && !row.updated_at && !row.last_synced_at;
 
                     return (
                         <div className="sup-mr-prog-cell">
@@ -82,7 +85,9 @@ export function MReportList({
                                 主办 <b className="q-mono">{respCnt}</b> 项
                             </span>
                             <div className="q-cell-meta" data-testid={`sup-mr-fill-meta-${row.id}`}>
-                                {`已填 ${filledProg}/${totalProg} 项进展 · 正文 ${filledSec}/${totalSec} 章`}
+                                {isUntouched && filledProg > 0
+                                    ? `已带入 ${filledProg}/${totalProg} 项台账进展 · 正文 ${filledSec}/${totalSec} 章`
+                                    : `已填 ${filledProg}/${totalProg} 项进展 · 正文 ${filledSec}/${totalSec} 章`}
                             </div>
                             <div
                                 className="sup-mr-mini-track"
@@ -160,7 +165,7 @@ export function MReportList({
                 },
             },
         ],
-        [companyReadonly, isInspector, me, myDeptSet, onOpenEditor, periodClosed, periodKey],
+        [companyReadonly, me, myDeptSet, onOpenEditor, periodClosed, periodKey],
     );
 
     return (

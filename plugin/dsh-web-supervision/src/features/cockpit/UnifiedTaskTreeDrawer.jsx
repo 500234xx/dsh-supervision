@@ -134,7 +134,12 @@ export function UnifiedTaskTree({
 
                     {sec.categories.map((cat) => {
                         const fullKey = `${sec.key}::${cat.catKey}`;
-                        const expanded = isCatExpanded(fullKey, cat.defaultExpanded);
+                        const effectiveDefault = Boolean(
+                            cat.defaultExpanded ||
+                                sec.categories.length === 1 ||
+                                (sec.items || []).length <= 5,
+                        );
+                        const expanded = isCatExpanded(fullKey, effectiveDefault);
                         const catKeys = cat.batchSpecs.map((s) => s.key);
                         const catAllChecked =
                             Boolean(selectedBatchKeys && catKeys.length > 0) &&
@@ -184,7 +189,7 @@ export function UnifiedTaskTree({
                                         style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
                                         onClick={(e) => e.stopPropagation()}
                                     >
-                                        {onQuickBatchHandle && cat.batchSpecs.length > 0 ? (
+                                        {onQuickBatchHandle && cat.depts.length > 1 && cat.batchSpecs.length > 1 ? (
                                             <Button
                                                 size="sm"
                                                 variant="secondary"
@@ -235,10 +240,10 @@ export function UnifiedTaskTree({
                                                             <span>{dept.deptName}</span>
                                                             <span className="q-subtle">{`${dept.items.length} 项`}</span>
                                                         </div>
-                                                        {onQuickBatchHandle && dept.batchSpecs.length > 0 ? (
+                                                        {onQuickBatchHandle && dept.batchSpecs.length > 1 ? (
                                                             <Button
                                                                 size="sm"
-                                                                variant="ghost"
+                                                                variant="secondary"
                                                                 busy={batchBusy}
                                                                 onClick={() =>
                                                                     onQuickBatchHandle(

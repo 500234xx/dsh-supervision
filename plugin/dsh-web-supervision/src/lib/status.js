@@ -1,11 +1,5 @@
 // 督办业务阶段、支线状态、角色文案与状态点语义映射（零协议号，零硬编码颜色）
 
-export const STAGE_LABELS = {
-    pending_accept: '待承接',
-    active: '推进中',
-    archived: '已归档',
-};
-
 export const FLOW_STAGE_LABELS = {
     draft: '立项派单',
     confirm_change: '标准确认/变更',
@@ -153,16 +147,18 @@ export function resolveBranchStatusMeta(branch, taskStage) {
         return { tone: 'idle', label: '配合（仅展示）' };
     }
     if (taskStage === 'archived' || branch.line_status === 'archived') {
-        return { tone: 'done', label: branch.score ? `已归档 · ${branch.score}` : '已归档' };
-    }
-    if (isBranchEffectivelyDone(branch)) {
-        return { tone: 'done', label: branch.score ? `已结项 · ${branch.score}` : '本部门已结项' };
+        const goodScore = ['优秀', '良好', '合格'].includes(branch.score) ? branch.score : '';
+        return { tone: 'done', label: goodScore ? `已归档 · ${goodScore}` : '已归档' };
     }
     if (branch.line_status === 'returned_inspector') {
         return { tone: 'warn', label: '已退回专责' };
     }
     if (branch.score === '未完成' || branch.bounced_comment) {
         return { tone: 'warn', label: '退回整改中' };
+    }
+    if (isBranchEffectivelyDone(branch)) {
+        const goodScore = ['优秀', '良好', '合格'].includes(branch.score) ? branch.score : '';
+        return { tone: 'done', label: goodScore ? `已结项 · ${goodScore}` : '本部门已结项' };
     }
     if (branch.overdue === true) {
         return { tone: 'warn', label: '超期未结' };

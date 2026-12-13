@@ -874,11 +874,12 @@ def test_cockpit_dept_center_default_and_import_no_batch_leader():
     panel_src = (src_root / "app/Panel.jsx").read_text(encoding="utf-8")
     dp_src = (src_root / "app/DataProvider.jsx").read_text(encoding="utf-8")
     due_src = (src_root / "features/cockpit/DueApprovalDrawer.jsx").read_text(encoding="utf-8")
+    api_src = (src_root / "app/api.js").read_text(encoding="utf-8")
     assert "scopeName" not in panel_src and "渝电小信" not in panel_src
     assert "scopeName" not in dp_src and "渝电小信" not in dp_src
     assert "待我处理与签批" not in due_src
     assert "批量处理" in due_src and "待我处理" in due_src
-    assert "/todos/batch-handle" in due_src
+    assert "executeBatchTodos" in due_src and "/todos/batch-handle" in api_src
 
 
 def test_todos_batch_handle_steps_directives_coops_and_leader_reports():

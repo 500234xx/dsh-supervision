@@ -226,7 +226,6 @@ export function MReportView() {
                     periodClosed={periodClosed}
                     me={me}
                     loading={loading}
-                    isInspector={canManagePeriod}
                     companyReadonly={isCompanyReadonly}
                     onOpenEditor={setEditorId}
                 />

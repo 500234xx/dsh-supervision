@@ -67,19 +67,16 @@ export function CycleDeptPanel({
         const total = (weeklyTasks || []).length;
         const done = (weeklyTasks || []).filter((wt) => Boolean(wt.done)).length;
         const undue = Math.max(0, total - done);
-        return { total, done, undue };
-    }, [weeklyTasks]);
+        const deptSum = rows.reduce((acc, r) => acc + r.total, 0);
+        return { total, done, undue, deptSum };
+    }, [weeklyTasks, rows]);
 
     return (
         <div className="sup-panel" data-testid="sup-ck-cycle-dept">
             <div className="sup-panel__head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span className="sup-panel__title">本周应办 / 未办督导榜</span>
-                    {summary.undue > 0 ? (
-                        <Tag tone="warn">{`未办 ${summary.undue}`}</Tag>
-                    ) : summary.total > 0 ? (
-                        <Tag>全部已办</Tag>
-                    ) : null}
+                    {summary.total > 0 && summary.undue === 0 ? <Tag>全部已办</Tag> : null}
                 </div>
                 <span className="q-subtle">点击部门或未办数直查明细</span>
             </div>
@@ -89,7 +86,11 @@ export function CycleDeptPanel({
                     <StatusDot tone="done" label={`已办 ${summary.done}`} />
                     <StatusDot tone={summary.undue > 0 ? 'warn' : 'done'} label={`未办 ${summary.undue}`} />
                 </div>
-                <span className="q-subtle">{`本周应办共 ${summary.total} 项任务`}</span>
+                <span className="q-subtle">
+                    {summary.total > 0 && summary.deptSum > summary.total
+                        ? `本周应办共 ${summary.total} 项任务（按主办部门支线计）`
+                        : `本周应办共 ${summary.total} 项任务`}
+                </span>
             </div>
 
             {rows.length === 0 ? (
@@ -99,7 +100,8 @@ export function CycleDeptPanel({
                     desc="任务立项审批生效后将自动按周期纳入本周应办监控。"
                 />
             ) : (
-                <div className="sup-rank-list" style={{ maxHeight: 248, overflowY: 'auto' }}>
+                <>
+                    <div className="sup-rank-list" style={{ maxHeight: 248, overflowY: 'auto' }}>
                     {rows.map((r) => {
                         const doneW = r.total > 0 ? (r.done / r.total) * 100 : 0;
                         const undueW = r.total > 0 ? (r.undue / r.total) * 100 : 0;
@@ -166,7 +168,11 @@ export function CycleDeptPanel({
                             </div>
                         );
                     })}
-                </div>
+                    </div>
+                    {rows.length > 5 ? (
+                        <div className="sup-panel-scroll-hint">{`共 ${rows.length} 个部门（上下滚动查看全部）`}</div>
+                    ) : null}
+                </>
             )}
         </div>
     );

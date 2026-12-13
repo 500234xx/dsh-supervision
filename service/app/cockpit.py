@@ -1693,8 +1693,18 @@ def sup_cockpit_dataset(request: Request):
     scoped_todos = [
         td
         for td in ds["todos"]
-        if (not td.get("task_id") or td.get("task_id") in scoped_ids)
-        and (not (req_scope == "dept" and want_dept) or not td.get("dept_id") or td.get("dept_id") == int(want_dept))
+        if (
+            (
+                not td.get("task_id")
+                and (req_scope == "dept" or td.get("kind") != "mreport_fill")
+            )
+            or (td.get("task_id") in scoped_ids)
+        )
+        and (
+            not (req_scope == "dept" and want_dept)
+            or not td.get("dept_id")
+            or td.get("dept_id") == int(want_dept)
+        )
     ]
     scoped_steps = [td for td in scoped_todos if td.get("step_id")]
     eff_role_mode = "leader" if (ds["scope_type"] == "leader" and req_scope != "dept") else "all"
@@ -1733,6 +1743,7 @@ def sup_cockpit_dataset(request: Request):
         "weekly_due_reports": scoped_weekly,
         "weekly_tasks": scoped_weekly_tasks,
         "report_ledger": scoped_ledger,
+        "todos": scoped_todos,
         "pending_steps": scoped_steps,
         "health": eff_health,
         "metrics": metrics,

@@ -1,6 +1,5 @@
-// 系统管理合并入口（原「规则配置」+「组织与权限」二合一）
+// 系统管理合并入口（原「规则配置」+「组织与权限」二合一 · L1 简洁下划线导航与 L2 胶囊分段清晰分层）
 import React, { useState } from 'react';
-import { Segmented } from '@dsh-web/ui';
 import { ConfigView } from './ConfigView.jsx';
 import { OrgAdminView } from './OrgAdminView.jsx';
 
@@ -21,13 +20,30 @@ export function AdminHubView({ canConfig = true, canManageOrg = true, initialTab
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-view-body-admin">
             {tabs.length > 1 ? (
-                <div className="sup-subhead sup-stagger-item" style={{ '--sup-i': 0 }}>
-                    <Segmented
-                        items={tabs}
-                        value={activeTab}
-                        onChange={setTab}
-                        testId="sup-admin-hub-tabs"
-                    />
+                <div
+                    className="sup-admin-l1-tabs sup-stagger-item"
+                    style={{ '--sup-i': 0 }}
+                    role="tablist"
+                    aria-label="系统管理分区"
+                    data-testid="sup-admin-hub-tabs"
+                >
+                    {tabs.map((t) => {
+                        const isActive = t.value === activeTab;
+                        return (
+                            <button
+                                key={t.value}
+                                type="button"
+                                role="tab"
+                                aria-selected={isActive}
+                                className="sup-admin-l1-tab"
+                                data-active={isActive ? 'true' : undefined}
+                                data-testid={t.testId}
+                                onClick={() => setTab(t.value)}
+                            >
+                                {t.label}
+                            </button>
+                        );
+                    })}
                 </div>
             ) : null}
             <div key={activeTab} className="sup-stagger-item" style={{ '--sup-i': 1 }}>

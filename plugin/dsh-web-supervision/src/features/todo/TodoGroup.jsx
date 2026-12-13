@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Button, CountBadge, StatusDot, Tag } from '@dsh-web/ui';
 import { ROLE_LABELS } from '../../lib/status.js';
-import { displayCode, uName } from '../../lib/helpers.js';
+import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 
 function describeTodoMeta(item) {
     const parts = [];
@@ -73,7 +73,24 @@ export function TodoGroup({
     ackingId,
     onQuickNoticeAck,
     ackingNoticeId,
+    onBatchHandle,
+    batchBusy = false,
+    batchLabel,
 }) {
+    const batchSpecs = useMemo(() => {
+        if (!onBatchHandle || !items || items.length < 2) return [];
+        const seen = new Set();
+        const out = [];
+        for (const it of items) {
+            const spec = getTodoBatchSpec(it);
+            if (spec && !seen.has(spec.key)) {
+                seen.add(spec.key);
+                out.push(spec);
+            }
+        }
+        return out;
+    }, [items, onBatchHandle]);
+
     if (!items || items.length === 0) return null;
 
     return (
@@ -83,6 +100,17 @@ export function TodoGroup({
                     <span className="q-section-title">{title}</span>
                     <CountBadge count={items.length} />
                 </div>
+                {onBatchHandle && batchSpecs.length > 1 ? (
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        busy={batchBusy}
+                        onClick={() => onBatchHandle(batchSpecs, title)}
+                        data-testid={`sup-todo-group-batch-${title}`}
+                    >
+                        {batchLabel ? `${batchLabel}（${batchSpecs.length}）` : `一键处理全部（${batchSpecs.length}）`}
+                    </Button>
+                ) : null}
             </div>
             <div className="sup-todo-list">
                 {items.map((item, idx) => {

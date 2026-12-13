@@ -721,7 +721,7 @@ def _mr_stats_sentence(
 ) -> str:
     """平台直算第一章统计导语：
     - 若本部门本期关联任务数为 0，严格返回空串 ""（严禁输出 0 项冗余导语或占位符）；
-    - 对有任务部门，贴合国企公文真实口径分条统计会议/临时部署与年度重点工作（及配合事项），末句落（详见附表）。
+    - 对有任务部门，贴合国企公文真实口径分条统计会议/临时部署与年度重点工作（仅主办事项，不含只读配合），末句落（详见附表）。
     """
     pt = normalize_period_type(period_type, month)
     branches = get_dept_mreport_branches(
@@ -731,9 +731,8 @@ def _mr_stats_sentence(
         return ""
 
     resp = [b for b in branches if b["line_kind"] == "resp"]
-    coop = [b for b in branches if b["line_kind"] == "coop"]
-    meeting_resp = [b for b in resp if b["group_kind"] == "meeting"]
-    annual_resp = [b for b in resp if b["group_kind"] == "annual"]
+    annual_resp = [b for b in resp if b.get("group_kind") == "annual"]
+    meeting_resp = [b for b in resp if b.get("group_kind") != "annual"]
 
     meeting_prefix = (
         "本周周例会及临时部署重点工作"
@@ -749,10 +748,6 @@ def _mr_stats_sentence(
         clauses.append(
             f"本部门承担公司年度重点工作{len(annual_resp)}项，{_fmt_status_breakdown(annual_resp)}。"
         )
-    if coop:
-        clauses.append(
-            f"参与跨部门配合重点工作{len(coop)}项，{_fmt_status_breakdown(coop)}。"
-        )
     if not clauses:
         return ""
 
@@ -767,10 +762,10 @@ def _mr_stats_sentence(
 _STATS_GUARD_RE = re.compile(
     r"^(?:"
     r"(?:\d+\.(?:上月月度会|本周周例会|本部门承担公司年度重点工作|参与跨部门配合重点工作)[^\n]*\n?)+"
-    r"|(?:上月月度会|本周周例会|本部门承担公司年度重点工作|参与跨部门配合重点工作)[^。\n]*。（?:详见附表）\n*"
+    r"|(?:上月月度会|本周周例会|本部门承担公司年度重点工作|参与跨部门配合重点工作)[^。\n]*。?(?:（详见附表）)?\n*"
     r"|本期本部门共承担主办重点任务\d+项[^。]*。\n*"
     r"|上月月度会布置\d+项[^。]*。\n*"
-    r")"
+    r")+"
 )
 
 

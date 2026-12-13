@@ -1,4 +1,4 @@
-// 督办规则配置视图：集中维护「任务类别 / 分类词库 / 报告模板（月报+周报）」
+// 督办规则配置视图：集中维护「任务类别 / 分类词库 / 月报公文模板」
 import React, { useState } from 'react';
 import { HelpTip, Segmented } from '@dsh-web/ui';
 import { CategoryConfigPanel } from './CategoryConfigPanel.jsx';
@@ -22,7 +22,7 @@ export function ConfigView() {
                         onChange={setTab}
                         testId="sup-config-tabs"
                     />
-                    <HelpTip text="集中维护督办任务类别字段、纪要智能归类三级词库及周月报公文模板，保存后全员立项与汇编即时生效。" />
+                    <HelpTip text="集中维护督办任务类别字段、纪要智能归类三级词库及月报公文模板，保存后全员立项与汇编即时生效。" />
                 </div>
             </div>
 

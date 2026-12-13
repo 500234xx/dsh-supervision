@@ -344,7 +344,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                             />
                         </Field>
                     ) : null}
-                    <Field label="整单完成时限（可选，或由承办支线确认）">
+                    <Field label="整单完成时限（可选，或由承办部门确认）">
                         <DatePickerCn
                             value={deadline}
                             onChange={(v) => {
@@ -358,7 +358,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
 
                 {catFields.l1_l2_l3 !== false ? (
                     <div className="sup-kv-grid">
-                        <Field label="Ⅰ级分类">
+                        <Field label="Ⅰ级分类（可选）">
                             <SuggestInput
                                 options={l1Suggestions}
                                 value={l1}
@@ -370,7 +370,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                 testId="sup-create-l1"
                             />
                         </Field>
-                        <Field label="Ⅱ级分类">
+                        <Field label="Ⅱ级分类（可选）">
                             <SuggestInput
                                 options={l2Suggestions}
                                 value={l2}
@@ -416,13 +416,17 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                             users={personList}
                             value={issueLeaders}
                             onChange={handleIssueLeadersChange}
-                            placeholder="手动选择任务下达领导"
+                            placeholder="选择任务下达领导"
                             testId="sup-create-issue-leaders"
                         />
                     </Field>
                 ) : null}
 
-                <Field label="主办部门（选入后自动建议牵头领导，可留空或修改）" required>
+                <Field
+                    label="主办部门"
+                    required
+                    hint="选入后自动建议分管牵头领导（牵头领导可留空或修改）"
+                >
                     <DeptLeaderListPicker
                         kindLabel="主办"
                         selectedIds={respIds}

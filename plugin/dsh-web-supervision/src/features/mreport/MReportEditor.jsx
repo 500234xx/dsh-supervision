@@ -9,7 +9,6 @@ import {
     Segmented,
     StatusDot,
     TableSkeleton,
-    Tag,
     Textarea,
     fmtTime,
     useToast,
@@ -55,7 +54,6 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         collabId: '',
         notice: '',
     });
-    const [presenceUsers, setPresenceUsers] = useState([]);
     const [previewBytes, setPreviewBytes] = useState(null);
     const [previewBusy, setPreviewBusy] = useState(false);
     const [previewErr, setPreviewErr] = useState('');
@@ -115,7 +113,7 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                 checked: true,
                 available: false,
                 collabId: '',
-                notice: '当前底座暂未启用多人实时协同服务，已自动切换为结构化双表直编与单人 Univer 版式预览模式。',
+                notice: '当前底座暂未启用多人实时协同服务，已自动切换为结构化表单编辑与 Word 版式预览模式。',
             });
         }
     }, [reportId, me, periodClosed]);
@@ -141,6 +139,10 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         detail && detail.can_edit !== false && canUserEditMReport(me, detail.dept_id, detail.status, isClosed),
     );
     const effMonth = detail?.period || detail?.month || '';
+    const effMonthLabel = useMemo(() => {
+        const m = /^(\d{4})-(\d{2})$/.exec(String(effMonth || '').trim());
+        return m ? `${m[1]}年${Number(m[2])}月` : effMonth;
+    }, [effMonth]);
     const docSubtitle = detail?.period_subtitle || formatOfficialPeriodSubtitle('monthly', effMonth);
     const docxFileName = detail
         ? `${String(detail.dept_name || '部门').replace(/[<>:"/\\|?*]+/g, '_')}_${effMonth ? `${effMonth}_` : ''}月度工作汇报.docx`
@@ -162,14 +164,21 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                 rowSeq += 1;
                 if (row?.task_id) {
                     const dispSeq = row.seq || rowSeq;
+                    const cleanRefText = (s) =>
+                        String(s || '')
+                            .replace(/!\[[^\]]*\]\(data:image\/[^)]*\)/gi, '')
+                            .replace(/\*\*([^*]*)\*\*/g, '$1')
+                            .replace(/\*\*/g, '')
+                            .replace(/\s+/g, ' ')
+                            .trim();
                     out.push({
                         key: `t${tbNo}-${rowSeq}-${row.task_id}`,
                         badge: `表${tbNo}-${dispSeq}`,
                         seq: dispSeq,
                         task_id: Number(row.task_id),
-                        title: String(row.col3 || row['任务内容'] || '').trim(),
+                        title: cleanRefText(row.col3 || row['任务内容'] || '') || '（未命名事项）',
                         tableName: tb.name || `附表${tbNo}`,
-                        progress: String(row.col5 || row['工作进展'] || '').trim(),
+                        progress: cleanRefText(row.col5 || row['工作进展'] || ''),
                     });
                 }
             }
@@ -344,10 +353,10 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
     const leftModeItems = useMemo(() => {
         const items = [];
         if (collabInfo.available && collabInfo.collabId) {
-            items.push({ value: 'collab', label: '多人实时协同（Univer）' });
+            items.push({ value: 'collab', label: '多人实时协同' });
         }
-        items.push({ value: 'structured', label: '结构化双表直编' });
-        items.push({ value: 'preview', label: 'Word 版式预览（Univer）' });
+        items.push({ value: 'structured', label: '结构化表单编辑' });
+        items.push({ value: 'preview', label: 'Word 版式预览' });
         return items;
     }, [collabInfo.available, collabInfo.collabId]);
 
@@ -395,7 +404,7 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
             size="l"
             eyebrow={
                 detail
-                    ? `${detail.dept_name} · ${effMonth}${detail.last_synced_at ? ` · 台账同步于 ${fmtTime(detail.last_synced_at)}` : ''}`
+                    ? `${detail.dept_name} · ${effMonthLabel}${detail.last_synced_at ? ` · 台账同步于 ${fmtTime(detail.last_synced_at)}` : ''}`
                     : '加载中…'
             }
             title={detail ? `${detail.dept_name}月度工作汇报` : '部门月报协同'}
@@ -418,15 +427,12 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                             testId="sup-mr-left-mode"
                         />
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            {collabInfo.available && presenceUsers.length > 0 ? (
-                                <Tag tone="brand">{`在线协同 ${presenceUsers.length} 人`}</Tag>
-                            ) : null}
                             {isClosed ? <StatusDot tone="done" label="本期已关闭收集（只读）" /> : null}
                         </div>
                     </div>
 
                     {collabInfo.checked && !collabInfo.available && collabInfo.notice ? (
-                        <InlineNotice tone="info" title="当前使用结构化双表直编与单人 Univer 预览模式" testId="sup-mr-collab-fallback-notice">
+                        <InlineNotice tone="info" title="当前使用结构化表单编辑与 Word 版式预览模式" testId="sup-mr-collab-fallback-notice">
                             {collabInfo.notice}
                         </InlineNotice>
                     ) : null}
@@ -440,13 +446,12 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                     <div className="sup-mr-split" data-testid="sup-mr-split-layout">
                         <div className="sup-mr-left-pane" data-testid="sup-mr-left-pane">
                             {leftMode === 'collab' && collabInfo.available && collabInfo.collabId ? (
-                                <div style={{ minHeight: 560, border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)', overflow: 'hidden' }}>
+                                <div style={{ height: 'calc(100vh - 220px)', minHeight: 620, border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)', overflow: 'hidden' }}>
                                     <DocumentSurface
                                         collabId={collabInfo.collabId}
                                         title={docxFileName}
                                         readOnly={!canEdit}
                                         testId="sup-mr-doc-surface"
-                                        onCollabPresence={(users) => setPresenceUsers(Array.isArray(users) ? users : [])}
                                     />
                                 </div>
                             ) : leftMode === 'preview' ? (
@@ -457,7 +462,7 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                                         {previewErr}
                                     </InlineNotice>
                                 ) : previewBytes ? (
-                                    <div style={{ minHeight: 560, border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)', overflow: 'hidden' }}>
+                                    <div style={{ height: 'calc(100vh - 220px)', minHeight: 620, border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)', overflow: 'hidden' }}>
                                         <DocumentSurface
                                             bytes={previewBytes}
                                             title={docxFileName}

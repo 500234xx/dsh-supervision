@@ -1,6 +1,6 @@
-# 架构视图（2.5.1 现行基线）
+# 架构视图（2.5.2 现行基线）
 
-督办业务应用（`dsh-supervision @ 2.5.1`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
+督办业务应用（`dsh-supervision @ 2.5.2`）的五维架构图：业务、应用、数据、技术与全生命周期闭环时序。与底座 `dsh-web-intranet` 平台底座的 `docs/architecture.md` 配套阅读——底座统一收口身份（ISC_SSO）、隔离实例、唯一模型池网关、开放公共能力网关（`/api/open/v1/*`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、容器出站白名单与静态合规审计；本仓作为独立 **「业务应用」** 经底座授权挂载员工侧栏，独立负责督办业务全生命周期（彻底摆脱对底座 `orgs` 组织树的强依赖，应用顶栏与场景界面不展示底座品牌徽章）。
 
 ## 一、业务架构
 
@@ -32,7 +32,7 @@ flowchart TB
     SCORE & CTRL --> CKP & MR
 ```
 
-角色单主场分工（顶栏原 `规则配置` + `组织与权限` 合并为唯一 **`系统管理`**）：**公司/分管领导与督办专责巡检**直达丰满五面板 **「指挥驾驶舱」**（4 格核心指标 + 中排排行与琥珀橘本周未办督导榜 + 下排类别环图、12 周趋势与可选月工作日历；普通领导严格仅看本人下达∪本人牵头；四大抽屉统一采用三层树形一键批处理模板；纯公司领导自动隐藏 `月报`）；**部门负责人/部门管理员**直达「部门督办工作台」（同源 4 格指标 + 本周应办一键 `代办` + 复选框多选统一 **`导出台账 ▾`** + 本部门 `月报`）；**具体执行人**直达「我的督办」（`待我办理 / 我的工作台账`，首屏与顶栏直达 `工作日历` 与本部门 `月报`）；**督办专责**直达「重点工作督办」（6 阶段流程卡 + 单行聚合提醒条 + 常驻 `发起填报` + 一站式 `线下修订 / 打分` 抽屉 + 统一 **`导出台账 ▾`**，详情页独有 `发起考核`）；**纯督办/平台管理员**默认直达 `系统管理`。全界面超期与滞后预警采用青衡温和琥珀橘降噪，红色仅保留在危险删除二次确认。
+角色单主场与可组合导航分工（顶栏原 `规则配置` + `组织与权限` 合并为唯一 **`系统管理`**）：**公司/分管领导与督办专责巡检**直达丰满五面板 **「指挥驾驶舱」**（4 格核心指标［督办专责个人待办统一收口至首格 `待我处理` 且顶栏驾驶舱页签带数字角标］+ 中排排行与琥珀橘本周未办督导榜 + 下排类别环图［全量对齐全部任务总数］、12 周趋势与按视图严格隔离的可选月工作日历；普通领导严格仅看本人下达∪本人牵头，兼任部门负责人的分管领导可切 `指挥驾驶舱 | 部门工作台`；四大抽屉统一三层树形模板；纯公司领导自动隐藏 `月报`）；**纯部门负责人/部门管理员**直达唯一主页「部门督办工作台」（同源 4 格指标 + 待我审批/知晓一键批处理 + 本周应办一键 `去指派/代办` + 复选框多选统一 **`导出台账 ▾`** + 顶栏直达 `工作日历` 与本部门 `月报`）；**具体执行人**直达「我的督办」（`待我办理 / 我的工作台账`，顶栏直达 `工作日历` 与本部门 `月报`）；**督办专责**直达「全景台账」（6 阶段流程卡 + 错派质检单行提醒条 + 常驻 `发起填报` + 一站式 `线下修订 / 打分` 抽屉 + 统一 **`导出台账 ▾`**，详情页独有 `发起考核`）；**纯督办/平台管理员**默认直达 `系统管理`（可切 `全景台账 | 指挥驾驶舱`）。全界面超期与滞后预警采用青衡温和琥珀橘降噪，红色仅保留在危险删除二次确认。
 
 ## 二、应用与模块化架构
 
@@ -50,9 +50,9 @@ flowchart LR
     end
 
     subgraph Sup["supervision 服务 :8000（领域模块化 service/app/）"]
-        MAIN["main.py 路由装配与 APScheduler 周期履约/周月报自动就绪引擎"]
+        MAIN["main.py 路由装配与 APScheduler 周期履约/月报自动就绪引擎"]
         AUTH_M["auth_org.py<br/>共用会话验签 + 单入口 authorized_only 名录 + 4列Excel/多中心分管 + 角色鉴权"]
-        CAT_M["categories.py<br/>一二三级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵与周月报分组"]
+        CAT_M["categories.py<br/>一二三级分类词库 Excel 导入导出(vocab_seeded 幂等守卫) + 类别字段矩阵与月报分组"]
         TASK_M["tasks_flow.py + task_actions.py + db.py<br/>code + DB-YYYY-NNN / 分解表继承与各部门·各中心通配拆单 / 一两级自适应 / 变更撤回重发 / batch-handle"]
         REP_M["reports.py<br/>生效即开放随时填报 / completed_date / 在途 withdraw / 5%步进与无进展免审 / 最低履约考核与四档打分"]
         CKP_M["cockpit.py + xexport.py + xlsx_norm.py<br/>严格本人下达∪本人牵头视野隔离 / 任务级本周已办·应办 / DB-YYYY-NNN 问数 / 零损台账与上会通报导出"]
@@ -82,7 +82,7 @@ flowchart LR
 flowchart TB
     subgraph PD[("platform-db（逻辑分域隔离，零跨仓 SQL 耦合）")]
         subgraph ORG_T["督办组织与配置域"]
-            D1[("departments / dept_roles / user_departments / sup_members / sup_settings<br/>部门中心、分管领导多中心映射(leader_dept_ids)、可授全公司只读监督(company_readonly_view)与周月报主任审签策略")]
+            D1[("departments / dept_roles / user_departments / sup_members / sup_settings<br/>部门中心、分管领导多中心映射(leader_dept_ids)与可授全公司只读监督(company_readonly_view)")]
             D2[("sup_l1_l2_dict / sup_categories<br/>一二三级标准分类词库 + 任务类别字段显隐与统计开关配置")]
         end
         subgraph SUP_T["督办核心业务域（唯一固定 code 贯穿关联）"]
@@ -107,7 +107,7 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Mount["底座 V3 标准双模业务应用挂载"]
-        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.1.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
+        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.2.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
         W2["模式 B 开发叠加 + 单一 DSH_SERVICE_TOKEN 开放网关<br/>compose.yml DSH_SEED_SERVICES 自注册 / /ops 人员级 assigned 授权 / api.js 禁写误回退"]
     end
     subgraph Guard["工程与运行硬保障（verify.py fast --strict + CI）"]
@@ -120,7 +120,7 @@ flowchart TB
 
 核心新增与演进接口域（完整装配见 [service/app/main.py](../service/app/main.py)）：
 - **组织、只读视野与零硬编码治理**：`GET /api/admin/directory`、`GET /api/admin/members/template`、`POST /api/admin/members/import`、`PUT /api/admin/members/{username}`（含 `company_readonly_view`）、`PUT /api/admin/org/qc-policy`、`GET|PUT /api/admin/org/dept-aliases`
-- **14 列标准大表修订/离线打分 Diff 与回滚、柔性发起填报及全角色工作日历**：`GET /api/supervision/ledger/export-revision`、`POST /api/supervision/ledger/import-revision/{preview,apply}`、`GET /api/supervision/ledger/revisions`、`POST /api/supervision/ledger/revisions/{id}/rollback`、`POST /api/supervision/tasks/batch-dispatch-report`、`GET /api/supervision/calendar?month=YYYY-MM`
+- **14 列标准大表修订/离线打分 Diff 与回滚、柔性发起填报及按视图严格隔离的全角色工作日历**：`GET /api/supervision/ledger/export-revision`、`POST /api/supervision/ledger/import-revision/{preview,apply}`、`GET /api/supervision/ledger/revisions`、`POST /api/supervision/ledger/revisions/{id}/rollback`、`POST /api/supervision/tasks/batch-dispatch-report`、`GET /api/supervision/calendar?month=YYYY-MM&view=cockpit|dept|todo|company`
 - **待办统一三级树、退回知晓、批量处理与上会通报导出**：`GET /api/supervision/todos`、`POST /api/supervision/todos/batch-handle`、`POST /api/supervision/notices/{id}/ack`、`GET /api/supervision/export`、`GET /api/supervision/export/briefing`（含 `highlight_window`）
 - **纯主办流转、隐式子标准、AB 角移交与仅领导下达要求**：`POST .../assign`、`POST /api/supervision/depts/{id}/batch-reassign`、`POST .../return-inspector`、`POST .../transfer-dept`、`POST .../plan`、`POST .../report`（含 `completed_date`、无进展熔断与关联任务参考）、`POST .../changes`、`POST .../directives`（仅下达/牵头领导）
 - **纯月报底座 Univer 协同与 AI 对照栏**：`POST /api/supervision/mreport/initiate`、`POST /api/supervision/mreport/close-period`、`GET /api/supervision/mreport/export-all-words`、`GET|PUT /api/supervision/mreports/{id}`、`POST /api/supervision/mreports/{id}/sync-tasks`、`POST /api/supervision/mreports/{id}/save-to-library`、`POST /api/supervision/mreports/{id}/ai-draft`、`GET /api/supervision/mreports/{id}/export`

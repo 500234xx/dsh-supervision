@@ -11,9 +11,11 @@ import {
     StatusDot,
     TableSkeleton,
     Tag,
+    useToast,
 } from '@dsh-web/ui';
+import { executeBatchTodos } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
+import { displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
 import {
     FREQ_LABELS,
     resolveBranchStatusMeta,
@@ -24,7 +26,8 @@ import {
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { TodoGroup } from './TodoGroup.jsx';
 
-export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
+export function TodoView() {
+    const toast = useToast();
     const {
         me,
         cats,
@@ -32,6 +35,7 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
         todos,
         deptNames,
         loading,
+        reload,
         ackingDirectiveId,
         ackDirective,
         ackingNoticeId,
@@ -44,11 +48,25 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
     const [tab, setTab] = useState(null); // 'todo' | 'ledger'
     const [kw, setKw] = useState('');
     const [ledgerStageFilter, setLedgerStageFilter] = useState('all'); // 'all' | 'confirm_change' | 'active' | 'archived'
-    const [ledgerKindFilter, setLedgerKindFilter] = useState('all'); // 'all' | 'resp' | 'coop'
     const [ledgerCatFilter, setLedgerCatFilter] = useState('');
     const [windowMode, setWindowMode] = useState('recent30');
     const [finishFrom, setFinishFrom] = useState('');
     const [finishTo, setFinishTo] = useState('');
+    const [batchBusy, setBatchBusy] = useState(false);
+
+    const handleBatchTodos = async (specs, scopeLabel) => {
+        if (!specs?.length) return;
+        setBatchBusy(true);
+        try {
+            const res = await executeBatchTodos(specs);
+            toast?.(`已一键处理「${scopeLabel}」${res?.handled_count ?? specs.length} 项`);
+            await reload();
+        } catch (err) {
+            toast?.(err.message || '批量处理失败', 'danger');
+        } finally {
+            setBatchBusy(false);
+        }
+    };
 
     const groups = useMemo(() => {
         const mreport = [];
@@ -145,8 +163,6 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
             if (ledgerStageFilter === 'active' && fs !== 'active') return false;
             if (ledgerStageFilter === 'archived' && fs !== 'archived') return false;
 
-            if (ledgerKindFilter === 'resp' && b && b.kind !== 'resp') return false;
-            if (ledgerKindFilter === 'coop' && (!b || b.kind !== 'coop')) return false;
             if (ledgerCatFilter && String(t.category_id) !== String(ledgerCatFilter)) return false;
 
             if (q) {
@@ -155,7 +171,7 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
             }
             return true;
         });
-    }, [myLedgerList, ledgerStageFilter, ledgerKindFilter, ledgerCatFilter, kw, windowMode, finishFrom, finishTo, today]);
+    }, [myLedgerList, ledgerStageFilter, ledgerCatFilter, kw, windowMode, finishFrom, finishTo, today]);
 
     const handleItemClick = (item) => {
         if (item.kind === 'mreport_fill' && item.mreport_id) {
@@ -244,7 +260,7 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
                             {b?.standard ? (
                                 <div className="sup-std-vs-prog__col">
                                     <span className="sup-std-vs-prog__label">完成标准：</span>
-                                    <span>{b.standard}</span>
+                                    <span>{stripStandardPrefix(b.standard)}</span>
                                 </div>
                             ) : null}
                             {b?.progress_note ? (
@@ -287,7 +303,6 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
         me?.real_name || me?.display_name || (me?.username ? uName(me.username) : '');
     const hasLedgerFilters = Boolean(
         ledgerStageFilter !== 'all' ||
-            ledgerKindFilter !== 'all' ||
             ledgerCatFilter ||
             finishFrom ||
             finishTo ||
@@ -310,37 +325,6 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
                             : `当前共有 ${totalTodos} 项本周期应报或待办事项需处理（提交后自动清零，未完结任务将在下一周期首日再次推送）`}
                     </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {onOpenCalendar ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="calendar"
-                            onClick={onOpenCalendar}
-                            data-testid="sup-todo-quick-calendar"
-                        >
-                            工作日历
-                        </Button>
-                    ) : null}
-                    {onOpenMReport ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="fileText"
-                            onClick={onOpenMReport}
-                            data-testid="sup-todo-quick-mreport"
-                        >
-                            本部门月报
-                        </Button>
-                    ) : null}
-                    <SearchInput
-                        value={kw}
-                        onChange={setKw}
-                        placeholder="搜索事项内容…"
-                        className="sup-search"
-                        data-testid="sup-todo-search"
-                    />
-                </div>
             </div>
 
             <MetricStrip
@@ -352,56 +336,75 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
             />
 
             {effectiveTab === 'todo' ? (
-                !hasFilteredTodos ? (
-                    <EmptyState
-                        icon="checkCircle"
-                        title={kw ? '未找到匹配的待办事项' : '本周期应报与待办事项已全部清零'}
-                        desc={
-                            myLedgerList.length > 0
-                                ? '本周期填报完成后已自动收起；如需主动补报进展、申请结项或查阅已归档历史，请切换至「我的工作台账」。'
-                                : '暂无需要办理的事项，新派单或下一填报周期（周一/月初/季初）将自动推送至此。'
-                        }
-                        action={
-                            myLedgerList.length > 0 ? (
-                                <Button size="sm" variant="secondary" onClick={() => setTab('ledger')}>
-                                    {`查看我的工作台账（${myLedgerList.length}）`}
-                                </Button>
-                            ) : null
-                        }
-                    />
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                        <TodoGroup
-                            title="月报填写通知"
-                            items={groups.mreport}
-                            onItemClick={handleItemClick}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {totalTodos > 0 ? (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                            <SearchInput
+                                value={kw}
+                                onChange={setKw}
+                                placeholder="搜索待办事项…"
+                                className="sup-search"
+                                data-testid="sup-todo-search"
+                            />
+                        </div>
+                    ) : null}
+                    {!hasFilteredTodos ? (
+                        <EmptyState
+                            icon="checkCircle"
+                            title={kw ? '未找到匹配的待办事项' : '本周期应报与待办事项已全部清零'}
+                            desc={
+                                myLedgerList.length > 0
+                                    ? '本周期填报完成后已自动收起；如需主动补报进展、申请结项或查阅已归档历史，请切换至「我的工作台账」。'
+                                    : '暂无需要办理的事项，新派单或下一填报周期（周一/月初/季初）将自动推送至此。'
+                            }
+                            action={
+                                myLedgerList.length > 0 ? (
+                                    <Button size="sm" variant="secondary" onClick={() => setTab('ledger')}>
+                                        {`查看我的工作台账（${myLedgerList.length}）`}
+                                    </Button>
+                                ) : null
+                            }
                         />
-                        <TodoGroup
-                            title="本期填报"
-                            items={groups.periodFill}
-                            onItemClick={handleItemClick}
-                        />
-                        <TodoGroup
-                            title="标准确认"
-                            items={groups.planOrOther}
-                            onItemClick={handleItemClick}
-                        />
-                        <TodoGroup
-                            title="待我审批"
-                            items={groups.decide}
-                            onItemClick={handleItemClick}
-                        />
-                        <TodoGroup
-                            title="知晓提醒"
-                            items={groups.ack}
-                            onItemClick={handleItemClick}
-                            onQuickAck={ackDirective}
-                            ackingId={ackingDirectiveId}
-                            onQuickNoticeAck={ackNotice}
-                            ackingNoticeId={ackingNoticeId}
-                        />
-                    </div>
-                )
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                            <TodoGroup
+                                title="月报填写通知"
+                                items={groups.mreport}
+                                onItemClick={handleItemClick}
+                            />
+                            <TodoGroup
+                                title="本期填报"
+                                items={groups.periodFill}
+                                onItemClick={handleItemClick}
+                            />
+                            <TodoGroup
+                                title="标准确认"
+                                items={groups.planOrOther}
+                                onItemClick={handleItemClick}
+                            />
+                            <TodoGroup
+                                title="待我审批"
+                                items={groups.decide}
+                                onItemClick={handleItemClick}
+                                onBatchHandle={handleBatchTodos}
+                                batchBusy={batchBusy}
+                                batchLabel="一键全部通过"
+                            />
+                            <TodoGroup
+                                title="知晓提醒"
+                                items={groups.ack}
+                                onItemClick={handleItemClick}
+                                onQuickAck={ackDirective}
+                                ackingId={ackingDirectiveId}
+                                onQuickNoticeAck={ackNotice}
+                                ackingNoticeId={ackingNoticeId}
+                                onBatchHandle={handleBatchTodos}
+                                batchBusy={batchBusy}
+                                batchLabel="一键全部知晓"
+                            />
+                        </div>
+                    )}
+                </div>
             ) : (
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div className="sup-toolbar">
@@ -417,16 +420,6 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
                                 onChange={setLedgerStageFilter}
                                 testId="sup-exec-ledger-stage"
                             />
-                            <Segmented
-                                items={[
-                                    { value: 'all', label: '全部角色' },
-                                    { value: 'resp', label: '我主办' },
-                                    { value: 'coop', label: '我配合' },
-                                ]}
-                                value={ledgerKindFilter}
-                                onChange={setLedgerKindFilter}
-                                testId="sup-exec-ledger-kind"
-                            />
                             <Combobox
                                 inline
                                 allowClear
@@ -436,13 +429,21 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
                                 placeholder="全部任务类别"
                                 testId="sup-exec-ledger-cat"
                             />
+                            {myLedgerList.length > 0 ? (
+                                <SearchInput
+                                    value={kw}
+                                    onChange={setKw}
+                                    placeholder="搜索事项内容…"
+                                    className="sup-search"
+                                    data-testid="sup-todo-search"
+                                />
+                            ) : null}
                             {hasLedgerFilters ? (
                                 <Button
                                     size="sm"
                                     variant="ghost"
                                     onClick={() => {
                                         setLedgerStageFilter('all');
-                                        setLedgerKindFilter('all');
                                         setLedgerCatFilter('');
                                         setWindowMode('recent30');
                                         setFinishFrom('');
@@ -473,7 +474,7 @@ export function TodoView({ onOpenCalendar, onOpenMReport } = {}) {
                         <EmptyState
                             icon="inbox"
                             title="当前筛选下暂无个人工作事项"
-                            desc="可切换上方状态分类、主办/配合角色或清除搜索关键词。"
+                            desc="可切换上方状态分类、任务类别或清除搜索关键词。"
                         />
                     ) : (
                         <div className="sup-todo-list">

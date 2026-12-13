@@ -1,7 +1,7 @@
 // 统一三层树形「待我处理」与「本周已办/应办」抽屉（无顶部类别横栏 · 周月会默认展开其余折叠 · 支持类别/部门一键处理）
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, CheckControl, Drawer, SearchInput, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
-import { supApi } from '../../app/api.js';
+import { executeBatchTodos, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { ROLE_LABELS } from '../../lib/status.js';
@@ -129,13 +129,7 @@ export function DueApprovalDrawer({
         if (!specs || !specs.length) return;
         setBatchBusy(true);
         try {
-            const res = await supApi('/todos/batch-handle', {
-                method: 'POST',
-                body: {
-                    items: specs,
-                    comment: '批量处理完成',
-                },
-            });
+            const res = await executeBatchTodos(specs);
             const cnt = res?.handled_count ?? specs.length;
             toast?.(scopeLabel ? `已一键处理「${scopeLabel}」${cnt} 项待办` : `已批量处理 ${cnt} 项待办`);
             setSelectedBatchKeys(new Set());
@@ -256,6 +250,27 @@ export function DueApprovalDrawer({
                         </span>
                         {roleText ? <span className="sup-meta-seg">{roleText}</span> : null}
                     </div>
+                    {td.kind === 'accept_approve' && td.branch_standard ? (
+                        <div className="q-subtle">
+                            {`拟定标准：${td.branch_standard.length > 80 ? `${td.branch_standard.slice(0, 80)}…` : td.branch_standard}`}
+                        </div>
+                    ) : null}
+                    {(td.kind === 'report_approve' || td.kind === 'completion_approve') &&
+                    (td.report_status || td.progress_pct != null || td.progress_note) ? (
+                        <div className="q-subtle">
+                            {[
+                                td.report_status || null,
+                                td.progress_pct != null ? `${Math.round(Number(td.progress_pct))}%` : null,
+                                td.progress_note
+                                    ? td.progress_note.length > 72
+                                        ? `${td.progress_note.slice(0, 72)}…`
+                                        : td.progress_note
+                                    : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </div>
+                    ) : null}
                     {td.kind === 'directive' && td.text ? (
                         <div className="q-subtle">{`${uName(td.author)}：${td.text}`}</div>
                     ) : null}
@@ -403,25 +418,29 @@ export function DueApprovalDrawer({
                 </div>
             }
             footer={
-                tab === 'approvals' && todos.length > 0 ? (
+                tab === 'approvals' && todos.length > 0 && allBatchKeys.length > 0 ? (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10, flexWrap: 'wrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            {allBatchKeys.length > 0 ? (
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={() =>
-                                        setSelectedBatchKeys(allSelected ? new Set() : new Set(allBatchKeys))
-                                    }
-                                    data-testid="sup-due-select-all"
-                                >
-                                    {allSelected ? '清空已选' : `全选（${allBatchKeys.length}）`}
-                                </Button>
-                            ) : null}
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                    setSelectedBatchKeys(allSelected ? new Set() : new Set(allBatchKeys))
+                                }
+                                data-testid="sup-due-select-all"
+                            >
+                                {allSelected
+                                    ? '清空已选'
+                                    : allBatchKeys.length < todos.length
+                                      ? `全选可批量项（${allBatchKeys.length}）`
+                                      : `全选（${allBatchKeys.length}）`}
+                            </Button>
                             <span className="q-subtle">
                                 {validSelectedSpecs.length > 0
                                     ? `已勾选 ${validSelectedSpecs.length} / ${allBatchKeys.length} 项`
-                                    : '可勾选左侧复选框，或直接在类别/部门行点击「一键处理」'}
+                                    : allBatchKeys.length > 1
+                                      ? '可勾选左侧复选框，或直接在类别/部门行点击「一键处理」'
+                                      : '勾选左侧复选框后点击右侧按钮一键处理'}
                             </span>
                         </div>
                         <Button

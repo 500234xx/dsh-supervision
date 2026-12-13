@@ -1,4 +1,4 @@
-// 部门负责人 / 部门管理员专属单主场：统一 4 格总览条（待我处理 | 本周已办/应办(一键代办) | 全部任务(多选+导出台账) | 超期任务）+ 月报直达
+// 部门负责人 / 部门管理员专属单主场：统一 4 格总览条（待我处理 | 本周已办/应办(一键代办) | 全部任务(多选+导出台账) | 超期任务）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -15,14 +15,13 @@ import {
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { buildSupDownloadUrl, supApi } from '../../app/api.js';
-import { displayCode, formatHoldSummary, uName } from '../../lib/helpers.js';
+import { buildSupDownloadUrl, executeBatchTodos, supApi } from '../../app/api.js';
+import { displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
 import {
     daysUntil,
     isBranchEffectivelyDone,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
-    MREPORT_STATUS_META,
     resolveBranchStatusMeta,
     resolveFlowStage,
     resolveTaskStatusMeta,
@@ -39,6 +38,7 @@ export function DeptHomeView() {
         todos,
         depts,
         loading,
+        reload,
         refreshTick,
         ackingDirectiveId,
         ackDirective,
@@ -49,7 +49,6 @@ export function DeptHomeView() {
     } = useSupData();
     const toast = useToast();
     const today = todayIsoCn();
-    const curMonth = today.slice(0, 7);
 
     const isPureDeptAdmin = useMemo(
         () =>
@@ -82,11 +81,12 @@ export function DeptHomeView() {
     const [finishTo, setFinishTo] = useState('');
     const [kw, setKw] = useState('');
     const [execFilter, setExecFilter] = useState('');
-    const [deptMReport, setDeptMReport] = useState(null);
     const [weeklyTasks, setWeeklyTasks] = useState([]);
+    const [deptAuxLoaded, setDeptAuxLoaded] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [highlightWindow, setHighlightWindow] = useState('7d');
     const [highlightSinceDate, setHighlightSinceDate] = useState('');
+    const [batchBusy, setBatchBusy] = useState(false);
 
     const activeDeptSet = useMemo(() => {
         if (selectedDeptId) return new Set([Number(selectedDeptId)]);
@@ -96,24 +96,20 @@ export function DeptHomeView() {
     const primaryDeptId = selectedDeptId ? Number(selectedDeptId) : managedDeptIds[0] || null;
 
     const loadDeptAux = useCallback(async () => {
-        if (!primaryDeptId) return;
-        const [mrRes, ckRes] = await Promise.allSettled([
-            supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`),
-            supApi('/cockpit/dataset'),
-        ]);
-        if (mrRes.status === 'fulfilled') {
-            const items = mrRes.value?.items || [];
-            const hit = items.find((it) => Number(it.dept_id) === Number(primaryDeptId)) || items[0] || null;
-            setDeptMReport(hit);
-        } else {
-            setDeptMReport(null);
+        if (!primaryDeptId) {
+            setDeptAuxLoaded(true);
+            return;
         }
-        if (ckRes.status === 'fulfilled') {
-            setWeeklyTasks(ckRes.value?.weekly_tasks || []);
-        } else {
+        try {
+            const ckRes = await supApi('/cockpit/dataset');
+            setWeeklyTasks(ckRes?.weekly_tasks || []);
+        } catch (err) {
             setWeeklyTasks([]);
+            toast?.(err?.message || '加载本周应办数据失败', 'danger');
+        } finally {
+            setDeptAuxLoaded(true);
         }
-    }, [primaryDeptId, curMonth]);
+    }, [primaryDeptId, toast]);
 
     useEffect(() => {
         loadDeptAux();
@@ -287,15 +283,17 @@ export function DeptHomeView() {
         const returned = [];
         const assign = [];
         const approve = [];
+        const fill = [];
         const other = [];
         for (const td of filteredTodos) {
             if (td.kind === 'mreport_fill') mreport.push(td);
             else if (td.kind === 'return_notice') returned.push(td);
             else if (td.kind === 'branch_assign') assign.push(td);
             else if (td.kind && td.kind.endsWith('_approve')) approve.push(td);
-            else other.push(td);
+            else if (td.kind === 'directive') other.push(td);
+            else fill.push(td);
         }
-        return { mreport, returned, assign, approve, other };
+        return { mreport, returned, assign, approve, fill, other };
     }, [filteredTodos]);
 
     const handleTodoClick = (item) => {
@@ -304,6 +302,20 @@ export function DeptHomeView() {
             return;
         }
         if (item.task_id) openTask(item.task_id);
+    };
+
+    const handleBatchTodos = async (specs, scopeLabel) => {
+        if (!specs?.length) return;
+        setBatchBusy(true);
+        try {
+            const res = await executeBatchTodos(specs);
+            toast?.(`已一键处理「${scopeLabel}」${res?.handled_count ?? specs.length} 项`);
+            await reload();
+        } catch (err) {
+            toast?.(err.message || '批量处理失败', 'danger');
+        } finally {
+            setBatchBusy(false);
+        }
     };
 
     const deptTaskIdSet = useMemo(() => new Set(allDeptTasks.map((t) => t.id)), [allDeptTasks]);
@@ -380,27 +392,6 @@ export function DeptHomeView() {
         window.open(buildSupDownloadUrl(`/export/briefing${qs}`), '_blank', 'noopener');
     };
 
-    const mrStatusMeta = deptMReport
-        ? MREPORT_STATUS_META[deptMReport.status] || { label: deptMReport.status, tone: 'idle' }
-        : { label: '草稿待编', tone: 'idle' };
-
-    const [curY, curM] = curMonth.split('-').map(Number);
-
-    const openDeptMReport = async () => {
-        if (deptMReport?.id) {
-            openMReportEditor(deptMReport.id);
-            return;
-        }
-        try {
-            const res = await supApi(`/mreports?period_type=monthly&period=${encodeURIComponent(curMonth)}`);
-            const hit = (res.items || []).find((it) => Number(it.dept_id) === Number(primaryDeptId)) || res.items?.[0];
-            if (hit?.id) openMReportEditor(hit.id);
-            else toast?.('暂未找到本部门汇报记录', 'danger');
-        } catch (err) {
-            toast?.(err.message || '打开部门汇报失败', 'danger');
-        }
-    };
-
     // 与指挥驾驶舱严格统一的 4 项核心指标
     const metricItems = useMemo(
         () => [
@@ -415,9 +406,15 @@ export function DeptHomeView() {
             {
                 key: 'cycle',
                 label: '本周已办 / 应办',
-                value: `${cycleStats.done}/${cycleStats.total}`,
-                tone: cycleStats.undue > 0 ? 'warn' : 'brand',
-                sub: cycleStats.undue > 0 ? `未办 ${cycleStats.undue} 项 · 按任务计` : '本周任务全部已办',
+                value: deptAuxLoaded ? `${cycleStats.done}/${cycleStats.total}` : '…',
+                tone: deptAuxLoaded ? (cycleStats.undue > 0 ? 'warn' : 'brand') : undefined,
+                sub: !deptAuxLoaded
+                    ? '统计本周应办中…'
+                    : cycleStats.total === 0
+                      ? '本周暂无应办事项'
+                      : cycleStats.undue > 0
+                        ? `未办 ${cycleStats.undue} 项 · 按任务计`
+                        : '本周任务全部已办',
                 testId: 'sup-dept-kpi-cycle',
             },
             {
@@ -437,7 +434,7 @@ export function DeptHomeView() {
                 testId: 'sup-dept-kpi-risk',
             },
         ],
-        [isPureDeptAdmin, deptTodos.length, cycleStats, allDeptTasks.length, riskTasks.length],
+        [isPureDeptAdmin, deptTodos.length, deptAuxLoaded, cycleStats, allDeptTasks.length, riskTasks.length],
     );
 
     const columns = useMemo(
@@ -493,7 +490,7 @@ export function DeptHomeView() {
                             </div>
                             {b?.standard ? (
                                 <div className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
-                                    {`完成标准：${b.standard}`}
+                                    {`完成标准：${stripStandardPrefix(b.standard)}`}
                                 </div>
                             ) : null}
                         </div>
@@ -519,14 +516,16 @@ export function DeptHomeView() {
                                     <span>{b.executor ? uName(b.executor) : '待指派'}</span>
                                 )}
                             </div>
-                            <div className="q-cell-meta">
-                                <span className="sup-meta-seg">
-                                    <StatusDot tone={brMeta.tone} label={brMeta.label} />
-                                </span>
-                                {b.progress_pct != null ? (
-                                    <span className="sup-meta-seg q-mono">{Math.round(b.progress_pct)}%</span>
-                                ) : null}
-                            </div>
+                            {b.kind !== 'coop' ? (
+                                <div className="q-cell-meta">
+                                    <span className="sup-meta-seg">
+                                        <StatusDot tone={brMeta.tone} label={brMeta.label} />
+                                    </span>
+                                    {b.progress_pct != null ? (
+                                        <span className="sup-meta-seg q-mono">{Math.round(b.progress_pct)}%</span>
+                                    ) : null}
+                                </div>
+                            ) : null}
                         </div>
                     );
                 },
@@ -582,7 +581,8 @@ export function DeptHomeView() {
                 render: (row) => {
                     const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
                     const b = myBrs[0];
-                    const canProxyFill = row.stage === 'active' && b?.line_status === 'active';
+                    const needAssign = b?.kind === 'resp' && b?.line_status === 'pending_assign';
+                    const canProxyFill = b?.kind === 'resp' && row.stage === 'active' && b?.line_status === 'active';
                     return (
                         <div className="q-actions" onClick={(e) => e.stopPropagation()}>
                             <Button
@@ -591,7 +591,15 @@ export function DeptHomeView() {
                                 onClick={() => openTask(row.id)}
                                 data-testid={`sup-dept-act-${row.id}`}
                             >
-                                {row.held_info?.is_me ? '去处理' : canProxyFill ? '代办' : '查看'}
+                                {row.held_info?.is_me
+                                    ? needAssign
+                                        ? '去指派'
+                                        : '去处理'
+                                    : needAssign
+                                      ? '去指派'
+                                      : canProxyFill
+                                        ? '代办'
+                                        : '查看'}
                             </Button>
                         </div>
                     );
@@ -731,15 +739,6 @@ export function DeptHomeView() {
                         onExportBriefing={handleExportBriefing}
                         testId="sup-dept-export-menu"
                     />
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        icon="fileText"
-                        onClick={openDeptMReport}
-                        data-testid="sup-dept-kpi-mreport"
-                    >
-                        {`${curY}年${curM}月月报 · ${mrStatusMeta.label}`}
-                    </Button>
                 </div>
             </div>
 
@@ -789,17 +788,31 @@ export function DeptHomeView() {
                             onItemClick={handleTodoClick}
                             onQuickNoticeAck={ackNotice}
                             ackingNoticeId={ackingNoticeId}
+                            onBatchHandle={handleBatchTodos}
+                            batchBusy={batchBusy}
+                            batchLabel="一键全部知晓"
                         />
                         <TodoGroup title="待指派执行人" items={todoGroups.assign} onItemClick={handleTodoClick} />
                         {!isPureDeptAdmin ? (
-                            <TodoGroup title="待我审批" items={todoGroups.approve} onItemClick={handleTodoClick} />
+                            <TodoGroup
+                                title="待我审批"
+                                items={todoGroups.approve}
+                                onItemClick={handleTodoClick}
+                                onBatchHandle={handleBatchTodos}
+                                batchBusy={batchBusy}
+                                batchLabel="一键全部通过"
+                            />
                         ) : null}
+                        <TodoGroup title="本期填报与确认" items={todoGroups.fill} onItemClick={handleTodoClick} />
                         <TodoGroup
                             title="知晓与提醒"
                             items={todoGroups.other}
                             onItemClick={handleTodoClick}
                             onQuickAck={ackDirective}
                             ackingId={ackingDirectiveId}
+                            onBatchHandle={handleBatchTodos}
+                            batchBusy={batchBusy}
+                            batchLabel="一键全部知晓"
                         />
                     </div>
                 )
@@ -814,8 +827,18 @@ export function DeptHomeView() {
                     <div className="sup-todo-list" data-testid="sup-dept-cycle-list">
                         {filteredWeeklyRows.map((wt, idx) => {
                             const isDone = Boolean(wt.scoped_done);
-                            const doneCnt = (wt.scoped_orders || []).filter((o) => o.done).length;
-                            const totalCnt = (wt.scoped_orders || []).length;
+                            const orders = wt.scoped_orders || [];
+                            const doneCnt = orders.filter((o) => o.done).length;
+                            const totalCnt = orders.length;
+                            const isAssignOnly =
+                                !isDone &&
+                                orders.length > 0 &&
+                                orders.every(
+                                    (o) =>
+                                        o.done ||
+                                        o.order_type === '指派执行人' ||
+                                        String(o.status_label || '').includes('待指派'),
+                                );
                             return (
                                 <div
                                     key={`dept-wt-${wt.task_id}`}
@@ -835,13 +858,21 @@ export function DeptHomeView() {
                                                 />
                                             </span>
                                         </div>
-                                        {(wt.scoped_orders || []).length > 0 ? (
+                                        {orders.length > 0 ? (
                                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                                {wt.scoped_orders.map((ord, oIdx) => (
-                                                    <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'done' : 'warn'}>
-                                                        {`${ord.order_type}${ord.executor_name ? `·${ord.executor_name}` : ''}：${ord.status_label}`}
-                                                    </Tag>
-                                                ))}
+                                                {orders.map((ord, oIdx) => {
+                                                    const execSuffix =
+                                                        ord.executor_name &&
+                                                        ord.executor_name !== '待指派' &&
+                                                        !String(ord.status_label || '').includes(ord.executor_name)
+                                                            ? `·${ord.executor_name}`
+                                                            : '';
+                                                    return (
+                                                        <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'done' : 'warn'}>
+                                                            {`${ord.order_type}${execSuffix}：${ord.status_label}`}
+                                                        </Tag>
+                                                    );
+                                                })}
                                             </div>
                                         ) : null}
                                     </div>
@@ -852,7 +883,7 @@ export function DeptHomeView() {
                                             onClick={() => openTask(wt.task_id)}
                                             data-testid={`sup-dept-cycle-act-${wt.task_id}`}
                                         >
-                                            {isDone ? '查看' : '代办'}
+                                            {isDone ? '查看' : isAssignOnly ? '去指派' : '代办'}
                                         </Button>
                                     </div>
                                 </div>

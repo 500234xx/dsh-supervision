@@ -12,7 +12,7 @@ export function TrendPanel({ dynamicTrend = [], chartTheme = 'light', onSelectWe
     const trendOption = useMemo(
         () => ({
             animationDuration: 220,
-            grid: { top: 28, right: 14, bottom: 24, left: 34 },
+            grid: { top: 28, right: 20, bottom: 24, left: 34 },
             tooltip: {
                 trigger: 'axis',
                 backgroundColor: tokens.tooltipBg,
@@ -31,7 +31,11 @@ export function TrendPanel({ dynamicTrend = [], chartTheme = 'light', onSelectWe
                 data: dynamicTrend.map((w) => w.week),
                 axisLine: { lineStyle: { color: tokens.grid } },
                 axisTick: { show: false },
-                axisLabel: { color: tokens.text3, fontSize: 11 },
+                axisLabel: {
+                    color: tokens.text3,
+                    fontSize: 11,
+                    interval: (idx) => (dynamicTrend.length - 1 - idx) % 2 === 0,
+                },
             },
             yAxis: {
                 type: 'value',
@@ -92,6 +96,7 @@ function shiftYearMonth(ym, deltaMonths) {
 
 export function CalendarPanel({
     scopeCompany = false,
+    view = '',
     onOpenTask,
     titlePrefix = '到期与计划日历',
     showMonthlyList = false,
@@ -110,6 +115,7 @@ export function CalendarPanel({
         try {
             const qs = new URLSearchParams({ month });
             if (scopeCompany) qs.set('scope', 'company');
+            if (view) qs.set('view', view);
             const res = await supApi(`/calendar?${qs.toString()}`);
             setCalData(res);
         } catch (err) {
@@ -117,7 +123,7 @@ export function CalendarPanel({
         } finally {
             setLoading(false);
         }
-    }, [month, scopeCompany, toast]);
+    }, [month, scopeCompany, view, toast]);
 
     useEffect(() => {
         loadCalendar();
@@ -229,15 +235,35 @@ export function CalendarPanel({
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    className="sup-cal-plan-bar"
-                    onClick={() => setPlanModalOpen(true)}
-                    data-testid="sup-cal-plan-bar"
-                >
-                    <span className="sup-cal-plan-bar__text">{planSummaryText}</span>
-                    <span className="q-subtle" style={{ flexShrink: 0 }}>展开 ›</span>
-                </button>
+                {planDepts.length > 0 ? (
+                    <button
+                        type="button"
+                        className="sup-cal-plan-bar"
+                        onClick={() => setPlanModalOpen(true)}
+                        data-testid="sup-cal-plan-bar"
+                    >
+                        <span className="sup-cal-plan-bar__text">{planSummaryText}</span>
+                        <span className="q-subtle" style={{ flexShrink: 0 }}>展开 ›</span>
+                    </button>
+                ) : (
+                    <div
+                        className="sup-cal-plan-bar sup-cal-plan-bar--empty"
+                        data-testid="sup-cal-plan-bar"
+                    >
+                        <span className="sup-cal-plan-bar__text">{planSummaryText}</span>
+                    </div>
+                )}
+
+                <div className="sup-cal-legend" aria-label="日历色点图例">
+                    <span className="sup-cal-legend__item">
+                        <span className="sup-cal-dot-brand" />
+                        到期/节点
+                    </span>
+                    <span className="sup-cal-legend__item">
+                        <span className="sup-cal-dot-warn" />
+                        超期未完
+                    </span>
+                </div>
 
                 <div className="sup-cal-grid" aria-busy={loading ? 'true' : undefined}>
                     {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
@@ -279,7 +305,11 @@ export function CalendarPanel({
                         <EmptyState
                             icon="checkCircle"
                             title={`${yy}年${mm}月暂无到期事项或阶段节点`}
-                            desc="可点击上方左右箭头切换月份，或点击「展开 ›」查看上月月报转入的本月工作计划。"
+                            desc={
+                                planDepts.length > 0
+                                    ? '可点击上方左右箭头切换月份，或点击上方月度计划「展开 ›」查看上月月报转入计划。'
+                                    : '可点击上方左右箭头切换其他月份查看到期与节点安排。'
+                            }
                         />
                     ) : (
                         <div className="sup-flat-list">
@@ -449,7 +479,7 @@ export function CalendarPanel({
     );
 }
 
-export function WorkCalendarDrawer({ open, onClose, onOpenTask }) {
+export function WorkCalendarDrawer({ open, onClose, onOpenTask, view = '' }) {
     return (
         <Drawer
             open={open}
@@ -461,6 +491,7 @@ export function WorkCalendarDrawer({ open, onClose, onOpenTask }) {
             {open ? (
                 <CalendarPanel
                     titlePrefix="月度到期与节点日历"
+                    view={view}
                     showMonthlyList
                     onOpenTask={(id) => {
                         onClose?.();

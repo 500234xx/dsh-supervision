@@ -9,6 +9,8 @@ export function AttentionPanel({
     pendingImports = [],
     onOpenTask,
     onResumeImport,
+    onDiscardImport,
+    discardBusyId = null,
 }) {
     const groupedAttention = useMemo(() => {
         const map = new Map();
@@ -56,16 +58,28 @@ export function AttentionPanel({
                                             <span className="sup-meta-seg">{imp.status === 'candidates' ? '已抽取待发布' : '待提取事项'}</span>
                                         </div>
                                     </div>
-                                    <Button
-                                        size="sm"
-                                        variant="secondary"
-                                        onClick={() => {
-                                            onClose();
-                                            onResumeImport?.({ importId: imp.id, categoryId: imp.category_id });
-                                        }}
-                                    >
-                                        继续核对
-                                    </Button>
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                        {onDiscardImport ? (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                busy={discardBusyId === imp.id}
+                                                onClick={() => onDiscardImport(imp.id)}
+                                            >
+                                                作废
+                                            </Button>
+                                        ) : null}
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() => {
+                                                onClose();
+                                                onResumeImport?.({ importId: imp.id, categoryId: imp.category_id });
+                                            }}
+                                        >
+                                            继续核对
+                                        </Button>
+                                    </div>
                                 </div>
                             ))}
                         </div>

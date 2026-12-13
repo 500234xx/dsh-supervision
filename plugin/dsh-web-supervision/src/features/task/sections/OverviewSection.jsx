@@ -117,14 +117,14 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
             {!myActionAlreadyShowsHint && mismatchHintLines.length > 0 ? (
                 <InlineNotice
                     tone="warn"
-                    title="周月报进展已提示办结，请同步更新台账状态"
+                    title="月报进展已提示办结，请同步更新台账状态"
                     testId="sup-mreport-sync-hint"
                 >
                     {mismatchHintLines
                         .map(({ line, hint }) => {
                             const dName = line.dept_name || deptNames?.[line.dept_id] || '承办支线';
                             const pLbl = hint.period_label ? `（${hint.period_label}）` : '';
-                            return `${dName}${pLbl}：${hint.note || '周月报已填报完成'}，请执行人在台账填报单中同步提报 100% / 已完成进入销项签批。`;
+                            return `${dName}${pLbl}：${hint.note || '月报已填报完成'}，请执行人在台账填报单中同步提报 100% / 已完成进入销项签批。`;
                         })
                         .join(' ')}
                 </InlineNotice>
@@ -161,7 +161,7 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
                         </div>
                     ) : null}
                     {catFields.coop_depts !== false && coopDeptNames ? (
-                        <div>
+                        <div style={{ gridColumn: '1 / -1' }}>
                             <div className="sup-kv__label">配合部门</div>
                             <div className="sup-kv__val">{coopDeptNames}</div>
                         </div>
@@ -217,7 +217,9 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
                                     >
                                         <div style={{ minWidth: 0, flex: 1 }}>
                                             <div className="q-cell-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                                <Tag tone={rel === 'equal' ? 'brand' : undefined}>{relLabel}</Tag>
+                                                {!canManageLinks ? (
+                                                    <Tag tone={rel === 'equal' ? 'brand' : undefined}>{relLabel}</Tag>
+                                                ) : null}
                                                 <span>{lk.title}</span>
                                             </div>
                                             <div className="q-cell-meta">

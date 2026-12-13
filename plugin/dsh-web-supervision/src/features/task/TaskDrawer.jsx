@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Drawer, EmptyState, Icon, StatusDot, TableSkeleton, Timeline } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
-import { STAGE_LABELS } from '../../lib/status.js';
 import { buildTaskTimeline, displayCode, uName } from '../../lib/helpers.js';
 import { HoldBar } from './HoldBar.jsx';
 import { MyActionCard } from './MyActionCard.jsx';
@@ -177,14 +176,17 @@ export function TaskDrawer({ taskId, onClose }) {
     }, [me, detail]);
 
     const canManageLinks = useMemo(() => {
-        if (!me || !detail) return false;
+        if (!me || !detail || detail.readonly_supervision) return false;
         if (isInspector || isAdmin) return true;
+        const isLeaderRole = Boolean(me.is_leader || (me.dept_leader_of || []).length > 0);
         const memberSet = new Set([
-            ...(me.member_dept_ids || []),
+            ...(isLeaderRole ? [] : me.member_dept_ids || []),
             ...(me.dept_head_of || []),
             ...(me.dept_admin_of || []),
         ]);
-        return (detail.lines || []).some((ln) => ln.executor === me.username || memberSet.has(ln.dept_id));
+        return (detail.lines || []).some(
+            (ln) => ln.kind === 'resp' && (ln.executor === me.username || memberSet.has(ln.dept_id)),
+        );
     }, [me, detail, isInspector, isAdmin]);
 
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
@@ -193,7 +195,6 @@ export function TaskDrawer({ taskId, onClose }) {
         <span>
             <span className="q-mono" data-testid="sup-detail-code">{displayCode(detail)}</span>
             {detail.category_name ? ` · ${detail.category_name}` : ''}
-            {detail.stage ? ` · ${STAGE_LABELS[detail.stage] || detail.stage}` : ''}
         </span>
     ) : '加载中…';
 

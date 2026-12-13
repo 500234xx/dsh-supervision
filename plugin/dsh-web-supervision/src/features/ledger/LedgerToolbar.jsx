@@ -31,63 +31,94 @@ export function LedgerToolbar({
     const hasFilter = Boolean(kw || (catFilter && catFilter !== 'all') || deptId);
 
     return (
-        <div className="sup-toolbar" data-testid="sup-ledger-toolbar">
-            <div className="sup-toolbar__filters">
-                <SearchInput
-                    value={kw}
-                    onChange={onKwChange}
-                    placeholder="搜索事项内容或分类…"
-                    className="sup-search"
-                    data-testid="sup-ledger-search"
-                />
-                <Combobox
-                    inline
-                    allowClear
-                    value={catFilter === 'all' ? '' : catFilter}
-                    onChange={(v) => onCatChange(v || 'all')}
-                    options={catOptions}
-                    placeholder="全部任务类别"
-                    testId="sup-ledger-cat"
-                />
-                <Combobox
-                    inline
-                    allowClear
-                    searchable
-                    value={deptId}
-                    onChange={onDeptChange}
-                    options={deptOptions}
-                    placeholder="全部承办部门"
-                    testId="sup-ledger-dept"
-                />
-                {hasFilter ? (
-                    <Button variant="ghost" size="sm" onClick={onReset}>
-                        重置筛选
-                    </Button>
-                ) : null}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="sup-toolbar" data-testid="sup-ledger-toolbar">
+                <div className="sup-toolbar__filters">
+                    <SearchInput
+                        value={kw}
+                        onChange={onKwChange}
+                        placeholder="搜索事项内容或分类…"
+                        className="sup-search"
+                        data-testid="sup-ledger-search"
+                    />
+                    <Combobox
+                        inline
+                        allowClear
+                        value={catFilter === 'all' ? '' : catFilter}
+                        onChange={(v) => onCatChange(v || 'all')}
+                        options={catOptions}
+                        placeholder="全部任务类别"
+                        testId="sup-ledger-cat"
+                    />
+                    <Combobox
+                        inline
+                        allowClear
+                        searchable
+                        value={deptId}
+                        onChange={onDeptChange}
+                        options={deptOptions}
+                        placeholder="全部承办部门"
+                        testId="sup-ledger-dept"
+                    />
+                    {hasFilter ? (
+                        <Button variant="ghost" size="sm" onClick={onReset}>
+                            重置筛选
+                        </Button>
+                    ) : null}
+                </div>
+
+                <div className="sup-toolbar__actions">
+                    {canBatchDelete && onBatchDispatchReport ? (
+                        <Button
+                            variant={selectedCount > 0 ? 'primary' : 'secondary'}
+                            size="sm"
+                            icon="send"
+                            disabled={selectedCount === 0}
+                            busy={batchDispatching}
+                            title={
+                                selectedCount > 0
+                                    ? `向已勾选的 ${selectedCount} 项在办任务发起本期填报待办`
+                                    : '请先在下方列表左侧勾选需要发起填报的任务（如年度目标任务）'
+                            }
+                            onClick={onBatchDispatchReport}
+                            data-testid="sup-ledger-batch-dispatch"
+                        >
+                            {selectedCount > 0 ? `发起填报（${selectedCount}）` : '发起填报'}
+                        </Button>
+                    ) : null}
+
+                    {onOpenRevisionDrawer ? (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            icon="upload"
+                            onClick={onOpenRevisionDrawer}
+                            data-testid="sup-ledger-revision-btn"
+                        >
+                            线下修订 / 打分
+                        </Button>
+                    ) : null}
+
+                    <ExportLedgerMenu
+                        selectedCount={selectedCount}
+                        filteredCount={filteredCount}
+                        highlightWindow={highlightWindow}
+                        onHighlightWindowChange={onHighlightWindowChange}
+                        highlightSinceDate={highlightSinceDate}
+                        onHighlightSinceDateChange={onHighlightSinceDateChange}
+                        onExportStandard={onExport}
+                        onExportBriefing={onExportBriefing}
+                        testId="sup-ledger-export-menu"
+                    />
+                </div>
             </div>
 
-            <div className="sup-toolbar__actions">
-                {canBatchDelete && onBatchDispatchReport ? (
-                    <Button
-                        variant={selectedCount > 0 ? 'primary' : 'secondary'}
-                        size="sm"
-                        icon="send"
-                        disabled={selectedCount === 0}
-                        busy={batchDispatching}
-                        title={
-                            selectedCount > 0
-                                ? `向已勾选的 ${selectedCount} 项在办任务发起本期填报待办`
-                                : '请先在下方列表左侧勾选需要发起填报的任务（如年度目标任务）'
-                        }
-                        onClick={onBatchDispatchReport}
-                        data-testid="sup-ledger-batch-dispatch"
-                    >
-                        {selectedCount > 0 ? `发起填报（${selectedCount}）` : '发起填报'}
-                    </Button>
-                ) : null}
-
-                {canBatchDelete && selectedCount > 0 ? (
-                    <>
+            {canBatchDelete && selectedCount > 0 ? (
+                <div className="sup-toolbar-sel-bar" data-testid="sup-ledger-selection-bar">
+                    <span style={{ fontSize: 'var(--q-fs-body-sm)', fontWeight: 500, color: 'var(--q-brand-text)' }}>
+                        {`已勾选 ${selectedCount} 项督办任务`}
+                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                         <Button
                             variant="danger"
                             size="sm"
@@ -105,33 +136,9 @@ export function LedgerToolbar({
                         >
                             取消已选
                         </Button>
-                    </>
-                ) : null}
-
-                {onOpenRevisionDrawer ? (
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        icon="upload"
-                        onClick={onOpenRevisionDrawer}
-                        data-testid="sup-ledger-revision-btn"
-                    >
-                        线下修订 / 打分
-                    </Button>
-                ) : null}
-
-                <ExportLedgerMenu
-                    selectedCount={selectedCount}
-                    filteredCount={filteredCount}
-                    highlightWindow={highlightWindow}
-                    onHighlightWindowChange={onHighlightWindowChange}
-                    highlightSinceDate={highlightSinceDate}
-                    onHighlightSinceDateChange={onHighlightSinceDateChange}
-                    onExportStandard={onExport}
-                    onExportBriefing={onExportBriefing}
-                    testId="sup-ledger-export-menu"
-                />
-            </div>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
 }

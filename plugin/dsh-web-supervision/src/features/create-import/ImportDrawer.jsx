@@ -7,6 +7,7 @@ import {
     EmptyState,
     Field,
     FileDropzone,
+    fmtTime,
     Icon,
     InlineNotice,
     Input,
@@ -114,7 +115,7 @@ export function ImportDrawer({
     fromScenarioIntent = false,
     onClose,
 }) {
-    const { cats, depts, dictItems, personList, reload } = useSupData();
+    const { cats, depts, dictItems, personList, pendingImports, reload } = useSupData();
     const toast = useToast();
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
@@ -123,6 +124,7 @@ export function ImportDrawer({
     const [importId, setImportId] = useState(initialImportId || null);
     const [importMeta, setImportMeta] = useState(null);
     const [candidates, setCandidates] = useState([]);
+    const [showAllDrafts, setShowAllDrafts] = useState(false);
     const [forceExpandIdx, setForceExpandIdx] = useState(null);
 
     const [inputMode, setInputMode] = useState(() =>
@@ -214,23 +216,31 @@ export function ImportDrawer({
         [hydrateCandidates, importId, toast],
     );
 
+    const loadExistingImport = useCallback(
+        (targetImpId) => {
+            if (!targetImpId) return;
+            supApi(`/imports/${targetImpId}`)
+                .then((d) => {
+                    setImportId(d.id);
+                    setCategoryId(String(d.category_id));
+                    setImportMeta(d);
+                    const cands = hydrateCandidates(d.candidates || []);
+                    setCandidates(cands);
+                    if (cands.length === 0 && d.status === 'pending') {
+                        runAiExtract(d.id);
+                    }
+                })
+                .catch((err) => {
+                    toast?.(err.message || '加载导入批次失败', 'danger');
+                });
+        },
+        [runAiExtract, toast, hydrateCandidates],
+    );
+
     useEffect(() => {
         if (!initialImportId) return;
-        supApi(`/imports/${initialImportId}`)
-            .then((d) => {
-                setImportId(d.id);
-                setCategoryId(String(d.category_id));
-                setImportMeta(d);
-                const cands = hydrateCandidates(d.candidates || []);
-                setCandidates(cands);
-                if (cands.length === 0 && d.status === 'pending') {
-                    runAiExtract(d.id);
-                }
-            })
-            .catch((err) => {
-                toast?.(err.message || '加载导入批次失败', 'danger');
-            });
-    }, [initialImportId, runAiExtract, toast, hydrateCandidates]);
+        loadExistingImport(initialImportId);
+    }, [initialImportId, loadExistingImport]);
 
     const handleUpload = async (files) => {
         const file = files?.[0];
@@ -575,18 +585,66 @@ export function ImportDrawer({
 
                 {!importId ? (
                     <>
+                        {(pendingImports || []).length > 0 ? (
+                            <InlineNotice
+                                tone="brand"
+                                title={`当前有 ${pendingImports.length} 批待核对暂存草稿`}
+                                testId="sup-import-pending-drafts"
+                            >
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                                    {(showAllDrafts ? pendingImports : pendingImports.slice(0, 3)).map((imp) => (
+                                        <div
+                                            key={imp.id}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                gap: 10,
+                                            }}
+                                        >
+                                            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                {`${imp.filename || `导入批次 #${imp.id}`}（待核对 ${imp.candidate_count ?? (imp.candidates || []).length} 项${imp.created_at ? ` · ${fmtTime(imp.created_at)}` : ''}）`}
+                                            </span>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                onClick={() => loadExistingImport(imp.id)}
+                                                data-testid={`sup-import-resume-draft-${imp.id}`}
+                                            >
+                                                继续核对
+                                            </Button>
+                                        </div>
+                                    ))}
+                                    {pendingImports.length > 3 ? (
+                                        <div>
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => setShowAllDrafts((v) => !v)}
+                                                data-testid="sup-import-toggle-all-drafts"
+                                            >
+                                                {showAllDrafts
+                                                    ? '收起暂存草稿列表'
+                                                    : `仅显示最近 3 批 · 展开全部（${pendingImports.length} 批）`}
+                                            </Button>
+                                        </div>
+                                    ) : null}
+                                </div>
+                            </InlineNotice>
+                        ) : null}
+
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                             <Segmented
                                 items={[
                                     { value: 'file', label: '上传公文 / 台账文件' },
-                                    { value: 'text', label: '纪要原文识文立项' },
+                                    { value: 'text', label: '会议纪要智能提取' },
                                 ]}
                                 value={inputMode}
                                 onChange={setInputMode}
                                 testId="sup-import-mode-switch"
                             />
                             <span className="q-subtle">
-                                支持电子公文 .doc / .docx / .pdf / .ofd、扫描件 PDF 视觉 OCR 兜底与 Excel 台账
+                                支持电子公文 .doc / .docx / .pdf / .ofd、扫描件识别与 Excel 台账
                             </span>
                         </div>
 
@@ -598,7 +656,7 @@ export function ImportDrawer({
                                             ? '正在上传并解析文档（含扫描件/OFD 识别）…'
                                             : '上传会议纪要（.doc / .docx / .pdf / .ofd）或督办台账（.xlsx）'
                                     }
-                                    hint="电子公文与扫描件自动调用平台开放文档/视觉 OCR 服务去噪提取原文；Excel 台账自动识别表头"
+                                    hint="电子公文与扫描件自动提取干净原文并智能拆单；Excel 台账自动识别表头"
                                     accept=".doc,.docx,.pdf,.ofd,.txt,.md,.xlsx,.xlsm"
                                     disabled={uploading || extractBusy}
                                     onFiles={handleUpload}

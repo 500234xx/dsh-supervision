@@ -395,7 +395,7 @@ export function OrgAdminView() {
             _orgAdminCache.deptAliasesData = { ...res, rows: stamped };
             setAliasRows(stamped);
             setAliasDraftInput({});
-            toast?.('已保存部门简称与周月报短名映射配置');
+            toast?.('已保存部门简称与月报短名映射配置');
         } catch (err) {
             toast?.(err.message || '保存部门简称映射失败', 'danger');
         } finally {
@@ -671,7 +671,7 @@ export function OrgAdminView() {
             },
             {
                 key: 'short_name',
-                title: '周月报短名',
+                title: '月报短名',
                 width: '22%',
                 render: (row) => (
                     <Input
@@ -688,7 +688,7 @@ export function OrgAdminView() {
                         placeholder={
                             row.derived_short_name
                                 ? `自动：${row.derived_short_name}`
-                                : '填写周月报短名'
+                                : '填写月报短名'
                         }
                     />
                 ),
@@ -904,7 +904,7 @@ export function OrgAdminView() {
                 <div className="sup-panel__head">
                     <div className="sup-title-with-help">
                         <div className="sup-panel__title">部门简称与报表短名映射</div>
-                        <HelpTip text="配置会议纪要 AI 智能点名识别的部门简称标签与周月报五列附表展示短名；留空时自动沿用基于当前部门集合无歧义构词派生的简称。" />
+                        <HelpTip text="配置会议纪要 AI 智能点名识别的部门简称标签与月报附表展示短名；留空时自动沿用基于当前部门集合无歧义构词派生的简称。" />
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <Button
@@ -1139,7 +1139,7 @@ export function OrgAdminView() {
 
                         <Field
                             label="跨部门全局只读监督视野"
-                            helpTip="开启后，该账号无需绑定各部门角色或介入日常审批流，即可在指挥驾驶舱、督办台账与周月报工作台切换只读总览全公司数据。"
+                            helpTip="开启后，该账号无需绑定各部门角色或介入日常审批流，即可在指挥驾驶舱、督办台账与月报工作台切换只读总览全公司数据。"
                         >
                             <CheckControl
                                 checked={Boolean(editModal.company_readonly_view)}
@@ -1148,7 +1148,7 @@ export function OrgAdminView() {
                                 }
                                 testId="sup-admin-member-company-readonly"
                             >
-                                授予全公司只读监督视野（免介入日常审批，可只读总览全公司驾驶舱、台账与周月报）
+                                授予全公司只读监督视野（免介入日常审批，可只读总览全公司驾驶舱、台账与月报）
                             </CheckControl>
                         </Field>
                     </div>

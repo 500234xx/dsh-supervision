@@ -5,7 +5,6 @@ function computeRoleProfile(me) {
     if (!me) {
         return {
             isInspector: false,
-            isPrincipal: false,
             isLeader: false,
             isDeptHead: false,
             isDeptAdmin: false,
@@ -14,7 +13,7 @@ function computeRoleProfile(me) {
             isAnyAdmin: false,
             pureAdmin: false,
             canCompanyReadonlyView: false,
-            showLeaderScopeSwitch: false,
+            hasCompanyView: false,
             homeView: 'todo',
             homeTitle: '我的督办',
             patrolViews: [],
@@ -45,58 +44,55 @@ function computeRoleProfile(me) {
     const pureAdmin = isAnyAdmin && !hasBizRole;
     const canCompanyReadonlyView = Boolean(me.company_readonly_view);
 
+    const VIEW_META = {
+        admin: ['系统管理', 'sup-view-admin'],
+        ledger: ['全景台账', 'sup-view-ledger'],
+        cockpit: ['指挥驾驶舱', 'sup-view-cockpit'],
+        dept: ['部门工作台', 'sup-view-dept'],
+        todo: ['我的督办', 'sup-view-todo'],
+    };
+
     let homeView = 'todo';
     let homeTitle = '我的督办';
-    let patrolViews = [];
 
     if (pureAdmin) {
         homeView = 'admin';
         homeTitle = '系统管理';
-        patrolViews = [
-            { value: 'admin', label: '系统管理', testId: 'sup-view-admin' },
-            { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
-            { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-        ];
     } else if (isInspector) {
         homeView = 'ledger';
         homeTitle = '重点工作督办';
-        patrolViews = [
-            { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
-            { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-        ];
     } else if (isLeader) {
         homeView = 'cockpit';
         homeTitle = '指挥驾驶舱';
-        if (canCompanyReadonlyView) {
-            patrolViews = [
-                { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-                { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
-            ];
-        }
     } else if (isDeptManager) {
         homeView = 'dept';
         homeTitle = '部门督办工作台';
-        patrolViews = canCompanyReadonlyView
-            ? [
-                  { value: 'dept', label: '部门工作台', testId: 'sup-view-dept' },
-                  { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-                  { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
-              ]
-            : [
-                  { value: 'dept', label: '部门工作台', testId: 'sup-view-dept' },
-                  { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-              ];
-    } else {
-        homeView = 'todo';
-        homeTitle = '我的督办';
-        if (canCompanyReadonlyView) {
-            patrolViews = [
-                { value: 'todo', label: '我的督办', testId: 'sup-view-todo' },
-                { value: 'cockpit', label: '指挥驾驶舱', testId: 'sup-view-cockpit' },
-                { value: 'ledger', label: '全景台账', testId: 'sup-view-ledger' },
-            ];
-        }
     }
+
+    // v2.5.2：可组合多角色导航（双角色兼任分管领导+部门负责人可自由双切，纯部门管理层不冗余暴露驾驶舱）
+    const rawPatrol = [];
+    const pushView = (val) => {
+        if (!rawPatrol.some((x) => x.value === val)) {
+            const [label, testId] = VIEW_META[val];
+            rawPatrol.push({ value: val, label, testId });
+        }
+    };
+    pushView(homeView);
+    if (isInspector || isAnyAdmin) {
+        pushView('ledger');
+        pushView('cockpit');
+    }
+    if (isLeader) {
+        pushView('cockpit');
+    }
+    if (isDeptManager) {
+        pushView('dept');
+    }
+    if (canCompanyReadonlyView) {
+        pushView('cockpit');
+        pushView('ledger');
+    }
+    const patrolViews = rawPatrol.length > 1 ? rawPatrol : [];
 
     const hasCompanyView = Boolean(
         me.company_view || isInspector || isAnyAdmin,

@@ -215,15 +215,18 @@ export function RankingPanel({
                             <span className="sup-panel__title">{`${drilledLeaderName || uName(drillLeader)} · 分管部门履约`}</span>
                         </>
                     ) : canSwitchDim && onRankDimChange ? (
-                        <Segmented
-                            items={[
-                                { value: 'dept', label: '按部门中心' },
-                                { value: 'leader', label: '按牵头领导' },
-                            ]}
-                            value={rankDim}
-                            onChange={onRankDimChange}
-                            testId="sup-ck-rank-dim"
-                        />
+                        <>
+                            <span className="sup-panel__title">履约排行</span>
+                            <Segmented
+                                items={[
+                                    { value: 'dept', label: '按部门中心' },
+                                    { value: 'leader', label: '按牵头领导' },
+                                ]}
+                                value={rankDim}
+                                onChange={onRankDimChange}
+                                testId="sup-ck-rank-dim"
+                            />
+                        </>
                     ) : (
                         <span className="sup-panel__title">
                             {scopeDeptId ? '部门中心执行人承接分布' : '部门中心履约排行'}
@@ -251,10 +254,15 @@ export function RankingPanel({
                 <EmptyState
                     icon="inbox"
                     title="当前范围暂无履约数据"
-                    desc="可切换「按部门中心 / 按牵头领导」维度查看。"
+                    desc={
+                        canSwitchDim && onRankDimChange
+                            ? '可切换「按部门中心 / 按牵头领导」维度查看。'
+                            : '当前分管或下达范围内暂无部门履约记录。'
+                    }
                 />
             ) : (
-                <div className="sup-rank-list" style={{ maxHeight: 210, overflowY: 'auto' }}>
+                <>
+                    <div className="sup-rank-list" style={{ maxHeight: 210, overflowY: 'auto' }}>
                     {rows.map((r) => {
                         const isSel =
                             effectiveMode === 'exec'
@@ -389,7 +397,11 @@ export function RankingPanel({
                             </div>
                         );
                     })}
-                </div>
+                    </div>
+                    {rows.length > 5 ? (
+                        <div className="sup-panel-scroll-hint">{`共 ${rows.length} 项（上下滚动查看全部）`}</div>
+                    ) : null}
+                </>
             )}
         </div>
     );

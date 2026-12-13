@@ -4,7 +4,6 @@ import {
     daysUntil,
     isTaskEffectivelyDone,
     resolveTaskStatusMeta,
-    STAGE_LABELS,
     todayIsoCn,
 } from '../../lib/status.js';
 import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
@@ -121,7 +120,7 @@ export function LedgerTable({
                         <div>
                             <div style={{ color: 'var(--q-text-1)' }}>{respNames || '—'}</div>
                             {coopNames ? (
-                                <div className="q-cell-meta">
+                                <div className="q-cell-meta sup-coop-clamp" title={`配合：${coopNames}`}>
                                     <span>配合：{coopNames}</span>
                                 </div>
                             ) : null}
@@ -139,7 +138,7 @@ export function LedgerTable({
                     if (!row.deadline) return <span className="q-muted">—</span>;
                     const done = isTaskEffectivelyDone(row);
                     const diff = done ? null : daysUntil(row.deadline, today);
-                    let sub = STAGE_LABELS[row.stage] || '';
+                    let sub = '';
                     if (!done && diff != null) {
                         if (diff < 0) sub = `超期 ${Math.abs(diff)} 天`;
                         else if (diff === 0) sub = '今日到期';
@@ -161,10 +160,12 @@ export function LedgerTable({
                 render: (row) => {
                     const stMeta = resolveTaskStatusMeta(row, today);
                     const holdText = formatHoldSummary(row);
-                    const pct =
-                        row.progress_pct != null
-                            ? Math.max(0, Math.min(100, Math.round(Number(row.progress_pct) || 0)))
-                            : null;
+                    const showBar =
+                        row.stage !== 'archived' &&
+                        (row.stage === 'active' || row.progress_pct != null);
+                    const pct = showBar
+                        ? Math.max(0, Math.min(100, Math.round(Number(row.progress_pct) || 0)))
+                        : null;
                     return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                             <div className="sup-status-line">

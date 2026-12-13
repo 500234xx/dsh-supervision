@@ -5334,7 +5334,19 @@ def _can_manage_links(
         return True
     lines = _task_lines(conn, task_id)
     eff_depts = member_depts or set()
-    return any(l["executor"] == username or l["dept_id"] in eff_depts for l in lines)
+    # v2.5.2：会办/配合部门仅只读展示，严禁通过关联写接口修改任务关系
+    return any(
+        l["kind"] == "resp" and (l["executor"] == username or l["dept_id"] in eff_depts)
+        for l in lines
+    )
+
+
+def _link_manage_depts(actor: str, is_priv: bool) -> set[int]:
+    """返回可维护关联任务的部门集合：纯公司领导排除名义归属部门，仅保留其显式兼任的部门管理角色。"""
+    if is_priv:
+        return set()
+    actor_mem_depts = set() if _has_leader_role(actor) else set(_user_member_depts(actor))
+    return actor_mem_depts | set(_my_dept_roles(actor))
 
 
 async def sup_link_create(task_id: int, request: Request):
@@ -5355,7 +5367,7 @@ async def sup_link_create(task_id: int, request: Request):
     is_priv_actor = bool((actor in inspectors_set) or is_adm_actor)
     is_ldr_actor = _has_leader_role(actor)
     actor_mem_depts = set() if (is_priv_actor or is_ldr_actor) else set(_user_member_depts(actor))
-    manage_depts = actor_mem_depts | dept_roles_actor
+    manage_depts = _link_manage_depts(actor, is_priv_actor)
 
     with engine.begin() as conn:
         task = conn.execute(
@@ -5434,7 +5446,7 @@ async def sup_link_delete(task_id: int, other_ref: str, request: Request):
     if err:
         return err
     is_priv_actor = bool(_is_inspector(actor) or _is_sup_admin(actor) or _is_admin(actor))
-    manage_depts = set() if is_priv_actor else (set(_user_member_depts(actor)) | set(_my_dept_roles(actor)))
+    manage_depts = _link_manage_depts(actor, is_priv_actor)
     with engine.begin() as conn:
         task = conn.execute(
             text("SELECT id, code FROM sup_tasks WHERE id = :i"), {"i": task_id}
@@ -7868,24 +7880,6 @@ def _my_todos(name: str) -> list[dict]:
                             "branch_kind": l["kind"],
                         }
                     )
-            elif l["kind"] == "coop" and l["line_status"] == "pending_ack":
-                if l.get("executor") == name or (
-                    not l.get("executor")
-                    and (name in (l.get("dept_head"), l.get("dept_admin")) or l["dept_id"] in dept_roles_me)
-                ):
-                    todos.append(
-                        {
-                            "kind": "coop_ack",
-                            "task_id": l["task_id"],
-                            "code": l["code"],
-                            "display_code": t_disp,
-                            "title": l["title"],
-                            "category_id": l["category_id"],
-                            "dept_id": l["dept_id"],
-                            "dept_name": dnm,
-                            "branch_kind": "coop",
-                        }
-                    )
             elif l["kind"] == "resp" and l["line_status"] in ("pending_plan", "rejected"):
                 if l.get("executor") == name:
                     is_plan_bounced = bool(l["line_status"] == "rejected")
@@ -8146,16 +8140,21 @@ def _my_todos(name: str) -> list[dict]:
                 }
             )
 
-        # 3. 各阶段轮到本人审批的节点（排除已归档与已软删除任务）
+        # 3. 各阶段轮到本人审批的节点（排除已归档与已软删除任务；联查待批填报单以展示最新待审进度与摘要）
         active_steps = conn.execute(
             text(
                 "SELECT s.*, t.code, t.title, t.category_id,"
                 " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
                 " t.seq_no AS task_seq_no, t.seq AS task_seq,"
-                " d.kind AS branch_kind, d.progress_pct, d.progress_note"
+                " d.kind AS branch_kind,"
+                " COALESCE(r.progress_pct, d.progress_pct) AS progress_pct,"
+                " COALESCE(NULLIF(r.progress_note, ''), d.progress_note) AS progress_note,"
+                " COALESCE(NULLIF(r.report_status, ''), d.report_status) AS report_status,"
+                " COALESCE(NULLIF(d.standard, ''), NULLIF(d.accept_criteria, ''), t.accept_criteria, '') AS branch_standard"
                 " FROM sup_steps s"
                 " JOIN sup_tasks t ON t.id = s.task_id"
                 " LEFT JOIN sup_task_depts d ON d.task_id = s.task_id AND d.dept_id = s.dept_id"
+                " LEFT JOIN sup_reports r ON s.stage = 'report' AND r.id = s.report_id"
                 f" WHERE s.approver = :u AND s.status = 'active' AND s.kind = 'approve' AND t.stage != 'archived'{sd_clause}"
                 " ORDER BY s.id DESC"
             ),
@@ -8207,6 +8206,8 @@ def _my_todos(name: str) -> list[dict]:
                     "branch_kind": s["branch_kind"] if s["dept_id"] else None,
                     "progress_pct": s.get("progress_pct"),
                     "progress_note": str(s.get("progress_note") or ""),
+                    "report_status": str(s.get("report_status") or ""),
+                    "branch_standard": str(s.get("branch_standard") or ""),
                     "score_required": bool(s["stage"] == "completion" and not has_later),
                 }
             )
@@ -8308,11 +8309,14 @@ def _my_todos(name: str) -> list[dict]:
                     }
                 )
 
-        # 5. v2.5.1：督办专责发起当月月报后，向各承办部门（负责人/管理员/成员，含兼任部门负责人的领导；排除纯公司领导）自动推送无审批「月报填写通知」；
+        # 5. v2.5.1/2.5.2：督办专责发起当月月报后，向各承办部门（负责人/管理员/成员，含兼任部门负责人的领导；
+        # 排除纯公司领导与非部门管理层的督办专责，避免专责自发自收）自动推送无审批「月报填写通知」；
         # 部门任意成员保存更新（status 离开 draft 或 collab 同步）或专责关闭本期收集（closed=TRUE）后通知自动消解。
         mgmt_mr_depts = set(dept_roles_me) | set(_my_supervisor_depts(name))
         my_mr_depts = sorted(
-            mgmt_mr_depts if _has_leader_role(name) else (mgmt_mr_depts | set(member_depts))
+            mgmt_mr_depts
+            if (_has_leader_role(name) or is_insp_me)
+            else (mgmt_mr_depts | set(member_depts))
         )
         insp_db = sa.inspect(conn)
         if (

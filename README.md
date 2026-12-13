@@ -1,10 +1,10 @@
 # dsh-supervision
 
-**重点工作督办（`dsh-web-supervision@2.5.1` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
+**重点工作督办（`dsh-web-supervision@2.5.2` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
 
-> **快速了解当前场景全貌**：推荐优先阅读 [重点工作督办（v2.5.1）业务场景全景与实际落地详述](docs/scenario-overview.md)。
+> **快速了解当前场景全貌**：推荐优先阅读 [重点工作督办（v2.5.2）业务场景全景与实际落地详述](docs/scenario-overview.md)。
 
-## 核心能力与 2.5.1 现行基线
+## 核心能力与 2.5.2 现行基线
 
 | 能力域 | 现行实现与关键契约 |
 |---|---|
@@ -19,7 +19,7 @@
 
 - `service/` — 督办后端（FastAPI + 领域模块化 `service/app/` + 独立 Alembic 迁移 `0001..0034`，表前缀 `sup_*`，版本表 `sup_alembic_version`）
 - `plugin/dsh-web-supervision/` — 独立业务应用前端包（`appKind: "business-app"`，直接联编底座 `@dsh-web/ui` 青衡 2.0 组件与 `Univer` 多人协同/版式画布；含实例侧只读代理 `host.js` 与 `lib/client.js` 构建产物）
-- `tools/` — 全栈一体包构建器（`pack_all_in_one.py` → 唯一产物 `tools/toolbox/dsh-web-supervision-2.5.1.tgz`）、验证门禁（`verify.py` / `repo-check.py` / `ui-lint.mjs`）、演示初始化脚本与手册构建器（`build_manual.py` / `build_quickstart.py`）
+- `tools/` — 全栈一体包构建器（`pack_all_in_one.py` → 唯一产物 `tools/toolbox/dsh-web-supervision-2.5.2.tgz`）、验证门禁（`verify.py` / `repo-check.py` / `ui-lint.mjs`）、演示初始化脚本与手册构建器（`build_manual.py` / `build_quickstart.py`）
 - `compose.yml` — 开发联调叠加编排片段（可选与底座 `deploy/docker-compose.yml` 组合启动）
 - `.github/workflows/ci.yml` — 单仓独立 CI 严格快检流水线（`pack_all_in_one.py --skip-build` + `verify.py fast --strict`）
 - `docs/` — 场景唯一权威文档套件（规格、五维架构、ADR、操作手册与分角色指南，含同源 `.docx`）
@@ -30,7 +30,7 @@
 ```sh
 # 方式 A（生产首选）：构建全栈一体包并在底座 /ops「运营管控 -> 能力目录与上架审批」通过 7 项体检后上传授权
 python3 tools/pack_all_in_one.py
-# 唯一输出 tools/toolbox/dsh-web-supervision-2.5.1.tgz
+# 唯一输出 tools/toolbox/dsh-web-supervision-2.5.2.tgz
 # 底座自动分配独立库 DSH_APP_DB_URL 与 32200~32299 端口拉起 dsh-app-supervision，
 # 经 /services/platform/apps/supervision/* 反代并注入受信 X-DSH-User / X-DSH-Source / X-DSH-Is-Admin
 
@@ -61,7 +61,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 |---|---|
 | `python3 tools/verify.py fast --strict` | **日常必跑严格快检（6 项）**：`ruff` / `ui-lint` / `ui-kit-sync` / `repo-check --strict` / `compose-config` / 全量单元测试 |
 | `python3 tools/repo-check.py --strict` | 仓内文档防漂移、零明文口令（红线 02）、唯一 `.tgz` 与 `.md`/`.docx` 同步严检 |
-| `python3 tools/pack_all_in_one.py` | 自动构建前端 `lib/client.js` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.1.tgz` |
+| `python3 tools/pack_all_in_one.py` | 自动构建前端 `lib/client.js` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.2.tgz` |
 | `python3 tools/build_manual.py` | 重建《重点工作督办 · 系统功能与操作说明书》配套 Word 文档 [docs/督办操作手册.docx](docs/督办操作手册.docx) |
 | `python3 tools/build_quickstart.py` | 基于 [service/app/help_kb.py](service/app/help_kb.py) 同源重建 [docs/督办分角色快速上手指南.md](docs/督办分角色快速上手指南.md) 与 `.docx` |
 | `python3 tools/release_github.py` | 一键严格门禁校验、算 `SHA256SUMS.txt`、打 `v<版本>` 标签并发布带 `.tgz` 与 `.docx` 附件的 GitHub Release（支持 `--dry-run` / `--bump`） |
@@ -70,12 +70,12 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 
 > 凡未在真实内网目标环境实测的边界均如实登记；单元测试、本地 `mock-isc`/`mock-llm` 或云端联调环境不替代真实内网生产环境终验。
 
-- **已实测验证（2026-12-08 云端全栈容器、真实 PostgreSQL 16 迁移与 2.4.0 全量契约套件）**：全栈一体包 `dsh-web-supervision-2.4.0.tgz` 延续底座 `7/7` 离线兼容性体检与受管拉起规范，已完成「督办管理员 / 专责 / 领导 / 部门负责人 / 执行人」全角色关键路径、`本人下达 ∪ 本人牵头` 隔离与可授 `全公司只读监督视野`、阶段里程碑与无进展防躺平熔断、变更无损草稿保留、AB 角批量移交、周月报经办人素材征集/主任审签/母版套打/跨期计划兑现核查/《公司级综合总报告.docx》统稿导出、年度分解表通配拆单与弹性时间窗上会通报 `.xlsx` 导出核验。
+- **已实测验证（2026-12-13 云端全栈容器、真实 PostgreSQL 16 迁移与 2.5.2 六角色全链路实测）**：全栈一体包 `dsh-web-supervision-2.5.2.tgz` 通过底座 `7/7` 离线兼容性体检并保留现网 336 名已授权用户 ACL，已完成「督办专责 / 平台管理员 / 纯公司领导 / 复合分管领导+部门负责人 / 纯部门负责人 / 一线执行人」六角色全路径导航、按视图严格隔离工作日历、只读配合零关联写权限、专责待办收口驾驶舱、类别环图全量口径对齐、14 列标准大表 Diff 回导回滚、专责独有发起考核与纯月报 Univer 协同核验。
 - **待真实内网联调**：真实国网重庆内网 `ISC_SSO` 单点登录/注销/403 全链路，以及内网真实大模型池、文档转换引擎与视觉 OCR 服务在公文批量 `.ofd` / 扫描件 PDF 上的并发稳定性验证。
 
 ## 文档导航（唯一事实源）
 
-- [docs/scenario-overview.md](docs/scenario-overview.md) — **重点工作督办（v2.5.1）业务场景全景与实际落地详述（推荐首读）**
+- [docs/scenario-overview.md](docs/scenario-overview.md) — **重点工作督办（v2.5.2）业务场景全景与实际落地详述（推荐首读）**
 - [CHANGELOG.md](CHANGELOG.md) — **标准版本变更账本（Keep a Changelog · SemVer）**
 - [AGENTS.md](AGENTS.md) — 场景挂载契约、跨仓边界与工程工作流铁律
 - [docs/specs/supervision.md](docs/specs/supervision.md) — 重点工作督办权威行为规格（唯一业务规则契约主页）

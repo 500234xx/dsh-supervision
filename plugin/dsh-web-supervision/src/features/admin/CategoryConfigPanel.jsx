@@ -5,9 +5,9 @@ import {
     Combobox,
     Field,
     HelpTip,
+    Icon,
     Input,
     Modal,
-    StatusDot,
     Switch,
     Tag,
     useToast,
@@ -204,7 +204,7 @@ export function CategoryConfigPanel() {
             <div className="sup-subhead">
                 <div className="sup-title-with-help">
                     <div className="q-section-title">任务类别与字段显隐矩阵</div>
-                    <HelpTip text="管理预置及扩展督办类别的启用状态、默认周期频率、周月报归集分组、字段显隐与自定义扩展字段；全部已发布任务均全量计入指挥驾驶舱。" />
+                    <HelpTip text="管理预置及扩展督办类别的启用状态、默认周期频率、月报归集分组、字段显隐与自定义扩展字段；全部已发布任务均全量计入指挥驾驶舱。" />
                 </div>
                 <Button size="sm" variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>
                     新建任务类别
@@ -230,13 +230,11 @@ export function CategoryConfigPanel() {
                             style={{ '--sup-i': idx }}
                         >
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)' }}>{cat.name}</span>
-                                    <Tag>{cat.code}</Tag>
-                                    <StatusDot
-                                        tone={cat.enabled !== false ? 'active' : 'idle'}
-                                        label={cat.enabled !== false ? '启用' : '停用'}
-                                    />
+                                    <span className="q-mono q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
+                                        {cat.code}
+                                    </span>
                                 </div>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
@@ -259,7 +257,7 @@ export function CategoryConfigPanel() {
                                         />
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--q-fs-body-sm)' }}>
-                                        <span className="q-subtle">周月报归集</span>
+                                        <span className="q-subtle">月报归集</span>
                                         <Combobox
                                             inline
                                             disabled={busyId === cat.id}
@@ -290,7 +288,7 @@ export function CategoryConfigPanel() {
                                                 }
                                             }}
                                         >
-                                            启用
+                                            {cat.enabled !== false ? '已启用' : '已停用'}
                                         </span>
                                     </div>
                                 </div>
@@ -300,16 +298,17 @@ export function CategoryConfigPanel() {
                                 {FIELD_LABELS.map(([fk, flbl]) => {
                                     const on = fields[fk] !== false;
                                     return (
-                                        <Button
+                                        <button
                                             key={fk}
-                                            size="sm"
-                                            variant={on ? 'secondary' : 'ghost'}
-                                            icon={on ? 'check' : undefined}
+                                            type="button"
+                                            className="sup-field-chip"
+                                            data-on={on ? 'true' : undefined}
                                             disabled={busyId === cat.id}
                                             onClick={() => toggleField(cat, fk)}
                                         >
-                                            {flbl}
-                                        </Button>
+                                            {on ? <Icon name="check" size={13} /> : null}
+                                            <span>{flbl}</span>
+                                        </button>
                                     );
                                 })}
                             </div>
@@ -385,8 +384,8 @@ export function CategoryConfigPanel() {
                         <Combobox value={newFreq} onChange={setNewFreq} options={FREQ_OPTIONS} />
                     </Field>
                     <Field
-                        label="周月报归集分组"
-                        helpTip="决定该类别任务在周月报五列附表中归入「年度重点目标表」还是文末「例会与批示临时工作」。"
+                        label="月报归集分组"
+                        helpTip="决定该类别任务在月报附表中归入「年度重点目标表」还是文末「例会与批示临时工作」。"
                     >
                         <Combobox
                             value={newMreportGroup}

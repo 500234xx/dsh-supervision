@@ -16,7 +16,6 @@ import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
 import { LedgerRevisionDrawer } from './LedgerRevisionDrawer.jsx';
-import { DueApprovalDrawer } from '../cockpit/DueApprovalDrawer.jsx';
 
 function isRiskTask(task) {
     if (isTaskEffectivelyDone(task)) return false;
@@ -54,7 +53,6 @@ export function LedgerView() {
     const [finishTo, setFinishTo] = useState('');
     const [discardBusyId, setDiscardBusyId] = useState(null);
     const [attentionOpen, setAttentionOpen] = useState(false);
-    const [todosDrawerOpen, setTodosDrawerOpen] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
     const [batchDeleting, setBatchDeleting] = useState(false);
@@ -129,7 +127,7 @@ export function LedgerView() {
                           label: '立项派单',
                           value: statusCounts.draft,
                           tone: statusCounts.draft > 0 ? 'warn' : undefined,
-                          sub: '暂存核对草稿箱（仅专责可见）',
+                          sub: '待核对导入草稿（按批计）',
                           testId: 'sup-ledger-kpi-draft',
                       },
                   ]
@@ -272,30 +270,14 @@ export function LedgerView() {
         [depts],
     );
 
+    // v2.5.2：督办专责个人待办统一收口至「指挥驾驶舱」首格 KPI，全景台账提醒条仅聚焦错派退回与质量诊断
     const combinedAlertSegments = useMemo(() => {
-        const segs = [];
-        if ((todos || []).length > 0) {
-            segs.push({
-                key: 'my-todos',
-                tone: (todos || []).some((t) => t.kind === 'return_notice' || t.kind === 'branch_returned')
-                    ? 'warn'
-                    : 'active',
-                label: `${todos.length} 项待我处理`,
-            });
-        }
-        if (isInspector && attention.length > 0) {
-            segs.push({ key: 'qc', tone: 'warn', label: `${attention.length} 条质量与错派关注` });
-        }
-        if (isInspector && pendingImports.length > 0) {
-            segs.push({ key: 'imp', tone: 'active', label: `${pendingImports.length} 批待核对入库` });
-        }
-        return segs;
-    }, [todos, isInspector, attention.length, pendingImports.length]);
+        if (!isInspector || attention.length === 0) return [];
+        return [{ key: 'qc', tone: 'warn', label: `${attention.length} 条错派退回与质量诊断` }];
+    }, [isInspector, attention.length]);
 
     const handleCombinedAlertClick = () => {
-        if ((todos || []).length > 0) {
-            setTodosDrawerOpen(true);
-        } else if (isInspector && (attention.length > 0 || pendingImports.length > 0)) {
+        if (isInspector && attention.length > 0) {
             setAttentionOpen(true);
         }
     };
@@ -360,30 +342,12 @@ export function LedgerView() {
             />
 
             {combinedAlertSegments.length > 0 ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ flex: 1, minWidth: 260 }}>
-                        <AttentionStrip
-                            segments={combinedAlertSegments}
-                            actionText={
-                                (todos || []).length > 0
-                                    ? '打开待我处理'
-                                    : '查看诊断与待入库批次'
-                            }
-                            onClick={handleCombinedAlertClick}
-                            testId="sup-attention-strip"
-                        />
-                    </div>
-                    {(todos || []).length > 0 && isInspector && (attention.length > 0 || pendingImports.length > 0) ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => setAttentionOpen(true)}
-                            data-testid="sup-open-attention-btn"
-                        >
-                            查看质量诊断与草稿
-                        </Button>
-                    ) : null}
-                </div>
+                <AttentionStrip
+                    segments={combinedAlertSegments}
+                    actionText="查看质量诊断"
+                    onClick={handleCombinedAlertClick}
+                    testId="sup-attention-strip"
+                />
             ) : null}
 
             {statusTab === 'draft' ? (
@@ -536,16 +500,8 @@ export function LedgerView() {
                 pendingImports={pendingImports}
                 onOpenTask={openTask}
                 onResumeImport={openImport}
-            />
-
-            <DueApprovalDrawer
-                open={todosDrawerOpen}
-                initialTab="approvals"
-                todos={todos || []}
-                cats={cats || []}
-                onClose={() => setTodosDrawerOpen(false)}
-                onOpenTask={openTask}
-                onRefresh={reload}
+                onDiscardImport={handleDiscardDraft}
+                discardBusyId={discardBusyId}
             />
 
             <LedgerRevisionDrawer

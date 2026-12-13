@@ -126,7 +126,7 @@ export function MyActionCard({
             {activeSyncHint?.suggest_done ? (
                 <InlineNotice
                     tone="warn"
-                    title="周月报进展已提示办结，请同步更新台账状态"
+                    title="月报进展已提示办结，请同步更新台账状态"
                     testId="sup-mreport-sync-hint"
                 >
                     {activeSyncHint.period_label ? `在「${activeSyncHint.period_label}」统稿回写中，` : ''}
