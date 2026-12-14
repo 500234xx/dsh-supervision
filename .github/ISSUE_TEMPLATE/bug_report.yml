@@ -1,0 +1,37 @@
+name: 督办缺陷反馈（Bug）
+description: 反馈重点工作督办前端交互、权限视野、流转状态机、月报协同或全栈打包问题，排查后进入 diagnosing-bugs / OpenSpec 修复闭环。
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: env
+    attributes:
+      label: 复现环境
+      options:
+        - 外网测试环境（托管全栈一体包 Mode A）
+        - 内网生产环境
+        - 本地叠加底座开发环境（Mode B）
+        - GitHub Actions CI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 督办版本号 / Commit SHA
+      placeholder: 例如 v2.5.4 或 54185db
+  - type: input
+    id: role
+    attributes:
+      label: 触发账号角色组合
+      placeholder: 例如 分管领导 + 平台管理员 / 督办专责 / 部门负责人 / 具体执行人
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤与预期 vs 实际现象
+      placeholder: 1. 以某角色登录...\n2. 打开...\n3. 预期...\n4. 实际现象 / 报错...
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏日志 / 报错摘要（严禁粘贴明文口令、密钥或员工隐私）
+      placeholder: 可粘贴脱敏后的接口响应或控制台报错片段。

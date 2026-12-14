@@ -39,10 +39,24 @@ jobs:
       - name: Install frontend test dependency (esbuild)
         run: npm install --prefix plugin/dsh-web-supervision --no-save --no-audit --no-fund esbuild@^0.25.0
 
+      - name: Cache global OpenSpec CLI for spec validation
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dsh-openspec
+          key: dsh-openspec-linux-x64-2.3.0
+
+      - name: Ensure cached OpenSpec CLI binary
+        run: |
+          if [ ! -x "$HOME/.cache/dsh-openspec/node_modules/.bin/openspec" ]; then
+            mkdir -p "$HOME/.cache/dsh-openspec"
+            npm install --prefix "$HOME/.cache/dsh-openspec" --no-save --no-audit --no-fund @fission-ai/openspec@2.3.0
+          fi
+          echo "OPENSPEC_BIN=$HOME/.cache/dsh-openspec/node_modules/.bin/openspec" >> "$GITHUB_ENV"
+
       - name: Install service and test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r service/requirements.txt pytest ruff httpx
+          pip install -r service/requirements.txt pytest ruff httpx pyyaml
 
       - name: Pack All-in-One bundle and run strict fast verification gate
         run: |

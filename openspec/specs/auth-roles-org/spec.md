@@ -1,0 +1,61 @@
+# Auth, Roles & Organization Specification
+
+## Purpose
+
+定义「重点工作督办」与底座的统一身份只读对接、单入口授权名录、成员归口配置、严格管运分离、领导视野隔离、零硬编码部门简称派生以及写接口与附件安全防线。
+
+## Requirements
+
+### Requirement: Single-Entry Authorized Directory and Zero Org-Tree Dependency
+The service SHALL sync authorized real-name users exclusively via `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` with zero external org-tree dependency, SHALL manage internal department tags and roles in `sup_members` (with 4-column Excel import/export), and SHALL NOT store passwords, `unit_tag`, or query base tables directly.
+
+#### Scenario: Base platform has zero synced organization tree nodes
+- **WHEN** `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` returns authorized users without organization tree hierarchy
+- **THEN** supervision member management, task dispatch, and cockpit aggregation operate solely from `sup_members.dept_tag` (defaulting to `待分配归口` when unassigned)
+
+#### Scenario: Unauthorized external account calls any supervision endpoint
+- **WHEN** a user not authorized for `dsh-web-supervision` in base `/ops` requests supervision pages or APIs
+- **THEN** the service responds with HTTP `403` and discloses no task or member data
+
+### Requirement: Strict Separation of Administration and Operations
+The system SHALL strictly separate administration (`platform_admin`, `sup_admin`) from supervision operations (`inspector`): administrative roles MUST grant access solely to `系统管理` and MUST NOT implicitly grant panoramic ledger, create/import, task edit/delete, 14-column revision, global monthly report management, or company-wide visibility.
+
+#### Scenario: Leader who is also a platform administrator logs in
+- **WHEN** a user holds `leader` and `platform_admin` roles without explicit `inspector` assignment
+- **THEN** the user lands strictly on `指挥驾驶舱` scoped to `本人下达 ∪ 本人牵头`, sees `系统管理` in the top bar, and has zero access to `全景台账`, task creation/import, or global monthly report management
+
+#### Scenario: Pure administrator without business roles logs in
+- **WHEN** a user holds only `platform_admin` or `sup_admin` without any business role
+- **THEN** the workspace lands directly on `系统管理` with no business ledger, cockpit, or monthly report views exposed
+
+### Requirement: Equal Leader Visibility Isolation and Opt-In Company Read-Only View
+All leaders SHALL follow uniform default visibility `本人下达 ∪ 本人牵头` with no `principal` leader privilege and no implicit visibility from department `分管领导` configuration; administrators MAY grant per-user `company_readonly_view` on `sup_members` to allow switching to `全公司总览（只读）` (`view_mode=company`), with all non-participant write flags forced `false`.
+
+#### Scenario: Department lead leader is not selected on a task
+- **WHEN** a leader is configured as `分管领导` of a department but is neither `任务下达领导` nor `牵头领导` of a specific task
+- **THEN** that task is excluded from the leader's default cockpit, ledger, calendar, and Q&A results
+
+#### Scenario: Leader with opt-in company read-only supervision switches view
+- **WHEN** a leader with `sup_members.company_readonly_view=true` switches cockpit mode to `全公司总览（只读）`
+- **THEN** company-wide tasks and metrics load in read-only mode while all write, approval, and directive actions on non-participant tasks are disabled and rejected server-side
+
+### Requirement: Zero-Hardcoded Department Alias Derivation and Runtime Configuration
+The service SHALL derive unambiguous short department names generically via `derive_unambiguous_dept_aliases` without hardcoded unit dictionaries, and SHALL expose `GET/PUT /api/admin/org/dept-aliases` with precedence `sup_settings` database > environment variables (`DSH_SUP_DEPT_ABBREV_MAP` / `DSH_SUP_DEPT_SHORT_MAP`) > runtime derivation.
+
+#### Scenario: New department name is added without code edits
+- **WHEN** a new department center is introduced in `sup_members` or configured via `PUT /api/admin/org/dept-aliases`
+- **THEN** reports, cockpit rankings, and ledger exports reflect the configured or derived alias immediately without modifying source code
+
+### Requirement: Browser Write-Channel Guard and Managed Identity Trust
+All business and administrative write endpoints SHALL enforce browser-initiated session channel (`source == "browser"`) and same-origin `Origin` / `Referer` checks (returning HTTP `403` for instance tokens or cross-origin calls), and SHALL trust `X-DSH-*` identity headers only when managed Mode A (`DSH_APP_NAME`) is active.
+
+#### Scenario: Instance service token attempts a supervision write endpoint
+- **WHEN** an automated container or non-browser client calls a `POST`/`PUT`/`PATCH`/`DELETE` supervision endpoint with `source != "browser"`
+- **THEN** the backend rejects the request with HTTP `403` before mutating any state
+
+### Requirement: Attachment Filename Sanitization and Scriptable Download Sandbox
+All upload, document import, and download endpoints SHALL sanitize filenames (stripping path separators, `..`, leading/trailing dots, and control characters) and MUST serve scriptable formats (`HTML`, `SVG`, `XML`, `JS`) as `Content-Disposition: attachment` with `text/plain`, `X-Content-Type-Options: nosniff`, and `CSP sandbox`.
+
+#### Scenario: User downloads an uploaded HTML or SVG attachment
+- **WHEN** a browser requests an uploaded attachment whose filename or MIME type is scriptable (`html`, `svg`, `xml`, `js`)
+- **THEN** the response forces `Content-Disposition: attachment`, `Content-Type: text/plain`, `X-Content-Type-Options: nosniff`, and a sandbox CSP header

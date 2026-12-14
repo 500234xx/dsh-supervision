@@ -86,7 +86,10 @@ def _step_ruff(strict: bool) -> StepResult:
     cmd = [ruff_bin] if ruff_bin else ([py_ruff, "-m", "ruff"] if py_ruff else None)
     if not cmd:
         return StepResult("ruff", "FAIL" if strict else "SKIP", time.monotonic() - t0, "ruff not installed (pip install ruff)")
-    proc = _run_cmd([*cmd, "check", "service", "tests", "tools"], env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    proc = _run_cmd(
+        [*cmd, "check", "service", "tests", "tools", ".agents/skills/supervision-chain-governance/scripts"],
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+    )
     elapsed = time.monotonic() - t0
     if proc.returncode == 0:
         return StepResult("ruff", "PASS", elapsed, _last_nonempty_line(proc.stdout) or "0 errors")

@@ -1,0 +1,52 @@
+schema: spec-driven
+
+context: |
+  Language: zh-CN
+  All artifacts must be written in zh-CN.
+  Keep OpenSpec structural headings and SHALL/MUST/WHEN/THEN keywords in English.
+
+  Project: dsh-supervision（「重点工作督办（智能督察督办）」独立全栈业务应用）
+  Repository boundary:
+    - 独立业务应用仓库，挂接于平级平台底座仓 `../dsh-web-intranet`，严禁跨仓修改底座代码、严禁直连底座表 SQL、严禁越界调用 `/hub/api-ext/*`、严禁将督办业务记录写入底座 `action_log`。
+    - 严守 AGENTS.md「6 条场景不变式」与已清退能力黑名单，重大架构取舍查阅 `docs/adr/`，统一术语查阅 `GLOSSARY.md`（平台共用术语对齐 `../dsh-web-intranet/GLOSSARY.md`）。
+    - 严格管运分离与权限视野隔离：`platform_admin` 与 `sup_admin` 仅拥有 `系统管理`，绝不自动附带全景台账、建单导入、维护删单、14 列修订、月报全局管理或全公司任务视野（仅显式配置 `inspector` 拥有）；普通领导默认严格 `本人下达 ∪ 本人牵头`；配合部门全量纯只读零流转零关联写权限；日历按 `view=cockpit|dept|todo|company` 严格隔离。
+    - 严禁硬编码环境地址/端口/秘钥/机构简称/组织 ID/模型回退档位；严禁向 Git 写入明文口令或个人本机路径；前端写操作与非 HTML 结构化 JSON 响应禁止跨网关重放。
+    - Fail-Loud 铁律与青衡 2.0 规范：大模型与 OCR 调用必须去噪并完整传文，失败直接报清晰错误禁止伪造假兜底；组件直接联编底座 `@dsh-web/ui` 并通过 `ui-lint` / `ui-kit-sync`，长列表统一复用共享 `Pagination`。
+    - 产物唯一性：凡改动 `plugin/` 或 `service/` 必须运行 `python3 tools/pack_all_in_one.py`，`tools/toolbox/` 内仅保留唯一最新 `dsh-web-supervision-<ver>.tgz`（升级版本号同步删除旧 `.tgz` 并更新 `CHANGELOG.md`）。
+
+  Two-layer AI workflow (OpenSpec upstream + Matt Pocock downstream + GitHub native):
+    - 上游（需求与规格演进）：OpenSpec（`openspec/specs/` 为 6 大能力域活规格真相源，`openspec/changes/<name>/` 为增量变更工作包）。
+    - 下游（执行与质量保障）：按需调用已安装 Matt Pocock 技能（`grilling` 需求边界追问对齐、`domain-modeling` 词汇/ADR 校准、`codebase-design` 深模块设计、`tdd` 先测后写、`diagnosing-bugs` 根因排障、`code-review` 双轴审查、`pr` 生成 PR 说明）及本仓 `supervision-chain-governance` 链路巡检。
+    - GitHub 协作与发布闭环：
+      1. 可选以 GitHub Issue（`gh issue`，票域仅用 `S` 系列）立项并在 `proposal.md` 头部标注 `GitHub Issue: #<n>`（或写 `N/A（维护者直派）`）。
+      2. 边界不清先用 `grilling` 对齐，再用 `/openspec-propose` 生成 `proposal / specs / design / tasks`。
+      3. 实现阶段遵循 Conventional Commits，提交前必跑 `python3 tools/verify.py fast --strict`（含 `R1–R8`、`supervision-chain-governance` 与 `openspec validate`）；PR 使用 `.github/pull_request_template.md` 关联 `Closes #<n>` 与 OpenSpec 变更目录。
+      4. 涉及前端/后端/运行栈改动须重新打包 `.tgz` 并在真实浏览器按受影响角色走查留痕；验证闭环后执行 `/openspec-archive-change` 合入 `openspec/specs/` 并归档至 `openspec/changes/archive/`，同步更新 `docs/specs/supervision.md` 修订记录与 `CHANGELOG.md`。
+      5. 推送 `main` 由 `.github/workflows/ci.yml` 自动跑严格门禁与 `openspec validate --strict`；正式发版执行 `python3 tools/release_github.py` 打 Tag 并发布 GitHub Release 与唯一 `.tgz` / `.docx` 成品附件。
+
+rules:
+  proposal:
+    - "头部标注 GitHub Issue（如 `#12`；无关联票时写 `N/A（维护者直派）`）及涉及的 `openspec/specs/<domain>` 能力域列表。"
+    - "明确列出目标（In Scope）与非目标（Out of Scope），并确认遵守管运分离、视野隔离、纯底座只读对接契约且不复活已清退能力。"
+    - "如涉及数据库表结构（`sup_*`）或 Alembic 迁移，必须显式说明存量数据无损升级与回滚策略。"
+  specs:
+    - "增量规格严格使用 OpenSpec 标准结构（`## ADDED/MODIFIED/REMOVED/RENAMED Requirements`、`### Requirement:`、`SHALL`/`MUST`、`#### Scenario:` 与 `- **WHEN**` / `- **THEN**`），确保通过 `openspec validate --all --strict --no-interactive`。"
+    - "严禁在规格正文中写入个人本机路径、明文口令、内网真实密钥或未加退役说明的已废弃旧口径。"
+    - "使用 `GLOSSARY.md` 标准中文业务术语，避免自造同义词。"
+  design:
+    - "优先按四级复用原则说明复用底座能力（`/api/idp/directory`、`/api/open/v1/*`、`@dsh-web/ui`、`Univer` 协同）与成熟开源库（`openpyxl` / `python-docx`），避免从 0 造轮子。"
+    - "明确受影响文件路径、接口/权限矩阵变化、Alembic 迁移编号及 Fail-Loud 错误处理策略。"
+  tasks:
+    - "按垂直切片拆分为可独立测试的原子勾选任务（`- [ ]`），明确对应的单元测试文件、`.tgz` 重建与需要同步的文档（`docs/specs/supervision.md`、`docs/architecture.md`、`docs/manual.md`、`CHANGELOG.md`）。"
+    - "末尾必须包含验收任务：运行 `python3 tools/verify.py fast --strict`、执行五维代码洁净度审查并声明未验证边界。"
+
+operations:
+  apply:
+    guidance:
+      - "实现非 trivial 逻辑时优先采用红-绿-重构（TDD）与源头直改，严禁叠加补丁、双轨兼容层或静默假兜底。"
+      - "涉及权限视野、管运分离、写接口通道校验、双模网关/打包、Fail-Loud AI/OCR、纯主办流转、月报协同或共享分页组件时，先阅读 `.agents/skills/supervision-chain-governance/SKILL.md` 并跑 `audit_chains.py`。"
+      - "每次完成所有任务后必须运行 `python3 tools/verify.py fast --strict`（0 FAILED）并在汇报中贴出原始摘要与未验证边界声明。"
+  archive:
+    guidance:
+      - "归档前确认 `openspec validate --all --strict --no-interactive`（含归档校验）与 `python3 tools/verify.py fast --strict` 全绿，且涉及 UI/后端改动已完成真浏览器多角色实测（或经维护者显式豁免）。"
+      - "合入主规格后同步更新 `docs/specs/supervision.md` 的修订记录行、`CHANGELOG.md` 及配套 `.docx` 手册，并确认 `tools/toolbox/` 仅保留唯一最新 `.tgz`。"

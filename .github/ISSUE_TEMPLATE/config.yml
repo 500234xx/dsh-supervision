@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 重点工作督办仓库与底座边界说明
+    url: https://github.com/500234xx/dsh-supervision/blob/main/AGENTS.md
+    about: 本仓仅承载「重点工作督办」独立业务应用；底座通用能力需求（身份/模型路由/资料库/Univer 引擎等）请提交至 dsh-web-intranet。

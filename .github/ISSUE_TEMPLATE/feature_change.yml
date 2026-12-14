@@ -1,0 +1,44 @@
+name: 督办需求 / 迭代提案（OpenSpec）
+description: 提交重点工作督办新功能或流程演进提案（S 域），立项后进入 /openspec-propose 规格与任务拆解。
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **独立业务应用边界提醒**：本仓仅承载「重点工作督办」业务场景；平台底座通用能力（身份认证、模型路由、资料库、Univer 协同底座等）请提交至 `dsh-web-intranet`。
+  - type: dropdown
+    id: domain
+    attributes:
+      label: 涉及督办能力域（openspec/specs/）
+      options:
+        - auth-roles-org（身份名录、管运分离、成员归口与安全防线）
+        - task-lifecycle-flow（双轨编号、四阶段状态机与纯主办闭环）
+        - ledger-sync-import（AI 纪要/OCR、14 列修订回滚与统一导出）
+        - cockpit-calendar-qa（多角色导航、五面板驾驶舱、隔离日历、督办助手与分页）
+        - mreport-collab（纯月报模板发起、无审批通知与 Univer 协同）
+        - platform-packaging（全栈一体包、开放网关契约与青衡 2.0 规范）
+        - 跨多个能力域
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标与预期行为（What & Why）
+      placeholder: 描述受影响的角色、使用动线、目标行为以及解决的痛点。
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 明确非目标（Out of Scope）
+      placeholder: 列出本次明确不做的内容，防止范围蔓延。
+  - type: checkboxes
+    id: guardrails
+    attributes:
+      label: 督办护栏核对
+      options:
+        - label: 确认遵守管运分离（管理员不自动兼专责）、领导视野隔离与只读配合红线
+          required: true
+        - label: 确认不跨仓侵入底座代码、不直连底座 SQL、不硬编码环境地址或机构简称
+          required: true
+        - label: 如涉及数据库表（sup_*）迁移，需保证存量数据无损升级

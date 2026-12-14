@@ -1,0 +1,63 @@
+# Task Lifecycle & Workflow Specification
+
+## Purpose
+
+定义「重点工作督办」的双轨任务标识、四阶段状态机、纯主办自适应审批链、周期填报与防躺平熔断、无损草稿保留、有向任务关联、领导下达要求与督办专责独有考核闭环。
+
+## Requirements
+
+### Requirement: Dual-Track Immutable Code and Human-Readable Display Code
+Every created task SHALL receive an immutable globally unique 12-character internal `code` and monotonic `seq_no` deriving human-readable `display_code` (`DB-YYYY-NNN`); cross-table references, task links, monthly merges, and Excel round-trip imports SHALL anchor strictly on `code`, while interactive tables and monthly reports SHALL hide raw `code`.
+
+#### Scenario: Task title and owners are edited after creation
+- **WHEN** an inspector edits a task's title, deadline, or responsible departments after launch
+- **THEN** its immutable `code` remains unchanged and all historical reports, links, and Excel round-trip sync continue matching the same task without duplicates
+
+### Requirement: Four-Stage Lifecycle and Role-Scoped Category Taxonomy
+Tasks SHALL follow the four-stage lifecycle `立项派单` (draft batches in `sup_imports`, visible exclusively to `inspector`) → `标准确认/变更` → `常态推进` → `销项归档`; categories SHALL configure field matrix visibility and `mreport_group` (`annual` or `meeting`) via structured tables with `?` `HelpTip` guidance; `Ⅰ/Ⅱ/Ⅲ级` taxonomy SHALL be visible exclusively to `inspector`.
+
+#### Scenario: Non-inspector user views task list and detail drawer
+- **WHEN** a leader, department head, department admin, or executor opens task filters or a task detail drawer
+- **THEN** the `立项派单` draft stage and `Ⅰ/Ⅱ/Ⅲ级` classification fields are completely hidden
+
+### Requirement: Pure Responsible-Branch Workflow and Read-Only Cooperating Metadata
+All execution, standard confirmation, periodic reporting, change requests, assessments, and completion approvals SHALL run exclusively on responsible branches (`kind='resp'`); cooperating departments (`会办/配合部门`) SHALL remain read-only metadata with zero dispatch, zero `已知晓`, zero `coop-note`, and zero task-link write permissions (`_can_manage_links` MUST reject non-responsible branches with `403`).
+
+#### Scenario: Cooperating department member attempts to modify task links
+- **WHEN** a user belonging only to a task's cooperating department calls a task-link add or delete endpoint
+- **THEN** the backend rejects the operation with HTTP `403` and the frontend exposes no link-management controls
+
+### Requirement: Adaptive One/Two-Level Leader Chain and Parallel Co-Sign
+Task creation/import SHALL place required `任务下达领导 *` before `主办部门 *` and suggest optional `牵头领导` only if distinct from issuer; branches without `牵头领导` SHALL route `执行人 → 部门负责人 → 任务下达领导`, while branches with `牵头领导` SHALL finish normal mid-cycle progress at `牵头领导` and escalate standard/abnormal/final-cycle/change/completion to `任务下达领导`.
+
+#### Scenario: One leader rejects during parallel co-sign
+- **WHEN** a tier has multiple parallel leader approvers (displayed side-by-side without numbering arrows) and one leader rejects the submission
+- **THEN** sibling pending steps at that tier invalidate immediately, the item returns for revision, and rejection notices (`sup_task_notices`) notify relevant managers, lead leaders, and inspectors without duplicating the rejecting actor
+
+### Requirement: Direct Archive on Regular Task Completion Approval
+When a regular task branch submits completion (`已完成`) and passes final approval, the task SHALL transition directly to archived state without an extra redundant evaluation step.
+
+#### Scenario: Regular task completion report receives final approval
+- **WHEN** an executor submits a regular task report marked `已完成` and the final approver approves it
+- **THEN** the task transitions directly to archived state and clears all pending completion actions
+
+### Requirement: Periodic Reporting and Anti-Slacking Circuit Breaker
+Executor reporting SHALL use 5% step progress, optional `completed_date`, `已线下汇报领导` (skipping AI fluff checks while keeping approvals), and in-flight `撤回重填`; first `无进展` SHALL clear without approval, while the 2nd+ consecutive `无进展` or a branch within 3 days of deadline (or overdue) with progress `< 50%` SHALL require a reason (`>= 5` chars) and log an attention warning.
+
+#### Scenario: Executor submits second consecutive no-progress report
+- **WHEN** a responsible branch clicks `无进展` for the second consecutive cycle
+- **THEN** the form requires an objective reason of at least 5 characters and writes a `无进展熔断预警` entry to `sup_report_checks`
+
+### Requirement: Lossless Draft Preservation and Directed Task Links
+Task changes or inspector direct edits SHALL snapshot any in-flight report fields and attachment IDs into `sup_task_depts.saved_draft` before withdrawing the stale ticket and restore them (`draft_restored`) upon re-issue; `sup_task_links` (`equal` / `contains` / `contained_by`) SHALL support in-form `+ 关联任务` and right-side reference quoting, syncing progress/status strictly for `equal` links.
+
+#### Scenario: Inspector directly edits a branch deadline while an executor report is in flight
+- **WHEN** an inspector updates a responsible branch's standard, deadline, frequency, or executor while a report is under review
+- **THEN** the system saves in-flight report fields and attachment IDs into `saved_draft`, withdraws the stale ticket, and restores the saved draft when the new cycle ticket opens
+
+### Requirement: Leader-Only Directives and Inspector-Exclusive Assessments
+`下达要求` SHALL be restricted exclusively to the task's `任务下达领导` and `牵头领导` (pushing notices to lead leader, department head, executor, and inspector); `发起考核` SHALL be restricted exclusively to `inspector` (`正向激励` or `负向考核`, description, and mandatory `FileDropzone` evidence) and SHALL route through merged `牵头领导 / 任务下达领导` approval into the task archive.
+
+#### Scenario: Inspector initiates a formal task assessment
+- **WHEN** an `inspector` opens a task detail drawer and submits `发起考核` with direction, description, and required evidence attachment
+- **THEN** the assessment enters the assigned leader's `待我处理` queue and archives onto the task upon approval, while non-inspector roles cannot see or invoke the endpoint

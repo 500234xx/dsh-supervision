@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""仓内文档防漂移、安全合规红线与制品一致性巡检门禁（纯 Python 标准库，对齐 dsh-web-intranet）。
+"""仓内文档防漂移、安全合规红线、六大链路与 OpenSpec 一致性巡检门禁（纯 Python 标准库，对齐 dsh-web-intranet）。
 
 检查规则：
   R1  无个人本机绝对路径残留（/Users/、~/.codex/、C:\\Users\\、D:\\）
-  R2  Markdown 仓内相对链接与图片目标存在
-  R3  活文档禁用已退役/漂移旧口径（信通千问、拟定方案、拟定承接方案、纳入督办统计）
+  R2  Markdown 仓内相对链接与图片目标存在（忽略代码块、外链、file://、mailto:、纯锚点）
+  R3  活文档与 OpenSpec 活规格禁用已退役/漂移旧口径（信通千问、拟定方案、拟定承接方案、纳入督办统计）
   R4  业务代码、初始化脚本与文档零明文口令留存（底座红线 02）
   R5  tools/toolbox/ 唯一最新 .tgz 包版本一致且满足 P-CHECK 客户端注入与离线纯度约束
   R6  手册 .md 与配套 .docx 同步校验（默认 Warning，--strict 升级为 Error）
+  R7  跨模块六大链路不变量巡检（管运分离、双模网关/单档位模型、写通道安全、前端退役词、全仓分页与业务应用封装）
+  R8  OpenSpec 活规格与配置结构强校验（openspec/config.yaml、openspec/specs/*/spec.md 索引覆盖及 openspec validate --strict）
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
@@ -39,6 +45,9 @@ LIVE_DOCS: tuple[str, ...] = (
     "docs/architecture.md",
     "docs/manual.md",
     "docs/督办分角色快速上手指南.md",
+    "docs/agents/spec.md",
+    "docs/agents/engineering.md",
+    "docs/agents/review.md",
 )
 
 RETIRED_TOKENS: tuple[str, ...] = (
@@ -58,6 +67,9 @@ RETIREMENT_EXEMPT_WORDS: tuple[str, ...] = (
     "废止",
     "退役",
     "不再",
+    "禁用",
+    "严禁",
+    "禁止",
 )
 
 FORBIDDEN_SECRET_LITERALS: tuple[str, ...] = (
@@ -93,13 +105,14 @@ def _rel(path: Path, root: Path) -> str:
 
 def iter_markdown_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    for name in ("AGENTS.md", "README.md", "CHANGELOG.md"):
+    for name in ("AGENTS.md", "README.md", "CHANGELOG.md", "GLOSSARY.md"):
         cand = root / name
         if cand.is_file():
             files.append(cand)
-    docs_dir = root / "docs"
-    if docs_dir.is_dir():
-        files.extend(sorted(p for p in docs_dir.rglob("*.md") if p.is_file()))
+    for sub in ("docs", ".agents/skills", "openspec", ".github"):
+        sub_dir = root / sub
+        if sub_dir.is_dir():
+            files.extend(sorted(p for p in sub_dir.rglob("*.md") if p.is_file()))
     return files
 
 
@@ -171,7 +184,12 @@ def _line_clause_is_retirement_statement(line: str, token: str) -> bool:
 
 def check_r3_retired_tokens(root: Path) -> list[str]:
     errors: list[str] = []
-    for rel in LIVE_DOCS:
+    targets: list[str] = list(LIVE_DOCS)
+    openspec_specs = root / "openspec" / "specs"
+    if openspec_specs.is_dir():
+        targets.extend(_rel(p, root) for p in sorted(openspec_specs.glob("*/spec.md")) if p.is_file())
+
+    for rel in targets:
         doc_path = root / rel
         if not doc_path.is_file():
             errors.append(f"{rel}: 活文档缺失")
@@ -196,7 +214,7 @@ def check_r4_no_plaintext_passwords(root: Path) -> list[str]:
     errors: list[str] = []
     targets: list[Path] = []
     targets.extend(iter_markdown_files(root))
-    for sub in ("service", "plugin/dsh-web-supervision/src"):
+    for sub in ("service", "plugin/dsh-web-supervision/src", ".agents/skills/supervision-chain-governance/scripts"):
         base = root / sub
         if base.is_dir():
             targets.extend(sorted(p for p in base.rglob("*") if p.is_file() and p.suffix in {".py", ".js", ".jsx", ".mjs"}))
@@ -276,21 +294,143 @@ def check_r6_docx_sync(root: Path) -> list[str]:
     return warnings
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="dsh-supervision 仓内文档与安全红线巡检")
+def check_r7_chain_governance(root: Path) -> list[str]:
+    script_path = root / ".agents" / "skills" / "supervision-chain-governance" / "scripts" / "audit_chains.py"
+    if not script_path.is_file():
+        return [".agents/skills/supervision-chain-governance/scripts/audit_chains.py: R7 链路治理巡检脚本缺失"]
+    spec = importlib.util.spec_from_file_location("supervision_chain_governance_audit", script_path)
+    if spec is None or spec.loader is None:
+        return [".agents/skills/supervision-chain-governance/scripts/audit_chains.py: 无法加载 R7 巡检模块"]
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return list(mod.audit_chains(root))
+
+
+def _resolve_openspec_bin() -> str | None:
+    env_bin = os.environ.get("OPENSPEC_BIN", "").strip()
+    if env_bin and Path(env_bin).is_file():
+        return env_bin
+    return shutil.which("openspec")
+
+
+def check_r8_openspec_hygiene(root: Path) -> list[str]:
+    errors: list[str] = []
+    openspec_dir = root / "openspec"
+    cfg_path = openspec_dir / "config.yaml"
+    specs_dir = openspec_dir / "specs"
+    if not cfg_path.is_file():
+        return ["openspec/config.yaml: OpenSpec 配置文件缺失"]
+
+    cfg_text = cfg_path.read_text(encoding="utf-8")
+    try:
+        import yaml  # type: ignore[import-untyped]
+
+        parsed_cfg = yaml.safe_load(cfg_text)
+        if not isinstance(parsed_cfg, dict) or not str(parsed_cfg.get("schema") or "").strip():
+            errors.append("openspec/config.yaml: 缺少合法顶层 `schema` 配置")
+        rules = parsed_cfg.get("rules") if isinstance(parsed_cfg, dict) else None
+        if isinstance(rules, dict):
+            for artifact, items in rules.items():
+                if not isinstance(items, list) or any(not isinstance(it, str) for it in items):
+                    errors.append(
+                        f"openspec/config.yaml: `rules.{artifact}` 必须全部为字符串数组（含冒号项须加引号）"
+                    )
+    except ImportError:
+        if not re.search(r"^schema\s*:\s*\S+", cfg_text, re.M):
+            errors.append("openspec/config.yaml: 缺少顶层 `schema:` 声明")
+    except Exception as exc:
+        errors.append(f"openspec/config.yaml: YAML 解析失败: {exc}")
+
+    spec_files = sorted(specs_dir.glob("*/spec.md")) if specs_dir.is_dir() else []
+    if not spec_files:
+        errors.append("openspec/specs/: 未找到任何 `<domain>/spec.md` 活规格文件")
+        return errors
+
+    index_path = root / "docs" / "specs" / "supervision.md"
+    index_text = index_path.read_text(encoding="utf-8") if index_path.is_file() else ""
+
+    for sp in spec_files:
+        rel = _rel(sp, root)
+        txt = sp.read_text(encoding="utf-8")
+        if not re.search(r"^##\s+Purpose\b", txt, re.M):
+            errors.append(f"{rel}: 缺少标准章节 `## Purpose`")
+        if not re.search(r"^##\s+Requirements\b", txt, re.M):
+            errors.append(f"{rel}: 缺少标准章节 `## Requirements`")
+        if not re.search(r"^###\s+Requirement:\s+\S+", txt, re.M):
+            errors.append(f"{rel}: 至少需要 1 条 `### Requirement: <name>` 条目")
+        if not re.search(r"\b(?:SHALL|MUST)\b", txt):
+            errors.append(f"{rel}: 需求正文缺少标准约束关键词 `SHALL` 或 `MUST`")
+        if not re.search(r"^####\s+Scenario:\s+\S+", txt, re.M):
+            errors.append(f"{rel}: 至少需要 1 条 `#### Scenario: <name>` 验收场景")
+        if index_text and rel not in index_text:
+            errors.append(f"docs/specs/supervision.md: 活规格总览索引未收录 `{rel}`")
+
+    openspec_bin = _resolve_openspec_bin()
+    if openspec_bin:
+        cmd_all = [openspec_bin, "validate", "--all", "--strict", "--no-interactive"]
+        proc = subprocess.run(
+            cmd_all,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stdout + "\n" + proc.stderr).strip()
+            tail = " | ".join(ln.strip() for ln in detail.splitlines()[-6:] if ln.strip())
+            errors.append(f"openspec validate --all --strict 失败: {tail or f'exit {proc.returncode}'}")
+
+        archive_dir = openspec_dir / "changes" / "archive"
+        has_archived = archive_dir.is_dir() and any(p.is_dir() for p in archive_dir.iterdir())
+        if has_archived:
+            cmd_arch = [openspec_bin, "validate", "--archived", "--strict", "--no-interactive"]
+            proc_arch = subprocess.run(
+                cmd_arch,
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+                check=False,
+            )
+            if proc_arch.returncode != 0:
+                detail = (proc_arch.stdout + "\n" + proc_arch.stderr).strip()
+                tail = " | ".join(ln.strip() for ln in detail.splitlines()[-6:] if ln.strip())
+                errors.append(
+                    f"openspec validate --archived --strict 失败: {tail or f'exit {proc_arch.returncode}'}"
+                )
+
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+    parser = argparse.ArgumentParser(description="dsh-supervision 仓内文档、安全红线、链路与 OpenSpec 巡检")
     parser.add_argument("--strict", action="store_true", help="将 R6 警告升级为失败")
-    args = parser.parse_args()
+    parser.add_argument("--root", type=Path, default=REPO_ROOT, help="仓库根目录路径（默认自动定位）")
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
 
     checks = [
         ("R1 无个人绝对路径残留", check_r1_personal_paths),
         ("R2 Markdown 相对链接有效", check_r2_relative_links),
-        ("R3 活文档零退役/漂移旧口径", check_r3_retired_tokens),
+        ("R3 活文档与 OpenSpec 零退役旧口径", check_r3_retired_tokens),
         ("R4 零明文口令留存（红线 02）", check_r4_no_plaintext_passwords),
         ("R5 唯一最新 tgz 与 P-CHECK 合规", check_r5_single_tgz_and_pcheck),
+        ("R7 跨模块六大链路不变量巡检", check_r7_chain_governance),
+        ("R8 OpenSpec 活规格与配置强校验", check_r8_openspec_hygiene),
     ]
     total_errors = 0
     for title, fn in checks:
-        errs = fn(REPO_ROOT)
+        errs = fn(root)
         if errs:
             print(f"[FAIL] {title} ({len(errs)})")
             for e in errs:
@@ -299,7 +439,7 @@ def main() -> int:
         else:
             print(f"[PASS] {title}")
 
-    r6_warns = check_r6_docx_sync(REPO_ROOT)
+    r6_warns = check_r6_docx_sync(root)
     if r6_warns:
         tag = "FAIL" if args.strict else "WARN"
         print(f"[{tag}] R6 .docx 手册同步提示 ({len(r6_warns)})")
