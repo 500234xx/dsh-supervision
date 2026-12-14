@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button, Field, Modal, StatusDot, Tag, Textarea, fmtTime, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
-import { uName } from '../../../lib/helpers.js';
+import { uName, uSerialNames } from '../../../lib/helpers.js';
 
 export function DirectivesSection({
     detail,

@@ -44,9 +44,19 @@ def test_governance_assets_present_and_complete():
         ".github/ISSUE_TEMPLATE/bug_report.yml",
         ".github/ISSUE_TEMPLATE/feature_change.yml",
         ".github/workflows/ci.yml",
+        ".oxlintrc.json",
+        "tools/js-check.mjs",
+        "tools/rollout.py",
     ]
     missing = [rel for rel in required_files if not (REPO_ROOT / rel).is_file()]
     assert not missing, f"缺失开发治理必需文件: {missing}"
+
+    agents_txt = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    review_txt = (REPO_ROOT / "docs/agents/review.md").read_text(encoding="utf-8")
+    for kw in ("js-check", "rollout.py", "code-review", "0 console/page error"):
+        assert kw in agents_txt, f"AGENTS.md 缺少开发后收尾规范关键项: {kw}"
+        assert kw in review_txt, f"docs/agents/review.md 缺少开发后收尾规范关键项: {kw}"
+    assert "六维代码与产品表面洁净度" in review_txt
 
 
 def test_r7_chain_governance_passes_on_repo_and_catches_regressions(tmp_path: Path):
@@ -92,3 +102,111 @@ def test_repo_check_r1_through_r8_pass_on_repo():
     assert rc.check_r5_single_tgz_and_pcheck(REPO_ROOT) == []
     assert rc.check_r7_chain_governance(REPO_ROOT) == []
     assert rc.check_r8_openspec_hygiene(REPO_ROOT) == []
+
+
+def test_post_dev_js_check_and_rollout_cli_contracts(tmp_path: Path):
+    """验证开发后静态门禁（js-check: oxlint no-undef/TDZ/Hooks + Cordis 严格 Proxy）与 rollout 契约。"""
+    import shutil
+    import subprocess
+    import sys
+
+    node_bin = shutil.which("node")
+    assert node_bin, "需要 node 运行 js-check.mjs"
+
+    # 1. 正向全仓 js-check 通过
+    ok_proc = subprocess.run(
+        [node_bin, "--no-warnings", str(REPO_ROOT / "tools/js-check.mjs"), "--strict"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok_proc.returncode == 0, f"js-check --strict 失败:\n{ok_proc.stdout}\n{ok_proc.stderr}"
+
+    # 2. 负向验证 js-check 真实拦死 no-undef + rules-of-hooks + React useCallback TDZ + Cordis 漏 inject
+    bad_undef_hooks = tmp_path / "BadUndefHooks.jsx"
+    bad_undef_hooks.write_text(
+        "import React, { useState } from 'react';\n"
+        "export function BadUndefHooks({ flag }) {\n"
+        "  if (flag) { const [x] = useState(1); return <div>{x}</div>; }\n"
+        "  return <UnknownWidget onClick={() => missingFn()} />;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    r_uh = subprocess.run(
+        [node_bin, "--no-warnings", str(REPO_ROOT / "tools/js-check.mjs"), "--strict", "--target", str(bad_undef_hooks)],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    out_uh = r_uh.stdout + "\n" + r_uh.stderr
+    assert r_uh.returncode != 0
+    assert "no-undef" in out_uh and "rules-of-hooks" in out_uh
+
+    bad_tdz = tmp_path / "BadTdz.jsx"
+    bad_tdz.write_text(
+        "import React, { useEffect, useCallback } from 'react';\n"
+        "export function BadTdz() {\n"
+        "  useEffect(() => { load(); }, [load]);\n"
+        "  const load = useCallback(() => 1, []);\n"
+        "  return <div>{String(load)}</div>;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    r_tdz = subprocess.run(
+        [node_bin, "--no-warnings", str(REPO_ROOT / "tools/js-check.mjs"), "--strict", "--target", str(bad_tdz)],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    out_tdz = r_tdz.stdout + "\n" + r_tdz.stderr
+    assert r_tdz.returncode != 0
+    assert "no-use-before-define" in out_tdz
+
+    bad_host = tmp_path / "bad_host.mjs"
+    bad_host.write_text(
+        "export const name = 'bad-plugin';\n"
+        "export const inject = [];\n"
+        "export function apply(ctx) { ctx.connection.fetch.register({ path: '/x', methods: ['GET'], fetch: () => {} }); }\n",
+        encoding="utf-8",
+    )
+    r_host = subprocess.run(
+        [node_bin, "--no-warnings", str(REPO_ROOT / "tools/js-check.mjs"), "--strict", "--host", str(bad_host)],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_host.returncode != 0 and '未在 export const inject 声明 "connection"' in (r_host.stdout + r_host.stderr)
+
+    # 3. 验证 rollout.py CLI 入口与底座接口解析契约（item 键匹配、仅刷新 running=True 在线实例、HTMLParser 隐藏字段）
+    hlp = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "tools/rollout.py"), "--help"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert hlp.returncode == 0 and "--dry-run" in hlp.stdout
+
+    rollout_mod = _load_module("test_supervision_rollout_mod", REPO_ROOT / "tools/rollout.py")
+    cat_entry = rollout_mod._find_catalog_entry(
+        {"items": [{"item": "dsh-web-supervision", "version": "2.5.7", "usernames": ["alice", "bob"]}]}
+    )
+    assert cat_entry is not None and cat_entry["version"] == "2.5.7"
+    running_users = rollout_mod._extract_running_instances(
+        {
+            "instances": [
+                {"username": "alice", "running": True},
+                {"username": "bob", "running": False},
+                {"username": "charlie", "running": True},
+            ]
+        }
+    )
+    assert running_users == ["alice", "charlie"]
+    hidden_map = rollout_mod._extract_hidden_inputs(
+        '<form><input name="_xsrf" value="tok123" type="hidden"><input type="text" name="u"></form>'
+    )
+    assert hidden_map == {"_xsrf": "tok123"}

@@ -70,8 +70,8 @@ description: "重点工作督办（dsh-supervision）六大端到端业务与治
 ## 三、跨模块变更触点检查表
 
 - [ ] **改了角色权限 / 视野 / 导航**：同步核查 `service/app/auth_org.py`、`cockpit.py`、`tasks_flow.py`、`mreports.py`、`useRoles.js` 及 `tests/unit/` 六角色断言。
-- [ ] **改了 `plugin/` 或 `service/` 代码**：同步运行 `python3 tools/pack_all_in_one.py` 更新唯一 `.tgz` 并通过 `ui-kit-sync` 与 `ui-lint`。
-- [ ] **改了用户可见行为或交互**：通过 OpenSpec 增量规格同步 `openspec/specs/`，更新 `docs/specs/supervision.md`、`docs/manual.md`、`service/app/help_kb.py`、`CHANGELOG.md`，并重跑 `build_manual.py` / `build_quickstart.py` 同步 `.docx`。
+- [ ] **改了 `plugin/` 或 `service/` 代码**：同步运行 `python3 tools/pack_all_in_one.py` 更新唯一 `.tgz`，并通过 `js-check`（`oxlint` + Cordis 严格 Proxy `host.js` + `client.js` 冒烟）、`ui-kit-sync`（含 `build.mjs --check`）与 `ui-lint`。
+- [ ] **改了用户可见行为或交互**：通过 OpenSpec 增量规格同步 `openspec/specs/`，更新 `docs/specs/supervision.md`、`docs/manual.md`、`service/app/help_kb.py`、`CHANGELOG.md`，并重跑 `build_manual.py` / `build_quickstart.py` / `build_demo_html.py`；交付前自动完成独立只读 `code-review` 盲审（`>=3` 文件）+ `rollout.py` 刷新在线实例 + 动作级真机多角色点测（`0 console error` + `0 非预期 4xx/5xx`）。
 
 ---
 
@@ -81,15 +81,19 @@ description: "重点工作督办（dsh-supervision）六大端到端业务与治
 # 1. 六大链路跨模块不变量专项巡检（R7）
 python3 .agents/skills/supervision-chain-governance/scripts/audit_chains.py
 
-# 2. OpenSpec 活规格严格校验（R8）
-openspec validate --all --strict --no-interactive
+# 2. JS/JSX 语义（oxlint no-undef/TDZ/Hooks）+ Cordis 严格 Proxy 宿主与 client.js 冒烟
+node --no-warnings tools/js-check.mjs --strict
 
-# 3. 仓内文档、红线、产物与链路一致性严格门禁（R1 ~ R8）
+# 3. OpenSpec 活规格严格校验（R8）与仓内文档红线巡检（R1 ~ R8）
+openspec validate --all --strict --no-interactive
 python3 tools/repo-check.py --strict
 
 # 4. 全栈一体包打包（改动 plugin/ 或 service/ 后必跑）
 python3 tools/pack_all_in_one.py
 
-# 5. 仓内日常统一严格快检门禁（ruff + ui-lint + ui-kit-sync + repo-check R1-R8 + compose-config + unit-tests）
+# 5. 仓内日常统一严格快检门禁（8 项全检：ruff + ui-lint + js-check + shell-syntax + ui-kit-sync + repo-check R1-R8 + compose-config + unit-tests）
 python3 tools/verify.py fast --strict
+
+# 6. 模式 A 安全热更与全量在线用户实例插件刷新（防半新半旧容器）
+python3 tools/rollout.py --dry-run
 ```

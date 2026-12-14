@@ -38,7 +38,7 @@ rules:
     - "明确受影响文件路径、接口/权限矩阵变化、Alembic 迁移编号及 Fail-Loud 错误处理策略。"
   tasks:
     - "按垂直切片拆分为可独立测试的原子勾选任务（`- [ ]`），明确对应的单元测试文件、`.tgz` 重建与需要同步的文档（`docs/specs/supervision.md`、`docs/architecture.md`、`docs/manual.md`、`CHANGELOG.md`）。"
-    - "末尾必须包含验收任务：运行 `python3 tools/verify.py fast --strict`、执行五维代码洁净度审查并声明未验证边界。"
+    - "末尾必须包含验收任务：运行 `python3 tools/verify.py fast --strict`（8 项全绿）、自动触发独立只读 `code-review` + 六维代码与产品表面洁净度审查、按需执行 `rollout.py` 刷新在线实例 + 动作级真机点测（`0 console/page error`）并声明未验证边界。"
 
 operations:
   apply:

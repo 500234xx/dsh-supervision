@@ -206,6 +206,12 @@ export function TodoView() {
         [totalTodos, myLedgerList.length, ledgerCounts.active, ledgerCounts.archived],
     );
 
+    const execLedgerPag = usePagination(filteredLedger, {
+        defaultPageSize: 15,
+        pageSizeOptions: [15, 30, 50],
+        resetKey: `${ledgerStageFilter}|${ledgerCatFilter}|${windowMode}|${finishFrom}|${finishTo}|${kw}`,
+    });
+
     if (loading && totalTodos === 0 && myLedgerList.length === 0) {
         return <TableSkeleton rows={5} />;
     }
@@ -309,12 +315,6 @@ export function TodoView() {
             finishTo ||
             kw,
     );
-
-    const execLedgerPag = usePagination(filteredLedger, {
-        defaultPageSize: 15,
-        pageSizeOptions: [15, 30, 50],
-        resetKey: `${ledgerStageFilter}|${ledgerCatFilter}|${windowMode}|${finishFrom}|${finishTo}|${kw}`,
-    });
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }} data-testid="sup-view-body-todo">

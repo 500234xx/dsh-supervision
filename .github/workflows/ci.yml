@@ -39,6 +39,20 @@ jobs:
       - name: Install frontend test dependency (esbuild)
         run: npm install --prefix plugin/dsh-web-supervision --no-save --no-audit --no-fund esbuild@^0.25.0
 
+      - name: Cache global oxlint CLI for JS/JSX semantic & Cordis host check
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dsh-oxlint
+          key: dsh-oxlint-linux-x64-1.51.0
+
+      - name: Ensure cached oxlint binary
+        run: |
+          if [ ! -x "$HOME/.cache/dsh-oxlint/node_modules/.bin/oxlint" ]; then
+            mkdir -p "$HOME/.cache/dsh-oxlint"
+            npm install --prefix "$HOME/.cache/dsh-oxlint" --no-save --no-audit --no-fund oxlint@1.51.0
+          fi
+          echo "OXLINT_BIN=$HOME/.cache/dsh-oxlint/node_modules/.bin/oxlint" >> "$GITHUB_ENV"
+
       - name: Cache global OpenSpec CLI for spec validation
         uses: actions/cache@v4
         with:
@@ -61,4 +75,4 @@ jobs:
       - name: Pack All-in-One bundle and run strict fast verification gate
         run: |
           python tools/pack_all_in_one.py --skip-build
-          python tools/verify.py fast --strict --only ruff,ui-lint,repo-check,unit-tests
+          python tools/verify.py fast --strict --only ruff,ui-lint,js-check,shell-syntax,repo-check,unit-tests

@@ -4,8 +4,8 @@
 标准发版流程：
 1. 读取（或通过 `--bump <X.Y.Z>` 更新并重建一体包）`plugin/dsh-web-supervision/package.json` 版本号，
    强制校验根目录 `CHANGELOG.md` 存在 `## [<version>]` 章节并提取本版更新说明；
-2. 执行 `python3 tools/verify.py fast --strict` 全量六重严格门禁（含 `ruff` / `ui-lint` / `ui-kit-sync` /
-   `repo-check --strict` / `compose-config` / 全量单元测试）；
+2. 执行 `python3 tools/verify.py fast --strict` 全量 8 项严格门禁（含 `ruff` / `ui-lint` / `js-check` /
+   `shell-syntax` / `ui-kit-sync` / `repo-check --strict` / `compose-config` / 全量单元测试）；
 3. 为 `tools/toolbox/dsh-web-supervision-<version>.tgz`、《督办操作手册.docx》与
    《督办分角色快速上手指南.docx》计算 SHA-256 并生成临时 `SHA256SUMS.txt`；
 4. 校验处于 `main` 主分支且 Git 工作区干净后，创建或校验注解标签 `v<version>`、推送分支与标签至远端，

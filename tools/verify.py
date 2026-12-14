@@ -114,6 +114,22 @@ def _step_ui_lint(strict: bool) -> StepResult:
     return StepResult("ui-lint", "FAIL", elapsed, f"exit {proc.returncode}")
 
 
+def _step_js_check(strict: bool) -> StepResult:
+    t0 = time.monotonic()
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return StepResult("js-check", "FAIL" if strict else "SKIP", time.monotonic() - t0, "node not installed")
+    cmd = [node_bin, "--no-warnings", "tools/js-check.mjs"]
+    if strict:
+        cmd.append("--strict")
+    proc = _run_cmd(cmd, timeout=60)
+    elapsed = time.monotonic() - t0
+    if proc.returncode == 0:
+        return StepResult("js-check", "PASS", elapsed, _last_nonempty_line(proc.stdout) or "clean")
+    print(_tail(proc))
+    return StepResult("js-check", "FAIL", elapsed, f"exit {proc.returncode}")
+
+
 def _step_repo_check(strict: bool) -> StepResult:
     t0 = time.monotonic()
     cmd = [sys.executable, str(REPO_ROOT / "tools" / "repo-check.py")]
@@ -171,8 +187,34 @@ def _step_unit_tests(_strict: bool) -> StepResult:
     return StepResult("unit-tests", "FAIL", elapsed, f"exit {proc.returncode}")
 
 
+def _step_shell_syntax(strict: bool) -> StepResult:
+    """bash -n 校验仓库内全部 shell 启动与运维脚本语法。"""
+    t0 = time.monotonic()
+    bash_bin = shutil.which("bash")
+    if not bash_bin:
+        return StepResult("shell-syntax", "FAIL" if strict else "SKIP", time.monotonic() - t0, "bash not installed")
+    scripts = sorted(
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in REPO_ROOT.rglob("*.sh")
+        if not any(part in {"node_modules", ".git", ".venv", "__pycache__"} for part in p.parts)
+    )
+    if not scripts:
+        return StepResult("shell-syntax", "PASS", time.monotonic() - t0, "0 scripts")
+    failures: list[str] = []
+    for rel in scripts:
+        proc = _run_cmd([bash_bin, "-n", rel], timeout=15)
+        if proc.returncode != 0:
+            failures.append(f"{rel}: {_tail(proc, 5) or f'exit {proc.returncode}'}")
+    elapsed = time.monotonic() - t0
+    if not failures:
+        return StepResult("shell-syntax", "PASS", elapsed, f"{len(scripts)} script(s) ok")
+    for msg in failures:
+        print(f"  [shell-syntax] {msg}")
+    return StepResult("shell-syntax", "FAIL", elapsed, f"{len(failures)}/{len(scripts)} failed")
+
+
 def _step_ui_kit_sync(strict: bool) -> StepResult:
-    """校验已编译 lib/client.js 内联的 @dsh-web/ui 样式版本与底座共享 ui-kit 源码一致，防止发布陈旧青衡组件。"""
+    """校验已编译 lib/client.js 与底座共享 @dsh-web/ui 版本及源码构建产物完全一致，防止发布陈旧前端。"""
     t0 = time.monotonic()
     base_utils = BASE_REPO / "deploy/instance/ui-kit/src/utils.js"
     built_client = REPO_ROOT / "plugin/dsh-web-supervision/lib/client.js"
@@ -183,29 +225,50 @@ def _step_ui_kit_sync(strict: bool) -> StepResult:
     pat = re.compile(r"QINGHENG_STYLE_VERSION\s*=\s*['\"](\d+)['\"]")
     base_m = pat.search(base_utils.read_text("utf-8"))
     built_m = pat.search(built_client.read_text("utf-8"))
-    elapsed = time.monotonic() - t0
     if not base_m or not built_m:
-        return StepResult("ui-kit-sync", "FAIL", elapsed, "QINGHENG_STYLE_VERSION not found")
+        return StepResult("ui-kit-sync", "FAIL", time.monotonic() - t0, "QINGHENG_STYLE_VERSION not found")
     if base_m.group(1) != built_m.group(1):
         return StepResult(
             "ui-kit-sync",
             "FAIL",
-            elapsed,
+            time.monotonic() - t0,
             f"lib/client.js bundles @dsh-web/ui v{built_m.group(1)} but base is v{base_m.group(1)}; run python3 tools/pack_all_in_one.py",
         )
-    return StepResult("ui-kit-sync", "PASS", elapsed, f"@dsh-web/ui v{base_m.group(1)} in sync with base")
+    node_bin = shutil.which("node")
+    if node_bin:
+        fresh = _run_cmd([node_bin, "plugin/dsh-web-supervision/build.mjs", "--check"])
+        if fresh.returncode != 0:
+            print(_tail(fresh, 10))
+            return StepResult(
+                "ui-kit-sync",
+                "FAIL",
+                time.monotonic() - t0,
+                "lib/client.js stale vs src/ or @dsh-web/ui; run python3 tools/pack_all_in_one.py",
+            )
+    return StepResult(
+        "ui-kit-sync",
+        "PASS",
+        time.monotonic() - t0,
+        f"@dsh-web/ui v{base_m.group(1)} in sync + lib/client.js byte-fresh",
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="dsh-supervision unified verifier")
     parser.add_argument("mode", nargs="?", default="fast", choices=["fast"])
     parser.add_argument("--strict", action="store_true")
-    parser.add_argument("--only", default="", help="Comma-separated step names (e.g. ruff,ui-lint,repo-check,unit-tests)")
+    parser.add_argument(
+        "--only",
+        default="",
+        help="Comma-separated step names (e.g. ruff,ui-lint,js-check,shell-syntax,ui-kit-sync,repo-check,compose-config,unit-tests)",
+    )
     args = parser.parse_args()
 
     all_steps = [
         ("ruff", _step_ruff),
         ("ui-lint", _step_ui_lint),
+        ("js-check", _step_js_check),
+        ("shell-syntax", _step_shell_syntax),
         ("ui-kit-sync", _step_ui_kit_sync),
         ("repo-check", _step_repo_check),
         ("compose-config", _step_compose_config),

@@ -61,7 +61,8 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 
 | 命令 | 说明 |
 |---|---|
-| `python3 tools/verify.py fast --strict` | **日常必跑严格快检（6 项）**：`ruff` / `ui-lint` / `ui-kit-sync` / `repo-check --strict`（含 `R1–R8`、六大链路巡检与 `openspec validate`） / `compose-config` / 全量单元测试 |
+| `python3 tools/verify.py fast --strict` | **日常必跑严格快检（8 项）**：`ruff` / `ui-lint` / `js-check`（`oxlint` + Cordis 严格 Proxy `host.js` + `client.js`） / `shell-syntax` / `ui-kit-sync`（含 `build.mjs --check`） / `repo-check --strict`（含 `R1–R8`） / `compose-config` / 全量单元测试 |
+| `python3 tools/rollout.py` | **模式 A 安全热更与全量在线实例插件刷新**：前置门禁 → ACL 快照 → 7 项 `preflight` → 原地上传与 ACL 守护 → `/healthz` 就绪 → 刷新全部在线运行用户实例 `reset-plugins`（防半新半旧） |
 | `openspec validate --all --strict --no-interactive` | OpenSpec 6 大能力域活规格与增量变更严格结构校验（`R8`） |
 | `python3 tools/repo-check.py --strict` | 仓内文档防漂移、零明文口令（`R4`）、唯一 `.tgz`（`R5`）、`.docx` 同步（`R6`）、六大链路巡检（`R7`）与 OpenSpec 强校验（`R8`） |
 | `python3 tools/pack_all_in_one.py` | 自动构建前端 `lib/client.js` 并生成唯一全栈一体包 `tools/toolbox/dsh-web-supervision-2.5.7.tgz` |
@@ -83,7 +84,7 @@ python3 tools/demo-seed.py http://127.0.0.1:31081
 - [openspec/config.yaml](openspec/config.yaml) & `openspec/specs/*/spec.md` — **6 大能力域权威活规格（OpenSpec 真相源）**
 - [docs/specs/supervision.md](docs/specs/supervision.md) — 场景行为规格总览索引与完整历史修订台账
 - [GLOSSARY.md](GLOSSARY.md) — 督办领域标准术语表与禁用旧词
-- [docs/agents/spec.md](docs/agents/spec.md) / [engineering.md](docs/agents/engineering.md) / [review.md](docs/agents/review.md) — OpenSpec 演进、工程准则与五维洁净度审查规范
+- [docs/agents/spec.md](docs/agents/spec.md) / [engineering.md](docs/agents/engineering.md) / [review.md](docs/agents/review.md) — OpenSpec 演进、工程准则、开发后三道防线收尾与六维洁净度审查规范
 - [CHANGELOG.md](CHANGELOG.md) — **标准版本变更账本（Keep a Changelog · SemVer）**
 - [docs/architecture.md](docs/architecture.md) — 业务 / 应用 / 数据 / 技术 / 调用时序五维架构视图
 - [docs/adr/0001-qingheng-ui-and-modular-layout.md](docs/adr/0001-qingheng-ui-and-modular-layout.md) — 青衡 2.0 视觉体系与前后端领域模块化架构决策记录
