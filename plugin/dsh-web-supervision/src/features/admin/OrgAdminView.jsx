@@ -36,12 +36,10 @@ const _orgAdminCache = {
 };
 
 const DEFAULT_ROLE_OPTIONS = [
-    { value: 'sup_admin', label: '督办管理员' },
     { value: 'inspector', label: '督办专责' },
-    { value: 'leader', label: '分管领导' },
+    { value: 'leader', label: '领导' },
     { value: 'dept_head', label: '部门负责人' },
-    { value: 'dept_admin', label: '部门管理员' },
-    { value: 'executor', label: '承办人' },
+    { value: 'executor', label: '执行人' },
 ];
 
 let _aliasRowSeq = 0;
@@ -50,7 +48,7 @@ function stampAliasRows(rows = []) {
 }
 
 export function OrgAdminView() {
-    const { me, reload } = useSupData();
+    const { reload } = useSupData();
     const toast = useToast();
 
     const [orgData, setOrgData] = useState(() => _orgAdminCache.orgData);
@@ -252,19 +250,6 @@ export function OrgAdminView() {
             await refreshBoth();
         } catch (err) {
             toast?.(err.message || '保存督办专责失败', 'danger');
-        }
-    };
-
-    const handleSaveSupAdmins = async (usernames) => {
-        try {
-            await rootApi('/admin/org/admins', {
-                method: 'PUT',
-                body: { usernames: usernames || [] },
-            });
-            toast?.('已更新督办场景管理员');
-            await refreshBoth();
-        } catch (err) {
-            toast?.(err.message || '保存督办管理员失败', 'danger');
         }
     };
 
@@ -524,7 +509,7 @@ export function OrgAdminView() {
             {
                 key: 'head',
                 title: '部门负责人',
-                width: '22%',
+                width: '30%',
                 render: (row) => (
                     <PersonPicker
                         users={adminUsers}
@@ -532,23 +517,7 @@ export function OrgAdminView() {
                         disabled={!row.enabled}
                         value={row.roles?.head || ''}
                         onChange={(v) => handleRoleChange(row, 'head', v)}
-                        placeholder="选择负责人"
-                    />
-                ),
-            },
-            {
-                key: 'admin',
-                title: '部门管理员',
-                priority: 2,
-                width: '22%',
-                render: (row) => (
-                    <PersonPicker
-                        users={adminUsers}
-                        preferDeptName={row.name}
-                        disabled={!row.enabled}
-                        value={row.roles?.admin || ''}
-                        onChange={(v) => handleRoleChange(row, 'admin', v)}
-                        placeholder="选择管理员"
+                        placeholder="选择部门负责人"
                     />
                 ),
             },
@@ -556,7 +525,7 @@ export function OrgAdminView() {
                 key: 'leader',
                 title: '分管领导',
                 priority: 2,
-                width: '22%',
+                width: '30%',
                 render: (row) => (
                     <PersonPicker
                         users={adminUsers}
@@ -824,11 +793,11 @@ export function OrgAdminView() {
 
             <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <div className="sup-title-with-help">
-                    <div className="sup-panel__title">全局督办角色配置</div>
-                    <HelpTip text="实行严格管运分离：督办专责拥有全景台账、建单/导入、全公司任务视野与月报全局管理权限；督办场景管理员与平台管理员仅负责「系统管理」配置，不自动附带全景台账或全公司任务数据视野（若管理员兼任督办业务，同时指定为督办专责即可）。" />
+                    <div className="sup-panel__title">督办专责配置</div>
+                    <HelpTip text="督办专责已统一包含督办全量业务（全景台账、建单导入、14 列修订回滚、发起考核、月报全局管理、全公司视野）与完整「系统管理」权限；底座平台管理员仅保留系统管理兜底入口，不自动附带督办业务视野。四类角色（督办专责、领导、部门负责人、执行人）支持按人自由叠加。" />
                 </div>
                 <div className="sup-kv-grid">
-                    <Field label="督办专责（可多人）">
+                    <Field label="督办专责（可多人，含系统管理权限）">
                         <PersonPicker
                             multiple
                             users={adminUsers}
@@ -838,18 +807,6 @@ export function OrgAdminView() {
                             testId="sup-admin-inspectors"
                         />
                     </Field>
-                    {me?.platform_admin ? (
-                        <Field label="督办场景管理员">
-                            <PersonPicker
-                                multiple
-                                users={adminUsers}
-                                value={orgData.sup_admins || []}
-                                onChange={handleSaveSupAdmins}
-                                placeholder="仅平台管理员可授撤"
-                                testId="sup-admin-supadmins"
-                            />
-                        </Field>
-                    ) : null}
                 </div>
             </section>
 
@@ -861,14 +818,12 @@ export function OrgAdminView() {
                 <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                     {[
                         { key: 'inspector', label: '督办专责' },
-                        { key: 'sup_admin', label: '督办/平台管理员' },
                         { key: 'dept_head', label: '部门负责人' },
-                        { key: 'dept_admin', label: '部门管理员' },
                         { key: 'lead_leader', label: '任务牵头领导（分管领导）' },
                         { key: 'issue_leader', label: '任务下达领导（大领导）' },
-                        { key: 'executor', label: '具体执行人' },
+                        { key: 'executor', label: '执行人' },
                     ].map((rk) => {
-                        const curRoles = orgData.qc_policy?.roles || ['inspector', 'sup_admin', 'dept_head'];
+                        const curRoles = orgData.qc_policy?.roles || ['inspector', 'dept_head'];
                         const checked = curRoles.includes(rk.key);
                         return (
                             <CheckControl
@@ -902,8 +857,8 @@ export function OrgAdminView() {
             <section className="sup-stagger-item" style={{ '--sup-i': 3, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div className="sup-subhead">
                     <div className="sup-title-with-help">
-                        <div className="q-section-title">业务归口部门与三角色配置</div>
-                        <HelpTip text="成员归口保存或 Excel 导入会自动同步生成归口部门；立项选中归口部门时自动带出对应的部门负责人、管理员与分管领导。" />
+                        <div className="q-section-title">业务归口部门与角色配置</div>
+                        <HelpTip text="成员归口保存或 Excel 导入会自动同步生成归口部门；立项选中归口部门时自动带出对应的部门负责人（含部门管理能力）与分管领导。" />
                     </div>
                     <Button
                         size="sm"
@@ -1081,7 +1036,7 @@ export function OrgAdminView() {
                         </Field>
 
                         <Field
-                            label="所属部门中心（dept_tag）"
+                            label="所属部门中心"
                             helpTip="直接输入或点选部门中心名称；若尚不存在将自动创建并启用，留空则归入「待分配归口」。"
                         >
                             <SuggestInput
@@ -1114,16 +1069,14 @@ export function OrgAdminView() {
                             </div>
                         ) : null}
 
-                        <Field label="督办角色（可多选）">
+                        <Field label="督办角色（4 大标准角色可自由叠加）">
                             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', paddingTop: 4 }}>
                                 {roleOptions.map((ro) => {
                                     const checked = (editModal.roles || []).includes(ro.value);
-                                    const disabled = ro.value === 'sup_admin' && !me?.platform_admin;
                                     return (
                                         <CheckControl
                                             key={ro.value}
                                             checked={checked}
-                                            disabled={disabled}
                                             onChange={(next) => {
                                                 setEditModal((prev) => {
                                                     const cur = prev.roles || [];

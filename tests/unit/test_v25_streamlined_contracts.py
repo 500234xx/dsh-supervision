@@ -41,6 +41,7 @@ from app import (  # noqa: E402
     main,
     mreport_collab,
     reports,
+    tasks_flow,
 )
 
 
@@ -1491,22 +1492,40 @@ def test_v252_scope_isolation_and_ux_contracts():
         assert not any(td["kind"] == "mreport_fill" for td in ck_dl["todos"])
         assert all((not td.get("task_id")) or (td["task_id"] in ck_dl_ids) for td in ck_dl["todos"])
 
+        # 8. 复合角色 duanli（领导 + 部门10负责人）切到「部门工作台」传 scope=dept 时，须以部门视角返回所辖部门全部任务（含非本人下达/牵头任务），消除角色冲突
+        ck_dl_dept = client.get("/api/supervision/cockpit/dataset?scope=dept", headers=_browser_headers("duanli")).json()
+        assert ck_dl_dept["scope"] == "dept"
+        assert t_own["id"] in {tk["id"] for tk in ck_dl_dept["tasks"]}
+
 
 def test_v253_admin_inspector_separation_and_pagination_contracts():
-    """校验 v2.5.3 严格管运分离（平台管理员/督办管理员与督办专责全面解耦）与全仓长列表共享分页契约。"""
+    """校验 v2.5.5 统一 4 大标准业务角色无冲突叠加：
+    1) 督办管理员已统一并入督办专责（inspector 直接享有全部系统管理 + 督办业务权限）；
+    2) 底座平台管理员（platform_admin）仍严格不隐式授予督办专责全景台账/全公司视野（如 leader + platform_admin）；
+    3) 多角色叠加（leader + executor、platform_admin + executor、inspector + dept_head）无冲突不丢待办与月报；
+    4) 全仓长列表共享分页契约完好。
+    """
     eng = _make_v25_engine()
-    # daicheng = leader + platform_admin（模拟何闯）；zhengyuanbing = leader + sup_admin；moting = 纯 sup_admin（非专责非领导，先移出部门30负责人以测试纯管理员）
+    # daicheng = leader + platform_admin（模拟何闯）；moting = 纯 platform_admin（移出部门30负责人以测纯平台管理员）；
+    # zhengyuanbing = 历史 sup_admin 兼容统一归入 inspector；caowenzhong = 部门10执行人 + platform_admin
     with eng.begin() as conn:
         conn.execute(text("INSERT OR IGNORE INTO platform_roles (role, username) VALUES ('sup_admin', 'zhengyuanbing')"))
-        conn.execute(text("INSERT OR IGNORE INTO platform_roles (role, username) VALUES ('sup_admin', 'moting')"))
         conn.execute(text("DELETE FROM dept_roles WHERE dept_id = 30 AND username = 'moting'"))
+        conn.execute(
+            text(
+                "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles, company_readonly_view, updated_by, updated_at)"
+                " VALUES ('caowenzhong', '曹文忠', '', '数据中心', '[\"executor\"]', 0, 'yikedeng', '2026-06-15T00:00:00+08:00')"
+                " ON CONFLICT (username) DO UPDATE SET roles = '[\"executor\"]'"
+            )
+        )
 
     with (
         _patch_env(eng, fixed_date=datetime.date(2026, 6, 15)),
-        patch.object(auth_org, "_is_admin", side_effect=lambda u: u == "daicheng"),
+        patch.object(auth_org, "_is_admin", side_effect=lambda u: u in {"daicheng", "moting", "caowenzhong"}),
+        patch.object(tasks_flow, "_is_admin", side_effect=lambda u: u in {"daicheng", "moting", "caowenzhong"}),
         TestClient(main.app) as client,
     ):
-        # 专责 yikedeng 创建两条任务：T1 由 daicheng 下达，T2 由 zhangjinming 下达（与 daicheng / zhengyuanbing 无关）
+        # 专责 yikedeng 创建两条任务：T1 由 daicheng 下达，T2 由 zhangjinming 下达（与 daicheng 无关）
         r1 = client.post(
             "/api/supervision/tasks",
             headers=_browser_headers("yikedeng"),
@@ -1537,77 +1556,97 @@ def test_v253_admin_inspector_separation_and_pagination_contracts():
         assert r2.status_code in (200, 201), r2.text
         t2 = r2.json()
 
-        # 1. leader + platform_admin (daicheng) 与 leader + sup_admin (zhengyuanbing)：
-        #    - /me: company_view=False, can_mreport=False, inspector=False
-        #    - /tasks & /cockpit/dataset & /calendar: 严格仅见本人下达/牵头任务，绝不因管理员身份越权见全公司任务
-        #    - /mreports: 返回空列表
-        #    - 所有专责业务写/查接口（新建、直改、删除、批量删除、导入、质量诊断、发起月报、定向发起填报）全部 403
-        #    - 「系统管理」接口（成员管理、分类词库维护）依然 200 正常可用
-        for adm_leader, expected_ids in (("daicheng", {t1["id"]}), ("zhengyuanbing", {t2["id"]})):
-            me_al = client.get("/api/supervision/me", headers=_browser_headers(adm_leader)).json()
-            assert me_al["inspector"] is False
-            assert me_al["company_view"] is False
-            assert me_al["can_mreport"] is False
-            assert me_al["is_leader"] is True
+        # 1. leader + platform_admin (daicheng)：严格不因平台管理员身份附带全景台账或全公司任务视野
+        me_al = client.get("/api/supervision/me", headers=_browser_headers("daicheng")).json()
+        assert me_al["inspector"] is False
+        assert me_al["company_view"] is False
+        assert me_al["can_mreport"] is False
+        assert me_al["is_leader"] is True
 
-            tks_al = {tk["id"] for tk in client.get("/api/supervision/tasks", headers=_browser_headers(adm_leader)).json()["tasks"]}
-            assert tks_al == expected_ids
+        tks_al = {tk["id"] for tk in client.get("/api/supervision/tasks", headers=_browser_headers("daicheng")).json()["tasks"]}
+        assert tks_al == {t1["id"]}
 
-            ck_al = client.get("/api/supervision/cockpit/dataset", headers=_browser_headers(adm_leader)).json()
-            assert ck_al["scope_type"] == "leader"
-            assert {tk["id"] for tk in ck_al["tasks"]} == expected_ids
+        ck_al = client.get("/api/supervision/cockpit/dataset", headers=_browser_headers("daicheng")).json()
+        assert ck_al["scope_type"] == "leader"
+        assert {tk["id"] for tk in ck_al["tasks"]} == {t1["id"]}
 
-            cal_comp = client.get("/api/supervision/calendar?month=2026-06&view=company", headers=_browser_headers(adm_leader)).json()
-            cal_ids = {ev["task_id"] for evs in (cal_comp.get("by_date") or {}).values() for ev in evs}
-            assert cal_ids == expected_ids
+        cal_comp = client.get("/api/supervision/calendar?month=2026-06&view=company", headers=_browser_headers("daicheng")).json()
+        cal_ids = {ev["task_id"] for evs in (cal_comp.get("by_date") or {}).values() for ev in evs}
+        assert cal_ids == {t1["id"]}
 
-            mr_al = client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers(adm_leader)).json()
-            assert mr_al["items"] == []
+        mr_al = client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers("daicheng")).json()
+        assert mr_al["items"] == []
 
-            assert client.post(
-                "/api/supervision/tasks",
-                headers=_browser_headers(adm_leader),
-                json={"category_id": 2, "title": "越权新建", "deadline": "2026-06-28", "issue_leaders": ["daicheng"], "resp_dept_ids": [10]},
-            ).status_code == 403
-            assert client.patch(
-                f"/api/supervision/tasks/{t1['id']}",
-                headers=_browser_headers(adm_leader),
-                json={"title": "越权直改"},
-            ).status_code == 403
-            assert client.delete(
-                f"/api/supervision/tasks/{t1['id']}",
-                headers=_browser_headers(adm_leader),
-            ).status_code == 403
-            assert client.post(
-                "/api/supervision/tasks/batch-delete",
-                headers=_browser_headers(adm_leader),
-                json={"task_ids": [t1["id"]]},
-            ).status_code == 403
-            assert client.get("/api/supervision/imports", headers=_browser_headers(adm_leader)).status_code == 403
-            assert client.get("/api/supervision/attention", headers=_browser_headers(adm_leader)).status_code == 403
-            assert client.post(
-                "/api/supervision/mreport/initiate",
-                headers=_browser_headers(adm_leader),
-                json={"month": "2026-06"},
-            ).status_code == 403
-            assert client.post(
-                "/api/supervision/tasks/batch-dispatch-report",
-                headers=_browser_headers(adm_leader),
-                json={"task_ids": [t1["id"]]},
-            ).status_code == 403
+        assert client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("daicheng"),
+            json={"category_id": 2, "title": "越权新建", "deadline": "2026-06-28", "issue_leaders": ["daicheng"], "resp_dept_ids": [10]},
+        ).status_code == 403
+        assert client.patch(
+            f"/api/supervision/tasks/{t1['id']}",
+            headers=_browser_headers("daicheng"),
+            json={"title": "越权直改"},
+        ).status_code == 403
+        assert client.delete(
+            f"/api/supervision/tasks/{t1['id']}",
+            headers=_browser_headers("daicheng"),
+        ).status_code == 403
+        assert client.post(
+            "/api/supervision/tasks/batch-delete",
+            headers=_browser_headers("daicheng"),
+            json={"task_ids": [t1["id"]]},
+        ).status_code == 403
+        assert client.get("/api/supervision/imports", headers=_browser_headers("daicheng")).status_code == 403
+        assert client.get("/api/supervision/attention", headers=_browser_headers("daicheng")).status_code == 403
+        assert client.post(
+            "/api/supervision/mreport/initiate",
+            headers=_browser_headers("daicheng"),
+            json={"month": "2026-06"},
+        ).status_code == 403
+        assert client.post(
+            "/api/supervision/tasks/batch-dispatch-report",
+            headers=_browser_headers("daicheng"),
+            json={"task_ids": [t1["id"]]},
+        ).status_code == 403
 
-            # 「系统管理」成员与规则词库接口保持完全可用
-            assert client.get("/api/admin/members", headers=_browser_headers(adm_leader)).status_code == 200
-            r_dict = client.post(
-                "/api/supervision/dict",
-                headers=_browser_headers(adm_leader),
-                json={"l1_name": "测试大类", "l2_name": f"子类-{adm_leader}", "l3_name": "", "sort_no": 10},
+        # 底座平台管理员兜底访问「系统管理」依然可用
+        assert client.get("/api/admin/members", headers=_browser_headers("daicheng")).status_code == 200
+        r_dict = client.post(
+            "/api/supervision/dict",
+            headers=_browser_headers("daicheng"),
+            json={"l1_name": "测试大类", "l2_name": "子类-daicheng", "l3_name": "", "sort_no": 10},
+        )
+        assert r_dict.status_code in (200, 201), r_dict.text
+
+        # 2. 督办专责 yikedeng 直接享有完整「系统管理」（含成员组织权限 + 规则配置），且旧 sup_admin (zhengyuanbing) 统一归入 inspector
+        me_insp = client.get("/api/supervision/me", headers=_browser_headers("yikedeng")).json()
+        assert me_insp["inspector"] is True
+        assert me_insp["company_view"] is True
+        assert client.get("/api/admin/members", headers=_browser_headers("yikedeng")).status_code == 200
+        snap_m = client.get("/api/admin/members", headers=_browser_headers("yikedeng")).json()
+        assert [r["value"] for r in snap_m["role_options"]] == ["inspector", "leader", "dept_head", "executor"]
+        # 回归防线：已配「领导」的成员即使存在 user_departments 归属，也不得被误追加「执行人」角色
+        with eng.begin() as conn:
+            conn.execute(text("INSERT OR IGNORE INTO user_departments (username, dept_id) VALUES ('daicheng', 10)"))
+            conn.execute(
+                text(
+                    "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles, company_readonly_view, updated_by, updated_at)"
+                    " VALUES ('daicheng', '戴诚', '', '数据中心', '[\"leader\"]', 0, 'yikedeng', '2026-06-15T00:00:00+08:00')"
+                    " ON CONFLICT (username) DO UPDATE SET roles = '[\"leader\"]'"
+                )
             )
-            assert r_dict.status_code in (200, 201), r_dict.text
+        snap_m2 = client.get("/api/admin/members", headers=_browser_headers("yikedeng")).json()
+        dc_rec = next(m for m in snap_m2["members"] if m["username"] == "daicheng")
+        assert dc_rec["roles"] == ["leader"], f"领导不应被 user_departments 误追加 executor: {dc_rec}"
 
-        # 2. 纯督办管理员 moting（无专责/无领导/无部门管理）：不带全公司视野、无月报、无日历，可访问系统管理
+        me_legacy_sup = client.get("/api/supervision/me", headers=_browser_headers("zhengyuanbing")).json()
+        assert me_legacy_sup["inspector"] is True
+        assert me_legacy_sup["company_view"] is True
+        assert {tk["id"] for tk in client.get("/api/supervision/tasks", headers=_browser_headers("zhengyuanbing")).json()["tasks"]} >= {t1["id"], t2["id"]}
+
+        # 3. 纯平台管理员 moting（无任何业务角色）：不带全公司视野、无月报、无日历，仅系统管理
         me_pure_adm = client.get("/api/supervision/me", headers=_browser_headers("moting")).json()
-        assert me_pure_adm["sup_admin"] is True
+        assert me_pure_adm["platform_admin"] is True
         assert me_pure_adm["inspector"] is False
         assert me_pure_adm["company_view"] is False
         assert me_pure_adm["can_mreport"] is False
@@ -1615,12 +1654,22 @@ def test_v253_admin_inspector_separation_and_pagination_contracts():
         assert client.get("/api/admin/members", headers=_browser_headers("moting")).status_code == 200
         assert client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers("moting")).json()["items"] == []
 
-    # 3. 前端角色矩阵与全仓共享分页源码契约
+        # 4. 平台管理员 + 执行人（caowenzhong）无冲突叠加：不被锁在 pureAdmin，正常看到本部门月报与工作日历
+        me_exec_adm = client.get("/api/supervision/me", headers=_browser_headers("caowenzhong")).json()
+        assert me_exec_adm["platform_admin"] is True
+        assert me_exec_adm["is_executor"] is True
+        assert me_exec_adm["can_mreport"] is True
+        assert me_exec_adm["has_calendar"] is True
+        assert client.get("/api/admin/members", headers=_browser_headers("caowenzhong")).status_code == 200
+        assert len(client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers("caowenzhong")).json()["items"]) >= 1
+
+    # 5. 前端角色矩阵与全仓共享分页源码契约
     src_root = REPO_ROOT / "plugin" / "dsh-web-supervision" / "src"
     use_roles_src = (src_root / "app" / "useRoles.js").read_text(encoding="utf-8")
     panel_src = (src_root / "app" / "Panel.jsx").read_text(encoding="utf-8")
     assert "if (isInspector || isAnyAdmin)" not in use_roles_src
     assert "canCreateImport: Boolean(isInspector)" in use_roles_src
+    assert "const canManageOrg = Boolean(isInspector || isPlatformAdmin);" in use_roles_src
     assert "effectiveView !== 'admin'" in panel_src
     assert (src_root / "shared" / "Pagination.jsx").is_file()
     for rel in (

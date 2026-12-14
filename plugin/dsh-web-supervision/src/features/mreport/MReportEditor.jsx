@@ -28,12 +28,14 @@ export function canUserEditMReport(me, deptId, _status, isClosed = false) {
     if (!me || !deptId || isClosed) return false;
     const did = Number(deptId);
     if (me.inspector) return true;
-    const isLeaderOrAdm = Boolean(me.is_leader || me.sup_admin || me.platform_admin);
+    const isExecMember = Boolean(
+        me.is_executor || me.has_executor_tasks || (!me.is_leader && !me.platform_admin),
+    );
     return (
         (me.dept_head_of || []).includes(did) ||
         (me.dept_admin_of || []).includes(did) ||
         (me.supervisor_dept_ids || []).includes(did) ||
-        (!isLeaderOrAdm && (me.member_dept_ids || []).includes(did))
+        (isExecMember && (me.member_dept_ids || []).includes(did))
     );
 }
 

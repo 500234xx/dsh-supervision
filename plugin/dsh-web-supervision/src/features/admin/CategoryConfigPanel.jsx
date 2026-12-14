@@ -232,9 +232,6 @@ export function CategoryConfigPanel() {
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)' }}>{cat.name}</span>
-                                    <span className="q-mono q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
-                                        {cat.code}
-                                    </span>
                                 </div>
 
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>

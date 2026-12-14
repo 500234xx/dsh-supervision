@@ -102,7 +102,10 @@ export function DeptHomeView() {
             return;
         }
         try {
-            const ckRes = await supApi('/cockpit/dataset');
+            const qs = selectedDeptId
+                ? `/cockpit/dataset?scope=dept&dept_id=${encodeURIComponent(selectedDeptId)}`
+                : '/cockpit/dataset?scope=dept';
+            const ckRes = await supApi(qs);
             setWeeklyTasks(ckRes?.weekly_tasks || []);
         } catch (err) {
             setWeeklyTasks([]);
@@ -110,7 +113,7 @@ export function DeptHomeView() {
         } finally {
             setDeptAuxLoaded(true);
         }
-    }, [primaryDeptId, toast]);
+    }, [primaryDeptId, selectedDeptId, toast]);
 
     useEffect(() => {
         loadDeptAux();

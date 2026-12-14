@@ -553,7 +553,7 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
          patch.object(auth_org, "_platform_directory", return_value={"users": [], "orgs": [], "companies": []}):
         mem_res = asyncio.run(auth_org.admin_upsert_member("heyingchun", req_adm))
     assert mem_res["ok"] is True
-    assert "分管领导" in mem_res["member"]["roles_zh"]
+    assert "领导" in mem_res["member"]["roles_zh"]
     assert 10 in (mem_res["member"].get("leader_dept_ids") or [])
 
     # 3) PATCH /api/supervision/tasks/{id} 清空支线 executor="" -> 数据库置 NULL 且 pending_plan 回退为 pending_assign

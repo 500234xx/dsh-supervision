@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Composable Multi-Role Navigation and Inspector Todo Convergence
-`useRoles` SHALL compose navigation per role set: `inspector` personal todos SHALL converge exclusively into `指挥驾驶舱`'s first KPI (`待我处理`) with a live count badge on the `指挥驾驶舱` top-bar tab; pure `dept_head`/`dept_admin` SHALL stay on single home `部门督办工作台` (with top-bar `工作日历` and no redundant cockpit tab or `批量移交执行人`); dual-role leaders with `dept_head` SHALL switch `指挥驾驶舱 | 部门工作台`.
+`useRoles` SHALL compose the 4 business roles additively without conflict: `inspector` personal todos SHALL converge into `指挥驾驶舱`'s first KPI (`待我处理`) with a top-bar count badge; pure `dept_head` SHALL stay on `部门督办工作台` (with top-bar `工作日历` and no redundant cockpit tab); `leader + dept_head` SHALL switch `指挥驾驶舱 | 部门工作台`; stacking `executor` with `leader` or `inspector` without `dept_head` SHALL also expose `我的督办`.
 
 #### Scenario: Inspector has pending personal todos
 - **WHEN** an `inspector` views `全景台账` while having pending review/notice items

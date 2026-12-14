@@ -334,7 +334,8 @@ def test_zero_org_tree_members_excel_import_and_cockpit_unit_dept_aggregation():
             )
         )
         assert up_res["ok"] is True
-        assert "分管领导" in up_res["member"]["roles_zh"]
+        assert "领导" in up_res["member"]["roles_zh"]
+        assert "督办专责" in up_res["member"]["roles_zh"]
 
         # 4) 核验名录与成员表：未配归口人员（unassigned_zhou）标记为「待分配归口」且绝不崩溃
         snap = auth_org.admin_list_members(_FakeReq())

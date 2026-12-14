@@ -19,12 +19,12 @@ from app.auth_org import (
     PRODUCT_NAME,
     UNASSIGNED_DEPT_LABEL,
     _has_company_readonly_view,
+    _has_explicit_executor_role,
     _has_leader_role,
     _inspectors,
     _is_admin,
     _is_in_supervision_scope,
     _is_inspector,
-    _is_sup_admin,
     _load_sup_members_map,
     _my_admin_depts,
     _my_dept_roles,
@@ -1802,30 +1802,35 @@ def _has_task_execution(username: str) -> bool:
 
 
 def sup_me(request: Request):
-    """返回当前登录人全量督办业务身份快照。"""
+    """返回当前登录人全量督办业务身份快照（4 大标准角色无冲突叠加：督办专责 / 领导 / 部门负责人 / 执行人）。"""
     name, err = _require_user(request)
     if err:
         return err
     is_insp = _is_inspector(name)
     is_plat = _is_admin(name)
-    is_sup = _is_sup_admin(name)
     is_ldr = bool(_has_leader_role(name) or _has_task_leadership(name))
     dept_admin_of = sorted(_my_admin_depts(name))
     dept_head_of = sorted(_my_head_depts(name))
     dept_leader_of = sorted(_my_leader_depts(name))
     supervisor_depts = sorted(_my_supervisor_depts(name))
     member_dept_ids = sorted(_user_member_depts(name))
+    explicit_exec, has_exec_tasks = _has_explicit_executor_role(name)
+    has_dept_mgmt = bool(dept_head_of or dept_admin_of or supervisor_depts)
+    is_exec = bool(
+        explicit_exec
+        or has_exec_tasks
+        or (bool(member_dept_ids) and not is_insp and not is_ldr and not has_dept_mgmt and not is_plat)
+    )
     rnames = _real_names_map()
     real_name = rnames.get(name, name)
-    # v2.5.3 严格管运分离：月报面向部门全员/部门管理层与督办专责；纯公司领导及未兼业务角色的纯管理员严格隐藏
-    has_dept_mgmt = bool(dept_head_of or dept_admin_of or supervisor_depts)
-    is_any_adm = bool(is_plat or is_sup)
+    # v2.5.5 4 大角色无冲突叠加：督办管理员已统一并入督办专责；
+    # 月报面向督办专责、部门负责人及具备执行人身份的部门成员（含叠加了领导或平台管理员的执行人）；纯领导与纯平台管理员严格隐藏
     can_mreport = bool(
         is_insp
         or has_dept_mgmt
-        or (not is_ldr and not is_any_adm and member_dept_ids)
+        or (is_exec and bool(member_dept_ids))
     )
-    has_calendar = bool(is_insp or is_ldr or has_dept_mgmt or not is_any_adm)
+    has_calendar = bool(is_insp or is_ldr or has_dept_mgmt or is_exec)
     return {
         "username": name,
         "real_name": real_name,
@@ -1833,11 +1838,13 @@ def sup_me(request: Request):
         "product_name": PRODUCT_NAME,
         "inspector": is_insp,
         "platform_admin": is_plat,
-        "sup_admin": is_sup,
+        "sup_admin": is_insp,
         "company_view": bool(is_insp),
         "company_readonly_view": _has_company_readonly_view(name),
         "is_leader": is_ldr,
         "task_leader": _has_task_leadership(name),
+        "is_executor": is_exec,
+        "has_executor_tasks": bool(has_exec_tasks),
         "can_mreport": can_mreport,
         "has_calendar": has_calendar,
         "dept_admin_of": dept_admin_of,
@@ -7790,13 +7797,17 @@ def _my_todos(name: str) -> list[dict]:
     6. 周月报催办（mr_urge）、主任审签（mreport_signoff）与经办人素材征集（mreport_input）。
     """
     dept_roles_me = _my_dept_roles(name)
-    is_pure_sys_admin = (_is_admin(name) or _is_sup_admin(name)) and not (
+    explicit_exec_me, has_exec_branch_me = _has_explicit_executor_role(name)
+    is_pure_sys_admin = _is_admin(name) and not (
         _is_inspector(name)
+        or _has_leader_role(name)
         or dept_roles_me
         or _my_leader_depts(name)
         or _my_supervisor_depts(name)
         or _has_task_leadership(name)
         or _has_task_execution(name)
+        or explicit_exec_me
+        or has_exec_branch_me
         or _has_pending_mreport_input(name)
     )
     if is_pure_sys_admin:
@@ -8291,14 +8302,17 @@ def _my_todos(name: str) -> list[dict]:
                     }
                 )
 
-        # 5. v2.5.1/2.5.2：督办专责发起当月月报后，向各承办部门（负责人/管理员/成员，含兼任部门负责人的领导；
-        # 排除纯公司领导与非部门管理层的督办专责，避免专责自发自收）自动推送无审批「月报填写通知」；
-        # 部门任意成员保存更新（status 离开 draft 或 collab 同步）或专责关闭本期收集（closed=TRUE）后通知自动消解。
+        # 5. v2.5.5：督办专责发起当月月报后，按 4 角色无冲突叠加规则推送无审批「月报填写通知」：
+        # 部门负责人/管理员与具备执行人身份的部门成员正常收到；排除纯公司领导、纯平台管理员与非部门管理层的督办专责（避免专责自发自收）。
         mgmt_mr_depts = set(dept_roles_me) | set(_my_supervisor_depts(name))
+        explicit_exec_me, has_exec_tasks_me = _has_explicit_executor_role(name)
+        is_exec_me = bool(
+            explicit_exec_me
+            or has_exec_tasks_me
+            or (bool(member_depts) and not is_insp_me and not _has_leader_role(name) and not mgmt_mr_depts and not _is_admin(name))
+        )
         my_mr_depts = sorted(
-            mgmt_mr_depts
-            if (_has_leader_role(name) or is_insp_me)
-            else (mgmt_mr_depts | set(member_depts))
+            mgmt_mr_depts | (set(member_depts) if (is_exec_me and not is_insp_me) else set())
         )
         insp_db = sa.inspect(conn)
         if (

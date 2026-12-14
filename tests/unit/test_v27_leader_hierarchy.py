@@ -722,15 +722,21 @@ def test_cockpit_leader_strict_isolation_and_configurable_policy():
         # 无牵头领导(lead_leaders=[])的任务在「按牵头领导」排行自动归集到下达领导 xielujiang 名下
         assert "xielujiang" in {l["username"] for l in ds_xlj["leaders"]}
 
-        # v2.5.3 严格管运分离：仅督办专责 yikedeng 查看全公司，纯督办管理员 dengjunlin 不自动附带全公司任务视野
+        # v2.5.5 统一督办专责（含原 sup_admin）查看全公司；纯底座平台管理员（无督办专责）不自动附带全公司任务视野
         with patch.object(cockpit, "_require_user", return_value=("yikedeng", None)):
             ds_all = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
         assert {t1["id"], t2["id"], t3["id"]} <= {t["id"] for t in ds_all["tasks"]}
         assert ds_all["scope_type"] == "company"
         with patch.object(cockpit, "_require_user", return_value=("dengjunlin", None)):
-            ds_adm_only = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
-        assert ds_adm_only["scope_type"] != "company"
-        assert ds_adm_only["tasks"] == []
+            ds_legacy_sup = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+        assert ds_legacy_sup["scope_type"] == "company"
+        with (
+            patch.object(auth_org, "_is_admin", side_effect=lambda u: u == "pure_plat_adm"),
+            patch.object(cockpit, "_require_user", return_value=("pure_plat_adm", None)),
+        ):
+            ds_plat_only = cockpit.sup_cockpit_dataset(_FakeReq(method="GET"))
+        assert ds_plat_only["scope_type"] != "company"
+        assert ds_plat_only["tasks"] == []
 
         # 2) 跨中心多主办支线隔离：t4 含主办(10->汤卫中, 20->谢禄江)，汤卫中在驾驶舱仅计入支线10，绝不把谢禄江的支线20透出或计入统计
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):

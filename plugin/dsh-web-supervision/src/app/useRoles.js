@@ -1,4 +1,4 @@
-// 千人千面单主场角色矩阵：取消平铺多页签栏，按角色直达唯一核心主场，低频全局能力收敛至吸顶顶栏右侧
+// 4 大标准业务角色无冲突叠加矩阵（v2.5.5：督办专责［含系统管理］/ 领导 / 部门负责人［含部门管理能力］/ 执行人）
 import { useMemo } from 'react';
 
 function computeRoleProfile(me) {
@@ -10,6 +10,8 @@ function computeRoleProfile(me) {
             isDeptAdmin: false,
             isSupervisorHead: false,
             isDeptManager: false,
+            isExecutor: false,
+            isPlatformAdmin: false,
             isAnyAdmin: false,
             pureAdmin: false,
             canCompanyReadonlyView: false,
@@ -29,8 +31,11 @@ function computeRoleProfile(me) {
         };
     }
 
-    const isAnyAdmin = Boolean(me.platform_admin || me.sup_admin);
+    // v2.5.5：督办场景管理员与督办专责完全统一为「督办专责（inspector）」；
+    // 底座 platform_admin 仅提供「系统管理」兜底入口，绝不隐式授予督办专责全景台账或全公司任务视野
     const isInspector = Boolean(me.inspector);
+    const isPlatformAdmin = Boolean(me.platform_admin);
+    const isAnyAdmin = Boolean(isPlatformAdmin || isInspector);
     const isLeader = Boolean(
         me.is_leader || me.task_leader || (me.dept_leader_of || []).length > 0,
     );
@@ -40,8 +45,10 @@ function computeRoleProfile(me) {
         (me.supervisor_dept_ids || []).length > 0 || (me.supervisor_head_of || []).length > 0,
     );
     const isDeptManager = Boolean(isDeptHead || isDeptAdmin || isSupervisorHead);
-    const hasBizRole = Boolean(isInspector || isLeader || isDeptManager);
-    const pureAdmin = isAnyAdmin && !hasBizRole;
+    const hasExplicitExec = Boolean(me.is_executor || me.has_executor_tasks);
+    const hasBizRole = Boolean(isInspector || isLeader || isDeptManager || hasExplicitExec);
+    const pureAdmin = isPlatformAdmin && !hasBizRole;
+    const isExecutor = Boolean(hasExplicitExec || (!pureAdmin && !isInspector && !isLeader && !isDeptManager));
     const canCompanyReadonlyView = Boolean(me.company_readonly_view);
 
     const VIEW_META = {
@@ -69,8 +76,11 @@ function computeRoleProfile(me) {
         homeTitle = '部门督办工作台';
     }
 
-    // v2.5.3 严格管运分离：全景台账/建单导入/全公司视野严格仅归督办专责（inspector）；
-    // 平台管理员与督办管理员仅负责「系统管理」，不自动附带全景台账或全公司任务视野
+    // 4 大角色严格按并集叠加主视图，互不冲突、绝不丢待办：
+    // - 督办专责：全景台账 + 指挥驾驶舱（个人待办收口驾驶舱首格）
+    // - 领导：指挥驾驶舱（+ 按需全公司只读监督视野）
+    // - 部门负责人：部门工作台（本部门全量待办/审批/代办/导出）
+    // - 执行人：我的督办（与领导/专责叠加且非部门负责人时亦显式保留，防个人承办待办不可达）
     const rawPatrol = [];
     const pushView = (val) => {
         if (!rawPatrol.some((x) => x.value === val)) {
@@ -89,6 +99,9 @@ function computeRoleProfile(me) {
     if (isDeptManager) {
         pushView('dept');
     }
+    if (hasExplicitExec && !isDeptManager) {
+        pushView('todo');
+    }
     if (canCompanyReadonlyView) {
         pushView('cockpit');
         pushView('ledger');
@@ -106,15 +119,16 @@ function computeRoleProfile(me) {
         defaultHelpCard = 'dept_head';
     }
 
-    const canConfig = Boolean(isInspector || isAnyAdmin);
-    const canManageOrg = Boolean(isAnyAdmin && !pureAdmin);
+    // 督办专责已统一含完整「系统管理」（规则与分类配置 + 组织与权限管理）；平台管理员保留兜底系统管理
+    const canConfig = Boolean(isInspector || isPlatformAdmin);
+    const canManageOrg = Boolean(isInspector || isPlatformAdmin);
     const canSystemAdmin = Boolean((canConfig || canManageOrg) && !pureAdmin);
     const hasCockpit = Boolean(
         homeView === 'cockpit' || patrolViews.some((v) => v.value === 'cockpit'),
     );
     const hasMemberDept = Boolean((me.member_dept_ids || []).length > 0);
     const fallbackCanMReport = Boolean(
-        isInspector || isDeptManager || (hasMemberDept && !isLeader && !isAnyAdmin),
+        isInspector || isDeptManager || (isExecutor && hasMemberDept),
     );
     const canMReport =
         typeof me.can_mreport === 'boolean' ? Boolean(me.can_mreport) : fallbackCanMReport;
@@ -126,6 +140,8 @@ function computeRoleProfile(me) {
         isDeptAdmin,
         isSupervisorHead,
         isDeptManager,
+        isExecutor,
+        isPlatformAdmin,
         isAnyAdmin,
         pureAdmin,
         hasCompanyView,

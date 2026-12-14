@@ -1304,7 +1304,7 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         if not task or not line:
             return JSONResponse({"error": "关联任务或部门支线不存在"}, status_code=404)
         if line.get("kind") == "coop":
-            return JSONResponse({"error": "配合部门无需提交进度填报，仅需点击「已知晓」"}, status_code=400)
+            return JSONResponse({"error": "会办/配合部门仅只读展示，无需提交进度填报"}, status_code=400)
         if task["stage"] != "active":
             return JSONResponse({"error": "当前任务未处于在办阶段，无法提交填报"}, status_code=409)
         if line["line_status"] not in ("active", "rejected"):

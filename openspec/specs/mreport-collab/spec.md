@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: Pure Monthly Report Scope and Role Visibility
-Reporting SHALL operate strictly on a monthly cadence (`月报`) with weekly reports, department-head approval gates, executor material collection, countdown banners, and company master report retired; pure company leaders and non-business admins SHALL NOT see the `月报` entry, whereas leaders dual-hatting department roles SHALL retain access to their own department's monthly report.
+Reporting SHALL operate strictly on a monthly cadence (`月报`) with weekly reports, department-head approval gates, executor material collection, countdown banners, and company master report retired; pure `leader` and pure `platform_admin` SHALL hide the `月报` entry, whereas `inspector`, `dept_head`, and `executor` (even when stacked with `leader` or `platform_admin`) SHALL retain monthly report access.
 
 #### Scenario: Pure company leader opens supervision workspace
 - **WHEN** a user holds only `leader` (not `dept_head`, `dept_admin`, `executor`, or `inspector`)

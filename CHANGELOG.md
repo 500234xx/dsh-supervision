@@ -4,6 +4,18 @@
 
 ---
 
+## [2.5.7] - 2026-12-14
+
+### 新增与优化 (Added & Changed)
+- **督办场景管理员与督办专责全面统一，收敛为 4 大标准无冲突可叠加角色**：取消独立的 `督办场景管理员（sup_admin）` 与 `部门管理员（dept_admin）` 配置项，统一收敛为 **`督办专责（inspector，直接含完整「系统管理」规则配置 + 组织权限管理权限）`、`领导（leader）`、`部门负责人（dept_head，包含全部部门管理能力）`、`执行人（executor）`** 4 大业务角色；底座 `platform_admin` 继续仅保留「系统管理」冷启动兜底入口，绝不隐式授予督办专责全景台账或全公司任务视野。
+- **彻底修复多角色叠加冲突与成员聚合缺陷**：
+  - 重构前后端角色判定（`auth_org._has_explicit_executor_role`、`tasks_flow.sup_me`、`tasks_flow._my_todos`、`mreports._user_mreport_depts`、`useRoles.js`、`MReportEditor.jsx`），解决 `领导 + 执行人` / `平台管理员 + 执行人` 叠加时丢失「我的督办」、月报填写通知或工作日历的问题；
+  - 修复 `auth_org._build_merged_members_snapshot` 合并时序，防止已配「领导」的成员因 `user_departments` 归属被误追加 `executor` 标签；
+  - 修复 `cockpit._collect_cockpit_slice` 与 `DeptHomeView.jsx`（传入 `?scope=dept`），消除 `领导 + 部门负责人` 复合角色切至「部门工作台」时周履约仍受 `leader` 视野限制的冲突。
+- **界面规范清零与全套手册/演示交付升级**：清理任务类别卡片裸露的内部 `code` 与成员弹窗裸露的 `(dept_tag)` 字段名；实机全角色与三类业务（周月任务 / 年度任务 / 月报）联动验证后，全面刷新 `service/app/help_assets/*.png`、`service/app/help_kb.py`、`docs/manual.md`、`docs/督办操作手册.docx`、`docs/督办分角色快速上手指南.md/.docx`，并新增单文件离线交互式 **`docs/重点工作督办-全角色功能演示手册.html`**（`tools/build_demo_html.py`）。
+
+---
+
 ## [2.5.4] - 2026-12-14
 
 ### 新增与优化 (Added & Changed)

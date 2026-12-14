@@ -951,16 +951,18 @@ def ensure_period_mreports(
 
 
 def _user_mreport_depts(name: str) -> set[int]:
-    """计算单人可见/可编月报的归属部门集合：
-    - 兼任部门负责人/管理员的领导或管理员仅看其担任负责人/管理员的部门（避免纯公司领导或纯系统管理员因行政归口误显月报）；
-    - 普通部门管理层与部门全员正常看其全部归属与所辖部门。
+    """计算单人可见/可编月报的归属部门集合（4 角色无冲突叠加）：
+    - 部门负责人/管理员看所辖部门；
+    - 执行人（含叠加了领导或平台管理员的显式执行人/在办经办人）看归属部门；
+    - 纯公司领导与纯平台管理员无月报归属部门（隐藏月报）。
     """
-    from app.auth_org import _has_leader_role, _is_admin, _is_sup_admin
+    from app.auth_org import _has_explicit_executor_role, _has_leader_role, _is_admin
 
     mgmt_depts = _my_dept_roles(name) | _my_supervisor_depts(name)
-    if _has_leader_role(name) or _is_admin(name) or _is_sup_admin(name):
-        return mgmt_depts
-    return mgmt_depts | _user_member_depts(name)
+    explicit_exec, has_exec_tasks = _has_explicit_executor_role(name)
+    if explicit_exec or has_exec_tasks or not (_has_leader_role(name) or _is_admin(name)):
+        return mgmt_depts | _user_member_depts(name)
+    return mgmt_depts
 
 
 def _mr_editable(request: Request, mr) -> str | None:

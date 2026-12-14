@@ -22,7 +22,7 @@ description: "重点工作督办（dsh-supervision）六大端到端业务与治
 ### 链路 1：单入口授权名录、管运分离与领导视野隔离
 - **端到端路径**：底座 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` → `service/app/auth_org.py`（`sup_members`、4 列成员 Excel、`_is_inspector` / `_is_sup_admin` / `_is_admin`）→ `plugin/dsh-web-supervision/src/app/useRoles.js`（可组合多角色导航矩阵）→ 顶栏与各角色视图（`OrgAdminView`、`LedgerView`、`CockpitView`、`DeptHomeView`、`TodoView`）。
 - **硬契约与不变式**：
-  - `_is_inspector` 严格仅查 `_inspectors()`，前端 `isInspector = Boolean(me.inspector)`、`canCreateImport = Boolean(isInspector)`；`platform_admin` / `sup_admin` 仅拥有 `系统管理`，严禁隐式附带全景台账、建单导入、维护删单、14 列修订回滚、月报全局管理或全公司视野。
+  - `_is_inspector` 严格仅查 `_inspectors()`（不含底座 `_is_admin`），前端 `isInspector = Boolean(me.inspector)`、`canCreateImport = Boolean(isInspector)`；督办场景管理员已统一并入 `督办专责（inspector）`（直接享有完整 `系统管理`），底座 `platform_admin` 仅留 `系统管理` 兜底不附带全公司视野；4 大业务角色（督办专责/领导/部门负责人/执行人）支持无冲突并集叠加。
   - 普通领导严格 `本人下达 ∪ 本人牵头`，无 `principal` 特权；获授 `company_readonly_view=true` 切换 `全公司总览（只读）` 时非本人参办任务写操作标志一律 `false`。
   - 部门简称统一由 `derive_unambiguous_dept_aliases` 与 `GET/PUT /api/admin/org/dept-aliases` 驱动，零机构硬编码字典。
 

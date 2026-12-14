@@ -898,7 +898,12 @@ def build_weekly_tasks(
     return weekly_tasks
 
 
-def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = False) -> dict:
+def _collect_cockpit_slice(
+    username: str,
+    *,
+    force_company_readonly: bool = False,
+    force_dept_scope: bool = False,
+) -> dict:
     """构建两级驾驶舱一屏六区完整切片：
     - 全盘任务严格以唯一固定 `code` 去重（1 单 = 1 项），included=false 自动排除；
     - 部门排行与部门中心驾驶舱严格分离 `resp`（主办履约）与 `coop`（配合协同）两本账，绝不混加；
@@ -1029,7 +1034,11 @@ def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = Fals
         if is_task_leader:
             break
 
-    if is_comp or is_readonly_comp:
+    lock_depts = my_mgmt_depts or my_member_depts
+    if force_dept_scope and not is_comp and not is_readonly_comp and lock_depts:
+        scope_type = "dept"
+        default_leader_filter = "dept"
+    elif is_comp or is_readonly_comp:
         scope_type = "company"
         default_leader_filter = "all"
     elif is_leader_role or is_task_leader:
@@ -1038,8 +1047,6 @@ def _collect_cockpit_slice(username: str, *, force_company_readonly: bool = Fals
     else:
         scope_type = "dept"
         default_leader_filter = "dept"
-
-    lock_depts = my_mgmt_depts or my_member_depts
 
     # 按唯一 code 去重构建任务切片（所有领导平等实施严格 本人下达 ∪ 本人牵头 视野隔离）
     seen_codes: set[str] = set()
@@ -1618,7 +1625,11 @@ def sup_cockpit_dataset(request: Request):
         (view_mode == "company" or req_scope == "company")
         and _has_company_readonly_view(name)
     )
-    ds = _collect_cockpit_slice(name, force_company_readonly=want_company_ro)
+    ds = _collect_cockpit_slice(
+        name,
+        force_company_readonly=want_company_ro,
+        force_dept_scope=(req_scope == "dept"),
+    )
 
     tasks = ds["tasks"]
     if view_mode == "mine" and ds["scope_type"] in ("leader", "company"):

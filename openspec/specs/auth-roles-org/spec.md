@@ -17,16 +17,20 @@ The service SHALL sync authorized real-name users exclusively via `GET /api/idp/
 - **WHEN** a user not authorized for `dsh-web-supervision` in base `/ops` requests supervision pages or APIs
 - **THEN** the service responds with HTTP `403` and discloses no task or member data
 
-### Requirement: Strict Separation of Administration and Operations
-The system SHALL strictly separate administration (`platform_admin`, `sup_admin`) from supervision operations (`inspector`): administrative roles MUST grant access solely to `系统管理` and MUST NOT implicitly grant panoramic ledger, create/import, task edit/delete, 14-column revision, global monthly report management, or company-wide visibility.
+### Requirement: Unified Four Additive Business Roles and Platform-Admin Isolation
+The system SHALL standardize supervision configuration on four freely composable additive business roles — `inspector` (`督办专责`, unifying supervision administration with full operations and full `系统管理`), `leader` (`领导`), `dept_head` (`部门负责人`, subsuming all department management capabilities), and `executor` (`执行人`) — while base `platform_admin` SHALL grant solely bootstrap `系统管理` access without implicitly granting panoramic ledger, create/import, or company-wide visibility.
+
+#### Scenario: Inspector opens System Management without separate admin role
+- **WHEN** a user holds `inspector` (without `platform_admin`) and clicks `系统管理`
+- **THEN** both `规则与分类配置` and `组织与权限管理` tabs are accessible and writable
 
 #### Scenario: Leader who is also a platform administrator logs in
 - **WHEN** a user holds `leader` and `platform_admin` roles without explicit `inspector` assignment
 - **THEN** the user lands strictly on `指挥驾驶舱` scoped to `本人下达 ∪ 本人牵头`, sees `系统管理` in the top bar, and has zero access to `全景台账`, task creation/import, or global monthly report management
 
-#### Scenario: Pure administrator without business roles logs in
-- **WHEN** a user holds only `platform_admin` or `sup_admin` without any business role
-- **THEN** the workspace lands directly on `系统管理` with no business ledger, cockpit, or monthly report views exposed
+#### Scenario: Executor stacks with leader or platform administrator
+- **WHEN** a user holds `executor` alongside `leader` or `platform_admin`
+- **THEN** additive composition preserves access to personal `我的督办` tasks, department monthly report, and work calendar without trapping the user in admin-only mode
 
 ### Requirement: Equal Leader Visibility Isolation and Opt-In Company Read-Only View
 All leaders SHALL follow uniform default visibility `本人下达 ∪ 本人牵头` with no `principal` leader privilege and no implicit visibility from department `分管领导` configuration; administrators MAY grant per-user `company_readonly_view` on `sup_members` to allow switching to `全公司总览（只读）` (`view_mode=company`), with all non-participant write flags forced `false`.

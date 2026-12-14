@@ -157,22 +157,20 @@ def get_org_name(*, conn=None) -> str:
     env_prod = (os.environ.get("DSH_PRODUCT_NAME") or "").strip()
     return env_prod or PRODUCT_NAME
 
-# 督办内部角色定义（支持中文名与代码双向解析，覆盖题目核心角色与督办全链路角色）
+# 督办内部 4 大标准业务角色（v2.5.5 统一收敛：督办管理员并入督办专责、部门管理员能力并入部门负责人，支持任意多角色无冲突叠加）
 MEMBER_ROLE_DEFS: tuple[tuple[str, str], ...] = (
-    ("sup_admin", "督办管理员"),
     ("inspector", "督办专责"),
-    ("leader", "分管领导"),
+    ("leader", "领导"),
     ("dept_head", "部门负责人"),
-    ("dept_admin", "部门管理员"),
-    ("executor", "承办人"),
+    ("executor", "执行人"),
 )
 
 ROLE_CODE_TO_ZH: dict[str, str] = dict(MEMBER_ROLE_DEFS)
 ROLE_ALIAS_TO_CODE: dict[str, str] = {
-    "sup_admin": "sup_admin",
-    "督办管理员": "sup_admin",
-    "督办场景管理员": "sup_admin",
-    "管理员": "sup_admin",
+    "sup_admin": "inspector",
+    "督办管理员": "inspector",
+    "督办场景管理员": "inspector",
+    "管理员": "inspector",
     "inspector": "inspector",
     "督办专责": "inspector",
     "专责": "inspector",
@@ -183,6 +181,7 @@ ROLE_ALIAS_TO_CODE: dict[str, str] = {
     "任务下达领导": "leader",
     "主要负责人": "leader",
     "单位主要负责人": "leader",
+    "公司领导": "leader",
     "领导": "leader",
     "dept_head": "dept_head",
     "head": "dept_head",
@@ -191,10 +190,10 @@ ROLE_ALIAS_TO_CODE: dict[str, str] = {
     "中心主任": "dept_head",
     "专班负责人": "dept_head",
     "归口负责人": "dept_head",
-    "dept_admin": "dept_admin",
-    "admin": "dept_admin",
-    "部门管理员": "dept_admin",
-    "部门综合员": "dept_admin",
+    "dept_admin": "dept_head",
+    "admin": "dept_head",
+    "部门管理员": "dept_head",
+    "部门综合员": "dept_head",
     "executor": "executor",
     "承办人": "executor",
     "具体执行人": "executor",
@@ -663,22 +662,8 @@ def _users_directory(force: bool = False) -> dict | None:
 
 
 def _sup_admins() -> set[str]:
-    """督办场景管理员（sup_admin，兼容 platform_roles 与 sup_members）。"""
-    out: set[str] = set()
-    try:
-        with engine.connect() as conn:
-            if _cached_has_table(conn, "platform_roles"):
-                rows = conn.execute(
-                    text("SELECT username FROM platform_roles WHERE role='sup_admin'")
-                ).all()
-                out.update(r.username for r in rows if r.username)
-            if _cached_has_table(conn, "sup_members"):
-                for mr in conn.execute(text("SELECT username, roles FROM sup_members")).all():
-                    if "sup_admin" in _jload_list(mr.roles):
-                        out.add(mr.username)
-    except Exception as exc:
-        _fail_loud_auth_db("读取督办管理员名单", exc)
-    return out
+    """督办场景管理员已统一并入督办专责（inspector），返回统一专责集合。"""
+    return _inspectors()
 
 
 def _is_sup_admin(username: str) -> bool:
@@ -734,7 +719,7 @@ def _require_platform_admin(request: Request):
 
 
 def _require_admin(request: Request):
-    """督办场景管理端点：浏览器登录 +（督办管理员 或 底座平台管理员兜底）。"""
+    """督办系统管理端点：浏览器登录 +（督办专责 或 底座平台管理员兜底）。"""
     name, source = _identify(request)
     if not name:
         return None, JSONResponse({"error": "login required", "code": "LOGIN_REQUIRED"}, 401)
@@ -745,7 +730,7 @@ def _require_admin(request: Request):
     origin_err = _verify_same_origin(request)
     if origin_err is not None:
         return None, origin_err
-    if not (_is_admin(name) or _is_sup_admin(name)):
+    if not (_is_admin(name) or _is_inspector(name)):
         return None, JSONResponse({"error": "not a supervision admin", "code": "ADMIN_FORBIDDEN"}, 403)
     return name, None
 
@@ -797,7 +782,7 @@ def _is_in_supervision_scope(username: str) -> bool:
     """
     if not username:
         return False
-    if _is_admin(username) or _is_sup_admin(username):
+    if _is_admin(username) or _is_inspector(username):
         return True
     pdir = _platform_directory()
     if pdir and isinstance(pdir.get("users"), list) and len(pdir["users"]) > 0:
@@ -934,12 +919,9 @@ def _refresh_sup_member_from_tables(conn, username: str, *, actor: str = "system
         for rk in _jload_list(cur["roles"]):
             if rk in ("executor", "leader"):
                 roles_set.add(rk)
-    if ud:
-        roles_set.add("executor")
-    for rk in ("sup_admin", "inspector"):
-        if rk in proles:
-            roles_set.add(rk)
-    drole_map = {"head": "dept_head", "admin": "dept_admin", "leader": "leader"}
+    if "inspector" in proles or "sup_admin" in proles:
+        roles_set.add("inspector")
+    drole_map = {"head": "dept_head", "admin": "dept_head", "leader": "leader"}
     first_role_dept = ""
     for dr in droles:
         mapped = drole_map.get(dr["role"])
@@ -947,6 +929,8 @@ def _refresh_sup_member_from_tables(conn, username: str, *, actor: str = "system
             roles_set.add(mapped)
         if not first_role_dept and dr["name"]:
             first_role_dept = str(dr["name"]).strip()
+    if ud and not (roles_set & {"inspector", "leader", "dept_head"}):
+        roles_set.add("executor")
 
     dept_tag = (
         str(ud["name"]).strip()
@@ -997,17 +981,12 @@ def _upsert_member_in_tx(
     支持同时维护该成员担任分管领导的多部门中心列表（leader_dept_ids）与全公司只读监督视野开关。返回是否新建了部门中心。
     """
     _ensure_sup_members_table(conn)
-    existing_sup_adm = bool(
-        conn.execute(
-            text("SELECT 1 FROM platform_roles WHERE role = 'sup_admin' AND username = :u"),
-            {"u": username},
-        ).first()
-    )
-    want_sup_adm = "sup_admin" in roles
-    if want_sup_adm != existing_sup_adm and not actor_is_platform_admin:
-        raise PermissionError("仅平台管理员可授予或撤销「督办管理员」角色")
-
-    eff_roles = list(roles)
+    norm_roles: list[str] = []
+    for raw_r in roles or []:
+        mapped_r = ROLE_ALIAS_TO_CODE.get(str(raw_r or "").strip(), str(raw_r or "").strip())
+        if mapped_r in ROLE_CODE_TO_ZH and mapped_r not in norm_roles:
+            norm_roles.append(mapped_r)
+    eff_roles = list(norm_roles)
     if dept_tag and not eff_roles:
         eff_roles = ["executor"]
     eff_roles = sorted(
@@ -1067,36 +1046,34 @@ def _upsert_member_in_tx(
             ),
             {"u": username, "d": did},
         )
-        for role_code, db_role in (("dept_head", "head"), ("dept_admin", "admin")):
-            if role_code in eff_roles:
-                conn.execute(
-                    text("DELETE FROM dept_roles WHERE username = :u AND role = :r AND dept_id != :d"),
-                    {"u": username, "r": db_role, "d": did},
-                )
-                conn.execute(
-                    text(
-                        "INSERT INTO dept_roles (dept_id, role, username)"
-                        " VALUES (:d, :r, :u) ON CONFLICT (dept_id, role)"
-                        " DO UPDATE SET username = :u"
-                    ),
-                    {"d": did, "r": db_role, "u": username},
-                )
-            else:
-                conn.execute(
-                    text("DELETE FROM dept_roles WHERE username = :u AND role = :r"),
-                    {"u": username, "r": db_role},
-                )
+        if "dept_head" in eff_roles:
+            conn.execute(
+                text("DELETE FROM dept_roles WHERE username = :u AND role = 'head' AND dept_id != :d"),
+                {"u": username, "d": did},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO dept_roles (dept_id, role, username)"
+                    " VALUES (:d, 'head', :u) ON CONFLICT (dept_id, role)"
+                    " DO UPDATE SET username = :u"
+                ),
+                {"d": did, "u": username},
+            )
+        else:
+            conn.execute(
+                text("DELETE FROM dept_roles WHERE username = :u AND role IN ('head', 'admin')"),
+                {"u": username},
+            )
     else:
         conn.execute(
             text("DELETE FROM user_departments WHERE username = :u"),
             {"u": username},
         )
-        for role_code, db_role in (("dept_head", "head"), ("dept_admin", "admin")):
-            if role_code not in eff_roles:
-                conn.execute(
-                    text("DELETE FROM dept_roles WHERE username = :u AND role = :r"),
-                    {"u": username, "r": db_role},
-                )
+        if "dept_head" not in eff_roles:
+            conn.execute(
+                text("DELETE FROM dept_roles WHERE username = :u AND role IN ('head', 'admin')"),
+                {"u": username},
+            )
 
     # 同步分管部门中心（leader_dept_ids=None 时保留既有跨部门映射，若尚无则绑定所属 dept_tag）
     if "leader" not in eff_roles:
@@ -1142,17 +1119,12 @@ def _upsert_member_in_tx(
                 {"d": did, "u": username},
             )
 
-    conn.execute(text("DELETE FROM platform_roles WHERE role = 'principal' AND username = :u"), {"u": username})
-    for rk in ("inspector", "sup_admin"):
+    conn.execute(text("DELETE FROM platform_roles WHERE role IN ('principal', 'sup_admin', 'inspector') AND username = :u"), {"u": username})
+    if "inspector" in eff_roles:
         conn.execute(
-            text("DELETE FROM platform_roles WHERE role = :r AND username = :u"),
-            {"r": rk, "u": username},
+            text("INSERT INTO platform_roles (role, username) VALUES ('inspector', :u)"),
+            {"u": username},
         )
-        if rk in eff_roles:
-            conn.execute(
-                text("INSERT INTO platform_roles (role, username) VALUES (:r, :u)"),
-                {"r": rk, "u": username},
-            )
 
     return created_dept
 
@@ -1203,8 +1175,8 @@ def _org_map():
         if r.dept_id in by_dept:
             by_dept[r.dept_id]["roles"][r.role] = r.username
 
-    inspectors = sorted({r.username for r in proles if r.role == "inspector"})
-    sup_admins = sorted({r.username for r in proles if r.role == "sup_admin"})
+    inspectors = sorted({r.username for r in proles if r.role in ("inspector", "sup_admin")})
+    sup_admins = list(inspectors)
     qc_policy = _get_qc_policy()
     mreport_policy = _get_mreport_policy()
     return {
@@ -1468,11 +1440,11 @@ def admin_set_inspectors(request: Request, body: dict):
         prev = {
             r.username
             for r in conn.execute(
-                text("SELECT username FROM platform_roles WHERE role = 'inspector'")
+                text("SELECT username FROM platform_roles WHERE role IN ('inspector', 'sup_admin')")
             ).all()
         }
     with engine.begin() as conn:
-        conn.execute(text("DELETE FROM platform_roles WHERE role = 'inspector'"))
+        conn.execute(text("DELETE FROM platform_roles WHERE role IN ('inspector', 'sup_admin')"))
         for u in usernames:
             conn.execute(
                 text("INSERT INTO platform_roles (role, username) VALUES ('inspector', :u)"),
@@ -1480,39 +1452,12 @@ def admin_set_inspectors(request: Request, body: dict):
             )
         for u in prev | set(usernames):
             _refresh_sup_member_from_tables(conn, u, actor=actor)
-    return {"ok": True, "inspectors": sorted(usernames)}
+    return {"ok": True, "inspectors": sorted(usernames), "sup_admins": sorted(usernames)}
 
 
 def admin_set_sup_admins(request: Request, body: dict):
-    """平台管理员授/撤督办场景管理员（sup_admin，可多人）。"""
-    actor, err = _require_platform_admin(request)
-    if err:
-        return err
-    usernames = body.get("usernames")
-    if not isinstance(usernames, list):
-        return JSONResponse({"error": "usernames must be a list"}, 400)
-    usernames = sorted({str(u or "").strip() for u in usernames if str(u or "").strip()})
-    for u in usernames:
-        err = _check_selectable(u)
-        if err:
-            return err
-    with engine.connect() as conn:
-        prev = {
-            r.username
-            for r in conn.execute(
-                text("SELECT username FROM platform_roles WHERE role = 'sup_admin'")
-            ).all()
-        }
-    with engine.begin() as conn:
-        conn.execute(text("DELETE FROM platform_roles WHERE role = 'sup_admin'"))
-        for u in usernames:
-            conn.execute(
-                text("INSERT INTO platform_roles (role, username) VALUES ('sup_admin', :u)"),
-                {"u": u},
-            )
-        for u in prev | set(usernames):
-            _refresh_sup_member_from_tables(conn, u, actor=actor)
-    return {"ok": True, "sup_admins": usernames}
+    """督办场景管理员已统一并入督办专责（inspector），兼容旧接口入口并同步更新督办专责名单。"""
+    return admin_set_inspectors(request, body)
 
 
 # ==================== 2.1 督办成员与归口配置表（按人直编 + 标准 Excel 模板下载与批量导入） ====================
@@ -1551,12 +1496,7 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
     derived_roles: dict[str, set[str]] = {}
     derived_dept_tag: dict[str, str] = {}
     leader_depts_by_u: dict[str, list[int]] = {}
-    for un, did in ud_map.items():
-        d_obj = dept_by_id.get(did)
-        if d_obj:
-            derived_dept_tag[un] = d_obj["name"]
-            derived_roles.setdefault(un, set()).add("executor")
-    drole_code_map = {"head": "dept_head", "admin": "dept_admin", "leader": "leader"}
+    drole_code_map = {"head": "dept_head", "admin": "dept_head", "leader": "leader"}
     for dr in drole_rows:
         un = str(dr.username or "").strip()
         mc = drole_code_map.get(dr.role)
@@ -1573,7 +1513,11 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
     for pr in prole_rows:
         un = str(pr.username or "").strip()
         if un and pr.role in ("sup_admin", "inspector"):
-            derived_roles.setdefault(un, set()).add(pr.role)
+            derived_roles.setdefault(un, set()).add("inspector")
+    for un, did in ud_map.items():
+        d_obj = dept_by_id.get(did)
+        if d_obj:
+            derived_dept_tag[un] = d_obj["name"]
 
     if p_users_raw:
         all_usernames = sorted(p_users_by_u.keys())
@@ -1582,6 +1526,7 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
             {un for un, ok in directory.items() if ok}
             | set(sm_map.keys())
             | set(derived_roles.keys())
+            | set(ud_map.keys())
         )
 
     members_out: list[dict] = []
@@ -1601,8 +1546,19 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
         )
         ref_dept = str(iu.get("dept_name") or iu.get("dept_path") or "").split("/")[-1].strip()
         dept_tag = sm.get("dept_tag") or derived_dept_tag.get(un) or ""
+        sm_norm_roles = {
+            ROLE_ALIAS_TO_CODE.get(str(r or "").strip(), str(r or "").strip())
+            for r in (sm.get("roles") or [])
+        }
+        combined_roles = (sm_norm_roles | derived_roles.get(un, set())) & set(ROLE_CODE_TO_ZH.keys())
+        if (
+            un in ud_map
+            and un in derived_dept_tag
+            and not (combined_roles & {"inspector", "leader", "dept_head"})
+        ):
+            combined_roles.add("executor")
         role_codes = sorted(
-            (set(sm.get("roles") or []) | derived_roles.get(un, set())) & set(ROLE_CODE_TO_ZH.keys()),
+            combined_roles,
             key=lambda c: ROLE_ORDER_INDEX.get(c, 99),
         )
         configured = bool(un in sm_map or dept_tag or role_codes)
@@ -1669,7 +1625,7 @@ def user_directory(request: Request):
         return JSONResponse({"error": "请先登录平台"}, 401)
     if not _is_in_supervision_scope(name):
         return JSONResponse({"error": SCOPE_DENIED_MSG}, status_code=403)
-    is_adm = _is_admin(name) or _is_sup_admin(name)
+    is_adm = _is_admin(name) or _is_inspector(name)
     return _enriched_directory(admin_view=is_adm)
 
 
@@ -2100,17 +2056,19 @@ def _require_browser(request: Request):
 
 
 def _inspectors() -> set[str]:
+    """督办专责集合（已统一合并督办场景管理员 sup_admin，不含底座 platform_admin）。"""
     out: set[str] = set()
     try:
         with engine.connect() as conn:
             if _cached_has_table(conn, "platform_roles"):
                 rows = conn.execute(
-                    text("SELECT username FROM platform_roles WHERE role='inspector'")
+                    text("SELECT username FROM platform_roles WHERE role IN ('inspector', 'sup_admin')")
                 ).all()
                 out.update(r.username for r in rows if r.username)
             if _cached_has_table(conn, "sup_members"):
                 for mr in conn.execute(text("SELECT username, roles FROM sup_members")).all():
-                    if "inspector" in _jload_list(mr.roles):
+                    mr_roles = set(_jload_list(mr.roles))
+                    if mr_roles & {"inspector", "sup_admin"}:
                         out.add(mr.username)
     except Exception as exc:
         _fail_loud_auth_db("读取督办专责名单", exc)
@@ -2119,6 +2077,41 @@ def _inspectors() -> set[str]:
 
 def _is_inspector(username: str) -> bool:
     return username in _inspectors()
+
+
+def _has_explicit_executor_role(username: str) -> tuple[bool, bool]:
+    """返回 (explicit_executor_role, has_assigned_resp_branch)：
+    用于 4 大角色无冲突叠加判定（如 领导+执行人、平台管理员+执行人 均可正常看到个人待办、月报与工作日历）。
+    """
+    un = str(username or "").strip()
+    if not un:
+        return False, False
+    explicit_role = False
+    has_branch = False
+    try:
+        with engine.connect() as conn:
+            if _cached_has_table(conn, "sup_members"):
+                mr = conn.execute(
+                    text("SELECT roles FROM sup_members WHERE username = :u LIMIT 1"),
+                    {"u": un},
+                ).first()
+                if mr and "executor" in _jload_list(mr.roles):
+                    explicit_role = True
+            if _cached_has_table(conn, "sup_task_depts") and _cached_has_table(conn, "sup_tasks"):
+                t_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_tasks")}
+                sd_clause = " AND COALESCE(t.soft_deleted, FALSE) = FALSE" if "soft_deleted" in t_cols else ""
+                hit = conn.execute(
+                    text(
+                        "SELECT 1 FROM sup_task_depts d JOIN sup_tasks t ON t.id = d.task_id"
+                        f" WHERE d.executor = :u AND COALESCE(d.kind, 'resp') = 'resp'{sd_clause}"
+                        " LIMIT 1"
+                    ),
+                    {"u": un},
+                ).first()
+                has_branch = bool(hit)
+    except Exception:
+        pass
+    return explicit_role, has_branch
 
 
 def _my_dept_roles(username: str) -> set[int]:
@@ -2369,9 +2362,9 @@ def can_user_view_qc(
     if not roles:
         return False
 
-    if "inspector" in roles and username in _inspectors():
+    if ("inspector" in roles or "sup_admin" in roles) and username in _inspectors():
         return True
-    if "sup_admin" in roles and (_is_sup_admin(username) or _is_admin(username)):
+    if "sup_admin" in roles and _is_admin(username):
         return True
 
     def _parse_jlist(val) -> list[str]:
@@ -2391,9 +2384,12 @@ def can_user_view_qc(
         admin_depts = _my_admin_depts(username)
         for ln in lines:
             did = ln.get("dept_id")
-            if "dept_head" in roles and (ln.get("dept_head") == username or did in head_depts):
-                return True
-            if "dept_admin" in roles and (ln.get("dept_admin") == username or did in admin_depts):
+            if ("dept_head" in roles or "dept_admin" in roles) and (
+                ln.get("dept_head") == username
+                or ln.get("dept_admin") == username
+                or did in head_depts
+                or did in admin_depts
+            ):
                 return True
             if "executor" in roles and ln.get("executor") == username:
                 return True
@@ -2407,9 +2403,7 @@ def can_user_view_qc(
                 return True
         return False
 
-    if "dept_head" in roles and bool(_my_head_depts(username)):
-        return True
-    if "dept_admin" in roles and bool(_my_admin_depts(username)):
+    if ("dept_head" in roles or "dept_admin" in roles) and bool(_my_head_depts(username) | _my_admin_depts(username)):
         return True
     if ("lead_leader" in roles or "issue_leader" in roles) and _has_leader_role(username):
         return True
@@ -2431,13 +2425,13 @@ def _require_inspector(request: Request):
 
 
 def _require_inspector_or_admin(request: Request):
-    """系统管理 · 业务配置（类别配置/标准分类词库/月报模板维护）：督办专责、督办场景管理员或平台管理员均可维护。"""
+    """系统管理 · 业务配置（类别配置/标准分类词库/月报模板维护）：督办专责或平台管理员均可维护。"""
     name, err = _require_browser(request)
     if err:
         return None, err
-    if not (_is_inspector(name) or _is_sup_admin(name) or _is_admin(name)):
+    if not (_is_inspector(name) or _is_admin(name)):
         return None, JSONResponse(
-            {"error": "仅督办专责或系统管理员可执行该配置操作", "code": "INSPECTOR_REQUIRED"}, 403
+            {"error": "仅督办专责或平台管理员可执行该配置操作", "code": "INSPECTOR_REQUIRED"}, 403
         )
     return name, None
 
