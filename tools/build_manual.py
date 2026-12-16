@@ -97,7 +97,7 @@ def _add_header_footer(doc: Document):
     hdr = sec.header
     hp = hdr.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    _zh_font(hp.add_run("重点工作督办 · 系统功能与操作说明书（v2.5.7）"), size=8.5, color=GREY)
+    _zh_font(hp.add_run("重点工作督办 · 系统功能与操作说明书（v2.5.9）"), size=8.5, color=GREY)
     ftr = sec.footer
     fp = ftr.paragraphs[0]
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -149,16 +149,16 @@ def new_doc() -> Document:
     _zh_font(
         desc_p.add_run(
             "四大标准业务角色无冲突叠加 · 三大核心业务（周月任务 / 年度任务 / 月报）闭环与四大交叉联动\n"
-            "纯主办流转 · 五面板指挥驾驶舱 · 14/17 列大表 Diff 回导与回滚 · Univer 月报多人实时协同"
+            "统一 4 格总览与本周/全量口径 · 单一最全字段导出（年度合并单元格）与批量处理全撤回 · Univer 月报协同"
         ),
         size=10.0,
         color=GREY,
     )
 
     meta_rows = [
-        ["应用包与版本", "dsh-web-supervision @ 2.5.7（青衡 2.0 · 全栈一体包正式版）"],
+        ["应用包与版本", "dsh-web-supervision @ 2.5.9（青衡 2.0 · 全栈一体包正式版）"],
         ["四大标准角色", "督办专责（含完整系统管理）、领导、部门负责人（含部门管理）、执行人；支持任意叠加零冲突"],
-        ["三类核心业务", "周月任务（常规闭环直归档）、年度任务（直达推进 + 17列打分）、纯月报（左右分栏协同 + 静默回写）"],
+        ["三类核心业务", "周月任务（常规闭环直归档）、年度任务（直达推进 + 合并单元格大表打分）、纯月报（顶栏直达不进待办 + 静默回写）"],
         ["配套交付形式", "本 Word 打印版、同目录交互式离线 HTML 功能演示手册、分角色快速上手指南与线上「督办助手」"],
         ["编制更新日期", "2026 年 12 月"],
     ]

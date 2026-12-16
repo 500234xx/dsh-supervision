@@ -9,7 +9,7 @@ const GUIDE_PRESET_QUESTIONS = [
     '填报提交错了怎么撤回重填？',
     '怎么承接任务并确认完成标准？',
     '月报怎么协同编辑并导出 Word？',
-    '如何导出 14 列标准大表线下修订或打分回导？',
+    '如何导出台账线下修订、打分并回导或一键撤回？',
 ];
 
 const LEDGER_PRESET_QUESTIONS = [

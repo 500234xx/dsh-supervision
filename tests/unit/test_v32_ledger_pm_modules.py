@@ -484,10 +484,10 @@ def test_p03_p04_todos_mreport_signoff_and_input_collection():
         assert not any(t["kind"] in ("mreport_signoff", "mreport_input") for t in exec_todos)
 
 
-def test_p11_briefing_export_highlight_windows_and_company_scope():
+def test_p11_unified_export_replaces_retired_briefing_and_enforces_scope():
     eng = _make_v27_engine()
     _upgrade_report_cols(eng)
-    ref_wed = datetime.date(2026, 12, 9)  # 周三：本周 [12-07..12-13]，近7天 [12-03..12-09]
+    ref_wed = datetime.date(2026, 12, 9)
 
     with (
         _patch_all(eng),
@@ -498,7 +498,6 @@ def test_p11_briefing_export_highlight_windows_and_company_scope():
     ):
         zyh_id = _get_zyh_category_id()
         t_wk = _create_and_activate_task(zyh_id=zyh_id, title="本周一刚更新任务", resp_dept_id=10)
-        t_7d = _create_and_activate_task(zyh_id=zyh_id, title="上周五更新任务", resp_dept_id=10)
         t_old = _create_and_activate_task(
             zyh_id=zyh_id,
             title="上月下旬更新任务",
@@ -507,67 +506,26 @@ def test_p11_briefing_export_highlight_windows_and_company_scope():
             executor="chenlu",
             dept_head="wangjizhe",
         )
+        assert not hasattr(cockpit, "sup_export_briefing_tasks")
 
-        with eng.begin() as conn:
-            for tid_i, sub_ts in (
-                (t_wk, "2026-12-07T11:00:00+08:00"),
-                (t_7d, "2026-12-04T15:00:00+08:00"),
-                (t_old, "2026-11-25T09:30:00+08:00"),
-            ):
-                conn.execute(
-                    text(
-                        "UPDATE sup_reports SET status = 'done', report_status = '推进中',"
-                        " progress_note = '阶段进展更新', progress_pct = 50, submitted_at = :ts"
-                        " WHERE task_id = :t"
-                    ),
-                    {"ts": sub_ts, "t": tid_i},
-                )
+        from app import ledger_sync
 
-        def _count_green_rows_and_a2(resp) -> tuple[int, str]:
-            wb = load_workbook(io.BytesIO(resp.body))
+        with (
+            patch.object(ledger_sync, "engine", eng),
+            patch.object(ledger_sync, "_require_user", return_value=("yikedeng", None)),
+            patch.object(ledger_sync, "_inspectors", return_value={"yikedeng"}),
+            patch.object(ledger_sync, "_has_company_readonly_view", return_value=False),
+            patch.object(ledger_sync, "_real_names_map", return_value={}),
+        ):
+            r_all = cockpit.sup_export_tasks(_FakeReq(method="GET", query_params={"ids": f"{t_wk},{t_old}"}))
+            assert r_all.status_code == 200
+            wb = load_workbook(io.BytesIO(r_all.body))
             ws = wb.active
-            green = 0
-            for r_idx in range(4, ws.max_row + 1):
-                fg = str(ws.cell(row=r_idx, column=1).fill.fgColor.rgb or "").upper()
-                if fg.endswith("C6EFCE"):
-                    green += 1
-            return green, str(ws["A2"].value or "")
-
-        with patch.object(cockpit, "_require_user", return_value=("yikedeng", None)):
-            # 非法参数校验 -> 400
-            bad1 = cockpit.sup_export_briefing_tasks(
-                _FakeReq(method="GET", query_params={"highlight_window": "bad"})
-            )
-            assert bad1.status_code == 400
-            bad2 = cockpit.sup_export_briefing_tasks(
-                _FakeReq(
-                    method="GET",
-                    query_params={"highlight_window": "since_date", "since_date": "2026-02-30"},
-                )
-            )
-            assert bad2.status_code == 400
-
-            r_week = cockpit.sup_export_briefing_tasks(_FakeReq(method="GET"))
-            g_wk, a2_wk = _count_green_rows_and_a2(r_week)
-            assert g_wk == 1
-            assert "本周更新进度1项" in a2_wk
-
-            r_7d = cockpit.sup_export_briefing_tasks(
-                _FakeReq(method="GET", query_params={"highlight_window": "7d"})
-            )
-            g_7d, a2_7d = _count_green_rows_and_a2(r_7d)
-            assert g_7d == 2
-            assert "近7天更新进度2项" in a2_7d
-
-            r_since = cockpit.sup_export_briefing_tasks(
-                _FakeReq(
-                    method="GET",
-                    query_params={"highlight_window": "since_date", "since_date": "2026-11-20"},
-                )
-            )
-            g_sc, a2_sc = _count_green_rows_and_a2(r_since)
-            assert g_sc == 3
-            assert "2026-11-20以来更新进度3项" in a2_sc
+            hdrs = [str(ws.cell(1, c).value or "").strip() for c in range(1, ws.max_column + 1)]
+            assert "任务编号" in hdrs and "工作要求" in hdrs and "任务下达时间" in hdrs
+            t_col = hdrs.index("工作要求") + 1
+            titles = [str(ws.cell(r, t_col).value or "") for r in range(2, ws.max_row + 1)]
+            assert "本周一刚更新任务" in titles and "上月下旬更新任务" in titles
 
 
 def test_p12_milestones_lifecycle_ai_fail_loud_and_attention_alert():

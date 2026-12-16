@@ -107,7 +107,7 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Mount["底座 V3 标准双模业务应用挂载"]
-        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.4.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
+        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.9.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
         W2["模式 B 开发叠加 + 单一 DSH_SERVICE_TOKEN 开放网关<br/>compose.yml DSH_SEED_SERVICES 自注册 / /ops 人员级 assigned 授权 / api.js 禁写误回退"]
     end
     subgraph Guard["工程与运行硬保障（verify.py fast --strict + CI）"]
@@ -120,8 +120,8 @@ flowchart TB
 
 核心新增与演进接口域（完整装配见 [service/app/main.py](../service/app/main.py)）：
 - **组织、只读视野与零硬编码治理**：`GET /api/admin/directory`、`GET /api/admin/members/template`、`POST /api/admin/members/import`、`PUT /api/admin/members/{username}`（含 `company_readonly_view`）、`PUT /api/admin/org/qc-policy`、`GET|PUT /api/admin/org/dept-aliases`
-- **14 列标准大表修订/离线打分 Diff 与回滚、柔性发起填报及按视图严格隔离的全角色工作日历**：`GET /api/supervision/ledger/export-revision`、`POST /api/supervision/ledger/import-revision/{preview,apply}`、`GET /api/supervision/ledger/revisions`、`POST /api/supervision/ledger/revisions/{id}/rollback`、`POST /api/supervision/tasks/batch-dispatch-report`、`GET /api/supervision/calendar?month=YYYY-MM&view=cockpit|dept|todo|company`
-- **待办统一三级树、退回知晓、批量处理与上会通报导出**：`GET /api/supervision/todos`、`POST /api/supervision/todos/batch-handle`、`POST /api/supervision/notices/{id}/ack`、`GET /api/supervision/export`、`GET /api/supervision/export/briefing`（含 `highlight_window`）
+- **唯一 19 列最全字段导出（含年度合并单元格）、批量处理全撤回及按视图隔离的全角色工作日历**：`GET /api/supervision/export/tasks`、`GET /api/supervision/ledger/export-revision`、`POST /api/supervision/ledger/import-revision/{preview,apply}`、`GET /api/supervision/ledger/revisions`、`POST /api/supervision/ledger/revisions/{id}/rollback`、`POST /api/supervision/tasks/batch-dispatch-report`、`POST /api/supervision/tasks/batch-delete`、`GET /api/supervision/calendar?month=YYYY-MM&view=cockpit|dept|todo|company`
+- **统一 4 格总览（本周/全量）、待办三层树、退回知晓与批量处理**：`GET /api/supervision/cockpit/dataset?scope=dept|personal&time_scope=week|all`、`GET /api/supervision/todos`、`POST /api/supervision/todos/batch-handle`、`POST /api/supervision/notices/{id}/ack`
 - **纯主办流转、隐式子标准、AB 角移交与仅领导下达要求**：`POST .../assign`、`POST /api/supervision/depts/{id}/batch-reassign`、`POST .../return-inspector`、`POST .../transfer-dept`、`POST .../plan`、`POST .../report`（含 `completed_date`、无进展熔断与关联任务参考）、`POST .../changes`、`POST .../directives`（仅下达/牵头领导）
 - **纯月报底座 Univer 协同与 AI 对照栏**：`POST /api/supervision/mreport/initiate`、`POST /api/supervision/mreport/close-period`、`GET /api/supervision/mreport/export-all-words`、`GET|PUT /api/supervision/mreports/{id}`、`POST /api/supervision/mreports/{id}/sync-tasks`、`POST /api/supervision/mreports/{id}/save-to-library`、`POST /api/supervision/mreports/{id}/ai-draft`、`GET /api/supervision/mreports/{id}/export`
 
@@ -150,5 +150,5 @@ sequenceDiagram
     LEAD->>SUP: 有牵头领导时正常推进审至牵头领导止、异常/销项呈下达领导；无牵头领导时全部直达任务下达领导止
     LEAD->>UI: 严格本人下达∪牵头驾驶舱 · 首格「待我处理」复选框多选一键「批量处理」 · 督办助手问数与下达要求
     DEPT->>SUP: 纯月报左右分栏协同（左 Univer 协同/纯主办双表 + 右 AI 辅助参考栏）· 实时静默回写督办台账
-    INSP->>SUP: 14/17 列标准大表修订打分 Diff 回导与一键回滚 · 传月报母版发起 / 封期只读 / 一键打包全部门 Word
+    INSP->>SUP: 唯一 19 列最全字段导出（年度合并单元格）与「批量处理」（修订/发起填报/软删全撤回）· 纯月报母版发起 / 封期只读 / 一键打包全部门 Word
 ```

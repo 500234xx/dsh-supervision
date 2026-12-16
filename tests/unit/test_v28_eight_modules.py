@@ -315,4 +315,6 @@ def test_dept_admin_non_approval_parity_qc_policy_and_batch_delete():
 
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):
             ok_del = asyncio.run(tasks_flow.sup_batch_delete_tasks(_FakeReq(json_body={"task_ids": [t1, t2]})))
-        assert ok_del == {"ok": True, "deleted_count": 2}
+        assert ok_del["ok"] is True
+        assert ok_del["deleted_count"] == 2
+        assert int(ok_del.get("revision_id") or 0) >= 1

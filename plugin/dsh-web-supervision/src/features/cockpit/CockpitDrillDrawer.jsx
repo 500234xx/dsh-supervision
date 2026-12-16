@@ -29,7 +29,7 @@ export function CockpitDrillDrawer({
     tasks = [],
     cats = [],
     initialStatusTab = 'all',
-    defaultWindowMode = 'all',
+    defaultArchiveStatus = 'unarchived',
     focusDeptId = null,
     me,
     onClose,
@@ -39,7 +39,7 @@ export function CockpitDrillDrawer({
     const toast = useToast();
     const today = todayIsoCn();
     const [kw, setKw] = useState('');
-    const [windowMode, setWindowMode] = useState(defaultWindowMode);
+    const [archiveStatus, setArchiveStatus] = useState(defaultArchiveStatus);
     const [finishFrom, setFinishFrom] = useState('');
     const [finishTo, setFinishTo] = useState('');
     const [cmdTask, setCmdTask] = useState(null);
@@ -48,12 +48,12 @@ export function CockpitDrillDrawer({
 
     useEffect(() => {
         if (open) {
-            setWindowMode(defaultWindowMode);
+            setArchiveStatus(defaultArchiveStatus);
             setFinishFrom('');
             setFinishTo('');
             setKw('');
         }
-    }, [open, defaultWindowMode, title]);
+    }, [open, defaultArchiveStatus, title]);
 
     const catById = useMemo(() => {
         const m = new Map();
@@ -87,7 +87,7 @@ export function CockpitDrillDrawer({
             if (initialStatusTab === 'normal' && (isTaskEffectivelyDone(t) || isTaskRespOverdue(t))) {
                 continue;
             }
-            if (!matchesArchiveWindow(t, { windowMode, finishFrom, finishTo }, today)) {
+            if (!matchesArchiveWindow(t, { archiveStatus, finishFrom, finishTo })) {
                 continue;
             }
             if (qLower) {
@@ -119,7 +119,7 @@ export function CockpitDrillDrawer({
             { key: 'undone', label: '未办（推进中）', items: undone },
             { key: 'done', label: '已办（已归档）', items: done },
         ];
-    }, [tasks, cats, catById, initialStatusTab, windowMode, finishFrom, finishTo, qLower, focusDeptId, today]);
+    }, [tasks, cats, catById, initialStatusTab, archiveStatus, finishFrom, finishTo, qLower, focusDeptId]);
 
     const submitDirective = async () => {
         if (!cmdTask || !cmdText.trim()) return;
@@ -249,13 +249,13 @@ export function CockpitDrillDrawer({
                             data-testid="sup-ck-drill-search"
                         />
                         <FinishDateRangeFilter
-                            windowMode={windowMode}
-                            onWindowModeChange={setWindowMode}
+                            archiveStatus={archiveStatus}
+                            onArchiveStatusChange={setArchiveStatus}
                             finishFrom={finishFrom}
                             onFinishFromChange={setFinishFrom}
                             finishTo={finishTo}
                             onFinishToChange={setFinishTo}
-                            showWindowToggle={initialStatusTab !== 'overdue'}
+                            showArchiveToggle={initialStatusTab !== 'overdue' && initialStatusTab !== 'done'}
                             testId="sup-ck-drill-finish-filter"
                         />
                     </div>

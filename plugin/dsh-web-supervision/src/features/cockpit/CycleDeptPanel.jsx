@@ -4,9 +4,11 @@ import { Button, EmptyState, StatusDot, Tag } from '@dsh-web/ui';
 
 export function CycleDeptPanel({
     weeklyTasks = [],
+    timeScope = 'week',
     depts = [],
     onInspectDeptCycle,
 }) {
+    const scopeLabel = timeScope === 'all' ? '全量' : '本周';
     const rows = useMemo(() => {
         const map = new Map();
         const ensureDept = (did, fallbackName) => {
@@ -75,7 +77,7 @@ export function CycleDeptPanel({
         <div className="sup-panel" data-testid="sup-ck-cycle-dept">
             <div className="sup-panel__head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="sup-panel__title">本周应办 / 未办督导榜</span>
+                    <span className="sup-panel__title">{`${scopeLabel}应办 / 未办督导榜`}</span>
                     {summary.total > 0 && summary.undue === 0 ? <Tag>全部已办</Tag> : null}
                 </div>
                 <span className="q-subtle">点击部门或未办数直查明细</span>
@@ -88,16 +90,16 @@ export function CycleDeptPanel({
                 </div>
                 <span className="q-subtle">
                     {summary.total > 0 && summary.deptSum > summary.total
-                        ? `本周应办共 ${summary.total} 项任务（按主办部门支线计）`
-                        : `本周应办共 ${summary.total} 项任务`}
+                        ? `${scopeLabel}应办共 ${summary.total} 项任务（按任务去重，联合主办分部门列示）`
+                        : `${scopeLabel}应办共 ${summary.total} 项任务`}
                 </span>
             </div>
 
             {rows.length === 0 ? (
                 <EmptyState
                     icon="checkCircle"
-                    title="当前暂无本周应办事项"
-                    desc="任务立项审批生效后将自动按周期纳入本周应办监控。"
+                    title={`当前暂无${scopeLabel}应办事项`}
+                    desc="任务立项生效后将自动按周期或专责发起纳入应办监控。"
                 />
             ) : (
                 <>

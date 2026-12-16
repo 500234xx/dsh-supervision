@@ -1,48 +1,82 @@
-// 完结时间区间筛选 + 默认「在办 + 近30天完结」窗口控制组件（全驾驶舱/部门台账/个人台账/全景台账统一复用）
+// 归档状态筛选（默认「未归档」| 已归档 | 全部）+ 完结日期区间 + 统一最全字段导出参数构造（全仓共用）
 import React from 'react';
 import { Button, Segmented } from '@dsh-web/ui';
-import { daysUntil, isTaskEffectivelyDone, todayIsoCn } from '../lib/status.js';
+import { isTaskEffectivelyDone } from '../lib/status.js';
 import { DatePickerCn } from './ChineseDateInputs.jsx';
 
 export function matchesArchiveWindow(
     task,
-    { windowMode = 'recent30', finishFrom = '', finishTo = '' } = {},
-    refToday = todayIsoCn(),
+    { archiveStatus = 'unarchived', finishFrom = '', finishTo = '' } = {},
 ) {
     if (!task) return false;
     const isDone = isTaskEffectivelyDone(task);
     const archivedDate = String(task.archived_date || task.archived_at || '').slice(0, 10);
 
+    if (archiveStatus === 'unarchived') {
+        return !isDone;
+    }
+    if (archiveStatus === 'archived') {
+        if (!isDone) return false;
+        if (finishFrom && (!archivedDate || archivedDate < finishFrom)) return false;
+        if (finishTo && (!archivedDate || archivedDate > finishTo)) return false;
+        return true;
+    }
     if (finishFrom || finishTo) {
         if (!isDone || !archivedDate) return false;
         if (finishFrom && archivedDate < finishFrom) return false;
         if (finishTo && archivedDate > finishTo) return false;
         return true;
     }
+    return true;
+}
 
-    if (windowMode === 'all' || !isDone) {
-        return true;
+export function buildUnifiedExportQueryParams({
+    companyViewMode = 'mine',
+    scope = '',
+    catFilter = 'all',
+    deptId = '',
+    archiveStatus = '',
+    selectedIds = null,
+    filteredRows = null,
+    hasActiveFilter = false,
+} = {}) {
+    const params = new URLSearchParams();
+    if (scope) {
+        params.set('scope', scope);
+    } else if (companyViewMode === 'company') {
+        params.set('scope', 'company');
     }
-
-    if (!archivedDate || !/^\d{4}-\d{2}-\d{2}$/.test(archivedDate)) {
-        return true;
+    if (catFilter && catFilter !== 'all') {
+        params.set('category_id', String(catFilter));
     }
-    const diff = daysUntil(refToday, archivedDate);
-    // daysUntil(target, base) returns (target - base) days -> refToday - archivedDate
-    return diff == null || diff <= 30;
+    if (deptId) {
+        params.set('dept_id', String(deptId));
+    }
+    if (archiveStatus && archiveStatus !== 'all') {
+        params.set('archive_status', archiveStatus);
+    }
+    const selArr = selectedIds ? [...selectedIds] : [];
+    if (selArr.length > 0) {
+        params.set('ids', selArr.join(','));
+    } else if (hasActiveFilter && Array.isArray(filteredRows)) {
+        params.set('ids', filteredRows.length > 0 ? filteredRows.map((r) => r.id).join(',') : 'none');
+    }
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
 }
 
 export function FinishDateRangeFilter({
-    windowMode = 'recent30',
-    onWindowModeChange,
+    archiveStatus = 'unarchived',
+    onArchiveStatusChange,
     finishFrom = '',
     onFinishFromChange,
     finishTo = '',
     onFinishToChange,
-    showWindowToggle = true,
-    testId = 'sup-finish-date-filter',
+    showArchiveToggle = true,
+    testId = 'sup-archive-filter',
 }) {
     const hasCustomRange = Boolean(finishFrom || finishTo);
+    const showDateRange = archiveStatus !== 'unarchived' && Boolean(onFinishFromChange && onFinishToChange);
 
     return (
         <div
@@ -54,52 +88,61 @@ export function FinishDateRangeFilter({
             }}
             data-testid={testId}
         >
-            {showWindowToggle && onWindowModeChange ? (
+            {showArchiveToggle && onArchiveStatusChange ? (
                 <Segmented
                     size="sm"
                     items={[
-                        { value: 'recent30', label: '在办+近30天完结' },
-                        { value: 'all', label: '全部历史' },
+                        { value: 'unarchived', label: '未归档', testId: `${testId}-unarchived` },
+                        { value: 'archived', label: '已归档', testId: `${testId}-archived` },
+                        { value: 'all', label: '全部', testId: `${testId}-all` },
                     ]}
-                    value={windowMode}
-                    onChange={onWindowModeChange}
-                    testId={`${testId}-window`}
+                    value={archiveStatus}
+                    onChange={(next) => {
+                        onArchiveStatusChange(next);
+                        if (next === 'unarchived') {
+                            onFinishFromChange?.('');
+                            onFinishToChange?.('');
+                        }
+                    }}
+                    testId={`${testId}-status`}
                 />
             ) : null}
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
-                    完结日期
-                </span>
-                <div style={{ width: 150 }}>
-                    <DatePickerCn
-                        value={finishFrom}
-                        onChange={onFinishFromChange}
-                        placeholder="完结起日期"
-                        testId={`${testId}-from`}
-                    />
+            {showDateRange ? (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
+                        完结日期
+                    </span>
+                    <div style={{ width: 146 }}>
+                        <DatePickerCn
+                            value={finishFrom}
+                            onChange={onFinishFromChange}
+                            placeholder="完结起日期"
+                            testId={`${testId}-from`}
+                        />
+                    </div>
+                    <span className="q-subtle">—</span>
+                    <div style={{ width: 146 }}>
+                        <DatePickerCn
+                            value={finishTo}
+                            onChange={onFinishToChange}
+                            placeholder="完结止日期"
+                            testId={`${testId}-to`}
+                        />
+                    </div>
+                    {hasCustomRange ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                                onFinishFromChange('');
+                                onFinishToChange('');
+                            }}
+                        >
+                            清除日期
+                        </Button>
+                    ) : null}
                 </div>
-                <span className="q-subtle">—</span>
-                <div style={{ width: 150 }}>
-                    <DatePickerCn
-                        value={finishTo}
-                        onChange={onFinishToChange}
-                        placeholder="完结止日期"
-                        testId={`${testId}-to`}
-                    />
-                </div>
-                {hasCustomRange ? (
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                            onFinishFromChange('');
-                            onFinishToChange('');
-                        }}
-                    >
-                        清除日期
-                    </Button>
-                ) : null}
-            </div>
+            ) : null}
         </div>
     );
 }

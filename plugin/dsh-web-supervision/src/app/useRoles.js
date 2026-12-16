@@ -17,7 +17,7 @@ function computeRoleProfile(me) {
             canCompanyReadonlyView: false,
             hasCompanyView: false,
             homeView: 'todo',
-            homeTitle: '我的督办',
+            homeTitle: '个人工作台',
             patrolViews: [],
             canCreateImport: false,
             canMReport: false,
@@ -54,13 +54,13 @@ function computeRoleProfile(me) {
     const VIEW_META = {
         admin: ['系统管理', 'sup-view-admin'],
         ledger: ['全景台账', 'sup-view-ledger'],
-        cockpit: ['指挥驾驶舱', 'sup-view-cockpit'],
+        cockpit: [isLeader ? '指挥驾驶舱' : '督办驾驶舱', 'sup-view-cockpit'],
         dept: ['部门工作台', 'sup-view-dept'],
-        todo: ['我的督办', 'sup-view-todo'],
+        todo: ['个人工作台', 'sup-view-todo'],
     };
 
     let homeView = 'todo';
-    let homeTitle = '我的督办';
+    let homeTitle = '个人工作台';
 
     if (pureAdmin) {
         homeView = 'admin';
@@ -73,14 +73,14 @@ function computeRoleProfile(me) {
         homeTitle = '指挥驾驶舱';
     } else if (isDeptManager) {
         homeView = 'dept';
-        homeTitle = '部门督办工作台';
+        homeTitle = '部门工作台';
     }
 
     // 4 大角色严格按并集叠加主视图，互不冲突、绝不丢待办：
-    // - 督办专责：全景台账 + 指挥驾驶舱（个人待办收口驾驶舱首格）
+    // - 督办专责：全景台账 + 督办驾驶舱（含领导身份时称指挥驾驶舱）
     // - 领导：指挥驾驶舱（+ 按需全公司只读监督视野）
-    // - 部门负责人：部门工作台（本部门全量待办/审批/代办/导出）
-    // - 执行人：我的督办（与领导/专责叠加且非部门负责人时亦显式保留，防个人承办待办不可达）
+    // - 部门负责人：部门工作台（+ 无驾驶舱时保留个人工作台）
+    // - 执行人：个人工作台（与领导/专责叠加且非部门负责人时亦显式保留）
     const rawPatrol = [];
     const pushView = (val) => {
         if (!rawPatrol.some((x) => x.value === val)) {
@@ -98,6 +98,9 @@ function computeRoleProfile(me) {
     }
     if (isDeptManager) {
         pushView('dept');
+        if (!isInspector && !isLeader) {
+            pushView('todo');
+        }
     }
     if (hasExplicitExec && !isDeptManager) {
         pushView('todo');

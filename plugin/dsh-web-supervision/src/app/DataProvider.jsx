@@ -34,7 +34,6 @@ export function DataProvider({ children }) {
     const [importState, setImportState] = useState(null); // null | { importId?, categoryId?, initialMinutesText?, initialMinutesTitle?, fromScenarioIntent? }
     const [taskListModal, setTaskListModal] = useState(null); // null | { title, tasks }
     const [activeMReportId, setActiveMReportId] = useState(null);
-    const [jumpMReportId, setJumpMReportId] = useState(null);
     const [qaOpen, setQaOpen] = useState(false);
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
     const [companyViewMode, setCompanyViewModeState] = useState('mine'); // 'mine' | 'company'
@@ -337,8 +336,6 @@ export function DataProvider({ children }) {
                 if (id) setActiveMReportId(Number(id));
             },
             closeMReportEditor: () => setActiveMReportId(null),
-            jumpMReportId,
-            setJumpMReportId,
             qaOpen,
             openQa: () => setQaOpen(true),
             closeQa: () => setQaOpen(false),
@@ -378,7 +375,6 @@ export function DataProvider({ children }) {
             importState,
             taskListModal,
             activeMReportId,
-            jumpMReportId,
             qaOpen,
             cockpitQaCtx,
             canCompanyReadonlyView,

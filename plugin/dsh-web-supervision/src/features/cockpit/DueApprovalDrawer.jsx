@@ -19,12 +19,12 @@ const TODO_KIND_LABELS = {
     report_fill: '填报工作进展',
     directive: '最新工作要求',
     return_notice: '退回知晓',
-    mreport_fill: '月报填写通知',
 };
 
 export function DueApprovalDrawer({
     open,
     initialTab = 'approvals', // 'approvals' | 'cycle'
+    timeScope = 'week',
     todos = [],
     weeklyTasks = [],
     cats = [],
@@ -32,6 +32,7 @@ export function DueApprovalDrawer({
     onOpenTask,
     onRefresh,
 }) {
+    const scopeLabel = timeScope === 'all' ? '全量' : '本周';
     const toast = useToast();
     const {
         reload,
@@ -39,7 +40,6 @@ export function DueApprovalDrawer({
         ackDirective,
         ackingNoticeId,
         ackNotice,
-        openMReportEditor,
     } = useSupData();
     const [tab, setTab] = useState(initialTab);
     const [kw, setKw] = useState('');
@@ -147,10 +147,6 @@ export function DueApprovalDrawer({
 
     const handleOpenTodoTarget = (td) => {
         onClose?.();
-        if (td.kind === 'mreport_fill' && td.mreport_id) {
-            openMReportEditor?.(td.mreport_id);
-            return;
-        }
         if (td.task_id) {
             onOpenTask?.(td.task_id);
         }
@@ -205,9 +201,9 @@ export function DueApprovalDrawer({
         }
         return [
             { key: 'undone', label: '未办事项', items: undone },
-            { key: 'done', label: '本周已办', items: done },
+            { key: 'done', label: `${scopeLabel}已办`, items: done },
         ];
-    }, [weeklyTasks, catById, qLower]);
+    }, [weeklyTasks, catById, qLower, scopeLabel]);
 
     const renderTodoRow = (td, idx) => {
         const shownCode = displayCode(td);
@@ -323,10 +319,10 @@ export function DueApprovalDrawer({
                     ) : null}
                     <Button
                         size="sm"
-                        variant={td.kind === 'mreport_fill' ? 'primary' : 'secondary'}
+                        variant="secondary"
                         onClick={() => handleOpenTodoTarget(td)}
                     >
-                        {td.kind === 'mreport_fill' ? '去填报' : '查看'}
+                        查看
                     </Button>
                 </div>
             </div>
@@ -355,8 +351,8 @@ export function DueApprovalDrawer({
                                 tone={wt.done ? 'done' : 'warn'}
                                 label={
                                     wt.done
-                                        ? `本周已办（${wt.done_orders}/${wt.total_orders} 工单）`
-                                        : `本周未办（已完成 ${wt.done_orders}/${wt.total_orders} 工单）`
+                                        ? `${scopeLabel}已办（${wt.done_orders}/${wt.total_orders} 工单）`
+                                        : `${scopeLabel}未办（已完成 ${wt.done_orders}/${wt.total_orders} 工单）`
                                 }
                             />
                         </span>
@@ -394,7 +390,7 @@ export function DueApprovalDrawer({
         <Drawer
             open={open}
             size="l"
-            title={tab === 'approvals' ? '待我处理' : '本周已办 / 应办'}
+            title={tab === 'approvals' ? '待我处理' : `${scopeLabel}已办 / 应办`}
             onClose={onClose}
             testId="sup-due-approval-drawer"
             holdBar={
@@ -402,7 +398,7 @@ export function DueApprovalDrawer({
                     <Segmented
                         items={[
                             { value: 'approvals', label: '待我处理', count: todos.length },
-                            { value: 'cycle', label: '本周应办', count: weeklyDisplayCount },
+                            { value: 'cycle', label: `${scopeLabel}应办`, count: weeklyDisplayCount },
                         ]}
                         value={tab}
                         onChange={setTab}
@@ -476,8 +472,8 @@ export function DueApprovalDrawer({
                     sections={weeklyTreeSections}
                     forceExpandAll={Boolean(qLower)}
                     renderRow={renderWeeklyTaskRow}
-                    emptyTitle="本周暂无应办任务"
-                    emptyDesc="当前筛选口径下本周没有需要跟进或审签的督办事项。"
+                    emptyTitle={`${scopeLabel}暂无应办任务`}
+                    emptyDesc="当前筛选口径下没有需要跟进或审签的督办事项。"
                     testId="sup-due-weekly-tree"
                 />
             )}

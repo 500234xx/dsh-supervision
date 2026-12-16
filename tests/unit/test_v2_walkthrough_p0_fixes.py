@@ -530,8 +530,8 @@ def test_ui_escape_capture_undertaken_collapse_and_bundle_sync():
     todo_src = (
         REPO_ROOT / "plugin/dsh-web-supervision/src/features/todo/TodoView.jsx"
     ).read_text(encoding="utf-8")
-    assert "待我办理" in todo_src
-    assert "我的工作台账" in todo_src
+    assert "待我处理" in todo_src
+    assert "全部任务" in todo_src
     assert "sup-exec-kpi-ledger" in todo_src
     assert "sup-exec-ledger-stage" in todo_src
 

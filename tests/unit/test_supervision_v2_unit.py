@@ -44,7 +44,8 @@ from app.llm import LLMServiceError, call_gateway_json  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 from app.task_actions import current_natural_period  # noqa: E402
 from app.tasks_flow import _extract_structured_sheet_candidates, build_deduped_steps, resolve_dept_names  # noqa: E402
-from app.xexport import export_mreport_docx, export_tasks_xlsx  # noqa: E402
+from app.ledger_sync import build_unified_ledger_workbook  # noqa: E402
+from app.xexport import export_mreport_docx  # noqa: E402
 from app.xlsx_norm import normalize_xlsx  # noqa: E402
 
 
@@ -217,36 +218,69 @@ def test_strict_scheduled_report_windows():
 
 
 def test_excel_export_and_idempotent_code_reimport_roundtrip():
-    headers = [
-        "任务编号", "任务类别", "Ⅰ级分类", "Ⅱ级分类", "Ⅲ级分类",
-        "交办时间", "任务内容", "完成标准", "责任部门（主办）", "配合部门（协办）",
-        "完成时限", "主办进度%", "配合进度%", "完成情况", "完成状态", "备注",
+    tasks = [
+        {
+            "id": 1,
+            "category_id": 1,
+            "code": "G0S78Q2KQPKW",
+            "seq_no": 1,
+            "l1_name": "数智赋能",
+            "item_seq": "1",
+            "l2_name": "人工智能",
+            "title": "推进智能督办2.0建设",
+            "issue_leaders": '["zhangjinming"]',
+            "assign_date": "2026-11-20",
+            "deadline": "2026-12-15",
+            "progress": "已完成核心模块",
+            "status": "推进中",
+            "stage": "active",
+        }
     ]
-    rows = [[
-        "G0S78Q2KQPKW", "周月会部署任务", "数智赋能", "人工智能", "大模型",
-        "2026-11-20", "推进智能督办2.0建设", "全量测试通过", "技术发展部", "安全监察部",
-        "2026-12-15", "80%", "100%", "已完成核心模块", "推进中", "重点专项",
-    ]]
-    xlsx_bytes = export_tasks_xlsx("督办台账总表", headers, rows, "共 1 项")
+    lines_by_task = {
+        1: [
+            {
+                "task_id": 1,
+                "dept_id": 2,
+                "kind": "resp",
+                "lead_leaders": '["daicheng"]',
+                "executor": "caowenzhong",
+                "standard": "全量测试通过",
+                "progress_note": "已完成核心模块",
+                "progress_pct": 80,
+                "report_status": "推进中",
+                "line_status": "active",
+            },
+            {
+                "task_id": 1,
+                "dept_id": 3,
+                "kind": "coop",
+                "line_status": "readonly",
+            },
+        ]
+    }
+    dept_names = {2: "技术发展部", 3: "安全监察部"}
+    cat_map = {1: {"id": 1, "name": "周月会部署任务", "code": "ZYH", "sort_no": 1}}
+    real_names = {"zhangjinming": "张津铭", "daicheng": "戴诚", "caowenzhong": "曹文中"}
+    xlsx_bytes = build_unified_ledger_workbook(tasks, lines_by_task, dept_names, cat_map, real_names)
     wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
     ws = wb.active
-    assert ws.cell(3, 1).value == "任务编号"
-    assert ws.cell(4, 1).value == "G0S78Q2KQPKW"
-    assert ws.cell(4, 1).alignment.horizontal == "center"
-    assert ws.cell(4, 7).alignment.wrap_text is True
-    assert (ws.column_dimensions["A"].width or 0) >= 16
-    assert (ws.column_dimensions["G"].width or 0) >= 44
+    assert ws.cell(1, 1).value == "任务编号"
+    assert ws.cell(2, 1).value == "G0S78Q2KQPKW"
+    assert ws.cell(2, 6).value == "推进智能督办2.0建设"
+    assert ws.cell(2, 7).alignment.wrap_text is True
 
     sheets = normalize_xlsx(xlsx_bytes)
-    cands = _extract_structured_sheet_candidates(sheets, [
-        {"id": 2, "name": "技术发展部", "enabled": True},
-        {"id": 3, "name": "安全监察部", "enabled": True},
-    ])
+    cands = _extract_structured_sheet_candidates(
+        sheets,
+        [
+            {"id": 2, "name": "技术发展部", "enabled": True},
+            {"id": 3, "name": "安全监察部", "enabled": True},
+        ],
+    )
     assert len(cands) == 1
     assert cands[0]["code"] == "G0S78Q2KQPKW"
     assert cands[0]["l1_cat"] == "数智赋能"
     assert cands[0]["l2_cat"] == "人工智能"
-    assert cands[0]["l3_cat"] == "大模型"
     assert cands[0]["dept_names"] == ["技术发展部"]
     assert cands[0]["assist_names"] == ["安全监察部"]
 
@@ -280,7 +314,7 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "2.5.7"
+    assert pkg["version"] == "2.5.9"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "重点工作督办"
     assert pkg["dsh"]["market"]["title"] == "重点工作督办"
@@ -300,7 +334,7 @@ def test_plugin_package_json_business_app_contract():
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
     assert tgz_files[0].name == f"dsh-web-supervision-{pkg['version']}.tgz"
-    assert tgz_files[0].name == "dsh-web-supervision-2.5.7.tgz"
+    assert tgz_files[0].name == "dsh-web-supervision-2.5.9.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
@@ -386,56 +420,62 @@ def test_export_rfc5987_utf8_filename_and_micro_polish_contracts():
     with eng.begin() as conn:
         conn.execute(
             text(
+                "CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT, enabled BOOLEAN DEFAULT 1)"
+            )
+        )
+        conn.execute(
+            text(
                 "CREATE TABLE sup_categories ("
-                " id INTEGER PRIMARY KEY, name TEXT, config TEXT, in_cockpit_chart BOOLEAN DEFAULT 1,"
+                " id INTEGER PRIMARY KEY, name TEXT, code TEXT, config TEXT, in_cockpit_chart BOOLEAN DEFAULT 1,"
                 " enabled BOOLEAN DEFAULT 1, sort_no INTEGER DEFAULT 1)"
             )
         )
         conn.execute(
             text(
                 "CREATE TABLE sup_tasks ("
-                " id INTEGER PRIMARY KEY, code TEXT, seq_no INTEGER, category_id INTEGER, title TEXT,"
-                " l1_name TEXT, l2_name TEXT, l3_name TEXT, assign_date TEXT, deadline TEXT,"
-                " issue_leaders TEXT, stage TEXT, status TEXT, included BOOLEAN DEFAULT 1,"
-                " extra TEXT, created_at TEXT)"
+                " id INTEGER PRIMARY KEY, code TEXT, seq INTEGER, seq_no INTEGER, category_id INTEGER, title TEXT,"
+                " l1_name TEXT, l2_name TEXT, l3_name TEXT, item_seq TEXT, assign_date TEXT, deadline TEXT,"
+                " issue_leader TEXT, issue_leaders TEXT, accept_criteria TEXT, progress TEXT, progress_pct REAL,"
+                " stage TEXT, status TEXT, score TEXT, final_score TEXT, final_score_note TEXT,"
+                " included BOOLEAN DEFAULT 1, soft_deleted BOOLEAN DEFAULT 0, extra TEXT, created_at TEXT)"
             )
         )
         conn.execute(
             text(
                 "CREATE TABLE sup_task_depts ("
                 " id INTEGER PRIMARY KEY, task_id INTEGER, dept_id INTEGER, kind TEXT,"
-                " lead_leaders TEXT, executor TEXT, dept_head TEXT, standard TEXT,"
-                " deadline TEXT, freq TEXT, stage TEXT, status TEXT, progress INTEGER,"
-                " progress_note TEXT)"
+                " lead_leader TEXT, lead_leaders TEXT, executor TEXT, dept_head TEXT, standard TEXT,"
+                " accept_criteria TEXT, deadline TEXT, freq TEXT, stage TEXT, status TEXT, line_status TEXT,"
+                " report_status TEXT, progress INTEGER, progress_pct REAL, progress_note TEXT)"
             )
         )
+        conn.execute(text("INSERT INTO departments (id, name, enabled) VALUES (10, '数字化部', 1)"))
         conn.execute(
-            text("INSERT INTO sup_categories (id, name, config, in_cockpit_chart) VALUES (1, '周月会部署任务', '{}', 1)")
+            text("INSERT INTO sup_categories (id, name, code, config, in_cockpit_chart) VALUES (1, '周月会部署任务', 'ZYH', '{}', 1)")
         )
 
     class _ExportReq:
         def __init__(self, params=None):
             self.query_params = params or {}
 
+    from app import ledger_sync
+
     with (
-        patch.object(cockpit, "engine", eng),
-        patch.object(cockpit, "_require_user", return_value=("inspector_u", None)),
-        patch.object(cockpit, "_is_inspector", return_value=True),
-        patch.object(cockpit, "_has_company_readonly_view", return_value=False),
-        patch.object(cockpit, "_org_map", return_value={"departments": [{"id": 10, "name": "数字化部"}]}),
-        patch.object(cockpit, "_real_names_map", return_value={"inspector_u": "张专责"}),
+        patch.object(ledger_sync, "engine", eng),
+        patch.object(ledger_sync, "_require_user", return_value=("inspector_u", None)),
+        patch.object(ledger_sync, "_inspectors", return_value={"inspector_u"}),
+        patch.object(ledger_sync, "_has_company_readonly_view", return_value=False),
+        patch.object(ledger_sync, "_real_names_map", return_value={"inspector_u": "张专责"}),
     ):
         resp_all = cockpit.sup_export_tasks(_ExportReq())
         cd_all = resp_all.headers.get("content-disposition", "")
-        expected_utf8_all = quote("重点工作督办台账-all.xlsx", safe="")
-        assert "filename=supervision-ledger-all.xlsx" in cd_all
-        assert f"filename*=UTF-8''{expected_utf8_all}" in cd_all
+        assert "filename*=UTF-8''" in cd_all
+        assert quote("全量台账", safe="") in cd_all
 
         resp_cat = cockpit.sup_export_tasks(_ExportReq({"category_id": "1"}))
         cd_cat = resp_cat.headers.get("content-disposition", "")
-        expected_utf8_cat = quote("重点工作督办台账-cat-1.xlsx", safe="")
-        assert "filename=supervision-ledger-cat-1.xlsx" in cd_cat
-        assert f"filename*=UTF-8''{expected_utf8_cat}" in cd_cat
+        assert "filename*=UTF-8''" in cd_cat
+        assert quote("周月会部署任务", safe="") in cd_cat
 
     node_bin = shutil.which("node")
     plugin_dir = REPO_ROOT / "plugin" / "dsh-web-supervision"

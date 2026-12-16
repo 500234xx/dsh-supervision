@@ -516,7 +516,9 @@ def test_v26_misroute_return_transfer_and_plan_draft_submit_flow():
     """验证错派退回专责/跨部门转发，以及确认完成标准「保存」草稿 +「提交」（含缺失 dept_head 自动回填与待办即刻移出）。"""
     eng = _make_v26_engine()
 
-    # 1. 专责新建任务（指定牵头领导 vp_chen，初始派给部门 10 数字平台架构中心）
+    # 1. 启用 LDZS（v2.5.8 默认仅启用 ZYH 与 NDMB）并由专责新建任务
+    with eng.begin() as conn:
+        conn.execute(text("UPDATE sup_categories SET enabled = 1 WHERE id = 5"))
     with _patch_env(eng, "insp_zhou"):
         created = asyncio.run(
             tasks_flow.sup_create_task(

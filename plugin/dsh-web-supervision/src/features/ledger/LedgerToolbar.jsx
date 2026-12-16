@@ -1,7 +1,12 @@
-// 全景台账瘦身分层工具栏（左侧筛选 · 右侧 3 组清晰闭环动作：常驻发起填报 / 线下修订打分 / 统一导出台账）
+// 全景台账极简工具栏（左侧筛选含归档状态 · 右侧唯一收敛入口「批量处理」）
 import React from 'react';
 import { Button, Combobox, SearchInput } from '@dsh-web/ui';
-import { ExportLedgerMenu } from '../../shared/ExportLedgerMenu.jsx';
+
+const ARCHIVE_FILTER_OPTIONS = [
+    { value: 'unarchived', label: '未归档' },
+    { value: 'archived', label: '已归档' },
+    { value: 'all', label: '全部状态' },
+];
 
 export function LedgerToolbar({
     kw,
@@ -12,23 +17,20 @@ export function LedgerToolbar({
     deptId,
     onDeptChange,
     deptOptions = [],
-    filteredCount = 0,
+    archiveStatus = 'unarchived',
+    onArchiveStatusChange,
+    showArchiveSelect = true,
     selectedCount = 0,
-    canBatchDelete = false,
+    canBatch = false,
     onClearSelection,
-    onBatchDispatchReport,
-    batchDispatching = false,
+    onOpenBatchDrawer,
+    onDirectExport,
     onBatchDelete,
-    onOpenRevisionDrawer,
-    highlightWindow = '7d',
-    onHighlightWindowChange,
-    highlightSinceDate = '',
-    onHighlightSinceDateChange,
-    onExport,
-    onExportBriefing,
     onReset,
 }) {
-    const hasFilter = Boolean(kw || (catFilter && catFilter !== 'all') || deptId);
+    const hasFilter = Boolean(
+        kw || (catFilter && catFilter !== 'all') || deptId || (showArchiveSelect && archiveStatus !== 'unarchived'),
+    );
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -60,6 +62,16 @@ export function LedgerToolbar({
                         placeholder="全部承办部门"
                         testId="sup-ledger-dept"
                     />
+                    {showArchiveSelect && onArchiveStatusChange ? (
+                        <Combobox
+                            inline
+                            value={archiveStatus}
+                            onChange={(v) => onArchiveStatusChange(v || 'unarchived')}
+                            options={ARCHIVE_FILTER_OPTIONS}
+                            placeholder="归档状态"
+                            testId="sup-ledger-archive-filter"
+                        />
+                    ) : null}
                     {hasFilter ? (
                         <Button variant="ghost" size="sm" onClick={onReset}>
                             重置筛选
@@ -68,57 +80,58 @@ export function LedgerToolbar({
                 </div>
 
                 <div className="sup-toolbar__actions">
-                    {canBatchDelete && onBatchDispatchReport ? (
+                    {canBatch && onOpenBatchDrawer ? (
                         <Button
                             variant={selectedCount > 0 ? 'primary' : 'secondary'}
                             size="sm"
-                            icon="send"
-                            disabled={selectedCount === 0}
-                            busy={batchDispatching}
-                            title={
-                                selectedCount > 0
-                                    ? `向已勾选的 ${selectedCount} 项在办任务发起本期填报待办`
-                                    : '请先在下方列表左侧勾选需要发起填报的任务（如年度目标任务）'
-                            }
-                            onClick={onBatchDispatchReport}
-                            data-testid="sup-ledger-batch-dispatch"
+                            icon="sliders"
+                            onClick={() => onOpenBatchDrawer('sync')}
+                            data-testid="sup-ledger-batch-btn"
                         >
-                            {selectedCount > 0 ? `发起填报（${selectedCount}）` : '发起填报'}
+                            {selectedCount > 0 ? `批量处理（已选 ${selectedCount}）` : '批量处理'}
                         </Button>
-                    ) : null}
-
-                    {onOpenRevisionDrawer ? (
+                    ) : onDirectExport ? (
                         <Button
                             variant="secondary"
                             size="sm"
-                            icon="upload"
-                            onClick={onOpenRevisionDrawer}
-                            data-testid="sup-ledger-revision-btn"
+                            icon="download"
+                            onClick={onDirectExport}
+                            data-testid="sup-ledger-export-btn"
                         >
-                            线下修订 / 打分
+                            导出台账
                         </Button>
                     ) : null}
-
-                    <ExportLedgerMenu
-                        selectedCount={selectedCount}
-                        filteredCount={filteredCount}
-                        highlightWindow={highlightWindow}
-                        onHighlightWindowChange={onHighlightWindowChange}
-                        highlightSinceDate={highlightSinceDate}
-                        onHighlightSinceDateChange={onHighlightSinceDateChange}
-                        onExportStandard={onExport}
-                        onExportBriefing={onExportBriefing}
-                        testId="sup-ledger-export-menu"
-                    />
                 </div>
             </div>
 
-            {canBatchDelete && selectedCount > 0 ? (
+            {canBatch && selectedCount > 0 ? (
                 <div className="sup-toolbar-sel-bar" data-testid="sup-ledger-selection-bar">
                     <span style={{ fontSize: 'var(--q-fs-body-sm)', fontWeight: 500, color: 'var(--q-brand-text)' }}>
                         {`已勾选 ${selectedCount} 项督办任务`}
                     </span>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        {onOpenBatchDrawer ? (
+                            <>
+                                <Button
+                                    variant="primary"
+                                    size="sm"
+                                    icon="send"
+                                    onClick={() => onOpenBatchDrawer('dispatch')}
+                                    data-testid="sup-ledger-batch-dispatch"
+                                >
+                                    {`发起填报（${selectedCount}）`}
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    icon="download"
+                                    onClick={() => onOpenBatchDrawer('sync')}
+                                    data-testid="sup-ledger-batch-export"
+                                >
+                                    {`导出 / 修订（${selectedCount}）`}
+                                </Button>
+                            </>
+                        ) : null}
                         <Button
                             variant="danger"
                             size="sm"

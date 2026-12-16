@@ -612,26 +612,25 @@ def test_v25_14col_export_diff_apply_and_lossless_rollback():
         assert r_disp.status_code == 200, r_disp.text
         assert r_disp.json()["dispatched_branches"] == 1
 
-        # 导出 17 列含终评打分标准大表
+        # 导出统一 19 列最全字段大表（含执行情况、完成状态、最终评分、考核评语、是否归档）
         r_exp = client.get(
-            "/api/supervision/ledger/export-revision?category_id=2&include_scoring=1",
+            "/api/supervision/ledger/export-revision?category_id=2",
             headers=_browser_headers("yikedeng"),
         )
         assert r_exp.status_code == 200
         wb = openpyxl.load_workbook(io.BytesIO(r_exp.content))
         ws = wb.active
         hdrs = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
-        assert hdrs[:14] == list(ledger_sync.STANDARD_14_HEADERS)
-        assert hdrs[14:17] == list(ledger_sync.SCORING_EXTRA_HEADERS)
+        assert hdrs == list(ledger_sync.UNIFIED_EXPORT_HEADERS)
         assert ws.max_row == 3  # 1 header + 2 tasks
 
         # 线下修订：修改第 1 行标题 + 牵头领导 + 执行人 + 终评打分归档，删除第 2 行，新增第 3 行
         ws.cell(2, 6, "建设全网统一数据中台（修订版）")
         ws.cell(2, 9, "郑元兵")
         ws.cell(2, 12, "曹文中")
-        ws.cell(2, 15, "优秀")
-        ws.cell(2, 16, "超额完成年度指标")
-        ws.cell(2, 17, "是")
+        ws.cell(2, 17, "优秀")
+        ws.cell(2, 18, "超额完成年度指标")
+        ws.cell(2, 19, "是")
         ws.delete_rows(3, 1)
         ws.append(
             [
@@ -649,6 +648,8 @@ def test_v25_14col_export_diff_apply_and_lossless_rollback():
                 "曹文中",
                 "",
                 "2026年8月",
+                "",
+                "",
                 "",
                 "",
                 "否",
@@ -1144,7 +1145,7 @@ def test_v251_assess_restore_mreport_fill_notify_dual_role_and_scoped_export():
         assert "部门10年度专项攻关" in exported_titles
         assert "部门20数据中心扩容" not in exported_titles
 
-        # 4. 月报发起自动推无审批「月报填写通知」→ 部门保存或专责封期自动消解（纯公司领导不接收）
+        # 4. v2.5.8 拍板：月报发起后绝不进入任何角色的 /todos 待办列表，部门通过顶栏「月报」直达编辑
         assert not any(
             td["kind"] == "mreport_fill"
             for td in client.get("/api/supervision/todos", headers=_browser_headers("duanli")).json()["todos"]
@@ -1167,17 +1168,12 @@ def test_v251_assess_restore_mreport_fill_notify_dual_role_and_scoped_export():
             )
             assert r_init.status_code == 200, r_init.text
 
-        # 发起后：复合角色 duanli、普通成员 caowenzhong、部门20主任 wangjizhe 均收到 mreport_fill；纯领导 daicheng 为 0
-        for u in ("duanli", "caowenzhong", "wangjizhe"):
+        # 发起后：所有角色（部门负责人、普通成员、领导、专责）的 /todos 均零 mreport_fill
+        for u in ("duanli", "caowenzhong", "wangjizhe", "daicheng", "yikedeng"):
             u_tds = client.get("/api/supervision/todos", headers=_browser_headers(u)).json()["todos"]
-            mr_tds = [td for td in u_tds if td["kind"] == "mreport_fill"]
-            assert len(mr_tds) == 1, f"{u} 应收到 1 条月报填写通知，实际：{mr_tds}"
-            assert mr_tds[0]["batch_handleable"] is False
+            assert not any(td["kind"] == "mreport_fill" for td in u_tds), f"{u} 不应再收到 mreport_fill 待办"
 
-        daicheng_tds = client.get("/api/supervision/todos", headers=_browser_headers("daicheng")).json()["todos"]
-        assert not any(td["kind"] == "mreport_fill" for td in daicheng_tds)
-
-        # 复合角色 duanli 可以查看并保存自己部门 10 的月报，保存后本部门全员通知自动消解
+        # 复合角色 duanli 仍可通过「月报」工作台查看并保存自己部门 10 的月报
         duanli_mrs = client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers("duanli")).json()["items"]
         assert len(duanli_mrs) == 1 and duanli_mrs[0]["dept_id"] == 10
         mr10_id = duanli_mrs[0]["id"]
@@ -1188,25 +1184,12 @@ def test_v251_assess_restore_mreport_fill_notify_dual_role_and_scoped_export():
             json={"sections": det10["sections"], "tables": det10["tables"]},
         )
         assert r_sv.status_code == 200, r_sv.text
-        for u in ("duanli", "caowenzhong"):
-            u_tds_after = client.get("/api/supervision/todos", headers=_browser_headers(u)).json()["todos"]
-            assert not any(td["kind"] == "mreport_fill" for td in u_tds_after)
-
-        # 未保存的部门 20（wangjizhe）仍有通知，专责关闭本期收集后自动消解
-        assert any(
-            td["kind"] == "mreport_fill"
-            for td in client.get("/api/supervision/todos", headers=_browser_headers("wangjizhe")).json()["todos"]
-        )
         r_cls = client.post(
             "/api/supervision/mreport/close-period",
             headers=_browser_headers("yikedeng"),
             json={"month": "2026-06", "closed": True},
         )
         assert r_cls.status_code == 200
-        assert not any(
-            td["kind"] == "mreport_fill"
-            for td in client.get("/api/supervision/todos", headers=_browser_headers("wangjizhe")).json()["todos"]
-        )
 
 
 def test_v252_scope_isolation_and_ux_contracts():
@@ -1456,9 +1439,9 @@ def test_v252_scope_isolation_and_ux_contracts():
 
         insp_tds = client.get("/api/supervision/todos", headers=_browser_headers("yikedeng")).json()["todos"]
         assert not any(td["kind"] == "mreport_fill" for td in insp_tds)
-        # 部门 30 负责人 moting 仍正常收到通知
+        # v2.5.8：月报发起绝不进入部门负责人 /todos，用户由顶栏「月报」直达
         moting_tds = client.get("/api/supervision/todos", headers=_browser_headers("moting")).json()["todos"]
-        assert any(td["kind"] == "mreport_fill" for td in moting_tds)
+        assert not any(td["kind"] == "mreport_fill" for td in moting_tds)
 
         # 验证部门 20（作为 T_own 的配合部门 + T_other 的年度主办部门）统计导语不含「配合」且年度项数准确
         from app import mreports as mreports_mod
@@ -1483,9 +1466,9 @@ def test_v252_scope_isolation_and_ux_contracts():
         assert healed_again["上月工作开展情况"] == healed["上月工作开展情况"]
         assert "其余正文内容。" in healed["上月工作开展情况"]
 
-        # 7. 验证复合角色 duanli（部门 10 负责人 + leader）在 /todos 中收到 mreport_fill，但在驾驶舱 /cockpit/dataset?view_mode=mine 中 todos 严格隔离：不含 mreport_fill 且仅限本人牵头/下达范围
+        # 7. 验证复合角色 duanli（部门 10 负责人 + leader）在 /todos 与驾驶舱 /cockpit/dataset?view_mode=mine 中均不含 mreport_fill，且驾驶舱仅限本人牵头/下达范围
         dl_all_tds = client.get("/api/supervision/todos", headers=_browser_headers("duanli")).json()["todos"]
-        assert any(td["kind"] == "mreport_fill" for td in dl_all_tds)
+        assert not any(td["kind"] == "mreport_fill" for td in dl_all_tds)
         ck_dl = client.get("/api/supervision/cockpit/dataset?view_mode=mine", headers=_browser_headers("duanli")).json()
         ck_dl_ids = {tk["id"] for tk in ck_dl["tasks"]}
         assert t_own["id"] in ck_dl_ids and t_peer["id"] not in ck_dl_ids
@@ -1681,7 +1664,7 @@ def test_v253_admin_inspector_separation_and_pagination_contracts():
         "features/todo/TodoGroup.jsx",
         "features/mreport/MReportList.jsx",
         "features/ledger/AttentionPanel.jsx",
-        "features/ledger/LedgerRevisionDrawer.jsx",
+        "features/ledger/BatchProcessDrawer.jsx",
     ):
         txt = (src_root / rel).read_text(encoding="utf-8")
         assert "usePagination" in txt and "<Pagination" in txt, f"{rel} 缺少统一分页接入"

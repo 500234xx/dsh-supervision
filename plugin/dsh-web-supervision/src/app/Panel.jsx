@@ -1,5 +1,5 @@
 // 督办应用主壳（QinghengRoot 主题根 + 吸顶千人千面单主场顶栏 + 全局抽屉调度）
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton, Tag } from '@dsh-web/ui';
 import { sanitizeErrorMessage } from './api.js';
 import { DataProvider, useSupData } from './DataProvider.jsx';
@@ -26,6 +26,8 @@ const SUBVIEW_TITLES = {
 const PATROL_TITLES = {
     ledger: '重点工作督办',
     cockpit: '指挥驾驶舱',
+    dept: '部门工作台',
+    todo: '个人工作台',
     admin: '系统管理',
 };
 
@@ -52,7 +54,6 @@ function ShellInner({ t }) {
         closeTaskList,
         activeMReportId,
         closeMReportEditor,
-        jumpMReportId,
         qaOpen,
         openQa,
         closeQa,
@@ -65,12 +66,6 @@ function ShellInner({ t }) {
     const [patrolView, setPatrolView] = useState(null);
     const [subView, setSubView] = useState(null); // null | 'mreport' | 'admin'
     const [calDrawerOpen, setCalDrawerOpen] = useState(false);
-
-    useEffect(() => {
-        if (jumpMReportId && roleProfile.canMReport) {
-            setSubView('mreport');
-        }
-    }, [jumpMReportId, roleProfile.canMReport]);
 
     const allowedPatrol = new Set(roleProfile.patrolViews.map((x) => x.value));
     const activeMainView =
@@ -150,11 +145,14 @@ function ShellInner({ t }) {
         );
     }
 
+    const cockpitHeadTitle = roleProfile.isLeader ? '指挥驾驶舱' : '督办驾驶舱';
     const headTitle = subView
         ? SUBVIEW_TITLES[subView] || roleProfile.homeTitle
         : roleProfile.patrolViews.length > 1
           ? '重点工作督办'
-          : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
+          : activeMainView === 'cockpit'
+            ? cockpitHeadTitle
+            : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
 
     // 督办专责/管理员的个人待办统一收口至「指挥驾驶舱」首格，并在顶栏驾驶舱页签显示实时数字角标
     const patrolItems = roleProfile.patrolViews.map((it) => {

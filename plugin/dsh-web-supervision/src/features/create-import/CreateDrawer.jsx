@@ -333,7 +333,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                         />
                     </Field>
                     {catFields.assign_date !== false ? (
-                        <Field label="交办时间">
+                        <Field label="任务下达时间">
                             <DatePickerCn
                                 value={assignDate}
                                 onChange={(v) => {

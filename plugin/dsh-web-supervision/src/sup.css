@@ -2609,32 +2609,6 @@
   border-color: var(--q-brand);
 }
 
-.sup-export-menu {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.sup-export-menu__pop {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 316px;
-  max-width: calc(100vw - 32px);
-  z-index: 40;
-  background: var(--q-surface-1);
-  border: 1px solid var(--q-line-strong);
-  border-radius: var(--q-r-lg);
-  box-shadow: var(--q-shadow-card);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-
 .sup-donut-layout {
   display: flex;
   align-items: center;
@@ -2722,35 +2696,6 @@
   font-weight: 600;
 }
 
-.sup-export-menu__scope {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--q-fs-caption);
-  font-weight: 600;
-  color: var(--q-text-1);
-  padding: 6px 8px;
-  border-radius: var(--q-r-md);
-  background: var(--q-bg);
-}
-
-.sup-export-menu__block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sup-export-menu__title {
-  font-size: var(--q-fs-body-sm);
-  font-weight: 600;
-  color: var(--q-text-1);
-}
-
-.sup-export-menu__divider {
-  height: 1px;
-  background: var(--q-line);
-}
-
 .sup-diff-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2781,9 +2726,22 @@
   word-break: break-word;
 }
 
-/* 确保任务详情抽屉高于月报编辑抽屉（1001）且低于 Modal 遮罩（1099） */
+/* 确保任务详情抽屉高于月报编辑抽屉（1001），维护任务嵌套抽屉高于任务详情抽屉（1020）且均低于下拉浮层（1200）和 Modal（1250） */
 [data-testid="sup-task-drawer"] {
   z-index: 1020;
+}
+
+.q-scrim:has(+ [data-testid="sup-inspector-edit-drawer"]) {
+  z-index: 1034;
+}
+
+[data-testid="sup-inspector-edit-drawer"] {
+  z-index: 1035;
+}
+
+/* 当督办抽屉展开时将 toast 抬高至抽屉底栏上方，避免遮挡底部操作摘要与按钮 */
+body:has([data-testid="sup-panel"] .q-drawer, .q-drawer[data-testid^="sup-"]) .q-toast-stack {
+  bottom: 76px;
 }
 
 /* v2.5.2：台账勾选独立操作条（不挤压主筛选栏换行） */

@@ -399,6 +399,9 @@ def test_default_leader_binding_and_explicit_override():
         cat_by_code = {c["code"]: c for c in cats}
         assert cat_by_code["YDMB"]["config"]["fields"]["issue_leader"] is True
         assert cat_by_code["LDZS"]["config"]["fields"]["issue_leader"] is True
+        # v2.5.8 默认仅启用 ZYH 与 NDMB，此处按需启用 LDZS 以校验字段配置契约
+        with eng.begin() as conn:
+            conn.execute(tasks_flow.text("UPDATE sup_categories SET enabled = 1 WHERE code = 'LDZS'"))
 
         # 1) 未传 issue_leaders 时 Fail-Loud 返回 400「请选择任务下达领导」
         with patch.object(tasks_flow, "_require_inspector", return_value=("yikedeng", None)):

@@ -621,6 +621,7 @@ def test_batch_a_weak_coop_change_withdraw_and_weekly_tasks():
     eng = _make_v30_engine()
     with _patch_all(eng):
         with eng.begin() as conn:
+            conn.execute(text("UPDATE sup_categories SET enabled = 1 WHERE code = 'LDZS'"))
             cat_id = conn.execute(text("SELECT id FROM sup_categories WHERE code = 'LDZS'")).scalar()
 
         # 1) 创建 1 主办(技术发展部=10) + 1 配合(通信=20)

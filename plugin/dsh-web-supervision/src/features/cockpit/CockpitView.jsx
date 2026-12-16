@@ -1,4 +1,4 @@
-// 指挥驾驶舱主场（v2.5.2 丰满五面板：4 核心指标卡 + 中排[部门/领导排行 + 琥珀橘本周未办督导榜] + 下排[类别环图 + 近12周趋势 + 可选月日历]，全部抽屉统一三层树）
+// 指挥/督办驾驶舱主场（v2.5.8：顶部「本周（默认）| 全量」切换 + 统一 4 格总览卡 + 部门/领导排行与应办督导榜 + 类别/趋势/日历）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -39,6 +39,7 @@ export function CockpitView() {
     const [err, setErr] = useState(null);
 
     const roleMode = 'resp';
+    const [timeScope, setTimeScope] = useState('week'); // 'week' | 'all'
     const [rankDim, setRankDim] = useState('dept'); // 'dept' | 'leader'
     const [drillLeader, setDrillLeader] = useState(null);
     const [drillDeptId, setDrillDeptId] = useState(null);
@@ -162,9 +163,12 @@ export function CockpitView() {
         return false;
     }, [baseScopedTasks]);
 
-    const matchedWeeklyTasks = useMemo(() => {
-        const rawWeekly = ds?.weekly_tasks || [];
-        return rawWeekly.filter((wt) => {
+    const matchedDueTasks = useMemo(() => {
+        const rawDue =
+            timeScope === 'all'
+                ? ds?.all_due_tasks || ds?.weekly_tasks || []
+                : ds?.week_due_tasks || ds?.weekly_tasks || [];
+        return rawDue.filter((wt) => {
             if (!scopedTaskIds.has(wt.task_id)) return false;
             const dIds = (wt.resp_dept_ids || wt.dept_ids || []).map(Number);
             if (effectiveScopeDeptId != null && !dIds.includes(Number(effectiveScopeDeptId))) {
@@ -172,24 +176,29 @@ export function CockpitView() {
             }
             return true;
         });
-    }, [ds?.weekly_tasks, scopedTaskIds, effectiveScopeDeptId]);
+    }, [ds?.all_due_tasks, ds?.week_due_tasks, ds?.weekly_tasks, timeScope, scopedTaskIds, effectiveScopeDeptId]);
 
     const pendingTodos = useMemo(() => {
         const raw = Array.isArray(ds?.todos) ? ds.todos : [];
         return raw.filter((td) => {
-            if (td.kind === 'mreport_fill') return false;
             if (td.task_id != null) return scopedTaskIds.has(Number(td.task_id));
             return true;
         });
     }, [ds?.todos, scopedTaskIds]);
 
-    const kpi = useMemo(() => {
+    const summary = useMemo(() => {
         const total = baseScopedTasks.length;
         const doneCnt = baseScopedTasks.filter((t) => isTaskEffectivelyDone(t)).length;
         const active = total - doneCnt;
         const overdueTasks = baseScopedTasks.filter((t) => isTaskRespOverdue(t));
-        const weekTaskTotal = matchedWeeklyTasks.length;
-        const weekTaskDone = matchedWeeklyTasks.filter((wt) => wt.done).length;
+        const dueTaskTotal = matchedDueTasks.length;
+        const dueTaskDone = matchedDueTasks.filter((wt) => wt.done).length;
+        const undueTaskIds = new Set(matchedDueTasks.filter((wt) => !wt.done).map((wt) => Number(wt.task_id)));
+        const pendingInDue = new Set(
+            pendingTodos
+                .filter((td) => td.task_id != null && undueTaskIds.has(Number(td.task_id)))
+                .map((td) => Number(td.task_id)),
+        ).size;
         return {
             pendingSign: pendingTodos.length,
             total,
@@ -197,11 +206,12 @@ export function CockpitView() {
             archived: doneCnt,
             overdue: overdueTasks.length,
             overdueTasks,
-            weekTaskTotal,
-            weekTaskDone,
-            weekTaskUndue: Math.max(0, weekTaskTotal - weekTaskDone),
+            dueTaskTotal,
+            dueTaskDone,
+            dueTaskUndue: Math.max(0, dueTaskTotal - dueTaskDone),
+            pendingInDue,
         };
-    }, [baseScopedTasks, matchedWeeklyTasks, pendingTodos.length]);
+    }, [baseScopedTasks, matchedDueTasks, pendingTodos]);
 
     const dynamicTrend = useMemo(() => {
         const weeks = ds?.bounds?.weeks_12 || [];
@@ -237,67 +247,71 @@ export function CockpitView() {
         });
     };
 
+    const scopePrefix = timeScope === 'all' ? '全量' : '本周';
+
     const metricItems = useMemo(
         () => [
             {
                 key: 'pending_sign',
                 label: '待我处理',
-                value: kpi.pendingSign,
-                tone: kpi.pendingSign > 0 ? 'warn' : 'brand',
-                sub: kpi.pendingSign > 0 ? '按类别与部门一键批量处理' : '当前已全部清零',
+                value: summary.pendingSign,
+                tone: summary.pendingSign > 0 ? 'warn' : 'brand',
+                sub: summary.pendingSign > 0 ? '按类别与部门一键批量处理' : '当前已全部清零',
                 filterable: false,
                 onClick: () => setDueDrawerState('approvals'),
                 testId: 'sup-kpi-pending-sign',
             },
             {
                 key: 'weekly_due',
-                label: '本周已办 / 应办',
-                value: `${kpi.weekTaskDone}/${kpi.weekTaskTotal}`,
-                tone: kpi.weekTaskUndue > 0 ? 'warn' : 'brand',
+                label: `${scopePrefix}已办 / 应办`,
+                value: `${summary.dueTaskDone}/${summary.dueTaskTotal}`,
+                tone: summary.dueTaskUndue > 0 ? 'warn' : 'brand',
                 sub:
-                    kpi.weekTaskTotal === 0
-                        ? '本周暂无应办事项'
-                        : kpi.weekTaskUndue > 0
-                          ? `未办 ${kpi.weekTaskUndue} 项`
-                          : '本周任务全部已办',
+                    summary.dueTaskTotal === 0
+                        ? `${scopePrefix}暂无应办事项`
+                        : summary.dueTaskUndue > 0
+                          ? summary.pendingInDue > 0
+                              ? `未办 ${summary.dueTaskUndue} 项（含待我处理 ${summary.pendingInDue}）`
+                              : `未办 ${summary.dueTaskUndue} 项`
+                          : `${scopePrefix}应办任务全部已办`,
                 filterable: false,
                 onClick: () => setDueDrawerState('cycle'),
                 testId: 'sup-ck-weekly-due',
             },
             {
-                key: 'total',
-                label: '全部任务',
-                value: kpi.total,
-                sub: `在办 ${kpi.active} · 已办结 ${kpi.archived}`,
-                filterable: false,
-                onClick: () =>
-                    openDrill({
-                        title: '全部任务',
-                        subtitle: `当前视野共 ${kpi.total} 项任务`,
-                        tasks: baseScopedTasks,
-                        defaultWindowMode: 'recent30',
-                    }),
-                testId: 'sup-kpi-total',
-            },
-            {
                 key: 'overdue',
                 label: '超期任务',
-                value: kpi.overdue,
-                tone: kpi.overdue > 0 ? 'warn' : undefined,
+                value: summary.overdue,
+                tone: summary.overdue > 0 ? 'warn' : undefined,
                 sub: '主办超期未完结事项',
                 filterable: false,
                 onClick: () =>
                     openDrill({
                         title: '超期任务',
-                        subtitle: `当前视野共 ${kpi.overdue} 项主办超期未完结事项`,
-                        tasks: kpi.overdueTasks,
+                        subtitle: `当前视野共 ${summary.overdue} 项主办超期未完结事项`,
+                        tasks: summary.overdueTasks,
                         initialStatusTab: 'overdue',
-                        defaultWindowMode: 'all',
+                        defaultArchiveStatus: 'unarchived',
                     }),
                 testId: 'sup-kpi-overdue',
             },
+            {
+                key: 'total',
+                label: '全部任务',
+                value: summary.total,
+                sub: `未归档 ${summary.active} · 已归档 ${summary.archived}`,
+                filterable: false,
+                onClick: () =>
+                    openDrill({
+                        title: '全部任务',
+                        subtitle: `当前视野共 ${summary.total} 项任务`,
+                        tasks: baseScopedTasks,
+                        defaultArchiveStatus: 'unarchived',
+                    }),
+                testId: 'sup-kpi-total',
+            },
         ],
-        [kpi, baseScopedTasks],
+        [summary, scopePrefix, baseScopedTasks],
     );
 
     const drilledLeaderName =
@@ -388,18 +402,21 @@ export function CockpitView() {
                   : deptRow.taskIds;
         const matched = baseScopedTasks.filter((tk) => targetIds.has(tk.id));
         const modeLabel =
-            filterMode === 'undue' ? '本周未办' : filterMode === 'done' ? '本周已办' : '本周应办';
+            filterMode === 'undue' ? `${scopePrefix}未办` : filterMode === 'done' ? `${scopePrefix}已办` : `${scopePrefix}应办`;
         openDrill({
             title: `${deptRow.deptName} · ${modeLabel}`,
             subtitle: `${modeLabel}事项共 ${matched.length} 项`,
             tasks: matched,
+            defaultArchiveStatus: 'all',
             focusDeptId: Number(deptRow.deptId) > 0 ? Number(deptRow.deptId) : null,
         });
     };
 
     const handleSelectCategory = (catId) => {
         if (catId === '__other__') {
-            const knownCatIds = new Set((ds?.categories || []).map((c) => Number(c.id)));
+            const knownCatIds = new Set(
+                (ds?.categories || []).filter((c) => c.enabled !== false).map((c) => Number(c.id)),
+            );
             const matched = baseScopedTasks.filter((tk) => !knownCatIds.has(Number(tk.category_id)));
             openDrill({
                 title: '其他类别 · 督办事项',
@@ -443,51 +460,57 @@ export function CockpitView() {
         );
     }
 
-    const showTopBar = Boolean(drillDeptId != null || drillLeader != null || canCompanyReadonlyView);
-
     return (
         <div className="sup-cockpit" data-testid="sup-view-body-cockpit">
-            {showTopBar ? (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                        {drillDeptId != null ? (
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                icon="arrowLeft"
-                                onClick={() => setDrillDeptId(null)}
-                            >
-                                {`返回上级排行 · 当前下钻：${drilledDeptName}`}
-                            </Button>
-                        ) : drillLeader != null ? (
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                icon="arrowLeft"
-                                onClick={() => setDrillLeader(null)}
-                            >
-                                {`返回领导排行 · 当前下钻：${drilledLeaderName}`}
-                            </Button>
-                        ) : null}
-                    </div>
-
-                    {canCompanyReadonlyView ? (
-                        <Segmented
-                            items={[
-                                { value: 'mine', label: '我的分管与下达', testId: 'sup-company-scope-mine' },
-                                { value: 'company', label: '全公司总览（只读）', testId: 'sup-company-scope-all' },
-                            ]}
-                            value={companyViewMode}
-                            onChange={(next) => {
-                                setDrillLeader(null);
-                                setDrillDeptId(null);
-                                setCompanyViewMode(next);
-                            }}
-                            testId="sup-company-scope-switch"
-                        />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {drillDeptId != null ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="arrowLeft"
+                            onClick={() => setDrillDeptId(null)}
+                        >
+                            {`返回上级排行 · 当前下钻：${drilledDeptName}`}
+                        </Button>
+                    ) : drillLeader != null ? (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="arrowLeft"
+                            onClick={() => setDrillLeader(null)}
+                        >
+                            {`返回领导排行 · 当前下钻：${drilledLeaderName}`}
+                        </Button>
                     ) : null}
+                    <Segmented
+                        size="sm"
+                        items={[
+                            { value: 'week', label: '本周', testId: 'sup-ck-scope-week' },
+                            { value: 'all', label: '全量', testId: 'sup-ck-scope-all' },
+                        ]}
+                        value={timeScope}
+                        onChange={setTimeScope}
+                        testId="sup-ck-time-scope"
+                    />
                 </div>
-            ) : null}
+
+                {canCompanyReadonlyView ? (
+                    <Segmented
+                        items={[
+                            { value: 'mine', label: '我的分管与下达', testId: 'sup-company-scope-mine' },
+                            { value: 'company', label: '全公司总览（只读）', testId: 'sup-company-scope-all' },
+                        ]}
+                        value={companyViewMode}
+                        onChange={(next) => {
+                            setDrillLeader(null);
+                            setDrillDeptId(null);
+                            setCompanyViewMode(next);
+                        }}
+                        testId="sup-company-scope-switch"
+                    />
+                ) : null}
+            </div>
 
             <div className="sup-metrics-cockpit-wrap">
                 <MetricStrip
@@ -533,7 +556,8 @@ export function CockpitView() {
                 />
 
                 <CycleDeptPanel
-                    weeklyTasks={matchedWeeklyTasks}
+                    weeklyTasks={matchedDueTasks}
+                    timeScope={timeScope}
                     depts={ds?.departments || []}
                     onInspectDeptCycle={handleInspectDeptCycle}
                 />
@@ -563,8 +587,9 @@ export function CockpitView() {
             <DueApprovalDrawer
                 open={Boolean(dueDrawerState)}
                 initialTab={dueDrawerState || 'approvals'}
+                timeScope={timeScope}
                 todos={pendingTodos}
-                weeklyTasks={matchedWeeklyTasks}
+                weeklyTasks={matchedDueTasks}
                 cats={ds?.categories || []}
                 onClose={() => setDueDrawerState(null)}
                 onOpenTask={openTask}
@@ -578,7 +603,7 @@ export function CockpitView() {
                 tasks={drillDrawer?.tasks || []}
                 cats={ds?.categories || []}
                 initialStatusTab={drillDrawer?.initialStatusTab || 'all'}
-                defaultWindowMode={drillDrawer?.defaultWindowMode || 'all'}
+                defaultArchiveStatus={drillDrawer?.defaultArchiveStatus || (drillDrawer?.initialStatusTab === 'done' ? 'archived' : 'unarchived')}
                 focusDeptId={drillDrawer?.focusDeptId ?? null}
                 me={me}
                 onClose={() => setDrillDrawer(null)}

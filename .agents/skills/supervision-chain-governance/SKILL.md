@@ -12,7 +12,7 @@ description: "重点工作督办（dsh-supervision）六大端到端业务与治
 2. 写接口浏览器通道校验、同源 `Origin/Referer`、附件文件名清洗或脚本下载沙箱；
 3. 双模 `.tgz` / `compose.yml` 装载、前端双前缀探活禁写重放、宿主 `host.js` 令牌或模型/OCR Fail-Loud 网关；
 4. 四阶段任务状态机、纯主办流转/只读配合（含 `_can_manage_links`）、无损草稿保留、专责考核或领导下达要求；
-5. 纯月报模板发起、无审批 `mreport_fill` 通知、底座 ADR 0010 Univer 协同与静默台账回写；
+5. 纯月报模板发起（不推待办）、底座 ADR 0010 Univer 协同与静默台账回写；
 6. 五面板驾驶舱、隔离工作日历、全仓共享 `Pagination.jsx`、青衡 `@dsh-web/ui` 同步或「督办助手」自包含知识库。
 
 ---
@@ -38,17 +38,17 @@ description: "重点工作督办（dsh-supervision）六大端到端业务与治
 - **硬契约与不变式**：
   - 实例令牌通道调用业务写接口一律 `403`；未获本场景授权账号全接口与页面一律 `403`；全仓零明文口令留存（`R4`）。
 
-### 链路 4：纯主办流转、无损草稿、14 列台账回滚与统一导出
-- **端到端路径**：`service/app/{tasks_flow,reports,import_export}.py` ↔ `plugin/dsh-web-supervision/src/features/{create-import,ledger,task,dept,todo}/`。
+### 链路 4：纯主办流转、无损草稿、批量处理全撤回与唯一最全字段导出
+- **端到端路径**：`service/app/{tasks_flow,reports,ledger_sync}.py` ↔ `plugin/dsh-web-supervision/src/features/{create-import,ledger,task,dept,todo}/`。
 - **硬契约与不变式**：
   - 配合部门全量纯只读元数据（零派单、零「已知晓」、零随手记、`_can_manage_links` 阻断非主办增删关联 `403`）。
-  - 14/17 列 Excel 往返锚定不可变 `code` 与 `sup_ledger_revisions` 回滚；年度目标直达 `常态推进`；专责与部门共享勾选 `导出台账 ▾`（`/export/tasks` 严格按调用人视野隔离 + `/export/briefing` 弹性标绿）；仅领导可发 `下达要求`，仅 `inspector` 可发 `发起考核`。
+  - 唯一 19 列最全字段 Excel（周月会按时间排序，年度目标纵向合并 `任务名称`/`任务序号`/`分项指标` 且往返无损，混合导出自动拆 Sheet，退役 `/export/briefing`）；全景台账收敛为单一 `批量处理`（修订回导、批量发起填报、批量软删全量写 `sup_ledger_revisions` 支持一键撤回），部门工作台保留单一 `导出台账` 直下按钮；仅领导可发 `下达要求`，仅 `inspector` 可发 `发起考核`。
 
 ### 链路 5：五面板驾驶舱、隔离日历、纯月报 Univer 协同与静默回写
 - **端到端路径**：`service/app/{cockpit,mreports,mreport_collab}.py` ↔ `plugin/dsh-web-supervision/src/features/{cockpit,mreport}/`。
 - **硬契约与不变式**：
-  - 专责个人待办收口至 `指挥驾驶舱` 首格 KPI 并在顶栏带角标；`任务类别构成` 环图总数 100% 对齐 `全部任务`；`GET /api/supervision/calendar?view=cockpit|dept|todo|company` 严格按视图隔离。
-  - 纯月报（前端源码零 `周月报` 残留）：纯领导与纯管理员隐藏入口，兼任部门管理层可见本部门月报；专责上传母版发起自动推无审批 `mreport_fill` 通知（非部门管理层专责不自推）；左 Univer 协同（`visibility_scope="app_isolated"`，缺服务平滑降级）右 AI 对照，空进展绝不覆盖台账已有进展。
+  - 驾驶舱 / 部门工作台 / 个人工作台统一 4 格总览与 `本周（默认）| 全量` 切换，任务表默认 `未归档`；专责个人待办收口至 `督办驾驶舱` 首格并在顶栏带角标；`任务类别构成` 环图总数 100% 对齐 `全部任务`；`GET /api/supervision/calendar?view=cockpit|dept|todo|company` 严格按视图隔离。
+  - 纯月报（前端源码零 `周月报` 残留）：纯领导与纯管理员隐藏入口，兼任部门管理层可见本部门月报；专责上传母版发起**绝不推 `mreport_fill` 进任何角色待办**，由顶栏「月报」直达；左 Univer 协同（`visibility_scope="app_isolated"`，缺服务平滑降级）右 AI 对照，空进展绝不覆盖台账已有进展。
 
 ### 链路 6：青衡 2.0 同源同步、全仓统一分页与自包含「督办助手」
 - **端到端路径**：底座 `@dsh-web/ui` → `plugin/dsh-web-supervision/lib/client.js`（`ui-kit-sync`）+ `src/shared/Pagination.jsx`（9 处长列表复用）+ `service/app/help_kb.py`（自包含图文帮助知识库）。

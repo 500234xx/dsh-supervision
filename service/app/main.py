@@ -178,12 +178,6 @@ from app.tasks_flow import (
 )
 
 
-def _sup_export_briefing_proxy(request: Request):
-    from app.cockpit import sup_export_briefing_tasks
-
-    return sup_export_briefing_tasks(request)
-
-
 def _admin_get_mreport_policy_proxy(request: Request):
     from app.auth_org import admin_get_mreport_policy
 
@@ -303,7 +297,6 @@ def _register_routes() -> None:
         ("/api/supervision/cockpit/qa", sup_cockpit_qa, ["POST"]),
         ("/api/supervision/stats", sup_stats, ["GET"]),
         ("/api/supervision/export/tasks", sup_export_tasks, ["GET"]),
-        ("/api/supervision/export/briefing", _sup_export_briefing_proxy, ["GET"]),
         # 场景自闭环「督办助手」图文帮助知识库（速查卡 / 实机截图 / 图文检索问答）
         ("/api/supervision/help/docs", sup_help_docs, ["GET"]),
         ("/api/supervision/help/qa", sup_help_qa, ["POST"]),

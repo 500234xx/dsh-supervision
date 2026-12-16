@@ -23,7 +23,7 @@ function formatMonthCaption(ym) {
 }
 
 export function MReportView() {
-    const { me, refreshTick, reload, openTask, jumpMReportId, setJumpMReportId, companyViewMode } = useSupData();
+    const { me, refreshTick, reload, openTask, companyViewMode } = useSupData();
     const toast = useToast();
     const confirm = useConfirm();
 
@@ -73,13 +73,6 @@ export function MReportView() {
     useEffect(() => {
         loadList();
     }, [loadList, refreshTick]);
-
-    useEffect(() => {
-        if (jumpMReportId) {
-            setEditorId(jumpMReportId);
-            setJumpMReportId(null);
-        }
-    }, [jumpMReportId, setJumpMReportId]);
 
     const handleInitiatePeriod = async () => {
         setInitBusy(true);

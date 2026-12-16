@@ -23,7 +23,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 import sqlalchemy as sa
 from sqlalchemy import text
@@ -55,25 +55,24 @@ from app.db import (
 from app.task_actions import current_natural_period, parse_milestones_col
 from app.xlsx_norm import normalize_xlsx
 
-STANDARD_14_HEADERS: tuple[str, ...] = (
+UNIFIED_EXPORT_HEADERS: tuple[str, ...] = (
     "任务编号",
     "序号",
-    "任务名称（一级分类）",
+    "任务名称",
     "任务序号",
-    "分项指标（二级分类）",
-    "工作要求（任务名称）",
-    "重点工作任务分解（完成标准）",
+    "分项指标",
+    "工作要求",
+    "重点工作任务分解",
     "任务下达领导",
     "分管/牵头领导",
     "主办/牵头部门（中心）",
     "会办/配合部门（中心）",
     "执行人",
-    "任务下达时间（默认表导入时间）",
+    "任务下达时间",
     "完成时限",
-)
-
-SCORING_EXTRA_HEADERS: tuple[str, ...] = (
-    "最终评分/等第",
+    "执行情况",
+    "完成状态",
+    "最终评分",
     "考核评语",
     "是否归档",
 )
@@ -91,14 +90,15 @@ _SUB_QUARTER_RE = re.compile(r"(?:第)?([一二三四1234])季度(?:末|底)?(?:
 _Q_MONTH_MAP = {"一": 3, "1": 3, "二": 6, "2": 6, "三": 9, "3": 9, "四": 12, "4": 12}
 
 
-_V25_SCHEMA_READY: weakref.WeakSet = weakref.WeakSet()
+_V25_SCHEMA_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def ensure_v25_schema(conn) -> dict[str, set[str]]:
-    """幂等补齐 0034 迁移列与表（进程级按 Engine 对象弱引用缓存，杜绝 GC 后 id() 复用撞车）。"""
+    """幂等补齐 0034 迁移列与表（进程级按 Engine 弱引用缓存完整列集合，防止二次调用丢失 item_seq 等列感知）。"""
     eng_obj = getattr(conn, "engine", conn)
-    if eng_obj in _V25_SCHEMA_READY:
-        return {}
+    cached = _V25_SCHEMA_CACHE.get(eng_obj)
+    if cached is not None:
+        return cached
     insp = sa.inspect(conn)
     out: dict[str, set[str]] = {}
     if insp.has_table("sup_tasks"):
@@ -166,12 +166,12 @@ def ensure_v25_schema(conn) -> dict[str, set[str]]:
                 ")"
             )
         )
-    _V25_SCHEMA_READY.add(eng_obj)
+    _V25_SCHEMA_CACHE[eng_obj] = out
     return out
 
 
 def _ensure_v25_schema_once() -> None:
-    if engine in _V25_SCHEMA_READY:
+    if engine in _V25_SCHEMA_CACHE:
         return
     with engine.begin() as conn:
         ensure_v25_schema(conn)
@@ -239,11 +239,12 @@ def pair_leaders_with_depts(
     lead_leaders: list[str],
     resp_dept_ids: list[int],
 ) -> tuple[dict[int, list[str]], str | None]:
-    """按顺序 1 对 1 配对「分管/牵头领导」与「主办/牵头部门（中心）」：
+    """配对「分管/牵头领导」与「主办/牵头部门（中心）」：
     - 0 位领导：返回空映射（后续交由默认分管建议）；
     - 1 位领导：覆盖全部主办部门；
-    - 人数 == 部门数：按位置顺序 1 对 1 绑定；
-    - 人数 > 1 且 != 部门数：仍尽力按序配对（超出部分忽略、不足部分不强填）并返回中文核对预警文案。
+    - 1 个主办部门对应多位领导：按单部门复数并行绑定（领导1-某部门、领导2-某部门），零告警；
+    - 多部门且人数 == 部门数：按位置顺序 1 对 1 绑定；
+    - 多部门且人数 > 1 != 部门数：按序尽力配对并返回中文核对预警文案。
     """
     clean_l = [str(u).strip() for u in (lead_leaders or []) if str(u).strip()]
     clean_d = [int(d) for d in (resp_dept_ids or []) if d]
@@ -251,6 +252,8 @@ def pair_leaders_with_depts(
         return {}, None
     if len(clean_l) == 1:
         return {did: [clean_l[0]] for did in clean_d}, None
+    if len(clean_d) == 1:
+        return {clean_d[0]: list(clean_l)}, None
     if len(clean_l) == len(clean_d):
         return {did: [ldr] for did, ldr in zip(clean_d, clean_l)}, None
     paired: dict[int, list[str]] = {}
@@ -373,17 +376,97 @@ def _parse_bool_flag(raw: Any) -> bool:
     return s in ("是", "归档", "已归档", "1", "true", "yes", "y", "√")
 
 
-def _export_standard_14_workbook(
+_THIN_BORDER = Border(
+    left=Side(style="thin", color="CBD5D3"),
+    right=Side(style="thin", color="CBD5D3"),
+    top=Side(style="thin", color="CBD5D3"),
+    bottom=Side(style="thin", color="CBD5D3"),
+)
+
+
+def _item_seq_sort_key(raw: Any) -> tuple[int, int, str]:
+    s = str(raw or "").strip()
+    if not s:
+        return (2, 0, "")
+    m = re.match(r"^(\d+)", s)
+    if m:
+        return (0, int(m.group(1)), s)
+    return (1, 0, s)
+
+
+def _sort_tasks_for_export(tasks: list[dict], *, is_annual: bool) -> list[dict]:
+    """按任务类别执行规范排序：
+    - 年度目标任务：按一级分类（任务名称）首次出现顺序 → 任务序号 → 二级分类（分项指标）归组，确保相同类别严格连续可合并；
+    - 周月会及其他任务：按时间排序（任务下达时间 → 完成时限 → 流水号）。
+    """
+    if not is_annual:
+        return sorted(
+            tasks,
+            key=lambda t: (
+                str(t.get("assign_date") or "9999-99-99"),
+                str(t.get("deadline") or "9999-99-99"),
+                int(t.get("seq_no") or t.get("seq") or t.get("id") or 0),
+                int(t.get("id") or 0),
+            ),
+        )
+    l1_order: dict[str, int] = {}
+    l2_order: dict[tuple[str, str], int] = {}
+    ordered_base = sorted(
+        tasks,
+        key=lambda t: (int(t.get("seq_no") or t.get("seq") or t.get("id") or 0), int(t.get("id") or 0)),
+    )
+    for t in ordered_base:
+        l1 = str(t.get("l1_name") or "").strip()
+        l2 = str(t.get("l2_name") or "").strip()
+        if l1 and l1 not in l1_order:
+            l1_order[l1] = len(l1_order)
+        if (l1, l2) not in l2_order:
+            l2_order[(l1, l2)] = len(l2_order)
+    return sorted(
+        ordered_base,
+        key=lambda t: (
+            0 if str(t.get("l1_name") or "").strip() else 1,
+            l1_order.get(str(t.get("l1_name") or "").strip(), 999999),
+            _item_seq_sort_key(t.get("item_seq")),
+            l2_order.get((str(t.get("l1_name") or "").strip(), str(t.get("l2_name") or "").strip()), 999999),
+            int(t.get("seq_no") or t.get("seq") or t.get("id") or 0),
+            int(t.get("id") or 0),
+        ),
+    )
+
+
+def _merge_contiguous_col(ws, rows_meta: list[dict], *, col_idx: int, key_fn, data_start_row: int = 2) -> None:
+    """对连续相同且非空分组键的单元格执行纵向合并（居中对齐）。"""
+    n = len(rows_meta)
+    i = 0
+    while i < n:
+        cur_val, cur_group = key_fn(rows_meta[i])
+        if not cur_val:
+            i += 1
+            continue
+        j = i + 1
+        while j < n:
+            nxt_val, nxt_group = key_fn(rows_meta[j])
+            if nxt_val == cur_val and nxt_group == cur_group:
+                j += 1
+            else:
+                break
+        if j - i > 1:
+            r1 = data_start_row + i
+            r2 = data_start_row + j - 1
+            ws.merge_cells(start_row=r1, start_column=col_idx, end_row=r2, end_column=col_idx)
+            top_cell = ws.cell(row=r1, column=col_idx)
+            top_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        i = j
+
+
+def _write_unified_sheet(
+    ws,
     rows: list[list[Any]],
     *,
-    include_scoring: bool = False,
-    sheet_title: str = "督办任务台账",
-) -> bytes:
-    headers = list(STANDARD_14_HEADERS) + (list(SCORING_EXTRA_HEADERS) if include_scoring else [])
-    wb = Workbook()
-    ws = wb.active
-    ws.title = sheet_title[:28]
-
+    merge_annual_cols: bool = False,
+) -> None:
+    headers = list(UNIFIED_EXPORT_HEADERS)
     head_font = Font(bold=True, size=10.5, color="005447")
     head_fill = PatternFill(start_color="EEF6F4", end_color="EEF6F4", fill_type="solid")
     ws.row_dimensions[1].height = 28
@@ -391,45 +474,82 @@ def _export_standard_14_workbook(
         c = ws.cell(row=1, column=ci, value=h)
         c.font = head_font
         c.fill = head_fill
+        c.border = _THIN_BORDER
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     widths = {
         "任务编号": 16,
         "序号": 8,
-        "任务名称（一级分类）": 18,
+        "任务名称": 18,
         "任务序号": 10,
-        "分项指标（二级分类）": 20,
-        "工作要求（任务名称）": 36,
-        "重点工作任务分解（完成标准）": 44,
+        "分项指标": 20,
+        "工作要求": 36,
+        "重点工作任务分解": 44,
         "任务下达领导": 16,
         "分管/牵头领导": 18,
         "主办/牵头部门（中心）": 24,
         "会办/配合部门（中心）": 22,
         "执行人": 16,
-        "任务下达时间（默认表导入时间）": 16,
+        "任务下达时间": 15,
         "完成时限": 14,
-        "最终评分/等第": 14,
+        "执行情况": 38,
+        "完成状态": 14,
+        "最终评分": 14,
         "考核评语": 28,
         "是否归档": 10,
     }
-    center_cols = {"任务编号", "序号", "任务序号", "任务下达时间（默认表导入时间）", "完成时限", "最终评分/等第", "是否归档"}
+    center_cols = {"任务编号", "序号", "任务名称", "任务序号", "分项指标", "任务下达时间", "完成时限", "完成状态", "最终评分", "是否归档"}
 
+    rows_meta: list[dict] = []
     for ri, rdata in enumerate(rows, start=2):
         for ci, val in enumerate(rdata, start=1):
             col_name = headers[ci - 1] if ci - 1 < len(headers) else ""
             cell = ws.cell(row=ri, column=ci, value=val)
+            cell.border = _THIN_BORDER
             cell.alignment = Alignment(
                 horizontal="center" if col_name in center_cols else "left",
                 vertical="center",
-                wrap_text=col_name not in center_cols,
+                wrap_text=True,
             )
+        rows_meta.append(
+            {
+                "l1": str(rdata[2] if len(rdata) > 2 else "").strip(),
+                "item_seq": str(rdata[3] if len(rdata) > 3 else "").strip(),
+                "l2": str(rdata[4] if len(rdata) > 4 else "").strip(),
+            }
+        )
+
+    if merge_annual_cols and rows_meta:
+        # 第 3 列：任务名称（一级分类）；第 5 列：分项指标（二级分类）；第 4 列：任务序号（同属一级+二级分类时纵向合并）
+        _merge_contiguous_col(ws, rows_meta, col_idx=3, key_fn=lambda m: (m["l1"], m["l1"]))
+        _merge_contiguous_col(ws, rows_meta, col_idx=5, key_fn=lambda m: (m["l2"], (m["l1"], m["l2"])))
+        _merge_contiguous_col(
+            ws,
+            rows_meta,
+            col_idx=4,
+            key_fn=lambda m: (m["item_seq"], (m["l1"], m["l2"], m["item_seq"])),
+        )
 
     for ci, h in enumerate(headers, start=1):
         ws.column_dimensions[get_column_letter(ci)].width = widths.get(h, 18)
 
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+
+def _format_export_progress(resp_lines: list[dict], task: dict, dept_names: dict[int, str]) -> str:
+    parts: list[str] = []
+    for rl in resp_lines:
+        dnm = dept_names.get(int(rl["dept_id"]), "")
+        pct_s = f"{int(round(rl['progress_pct']))}%" if rl.get("progress_pct") is not None else ""
+        st_s = "已结项" if rl.get("line_status") in ("line_completed", "archived") else (rl.get("report_status") or "推进中")
+        note_s = str(rl.get("progress_note") or "").strip()
+        if len(resp_lines) == 1:
+            parts.append(note_s or (f"{st_s}{' ' + pct_s if pct_s else ''}" if pct_s else ""))
+        else:
+            seg = f"【{dnm}】({st_s}{' ' + pct_s if pct_s else ''})" if dnm else f"({st_s}{' ' + pct_s if pct_s else ''})"
+            if note_s:
+                seg += f" {note_s}"
+            parts.append(seg)
+    joined = "\n".join(p for p in parts if p)
+    return joined or str(task.get("progress") or "").strip()
 
 
 def _load_live_tasks_for_revision(
@@ -437,8 +557,9 @@ def _load_live_tasks_for_revision(
     *,
     category_id: int | None = None,
     stage: str = "",
+    archive_status: str = "",
     task_ids: list[int] | None = None,
-) -> tuple[list[dict], dict[int, list[dict]], dict[int, str], dict[int, str]]:
+) -> tuple[list[dict], dict[int, list[dict]], dict[int, str], dict[int, dict]]:
     ensure_v25_schema(conn)
     where = ["COALESCE(soft_deleted, FALSE) = FALSE"]
     params: dict[str, Any] = {}
@@ -448,11 +569,18 @@ def _load_live_tasks_for_revision(
     if stage:
         where.append("stage = :stg")
         params["stg"] = stage
-    if task_ids:
-        placeholders = ", ".join(f":tid_{i}" for i in range(len(task_ids)))
-        where.append(f"id IN ({placeholders})")
-        for i, tid in enumerate(task_ids):
-            params[f"tid_{i}"] = int(tid)
+    elif archive_status == "unarchived":
+        where.append("stage != 'archived'")
+    elif archive_status == "archived":
+        where.append("stage = 'archived'")
+    if task_ids is not None:
+        if not task_ids:
+            where.append("1 = 0")
+        else:
+            placeholders = ", ".join(f":tid_{i}" for i in range(len(task_ids)))
+            where.append(f"id IN ({placeholders})")
+            for i, tid in enumerate(task_ids):
+                params[f"tid_{i}"] = int(tid)
 
     t_rows = conn.execute(
         text(f"SELECT * FROM sup_tasks WHERE {' AND '.join(where)} ORDER BY seq_no ASC, id ASC"),
@@ -477,21 +605,21 @@ def _load_live_tasks_for_revision(
         int(r.id): str(r.name)
         for r in conn.execute(text("SELECT id, name FROM departments")).all()
     }
-    cat_names = {
-        int(r.id): str(r.name)
-        for r in conn.execute(text("SELECT id, name FROM sup_categories")).all()
+    cat_map = {
+        int(r["id"]): dict(r)
+        for r in conn.execute(
+            text("SELECT id, name, code, sort_no FROM sup_categories ORDER BY sort_no ASC, id ASC")
+        ).mappings().all()
     }
-    return tasks, lines_by_task, dept_names, cat_names
+    return tasks, lines_by_task, dept_names, cat_map
 
 
-def _task_to_14_row(
+def _task_to_unified_row(
     task: dict,
     lines: list[dict],
     seq_idx: int,
     dept_names: dict[int, str],
     real_names: dict[str, str],
-    *,
-    include_scoring: bool = False,
 ) -> list[Any]:
     from app.tasks_flow import line_leaders
 
@@ -526,13 +654,19 @@ def _task_to_14_row(
         std_parts.append(str(task["accept_criteria"]).strip())
     coop_dept_names = [dept_names.get(int(cl["dept_id"]), "") for cl in coop if dept_names.get(int(cl["dept_id"]), "")]
 
-    # 如果全部主办支线的牵头领导相同，可精简展示为 1 人（导入时 1 人自动覆盖全部主办部门）
     if len(lead_seq) > 1 and len(set(lead_seq)) == 1:
         lead_str = lead_seq[0]
     else:
         lead_str = "、".join(lead_seq)
 
-    row = [
+    status_disp = "已完成" if task.get("stage") == "archived" else str(task.get("status") or "推进中")
+    if status_disp not in ("已完成", "已销项", "待承接") and task.get("progress_pct") is not None:
+        try:
+            status_disp = f"{status_disp} {int(round(float(task['progress_pct'])))}%"
+        except (TypeError, ValueError):
+            pass
+
+    return [
         str(task.get("code") or ""),
         seq_idx,
         str(task.get("l1_name") or ""),
@@ -547,59 +681,162 @@ def _task_to_14_row(
         "、".join(dict.fromkeys(exec_seq)),
         str(task.get("assign_date") or ""),
         str(task.get("deadline") or ""),
+        _format_export_progress(resp, task, dept_names),
+        status_disp,
+        str(task.get("final_score") or task.get("score") or ""),
+        str(task.get("final_score_note") or ""),
+        "是" if task.get("stage") == "archived" else "否",
     ]
-    if include_scoring:
-        row.extend(
-            [
-                str(task.get("final_score") or task.get("score") or ""),
-                str(task.get("final_score_note") or ""),
-                "是" if task.get("stage") == "archived" else "否",
-            ]
-        )
-    return row
 
 
-def sup_ledger_export_revision(request: Request):
-    """按原始台账顺序导出标准 14 列大表（可选附带年度终评 3 列），供线下修订/打分后 Diff 回导。"""
-    _, err = _require_inspector(request)
+def build_unified_ledger_workbook(
+    tasks: list[dict],
+    lines_by_task: dict[int, list[dict]],
+    dept_names: dict[int, str],
+    cat_map: dict[int, dict],
+    real_names: dict[str, str],
+    *,
+    single_cat_name: str = "",
+) -> bytes:
+    """构建全系统唯一标准最全字段台账工作簿：
+    - 周月会部署任务：按时间排序，不合并分类列；
+    - 年度目标任务：按任务名称（一级分类）→ 任务序号 → 分项指标（二级分类）归组排序，并纵向合并连续相同单元格；
+    - 混合导出多类别：自动拆分独立 Sheet，各自按对应格式排版，且原表修改后可直接回导。
+    """
+    wb = Workbook()
+    if not tasks:
+        ws = wb.active
+        ws.title = (single_cat_name or "重点工作督办台账")[:28]
+        _write_unified_sheet(ws, [], merge_annual_cols=False)
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    grouped: dict[int, list[dict]] = {}
+    for tk in tasks:
+        grouped.setdefault(int(tk.get("category_id") or 0), []).append(tk)
+
+    ordered_cids = sorted(
+        grouped.keys(),
+        key=lambda cid: (int((cat_map.get(cid) or {}).get("sort_no") or 100), cid),
+    )
+
+    used_sheet_titles: set[str] = set()
+    for sheet_idx, cid in enumerate(ordered_cids):
+        cat_info = cat_map.get(cid) or {"id": cid, "name": single_cat_name or "重点工作督办台账", "code": ""}
+        is_annual = is_annual_direct_active_category(cat_info)
+        sorted_tasks = _sort_tasks_for_export(grouped[cid], is_annual=is_annual)
+        rows = [
+            _task_to_unified_row(
+                tk,
+                lines_by_task.get(int(tk["id"]), []),
+                idx,
+                dept_names,
+                real_names,
+            )
+            for idx, tk in enumerate(sorted_tasks, start=1)
+        ]
+        raw_title = re.sub(r"[\\/*?:\[\]]+", "_", str(cat_info.get("name") or "督办台账")).strip()[:28] or "督办台账"
+        sheet_title = raw_title
+        suffix = 2
+        while sheet_title in used_sheet_titles:
+            sheet_title = f"{raw_title[:24]}_{suffix}"
+            suffix += 1
+        used_sheet_titles.add(sheet_title)
+        ws = wb.active if sheet_idx == 0 else wb.create_sheet(title=sheet_title)
+        ws.title = sheet_title
+        _write_unified_sheet(ws, rows, merge_annual_cols=is_annual)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def export_unified_ledger_response(request: Request, *, inspector_only: bool = False):
+    """全系统唯一最全字段台账导出响应（供专责批量处理与部门工作台同源复用，严格按调用人视野隔离）。"""
+    if inspector_only:
+        username, err = _require_inspector(request)
+    else:
+        username, err = _require_user(request)
     if err:
         return err
 
     raw_cat = (request.query_params.get("category_id") or "").strip()
+    if raw_cat and not raw_cat.isdigit():
+        return JSONResponse({"error": "category_id 参数格式非法"}, status_code=400)
     cat_id = int(raw_cat) if raw_cat.isdigit() else None
+
+    raw_dept = (request.query_params.get("dept_id") or "").strip()
+    if raw_dept and not raw_dept.isdigit():
+        return JSONResponse({"error": "dept_id 参数格式非法"}, status_code=400)
+    dept_id = int(raw_dept) if raw_dept.isdigit() else None
+
     stage = (request.query_params.get("stage") or "").strip()
-    raw_ids = (request.query_params.get("ids") or "").strip()
-    task_ids = [int(x) for x in raw_ids.split(",") if x.strip().isdigit()] if raw_ids else None
-    include_scoring = (request.query_params.get("include_scoring") or "").strip().lower() in ("1", "true", "yes")
+    archive_status = (request.query_params.get("archive_status") or "").strip().lower()
+    raw_ids = request.query_params.get("ids")
+    task_ids: list[int] | None = None
+    if raw_ids is not None:
+        raw_ids_str = str(raw_ids).strip()
+        if raw_ids_str == "none":
+            task_ids = []
+        elif raw_ids_str:
+            task_ids = [int(x) for x in raw_ids_str.split(",") if x.strip().isdigit()]
+
+    req_scope = (request.query_params.get("scope") or "").strip().lower()
+    view_mode = (request.query_params.get("view_mode") or "").strip().lower()
+    force_dept_only = False
+    if req_scope == "dept":
+        from app.auth_org import _my_admin_depts, _my_head_depts, _my_supervisor_depts
+
+        force_dept_only = bool(
+            _my_head_depts(username) | _my_admin_depts(username) | _my_supervisor_depts(username)
+        )
+    want_company_ro = bool(
+        not force_dept_only
+        and (req_scope == "company" or view_mode == "company")
+        and _has_company_readonly_view(username)
+    )
+    is_full_scope = bool(not force_dept_only and (username in _inspectors() or want_company_ro))
+    visible_task_ids: set[int] | None = None
+    if not is_full_scope:
+        from app.cockpit import _collect_cockpit_slice
+
+        slice_data = _collect_cockpit_slice(
+            username,
+            force_company_readonly=False,
+            force_dept_scope=force_dept_only,
+        )
+        visible_task_ids = {int(t["id"]) for t in (slice_data.get("tasks") or [])}
 
     real_names = _real_names_map()
     with engine.begin() as conn:
-        tasks, lines_by_task, dept_names, cat_names = _load_live_tasks_for_revision(
+        tasks, lines_by_task, dept_names, cat_map = _load_live_tasks_for_revision(
             conn,
             category_id=cat_id,
             stage=stage,
+            archive_status=archive_status,
             task_ids=task_ids,
         )
 
-    rows = [
-        _task_to_14_row(
-            tk,
-            lines_by_task.get(int(tk["id"]), []),
-            idx,
-            dept_names,
-            real_names,
-            include_scoring=include_scoring,
-        )
-        for idx, tk in enumerate(tasks, start=1)
-    ]
-    cat_label = cat_names.get(cat_id, "全量台账") if cat_id else "全量台账"
-    suffix = "终评打分表" if include_scoring else "标准修订台账"
-    xlsx_bytes = _export_standard_14_workbook(
-        rows,
-        include_scoring=include_scoring,
-        sheet_title=f"{cat_label}",
+    if visible_task_ids is not None:
+        tasks = [tk for tk in tasks if int(tk["id"]) in visible_task_ids]
+    if dept_id is not None:
+        tasks = [
+            tk
+            for tk in tasks
+            if any(int(ln["dept_id"]) == dept_id for ln in lines_by_task.get(int(tk["id"]), []))
+        ]
+
+    cat_label = (cat_map.get(cat_id) or {}).get("name", "全量台账") if cat_id else "全量台账"
+    xlsx_bytes = build_unified_ledger_workbook(
+        tasks,
+        lines_by_task,
+        dept_names,
+        cat_map,
+        real_names,
+        single_cat_name=cat_label,
     )
-    fname = f"重点工作督办-{cat_label}-{suffix}-{today_cn().isoformat()}.xlsx"
+    fname = f"重点工作督办-{cat_label}-{today_cn().isoformat()}.xlsx"
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -608,6 +845,11 @@ def sup_ledger_export_revision(request: Request):
             "Cache-Control": "no-store",
         },
     )
+
+
+def sup_ledger_export_revision(request: Request):
+    """导出唯一最全字段标准台账（供线下修订、年度终评打分或汇报微调，修改后可直接 Diff 回导）。"""
+    return export_unified_ledger_response(request, inspector_only=True)
 
 
 def _parse_14col_rows(
@@ -685,7 +927,8 @@ def _parse_14col_rows(
             if bad_coop:
                 warnings.append(f"第 {row_idx} 行（{title[:18]}）：未识别配合部门 {'、'.join(bad_coop)}")
 
-            assign_date = normalize_flex_date(_v(idx_assign), default_today=True)
+            # 仅解析上传表格原始填写值，不擅自对空单元格补当天日期（避免既有空下达时间任务产生假 Diff）；新增行在 preview/apply 补导入当日
+            assign_date = normalize_flex_date(_v(idx_assign), default_today=False)
             deadline = normalize_flex_date(_v(idx_dl), default_today=False)
 
             final_score = _v(idx_score) if idx_score >= 0 else ""
@@ -743,6 +986,9 @@ async def sup_ledger_import_revision_preview(request: Request):
 
     raw_cat = str(form.get("category_id") or "").strip()
     scope_cat_id = int(raw_cat) if raw_cat.isdigit() else None
+    raw_arch = str(form.get("archive_status") or "").strip().lower()
+    scope_archive_status = raw_arch if raw_arch in ("unarchived", "archived") else ""
+    partial_mode = str(form.get("partial_mode") or "").strip().lower() in ("1", "true", "yes")
     raw_bytes, size_err = await read_upload_bounded(up_file, label="修订台账 Excel")
     if size_err is not None:
         return size_err
@@ -767,6 +1013,7 @@ async def sup_ledger_import_revision_preview(request: Request):
         live_tasks, lines_by_task, dept_names, _ = _load_live_tasks_for_revision(
             conn,
             category_id=scope_cat_id,
+            archive_status=scope_archive_status,
         )
         # 若未指定类别但上传的所有匹配行属于同一类别，自动把对比范围收窄到该类别防止误删他类！
         all_tasks_by_code = {
@@ -788,6 +1035,7 @@ async def sup_ledger_import_revision_preview(request: Request):
             live_tasks, lines_by_task, dept_names, _ = _load_live_tasks_for_revision(
                 conn,
                 category_id=inferred_scope_cat,
+                archive_status=scope_archive_status,
             )
 
     live_by_code = {str(t["code"]): t for t in live_tasks}
@@ -804,7 +1052,8 @@ async def sup_ledger_import_revision_preview(request: Request):
         code = pr["code"]
         existing = live_by_code.get(code) or all_tasks_by_code.get(code) if code else None
         if not existing:
-            added.append(pr)
+            added_item = {**pr, "assign_date": pr["assign_date"] or today_cn().isoformat()}
+            added.append(added_item)
             continue
         seen_codes.add(code)
         t_lines = lines_by_task.get(int(existing["id"]))
@@ -837,7 +1086,13 @@ async def sup_ledger_import_revision_preview(request: Request):
                     old_leads.append(u)
         old_resp_ids = [int(l["dept_id"]) for l in resp_old]
         old_coop_ids = [int(l["dept_id"]) for l in coop_old]
-        old_execs = [str(l.get("executor") or "").strip() for l in resp_old if str(l.get("executor") or "").strip()]
+        old_execs = list(
+            dict.fromkeys(
+                str(l.get("executor") or "").strip()
+                for l in resp_old
+                if str(l.get("executor") or "").strip()
+            )
+        )
 
         diffs: list[dict] = []
 
@@ -854,7 +1109,7 @@ async def sup_ledger_import_revision_preview(request: Request):
         if pr["issue_leaders"]:
             _cmp("issue_leaders", "任务下达领导", _u_str(old_issues), _u_str(pr["issue_leaders"]))
         if pr["lead_leaders"]:
-            _cmp("lead_leaders", "分管/牵头领导", _u_str(old_leads), _u_str(pr["lead_leaders"]))
+            _cmp("lead_leaders", "分管/牵头领导", _u_str(old_leads), _u_str(list(dict.fromkeys(pr["lead_leaders"]))))
         if pr["resp_dept_ids"]:
             _cmp(
                 "resp_depts",
@@ -870,11 +1125,13 @@ async def sup_ledger_import_revision_preview(request: Request):
                 "、".join(pr["coop_dept_names"]),
             )
         if pr["executors"]:
-            _cmp("executor", "执行人", _u_str(old_execs), _u_str(pr["executors"]))
-        _cmp("assign_date", "下达时间", existing.get("assign_date") or "", pr["assign_date"])
+            _cmp("executor", "执行人", _u_str(old_execs), _u_str(list(dict.fromkeys(pr["executors"]))))
+        old_assign = str(existing.get("assign_date") or "").strip()
+        eff_new_assign = pr["assign_date"] if pr["assign_date"] else old_assign
+        _cmp("assign_date", "任务下达时间", old_assign, eff_new_assign)
         _cmp("deadline", "完成时限", existing.get("deadline") or "", pr["deadline"])
         if pr["has_scoring_cols"]:
-            _cmp("final_score", "最终评分/等第", existing.get("final_score") or existing.get("score") or "", pr["final_score"])
+            _cmp("final_score", "最终评分", existing.get("final_score") or existing.get("score") or "", pr["final_score"])
             _cmp("final_score_note", "考核评语", existing.get("final_score_note") or "", pr["final_score_note"])
             old_arch = "是" if existing.get("stage") == "archived" else "否"
             new_arch = "是" if pr["archive_flag"] else "否"
@@ -896,28 +1153,31 @@ async def sup_ledger_import_revision_preview(request: Request):
             unchanged_count += 1
 
     deleted: list[dict] = []
-    for idx, tk in enumerate(live_tasks, start=1):
-        code = str(tk["code"])
-        if code not in seen_codes:
-            t_lines = lines_by_task.get(int(tk["id"]), [])
-            r_names = [dept_names.get(int(l["dept_id"]), "") for l in t_lines if l["kind"] == "resp"]
-            deleted.append(
-                {
-                    "task_id": int(tk["id"]),
-                    "code": code,
-                    "seq": str(idx),
-                    "title": tk.get("title") or "",
-                    "l1_name": tk.get("l1_name") or "",
-                    "l2_name": tk.get("l2_name") or "",
-                    "resp_dept_names": [x for x in r_names if x],
-                    "stage": tk.get("stage") or "",
-                }
-            )
+    if not partial_mode:
+        for idx, tk in enumerate(live_tasks, start=1):
+            code = str(tk["code"])
+            if code not in seen_codes:
+                t_lines = lines_by_task.get(int(tk["id"]), [])
+                r_names = [dept_names.get(int(l["dept_id"]), "") for l in t_lines if l["kind"] == "resp"]
+                deleted.append(
+                    {
+                        "task_id": int(tk["id"]),
+                        "code": code,
+                        "seq": str(idx),
+                        "title": tk.get("title") or "",
+                        "l1_name": tk.get("l1_name") or "",
+                        "l2_name": tk.get("l2_name") or "",
+                        "resp_dept_names": [x for x in r_names if x],
+                        "stage": tk.get("stage") or "",
+                    }
+                )
 
     return {
         "ok": True,
         "filename": fname,
         "scope_category_id": inferred_scope_cat,
+        "scope_archive_status": scope_archive_status or "all",
+        "partial_mode": partial_mode,
         "total_uploaded": len(parsed_rows),
         "summary": {
             "added": len(added),
@@ -1320,6 +1580,8 @@ def sup_ledger_revisions_list(request: Request):
                 "modified_count": int(sm.get("modified") or 0),
                 "deleted_count": int(sm.get("deleted") or 0),
                 "archived_count": int(sm.get("archived") or 0),
+                "dispatched_tasks": int(sm.get("dispatched_tasks") or 0),
+                "dispatched_branches": int(sm.get("dispatched_branches") or 0),
                 "summary": sm,
                 "created_by": r["created_by"],
                 "created_by_name": real_names.get(r["created_by"], r["created_by"]),
@@ -1353,6 +1615,75 @@ async def sup_ledger_revision_rollback(revision_id: int, request: Request):
             return JSONResponse({"error": "该次修订已回滚，请勿重复操作"}, status_code=409)
 
         snap = _jload_dict(rev["snapshot_json"])
+        rev_type = str(rev.get("revision_type") or "excel_sync")
+
+        # 批量发起填报撤回：仅作废仍未提交的 open 填报单，已提前提交的保留并如实回报
+        if rev_type == "batch_dispatch":
+            voided_reports = 0
+            skipped_submitted = 0
+            for rid in snap.get("report_ids") or []:
+                rp = conn.execute(
+                    text("SELECT id, status, submitted_at FROM sup_reports WHERE id = :id"),
+                    {"id": int(rid)},
+                ).mappings().first()
+                if not rp:
+                    continue
+                if rp["status"] == "open" and rp["submitted_at"] is None:
+                    conn.execute(
+                        text(
+                            "UPDATE sup_reports SET status = 'voided', report_status = '已作废'"
+                            " WHERE id = :id AND status = 'open' AND submitted_at IS NULL"
+                        ),
+                        {"id": int(rid)},
+                    )
+                    voided_reports += 1
+                elif rp["status"] != "voided":
+                    skipped_submitted += 1
+            conn.execute(
+                text(
+                    "UPDATE sup_ledger_revisions SET rolled_back_at = :at, rolled_back_by = :u"
+                    " WHERE id = :id"
+                ),
+                {"at": now_iso, "u": actor, "id": revision_id},
+            )
+            return {
+                "ok": True,
+                "revision_id": revision_id,
+                "revision_type": rev_type,
+                "voided_reports": voided_reports,
+                "skipped_submitted": skipped_submitted,
+            }
+
+        # 批量软删除撤回：恢复被软删任务并重算聚合状态
+        if rev_type == "batch_delete":
+            restored_deleted = 0
+            for tid in snap.get("deleted_task_ids") or []:
+                u = conn.execute(
+                    text(
+                        "UPDATE sup_tasks SET soft_deleted = FALSE, deleted_at = NULL, deleted_by = NULL"
+                        " WHERE id = :id AND COALESCE(soft_deleted, FALSE) = TRUE"
+                    ),
+                    {"id": int(tid)},
+                )
+                if u.rowcount:
+                    restored_deleted += 1
+                    recompute_task_aggregates(conn, int(tid), preserve_task_deadline=True)
+            conn.execute(
+                text(
+                    "UPDATE sup_ledger_revisions SET rolled_back_at = :at, rolled_back_by = :u"
+                    " WHERE id = :id"
+                ),
+                {"at": now_iso, "u": actor, "id": revision_id},
+            )
+            return {
+                "ok": True,
+                "revision_id": revision_id,
+                "revision_type": rev_type,
+                "restored_tasks": restored_deleted,
+                "restored_deleted": restored_deleted,
+                "reverted_added": 0,
+            }
+
         restored_tasks = 0
         restored_deleted = 0
         reverted_added = 0
@@ -1489,8 +1820,11 @@ async def sup_tasks_batch_dispatch_report(request: Request):
 
     today_d = today_cn()
     dispatched_tasks: set[int] = set()
+    dispatched_codes: list[str] = []
+    created_report_ids: list[int] = []
     dispatched_branches = 0
     skipped_branches = 0
+    revision_id: int | None = None
 
     with engine.begin() as conn:
         ensure_v25_schema(conn)
@@ -1526,7 +1860,7 @@ async def sup_tasks_batch_dispatch_report(request: Request):
                     continue
                 fq = ln["freq"] if ln.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
                 p_start, p_end = current_natural_period(fq, today_d)
-                _insert_open_report_row(
+                new_rid = _insert_open_report_row(
                     conn,
                     rep_cols=rep_cols,
                     task_id=tid,
@@ -1536,11 +1870,45 @@ async def sup_tasks_batch_dispatch_report(request: Request):
                     p_end=p_end,
                     now_iso=now_iso,
                 )
-                dispatched_tasks.add(tid)
+                created_report_ids.append(int(new_rid))
+                if tid not in dispatched_tasks:
+                    dispatched_tasks.add(tid)
+                    dispatched_codes.append(str(tk["code"]))
                 dispatched_branches += 1
+
+        if created_report_ids:
+            summary_obj = {
+                "dispatched_tasks": len(dispatched_tasks),
+                "dispatched_branches": dispatched_branches,
+                "skipped_branches": skipped_branches,
+                "task_codes": dispatched_codes,
+            }
+            snapshot_obj = {
+                "report_ids": created_report_ids,
+                "task_ids": sorted(dispatched_tasks),
+                "task_codes": dispatched_codes,
+            }
+            revision_id = int(
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_ledger_revisions"
+                        " (revision_type, filename, summary_json, snapshot_json, created_by, created_at)"
+                        " VALUES (:rt, :fn, :sum, :snap, :cb, :at) RETURNING id"
+                    ),
+                    {
+                        "rt": "batch_dispatch",
+                        "fn": f"批量发起填报（{len(dispatched_tasks)} 项任务 · {dispatched_branches} 条支线）",
+                        "sum": json.dumps(summary_obj, ensure_ascii=False),
+                        "snap": json.dumps(snapshot_obj, ensure_ascii=False),
+                        "cb": actor,
+                        "at": now_iso,
+                    },
+                ).scalar()
+            )
 
     return {
         "ok": True,
+        "revision_id": revision_id,
         "dispatched_by": actor,
         "dispatched_tasks": len(dispatched_tasks),
         "dispatched_branches": dispatched_branches,

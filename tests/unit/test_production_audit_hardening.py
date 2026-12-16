@@ -5,7 +5,7 @@
 3. Excel `max_row=1_048_576` 空格式行炸弹防护与 `wb.close()` 释放；
 4. `_SafeGZipMiddleware` 跳过已压缩二进制与 SSE、仅压缩可压缩文本/JSON；
 5. `doc_extract` `/vision/ocr` 单份 `content_base64` 发送不翻倍、422 回退单份 `image_base64`；
-6. `xexport.export_briefing_ledger_xlsx` 直传 `update_window_phrase` 零二次反序列化；
+6. 统一最全字段导出（`ledger_sync.build_unified_ledger_workbook`）替代已清退的通报绿底导出；
 7. `help_kb.sup_help_qa` 系统提示词动态使用 `HELP_ASSET_URL_PREFIX`（受管应用模式不误剥截图）；
 8. `ai_assist.sup_mreport_ai_draft` 与 `mreports.sup_mreport_import_docx` 并发乐观锁 `AND version = :old_ver` 返回 409；
 9. `mreports.sup_mreport_templates` 仅查元数据不拉 `docx_data`、`auth_org` per-engine `sa.inspect` 缓存、
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import datetime
 import gzip
 import inspect
 import io
@@ -60,7 +59,6 @@ from app import (  # noqa: E402
     mreports,
     reports,
     tasks_flow,
-    xexport,
     xlsx_norm,
 )
 
@@ -491,18 +489,22 @@ def test_ocr_single_base64_field_and_briefing_direct_window_phrase(monkeypatch):
     assert seen_ocr_payloads[1] == {"filename": "page_1.png", "image_base64": "QUJD"}
     assert "content_base64" not in seen_ocr_payloads[1]
 
-    # xexport 直传 update_window_phrase
-    xlsx_bytes = xexport.export_briefing_ledger_xlsx(
-        [{"seq": 1, "title": "测试任务", "status": "推进中", "updated_this_week": True}],
-        reference_date=datetime.date(2026, 12, 9),
-        update_window_phrase="近7天更新进度",
+    # 统一最全字段导出（已清退独立 briefing 导出）
+    from app import ledger_sync
+
+    xlsx_bytes = ledger_sync.build_unified_ledger_workbook(
+        [{"id": 1, "category_id": 1, "code": "G0TEST000001", "title": "测试任务", "status": "推进中", "stage": "active"}],
+        {1: []},
+        {},
+        {1: {"id": 1, "name": "周月会部署任务", "code": "ZYH", "sort_no": 1}},
+        {},
     )
     wb = load_workbook(io.BytesIO(xlsx_bytes), read_only=True)
     try:
-        a2 = str(wb.active["A2"].value or "")
+        hdrs = [c.value for c in next(wb.active.iter_rows(min_row=1, max_row=1))]
     finally:
         wb.close()
-    assert "近7天更新进度1项" in a2
+    assert hdrs == list(ledger_sync.UNIFIED_EXPORT_HEADERS)
 
 
 # ---------------------------------------------------------------------------
@@ -728,7 +730,7 @@ def test_auth_schema_cache_sqlite_wal_sync_proxy_qc_pool_and_frontend_guards(tmp
 
     # 3) Sync proxy stays sync def (not coroutine function) for FastAPI threadpool dispatch
     assert not inspect.iscoroutinefunction(main._admin_get_mreport_policy_proxy)
-    assert not inspect.iscoroutinefunction(main._sup_export_briefing_proxy)
+    assert not hasattr(main, "_sup_export_briefing_proxy")
 
     # 4) Bounded QC ThreadPoolExecutor
     ex = reports._get_qc_executor()

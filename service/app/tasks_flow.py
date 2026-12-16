@@ -3367,7 +3367,7 @@ def create_or_update_task_record(
     assign_date = normalize_flex_date(raw_ad, default_today=bool(payload.get("_from_sheet") and not existing))
     deadline = normalize_flex_date(raw_dl, default_today=False)
     if raw_ad and not assign_date:
-        return None, "交办时间日期格式须为 YYYY-MM-DD"
+        return None, "任务下达时间日期格式须为 YYYY-MM-DD"
     if raw_dl and not deadline:
         return None, "完成时限日期格式须为 YYYY-MM-DD 或 YYYY年M月"
     item_seq_val = str(payload.get("item_seq") or "").strip()
@@ -6227,8 +6227,8 @@ async def sup_delete_task(task_id: int, request: Request):
 
 
 async def sup_batch_delete_tasks(request: Request):
-    """督办专责批量删除已入库或历史归档任务。"""
-    _, err = _require_inspector(request)
+    """督办专责批量软删除已入库或历史归档任务，留存 sup_ledger_revisions 快照支持一键撤回。"""
+    actor, err = _require_inspector(request)
     if err:
         return err
     try:
@@ -6249,13 +6249,59 @@ async def sup_batch_delete_tasks(request: Request):
     if not clean_ids:
         return JSONResponse({"error": "请至少选择一条要删除的任务"}, status_code=400)
 
-    deleted_count = 0
+    deleted_ids: list[int] = []
+    deleted_codes: list[str] = []
+    revision_id: int | None = None
+    now_iso = _now_iso()
     with engine.begin() as conn:
-        tbls = set(sa.inspect(conn).get_table_names())
+        ensure_v25_schema(conn)
         for tid in clean_ids:
-            if _delete_task_cascade(conn, tid, tbls):
-                deleted_count += 1
-    return {"ok": True, "deleted_count": deleted_count}
+            row = conn.execute(
+                text(
+                    "SELECT id, code FROM sup_tasks"
+                    " WHERE id = :i AND COALESCE(soft_deleted, FALSE) = FALSE"
+                ),
+                {"i": tid},
+            ).mappings().first()
+            if not row:
+                continue
+            upd = conn.execute(
+                text(
+                    "UPDATE sup_tasks SET soft_deleted = TRUE, deleted_at = :at, deleted_by = :u"
+                    " WHERE id = :i AND COALESCE(soft_deleted, FALSE) = FALSE"
+                ),
+                {"at": now_iso, "u": actor, "i": tid},
+            )
+            if upd.rowcount:
+                deleted_ids.append(int(row["id"]))
+                deleted_codes.append(str(row["code"]))
+        if deleted_ids:
+            summary_obj = {
+                "deleted": len(deleted_ids),
+                "deleted_codes": deleted_codes,
+            }
+            snapshot_obj = {
+                "deleted_task_ids": deleted_ids,
+                "deleted_codes": deleted_codes,
+            }
+            revision_id = int(
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_ledger_revisions"
+                        " (revision_type, filename, summary_json, snapshot_json, created_by, created_at)"
+                        " VALUES (:rt, :fn, :sum, :snap, :cb, :at) RETURNING id"
+                    ),
+                    {
+                        "rt": "batch_delete",
+                        "fn": f"批量删除任务（{len(deleted_ids)} 项）",
+                        "sum": json.dumps(summary_obj, ensure_ascii=False),
+                        "snap": json.dumps(snapshot_obj, ensure_ascii=False),
+                        "cb": actor,
+                        "at": now_iso,
+                    },
+                ).scalar()
+            )
+    return {"ok": True, "deleted_count": len(deleted_ids), "revision_id": revision_id}
 
 
 # ==================== 2.2 执行人发起任务变更（标准 / 时限 / 频率 + 可选附件） ====================
@@ -7775,26 +7821,13 @@ def _has_pending_mreport_input(username: str) -> bool:
         return bool(hit)
 
 
-def _format_todo_period_label(period_type: str, period_key: str) -> str:
-    pk = str(period_key or "").strip()
-    if period_type == "weekly":
-        mw = re.fullmatch(r"(\d{4})-W(\d{1,2})", pk, flags=re.IGNORECASE)
-        if mw:
-            return f"{int(mw.group(1))}年第{int(mw.group(2))}周"
-    mm = re.fullmatch(r"(\d{4})-(\d{1,2})", pk)
-    if mm:
-        return f"{int(mm.group(1))}年{int(mm.group(2))}月"
-    return pk
-
-
 def _my_todos(name: str) -> list[dict]:
-    """统一汇聚当前用户的全部待办事项：
-    1. 1.2 第 1 步派单指派（branch_assign，[主办]/[配合]）；
-    2. 1.2 第 2 步方案落实（branch_plan，[主办]/[配合]）；
-    3. 2.1 定时周期填报（report_fill，[主办]/[配合]）；
+    """统一汇聚当前用户的全部任务待办事项（月报不进待办，由顶栏「月报」直达）：
+    1. 1.2 第 1 步派单指派（branch_assign，仅主办）；
+    2. 1.2 第 2 步完成标准确认（branch_plan，仅主办）及错派退回重派（branch_returned）；
+    3. 2.1 定时周期填报与专责定向发起填报（report_fill，仅主办）；
     4. 各环节待我审批（accept_approve / report_approve / completion_approve / change_approve / assess_approve）；
-    5. 领导最新要求双推知晓（directive）；
-    6. 周月报催办（mr_urge）、主任审签（mreport_signoff）与经办人素材征集（mreport_input）。
+    5. 领导最新要求双推知晓（directive）与退回知晓（return_notice）。
     """
     dept_roles_me = _my_dept_roles(name)
     explicit_exec_me, has_exec_branch_me = _has_explicit_executor_role(name)
@@ -8302,87 +8335,12 @@ def _my_todos(name: str) -> list[dict]:
                     }
                 )
 
-        # 5. v2.5.5：督办专责发起当月月报后，按 4 角色无冲突叠加规则推送无审批「月报填写通知」：
-        # 部门负责人/管理员与具备执行人身份的部门成员正常收到；排除纯公司领导、纯平台管理员与非部门管理层的督办专责（避免专责自发自收）。
-        mgmt_mr_depts = set(dept_roles_me) | set(_my_supervisor_depts(name))
-        explicit_exec_me, has_exec_tasks_me = _has_explicit_executor_role(name)
-        is_exec_me = bool(
-            explicit_exec_me
-            or has_exec_tasks_me
-            or (bool(member_depts) and not is_insp_me and not _has_leader_role(name) and not mgmt_mr_depts and not _is_admin(name))
-        )
-        my_mr_depts = sorted(
-            mgmt_mr_depts | (set(member_depts) if (is_exec_me and not is_insp_me) else set())
-        )
-        insp_db = sa.inspect(conn)
-        if (
-            my_mr_depts
-            and insp_db.has_table("sup_mreport_issues")
-            and insp_db.has_table("sup_mreports")
-        ):
-            iss_cols = {c["name"] for c in insp_db.get_columns("sup_mreport_issues")}
-            mr_cols = {c["name"] for c in insp_db.get_columns("sup_mreports")}
-            if "initiated_at" in iss_cols:
-                closed_clause = " AND COALESCE(i.closed, FALSE) = FALSE" if "closed" in iss_cols else ""
-                pt_clause = (
-                    " AND (i.period_type = 'monthly' OR i.period_type IS NULL)"
-                    if "period_type" in iss_cols
-                    else ""
-                )
-                tpl_sel = ", i.template_filename" if "template_filename" in iss_cols else ", NULL AS template_filename"
-                sync_sel = ", m.last_synced_at" if "last_synced_at" in mr_cols else ", NULL AS last_synced_at"
-                mr_rows = conn.execute(
-                    text(
-                        f"SELECT m.id AS mreport_id, m.dept_id, m.status AS mr_status{sync_sel},"
-                        f" i.month, i.initiated_at{tpl_sel}"
-                        " FROM sup_mreports m"
-                        " JOIN sup_mreport_issues i ON i.id = m.issue_id"
-                        f" WHERE i.initiated_at IS NOT NULL{closed_clause}{pt_clause}"
-                        " AND m.dept_id IN :dids"
-                        " AND COALESCE(m.status, 'draft') = 'draft'"
-                        " ORDER BY i.month DESC, m.id ASC"
-                    ).bindparams(bindparam("dids", expanding=True)),
-                    {"dids": my_mr_depts},
-                ).mappings().all()
-                for mr_r in mr_rows:
-                    init_at = str(mr_r.get("initiated_at") or "").strip()
-                    sync_at = str(mr_r.get("last_synced_at") or "").strip()
-                    if init_at and sync_at and sync_at >= init_at:
-                        continue
-                    month_k = str(mr_r.get("month") or "").strip()
-                    p_label = _format_todo_period_label("monthly", month_k)
-                    dnm = dept_names.get(int(mr_r["dept_id"]), "")
-                    todos.append(
-                        {
-                            "kind": "mreport_fill",
-                            "mreport_id": int(mr_r["mreport_id"]),
-                            "task_id": None,
-                            "code": f"MR-{month_k}-{mr_r['dept_id']}",
-                            "display_code": f"{p_label}月报",
-                            "title": f"{p_label}部门月报已发起，请协同填报",
-                            "month": month_k,
-                            "period_label": p_label,
-                            "category_id": 0,
-                            "category_code": "MREPORT",
-                            "category_name": "部门月报通知",
-                            "dept_id": int(mr_r["dept_id"]),
-                            "dept_name": dnm,
-                            "initiated_at": init_at,
-                            "template_filename": str(mr_r.get("template_filename") or ""),
-                            "branch_kind": None,
-                            "branch_label": "部门月报",
-                            "batch_handleable": False,
-                        }
-                    )
-
-        # 统一补齐类别元数据与可批量处理标记（供三层树抽屉使用；月报填写通知为纯通知不参与批量审批）
+        # 5. v2.5.8：月报发起填写彻底不进入待办（由顶栏「月报」直达协同填报）
+        # 统一补齐类别元数据与可批量处理标记（供三层树抽屉使用）
         batch_ok_kinds = frozenset(
             {"accept_approve", "report_approve", "change_approve", "assess_approve", "directive", "return_notice"}
         )
         for td in todos:
-            if td.get("kind") == "mreport_fill":
-                td["batch_handleable"] = False
-                continue
             c_info = cat_info_map.get(int(td.get("category_id") or 0)) or {}
             td.setdefault("category_code", c_info.get("code") or "")
             td.setdefault("category_name", c_info.get("name") or "未分类")
@@ -8646,7 +8604,7 @@ def _extract_structured_sheet_candidates(
                     if ldr and ldr not in lead_leaders:
                         lead_leaders.append(ldr)
 
-            ad_norm = normalize_flex_date(_val(idx_assign), default_today=True)
+            ad_norm = normalize_flex_date(_val(idx_assign), default_today=not bool(code_val))
             dl_norm = normalize_flex_date(_val(idx_dl), default_today=False)
             raw_fq_cell = _val(idx_freq) if idx_freq >= 0 else ""
             freq_map = {"按周": "weekly", "周": "weekly", "weekly": "weekly", "按月": "monthly", "月": "monthly", "monthly": "monthly", "按季": "quarterly", "季": "quarterly", "按季度": "quarterly", "quarterly": "quarterly"}

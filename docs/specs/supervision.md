@@ -1,4 +1,4 @@
-# dsh-supervision 场景规格总览（2.5.7 现行基线）
+# dsh-supervision 场景规格总览（2.5.9 现行基线）
 
 > **权威活规格已迁入 OpenSpec 标准目录 [`openspec/specs/`](../../openspec/specs/)**（由 `@fission-ai/openspec` 与 `tools/repo-check.py` `R8` 在 GitHub CI 中自动强校验）。本文件作为「重点工作督办」能力域总览索引、总准则摘要与历史修订台账，不再与子域规格重复抄写正文。
 >
@@ -6,7 +6,7 @@
 
 ## 核心定位与三条总准则
 
-1. **纯业务应用双模解耦与底座只读对接**：通过全栈一体包（`tools/toolbox/dsh-web-supervision-2.5.7.tgz`）或 `compose.yml` 叠加挂载至平台底座，仅经 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `${DSH_OPEN_API_URL}` + `Bearer ${DSH_SERVICE_TOKEN}`（单一配置模型档位）消费底座能力，零跨仓侵入、零直连底座 SQL、写操作强制浏览器通道与同源校验且禁止跨网关误重放。
+1. **纯业务应用双模解耦与底座只读对接**：通过全栈一体包（`tools/toolbox/dsh-web-supervision-2.5.9.tgz`）或 `compose.yml` 叠加挂载至平台底座，仅经 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `${DSH_OPEN_API_URL}` + `Bearer ${DSH_SERVICE_TOKEN}`（单一配置模型档位）消费底座能力，零跨仓侵入、零直连底座 SQL、写操作强制浏览器通道与同源校验且禁止跨网关误重放。
 2. **4 大标准业务角色无冲突叠加、平台管理员边界与纯主办极简闭环**：督办管理员统一并入 `督办专责（inspector）`、部门管理员能力并入 `部门负责人（dept_head）`，收敛为 `督办专责 / 领导 / 部门负责人 / 执行人` 4 大可叠加角色；底座 `platform_admin` 仅保留 `系统管理` 兜底入口不附带全公司业务视野；普通领导默认严格 `本人下达 ∪ 本人牵头`（按人按需可授只读 `company_readonly_view`）；配合部门全量纯只读零流转零关联写权限；工作日历按 `view=cockpit|dept|todo|company` 严格隔离。
 3. **Fail-Loud 零兜底、青衡 2.0 统一质感与底座协同融合**：AI 识文、OCR 与智能问数去噪传全文、失败直报绝不假兜底；直接联编底座 `@dsh-web/ui` 与全仓共享 `Pagination.jsx`；纯月报对接底座 ADR 0010 Univer 多人实时协同（缺服务平滑降级）与自动无审批填写通知，并静默回写台账。
 
@@ -18,9 +18,9 @@
 | --- | --- | --- |
 | 身份、角色与组织安全 | [openspec/specs/auth-roles-org/spec.md](../../openspec/specs/auth-roles-org/spec.md) | 单入口已授权名录与零组织树依赖、`sup_members` 与 4 列 Excel、严格管运分离、`本人下达 ∪ 本人牵头` 视野与 `company_readonly_view`、零硬编码简称派生、写通道与附件下载安全防线 |
 | 任务生命周期与纯主办流转 | [openspec/specs/task-lifecycle-flow/spec.md](../../openspec/specs/task-lifecycle-flow/spec.md) | `code` + `DB-YYYY-NNN` 双轨编号、四阶段状态机与专责独占三级词库、纯主办与只读配合（`_can_manage_links`）、自适应一/两级并行会签、常规完成直归档、无进展防躺平熔断、无损草稿、有向关联、仅领导下达要求与专责独有发起考核 |
-| 识文导入、台账修订与统一导出 | [openspec/specs/ledger-sync-import/spec.md](../../openspec/specs/ledger-sync-import/spec.md) | Fail-Loud AI/OCR 识文与个人资料库选件、弹性年月折算与 1 对 1 配对、可续编可作废草稿箱、年度目标直达常态推进与柔性发起填报、14/17 列 Diff 修订与 `sup_ledger_revisions` 一键回滚、专责与部门共享多选 `导出台账 ▾` |
-| 驾驶舱、日历、助手与分页 | [openspec/specs/cockpit-calendar-qa/spec.md](../../openspec/specs/cockpit-calendar-qa/spec.md) | 可组合多角色导航与专责待办收口驾驶舱、4 KPI + 五面板（含全量对齐类别环图）、四大抽屉统一三层树形一键批处理、隐式子标准与 `view=` 隔离工作日历、自包含「督办助手」与全仓共享 `Pagination` |
-| 纯月报与 Univer 实时协同 | [openspec/specs/mreport-collab/spec.md](../../openspec/specs/mreport-collab/spec.md) | 纯月报范围与复合角色可见边界、母版发起自动推无审批 `mreport_fill` 通知、底座 ADR 0010 Univer 协同与平滑降级、纯主办进度计数、静默台账回写、封期只读锁定与合并/打包导出 |
+| 识文导入、台账修订与统一导出 | [openspec/specs/ledger-sync-import/spec.md](../../openspec/specs/ledger-sync-import/spec.md) | 默认仅启用周月会与年度目标两类；Fail-Loud AI/OCR 识文与个人资料库选件、弹性年月折算与多领导单部门并行绑定、可续编可作废草稿箱、年度目标直达常态推进、唯一 19 列最全字段导出（年度目标纵向合并单元格无损回导）与全景台账单一「批量处理」（修订/发起填报/软删全量快照一键撤回） |
+| 驾驶舱、日历、助手与分页 | [openspec/specs/cockpit-calendar-qa/spec.md](../../openspec/specs/cockpit-calendar-qa/spec.md) | 统一四角色导航与 4 格总览卡（顶部「本周（默认）\| 全量」切换 + 默认「未归档」筛选）、五面板驾驶舱、四大抽屉统一三层树形一键批处理、隐式子标准与 `view=` 隔离工作日历、自包含「督办助手」与全仓共享 `Pagination` |
+| 纯月报与 Univer 实时协同 | [openspec/specs/mreport-collab/spec.md](../../openspec/specs/mreport-collab/spec.md) | 纯月报范围与复合角色可见边界（发起绝不进入任何角色 `/todos` 待办，由顶栏「月报」直达）、底座 ADR 0010 Univer 协同与平滑降级、纯主办进度计数、静默台账回写、封期只读锁定与打包导出 |
 | 业务应用装载与青衡合规 | [openspec/specs/platform-packaging/spec.md](../../openspec/specs/platform-packaging/spec.md) | 模式 A 全栈一体包 7 项离线体检与唯一 `.tgz` 守卫、模式 B `compose.yml` 叠加、开放网关单模型档位寻址、前端双前缀探活与禁写重放、`@dsh-web/ui` 同源同步与 `ui-lint` 离线纯度 |
 
 > **如何发起变更**：所有新需求与行为变更统一走 OpenSpec 标准流程（`grilling` 对齐 → `/openspec-propose` → `/openspec-apply-change` → 真浏览器多角色验证 → `/openspec-archive-change`），归档后自动合入上述子域活规格并留存于 `openspec/changes/archive/`（详见 [spec.md](../agents/spec.md) 与 [openspec/config.yaml](../../openspec/config.yaml)）。
@@ -68,3 +68,4 @@
 | 2026-12-14（v2.5.4 严格管运分离与全仓统一分页） | **严格管运分离（管理员与专责解耦）与全仓长列表共享分页升级**：① 后端 `_is_inspector`、前端 `useRoles.js` 及全量任务/导入/台账修订/月报全局路由彻底取消管理员角色隐式附带 `inspector` 业务特权——`platform_admin` / `sup_admin` 仅负责 `系统管理`，兼任管理员的领导严格留在 `指挥驾驶舱`（本人下达 ∪ 本人牵头，无全景台账/建单导入/月报）；② 新增共享分页组件 `src/shared/Pagination.jsx` 并全量覆盖 `组织与权限`（成员/归口/简称）、词库、全景台账/草稿箱、部门工作台、执行人台账、长待办组、月报列表、质量诊断与修订历史（未超单页自动隐身），全栈一体包升至 `dsh-web-supervision-2.5.4.tgz` | 本文件 / README.md / CHANGELOG.md / service/app/ / plugin/dsh-web-supervision/ / tests/unit/ |
 | 2026-12-14（接入 OpenSpec + Matt Pocock + 链路门禁统一研发规范） | **与底座 `dsh-web-intranet` 全面统一双层 AI 研发与治理体系**：① 引入上游标准 OpenSpec（`@fission-ai/openspec@2.3.0`，`.agents/skills/openspec*` + `openspec/config.yaml`），将场景活规格按 6 大能力域拆分落入 `openspec/specs/*/spec.md`，本文件收敛为总览索引与历史修订台账；② 新增仓根 `GLOSSARY.md`、`docs/agents/{spec,engineering,review,domain,issue-tracker,triage-labels}.md`、`.agents/skills/supervision-chain-governance/`（含 `R7` 静态不变量巡检脚本）与 `.github/{pull_request_template.md,ISSUE_TEMPLATE/*}`；③ 升级 `tools/repo-check.py` 至 `R1–R8`（含 `R7` 六大链路巡检与 `R8` OpenSpec 强校验）及 `.github/workflows/ci.yml` 缓存 OpenSpec CLI 实现 CI 自动拦截 | 本文件 / AGENTS.md / GLOSSARY.md / openspec/* / .agents/skills/* / docs/agents/* / .github/* / tools/repo-check.py / tests/unit/ |
 | 2026-12-14（v2.5.5 统一 4 大标准无冲突可叠加角色 + 全角色实机演练手册升级） | **督办管理员统一并入督办专责、部门管理员并入部门负责人，收敛为 4 大标准业务角色并修复多角色叠加冲突**：① `MEMBER_ROLE_DEFS` 与组织管理页统一为 `督办专责（直接含完整系统管理）/ 领导 / 部门负责人 / 执行人`，底座 `platform_admin` 继续仅留系统管理兜底不附带全公司业务视野；② 重构 `sup_me`、`_user_mreport_depts`、`_my_todos`、`useRoles.js` 与 `MReportEditor.jsx` 实现真正无冲突并集叠加（修复 `领导 + 执行人`、`平台管理员 + 执行人` 叠加丢失个人待办/月报/日历问题），全栈一体包升至 `dsh-web-supervision-2.5.5.tgz` | 本文件 / AGENTS.md / GLOSSARY.md / CHANGELOG.md / openspec/specs/* / service/app/* / plugin/dsh-web-supervision/* / tests/unit/ |
+| 2026-12-16（v2.5.8 聚焦周月/年度/月报、工作台语义统一、单一最全字段导出与批量处理全撤回） | **聚焦三块核心业务、收敛冗余导出入口并根治 4 项实测缺陷**：① 默认仅启用 `周月会部署任务（ZYH）` 与 `年度目标任务（NDMB）`，其余 3 类默认停用可按需开启；月报发起绝不向任何角色 `/todos` 推送 `mreport_fill`（由顶栏「月报」直达），消除角标偏差；② 驾驶舱 / 部门工作台 / 个人工作台统一 4 格总览卡 + 顶部 `本周（默认）\| 全量` 切换与默认 `未归档` 筛选，部门工作台补齐类别筛选与年度目标专责派单透出；③ 退役 `/export/briefing` 与双套导出，统一为单一 19 列最全字段格式（年度目标纵向合并 `任务名称`/`任务序号`/`分项指标` 且无损回导、混合自动拆 Sheet），全景台账收敛单一 `批量处理`（修订回导/批量发起填报/批量软删全量写快照支持一键撤回），部门工作台保留单一 `导出台账` 直下按钮；④ 修复「维护任务」被详情抽屉遮挡、`assign_date` 空值假 Diff、「多领导 + 单主办部门」误报预警与 `ensure_v25_schema` 缓存丢列，全栈一体包升至 `dsh-web-supervision-2.5.8.tgz` | 本文件 / README.md / AGENTS.md / CHANGELOG.md / openspec/specs/* / service/app/* / plugin/dsh-web-supervision/* / tests/unit/ |

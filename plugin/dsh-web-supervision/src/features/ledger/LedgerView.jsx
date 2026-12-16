@@ -1,4 +1,4 @@
-// 督办专责专属单主场（全景督办台）：4 阶段状态总览条直驱满宽表格 + 完结区间筛选 + 暂存核对草稿箱 + 多选批量删除
+// 督办专责专属单主场（全景台账）：默认未归档筛选 + 唯一收敛「批量处理」入口（导出修订/发起填报/批量软删均支持一键撤回）
 import React, { useMemo, useState } from 'react';
 import { AttentionStrip, Button, EmptyState, MetricStrip, Modal, Tag, fmtTime, useToast } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
@@ -8,15 +8,17 @@ import {
     isTaskEffectivelyDone,
     isTaskRespOverdue,
     resolveFlowStage,
-    todayIsoCn,
 } from '../../lib/status.js';
-import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
-import { buildLedgerExportQueryParams } from '../../shared/ExportLedgerMenu.jsx';
+import {
+    buildUnifiedExportQueryParams,
+    FinishDateRangeFilter,
+    matchesArchiveWindow,
+} from '../../shared/FinishDateRangeFilter.jsx';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
 import { AttentionPanel } from './AttentionPanel.jsx';
 import { LedgerToolbar } from './LedgerToolbar.jsx';
 import { LedgerTable } from './LedgerTable.jsx';
-import { LedgerRevisionDrawer } from './LedgerRevisionDrawer.jsx';
+import { BatchProcessDrawer } from './BatchProcessDrawer.jsx';
 
 function isRiskTask(task) {
     if (isTaskEffectivelyDone(task)) return false;
@@ -44,12 +46,11 @@ export function LedgerView() {
     } = useSupData();
     const toast = useToast();
 
-    const today = todayIsoCn();
     const [statusTab, setStatusTab] = useState('all'); // 'all' | 'draft' | 'confirm_change' | 'active' | 'archived' | 'overdue'
     const [catFilter, setCatFilter] = useState('all');
     const [kw, setKw] = useState('');
     const [deptId, setDeptId] = useState('');
-    const [windowMode, setWindowMode] = useState('recent30');
+    const [archiveStatus, setArchiveStatus] = useState('unarchived'); // 'unarchived' | 'archived' | 'all'
     const [finishFrom, setFinishFrom] = useState('');
     const [finishTo, setFinishTo] = useState('');
     const [discardBusyId, setDiscardBusyId] = useState(null);
@@ -57,13 +58,10 @@ export function LedgerView() {
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
     const [batchDeleting, setBatchDeleting] = useState(false);
-    const [batchDispatching, setBatchDispatching] = useState(false);
-    const [revisionDrawerOpen, setRevisionDrawerOpen] = useState(false);
-    const [highlightWindow, setHighlightWindow] = useState('7d');
-    const [highlightSinceDate, setHighlightSinceDate] = useState('');
+    const [batchDrawerState, setBatchDrawerState] = useState(null); // null | 'sync' | 'dispatch' | 'history'
 
     const isInspector = Boolean(me?.inspector);
-    const canBatchDelete = isInspector;
+    const canBatch = isInspector;
 
     const todoTaskIds = useMemo(
         () => new Set((todos || []).map((td) => td.task_id).filter(Boolean)),
@@ -104,6 +102,7 @@ export function LedgerView() {
         }
         return {
             all: deptScopedTasks.length,
+            unarchived: deptScopedTasks.length - archived,
             draft: (pendingImports || []).length,
             confirmChange,
             active,
@@ -118,10 +117,10 @@ export function LedgerView() {
                 key: 'all',
                 label: '全部任务',
                 value: statusCounts.all,
-                sub: '全口径任务总数（默认展示在办+近30天完结）',
+                sub: `未归档 ${statusCounts.unarchived} · 已归档 ${statusCounts.archived}`,
                 testId: 'sup-ledger-kpi-all',
             },
-            ...(isInspector || canBatchDelete
+            ...(isInspector
                 ? [
                       {
                           key: 'draft',
@@ -160,17 +159,20 @@ export function LedgerView() {
                 testId: 'sup-ledger-kpi-risk',
             },
         ],
-        [statusCounts, isInspector, canBatchDelete],
+        [statusCounts, isInspector],
     );
+
+    const effectiveArchiveStatus =
+        statusTab === 'archived'
+            ? 'archived'
+            : statusTab === 'confirm_change' || statusTab === 'active' || statusTab === 'overdue'
+              ? 'unarchived'
+              : archiveStatus;
 
     const filteredRows = useMemo(() => {
         if (statusTab === 'draft') return [];
-        const effWindow =
-            statusTab === 'archived' && windowMode === 'recent30' && !finishFrom && !finishTo
-                ? 'all'
-                : windowMode;
         return deptScopedTasks.filter((t) => {
-            if (!matchesArchiveWindow(t, { windowMode: effWindow, finishFrom, finishTo }, today)) {
+            if (!matchesArchiveWindow(t, { archiveStatus: effectiveArchiveStatus, finishFrom, finishTo })) {
                 return false;
             }
             const fs = resolveFlowStage(t);
@@ -180,12 +182,12 @@ export function LedgerView() {
             if (statusTab === 'overdue') return isRiskTask(t);
             return true;
         });
-    }, [deptScopedTasks, statusTab, windowMode, finishFrom, finishTo, today]);
+    }, [deptScopedTasks, statusTab, effectiveArchiveStatus, finishFrom, finishTo]);
 
     const ledgerPag = usePagination(filteredRows, {
         defaultPageSize: 20,
         pageSizeOptions: [20, 50, 100],
-        resetKey: `${catFilter}|${deptId}|${statusTab}|${windowMode}|${finishFrom}|${finishTo}|${kw}`,
+        resetKey: `${catFilter}|${deptId}|${statusTab}|${effectiveArchiveStatus}|${finishFrom}|${finishTo}|${kw}`,
     });
     const draftsPag = usePagination(pendingImports || [], {
         defaultPageSize: 10,
@@ -228,31 +230,6 @@ export function LedgerView() {
         });
     };
 
-    const handleBatchDispatchReport = async () => {
-        const ids = [...validSelectedIds];
-        if (!ids.length) return;
-        setBatchDispatching(true);
-        try {
-            const res = await supApi('/tasks/batch-dispatch-report', {
-                method: 'POST',
-                body: { task_ids: ids },
-            });
-            const pushed = Number(res?.dispatched_branches ?? 0);
-            const skipped = Number(res?.skipped_branches ?? 0);
-            toast?.(
-                pushed > 0
-                    ? `已向 ${pushed} 条在办主办支线定向发起填报待办${skipped > 0 ? `（${skipped} 条已有在途填报已跳过）` : ''}`
-                    : '所选任务当前暂无可新发起的在办主办支线（可能已有在途填报或尚未进入常态推进）',
-            );
-            setSelectedIds(new Set());
-            await reload();
-        } catch (err) {
-            toast?.(err.message || '定向发起填报失败', 'danger');
-        } finally {
-            setBatchDispatching(false);
-        }
-    };
-
     const handleConfirmBatchDelete = async () => {
         const ids = [...validSelectedIds];
         if (!ids.length) return;
@@ -262,7 +239,7 @@ export function LedgerView() {
                 method: 'POST',
                 body: { task_ids: ids },
             });
-            toast?.(`已批量删除 ${res.deleted_count ?? ids.length} 项督办任务`);
+            toast?.(`已批量删除 ${res.deleted_count ?? ids.length} 项督办任务，可在「批量处理 → 操作记录与撤回」一键撤回`);
             setSelectedIds(new Set());
             setBatchDeleteOpen(false);
             await reload();
@@ -281,7 +258,6 @@ export function LedgerView() {
         [depts],
     );
 
-    // v2.5.2：督办专责个人待办统一收口至「指挥驾驶舱」首格 KPI，全景台账提醒条仅聚焦错派退回与质量诊断
     const combinedAlertSegments = useMemo(() => {
         if (!isInspector || attention.length === 0) return [];
         return [{ key: 'qc', tone: 'warn', label: `${attention.length} 条错派退回与质量诊断` }];
@@ -291,32 +267,6 @@ export function LedgerView() {
         if (isInspector && attention.length > 0) {
             setAttentionOpen(true);
         }
-    };
-
-    const buildExportQueryParams = ({ forBriefing = false } = {}) =>
-        buildLedgerExportQueryParams({
-            forBriefing,
-            companyViewMode,
-            catFilter,
-            deptId,
-            selectedIds: validSelectedIds,
-            filteredRows,
-            hasActiveFilter: Boolean(kw || deptId || statusTab !== 'all' || finishFrom || finishTo || windowMode !== 'all'),
-            highlightWindow,
-            highlightSinceDate,
-            toast,
-        });
-
-    const handleExport = () => {
-        const queryParams = buildExportQueryParams({ forBriefing: false });
-        if (queryParams == null) return;
-        window.open(buildSupDownloadUrl(`/export/tasks${queryParams}`), '_blank', 'noopener');
-    };
-
-    const handleExportBriefing = () => {
-        const queryParams = buildExportQueryParams({ forBriefing: true });
-        if (queryParams == null) return;
-        window.open(buildSupDownloadUrl(`/export/briefing${queryParams}`), '_blank', 'noopener');
     };
 
     const handleDiscardDraft = async (impId) => {
@@ -332,12 +282,30 @@ export function LedgerView() {
         }
     };
 
+    const handleReadonlyExport = () => {
+        if (filteredRows.length === 0) {
+            toast?.('当前筛选结果为空，暂无可导出的任务', 'warn');
+            return;
+        }
+        const qs = buildUnifiedExportQueryParams({
+            companyViewMode,
+            catFilter,
+            deptId,
+            archiveStatus: effectiveArchiveStatus,
+            filteredRows,
+            hasActiveFilter: Boolean(
+                kw || deptId || statusTab !== 'all' || finishFrom || finishTo || effectiveArchiveStatus !== 'all',
+            ),
+        });
+        window.open(buildSupDownloadUrl(`/export/tasks${qs}`), '_blank', 'noopener');
+    };
+
     const resetFilters = () => {
         setKw('');
         setCatFilter('all');
         setDeptId('');
         setStatusTab('all');
-        setWindowMode('recent30');
+        setArchiveStatus('unarchived');
         setFinishFrom('');
         setFinishTo('');
     };
@@ -384,53 +352,53 @@ export function LedgerView() {
                         />
                     ) : (
                         <>
-                        <div className="sup-flat-list">
-                            {draftsPag.pageItems.map((imp, idx) => (
-                                <div
-                                    key={imp.id}
-                                    className="sup-todo-row sup-stagger-item"
-                                    style={{ '--sup-i': idx }}
-                                    data-testid={`sup-draft-row-${imp.id}`}
-                                    onClick={() => openImport({ importId: imp.id })}
-                                >
-                                    <div style={{ minWidth: 0, flex: 1 }}>
-                                        <div className="q-cell-title">{imp.filename || `导入批次 #${imp.id}`}</div>
-                                        <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                                            {imp.category_name ? <Tag>{imp.category_name}</Tag> : null}
-                                            <span>{`待核对 ${imp.candidate_count ?? (imp.candidates || []).length} 项`}</span>
-                                            {imp.created_at ? <span>{fmtTime(imp.created_at)}</span> : null}
+                            <div className="sup-flat-list">
+                                {draftsPag.pageItems.map((imp, idx) => (
+                                    <div
+                                        key={imp.id}
+                                        className="sup-todo-row sup-stagger-item"
+                                        style={{ '--sup-i': idx }}
+                                        data-testid={`sup-draft-row-${imp.id}`}
+                                        onClick={() => openImport({ importId: imp.id })}
+                                    >
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div className="q-cell-title">{imp.filename || `导入批次 #${imp.id}`}</div>
+                                            <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                                {imp.category_name ? <Tag>{imp.category_name}</Tag> : null}
+                                                <span>{`待核对 ${imp.candidate_count ?? (imp.candidates || []).length} 项`}</span>
+                                                {imp.created_at ? <span>{fmtTime(imp.created_at)}</span> : null}
+                                            </div>
+                                        </div>
+                                        <div style={{ display: 'flex', gap: 8 }} onClick={(e) => e.stopPropagation()}>
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                busy={discardBusyId === imp.id}
+                                                onClick={() => handleDiscardDraft(imp.id)}
+                                            >
+                                                作废
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="primary"
+                                                onClick={() => openImport({ importId: imp.id })}
+                                                data-testid={`sup-draft-resume-${imp.id}`}
+                                            >
+                                                继续核对 / 发布
+                                            </Button>
                                         </div>
                                     </div>
-                                    <div style={{ display: 'flex', gap: 8 }} onClick={(e) => e.stopPropagation()}>
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            busy={discardBusyId === imp.id}
-                                            onClick={() => handleDiscardDraft(imp.id)}
-                                        >
-                                            作废
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="primary"
-                                            onClick={() => openImport({ importId: imp.id })}
-                                            data-testid={`sup-draft-resume-${imp.id}`}
-                                        >
-                                            继续核对 / 发布
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                        <Pagination
-                            total={draftsPag.total}
-                            page={draftsPag.page}
-                            pageSize={draftsPag.pageSize}
-                            pageSizeOptions={draftsPag.pageSizeOptions}
-                            onPageChange={draftsPag.setPage}
-                            onPageSizeChange={draftsPag.setPageSize}
-                            testId="sup-ledger-drafts-pagination"
-                        />
+                                ))}
+                            </div>
+                            <Pagination
+                                total={draftsPag.total}
+                                page={draftsPag.page}
+                                pageSize={draftsPag.pageSize}
+                                pageSizeOptions={draftsPag.pageSizeOptions}
+                                onPageChange={draftsPag.setPage}
+                                onPageSizeChange={draftsPag.setPageSize}
+                                testId="sup-ledger-drafts-pagination"
+                            />
                         </>
                     )}
                 </div>
@@ -445,35 +413,39 @@ export function LedgerView() {
                         deptId={deptId}
                         onDeptChange={setDeptId}
                         deptOptions={deptOptions}
-                        filteredCount={filteredRows.length}
+                        archiveStatus={effectiveArchiveStatus}
+                        onArchiveStatusChange={(val) => {
+                            setArchiveStatus(val);
+                            if (val === 'unarchived') {
+                                setFinishFrom('');
+                                setFinishTo('');
+                            }
+                        }}
+                        showArchiveSelect={statusTab === 'all'}
                         selectedCount={validSelectedIds.size}
-                        canBatchDelete={canBatchDelete}
+                        canBatch={canBatch}
                         onClearSelection={() => setSelectedIds(new Set())}
-                        onBatchDispatchReport={handleBatchDispatchReport}
-                        batchDispatching={batchDispatching}
+                        onOpenBatchDrawer={canBatch ? (initial) => setBatchDrawerState(initial || 'sync') : undefined}
+                        onDirectExport={!canBatch ? handleReadonlyExport : undefined}
                         onBatchDelete={() => setBatchDeleteOpen(true)}
-                        onOpenRevisionDrawer={canBatchDelete ? () => setRevisionDrawerOpen(true) : undefined}
-                        highlightWindow={highlightWindow}
-                        onHighlightWindowChange={setHighlightWindow}
-                        highlightSinceDate={highlightSinceDate}
-                        onHighlightSinceDateChange={setHighlightSinceDate}
-                        onExport={handleExport}
-                        onExportBriefing={handleExportBriefing}
                         onReset={resetFilters}
                     />
 
                     <div className="sup-secondary-bar">
-                        <span className="q-subtle">{`当前视图共 ${filteredRows.length} 项督办事项`}</span>
-                        <FinishDateRangeFilter
-                            windowMode={statusTab === 'archived' && !finishFrom && !finishTo ? 'all' : windowMode}
-                            onWindowModeChange={setWindowMode}
-                            finishFrom={finishFrom}
-                            onFinishFromChange={setFinishFrom}
-                            finishTo={finishTo}
-                            onFinishToChange={setFinishTo}
-                            showWindowToggle={statusTab !== 'archived'}
-                            testId="sup-ledger-finish-filter"
-                        />
+                        <span className="q-subtle">
+                            {`当前视图共 ${filteredRows.length} 项督办事项（${effectiveArchiveStatus === 'unarchived' ? '默认未归档' : effectiveArchiveStatus === 'archived' ? '已归档' : '含已归档'}）`}
+                        </span>
+                        {effectiveArchiveStatus !== 'unarchived' ? (
+                            <FinishDateRangeFilter
+                                archiveStatus={effectiveArchiveStatus}
+                                showArchiveToggle={false}
+                                finishFrom={finishFrom}
+                                onFinishFromChange={setFinishFrom}
+                                finishTo={finishTo}
+                                onFinishToChange={setFinishTo}
+                                testId="sup-ledger-finish-filter"
+                            />
+                        ) : null}
                     </div>
 
                     <LedgerTable
@@ -482,7 +454,7 @@ export function LedgerView() {
                         error={loadError}
                         onRetry={reload}
                         isInspector={isInspector}
-                        canBatchSelect={canBatchDelete}
+                        canBatchSelect={canBatch}
                         selectedIds={validSelectedIds}
                         onToggleSelect={toggleSelectOne}
                         onToggleSelectAll={toggleSelectAll}
@@ -535,11 +507,22 @@ export function LedgerView() {
                 discardBusyId={discardBusyId}
             />
 
-            <LedgerRevisionDrawer
-                open={revisionDrawerOpen}
+            <BatchProcessDrawer
+                open={Boolean(batchDrawerState)}
+                initialTab={batchDrawerState || 'sync'}
                 cats={cats || []}
                 defaultCatId={catFilter !== 'all' ? String(catFilter) : ''}
-                onClose={() => setRevisionDrawerOpen(false)}
+                deptId={deptId}
+                kw={kw}
+                statusTab={statusTab}
+                archiveStatus={effectiveArchiveStatus}
+                finishFrom={finishFrom}
+                finishTo={finishTo}
+                companyViewMode={companyViewMode}
+                selectedIds={validSelectedIds}
+                allTasks={tasks || []}
+                onClearSelection={() => setSelectedIds(new Set())}
+                onClose={() => setBatchDrawerState(null)}
                 onApplied={reload}
             />
 
@@ -558,14 +541,14 @@ export function LedgerView() {
                             onClick={handleConfirmBatchDelete}
                             data-testid="sup-batch-delete-confirm"
                         >
-                            {`确认永久删除（${validSelectedIds.size} 项）`}
+                            {`确认删除（${validSelectedIds.size} 项）`}
                         </Button>
                     </>
                 }
             >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div>
-                        即将永久删除已勾选的 <strong>{validSelectedIds.size}</strong> 项督办任务（含关联支线、填报记录、审批历史及附件），删除后不可恢复。
+                        即将删除已勾选的 <strong>{validSelectedIds.size}</strong> 项督办任务。系统会自动留存快照，误删后可随时在「批量处理 → 操作记录与撤回」中一键恢复。
                     </div>
                     {selectedSampleCodes.length > 0 ? (
                         <div className="q-subtle">

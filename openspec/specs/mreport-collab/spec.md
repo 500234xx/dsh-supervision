@@ -18,11 +18,11 @@ Reporting SHALL operate strictly on a monthly cadence (`月报`) with weekly rep
 - **THEN** the user can open `月报` and edit only their own department's monthly report
 
 ### Requirement: Template Launch with Automatic Non-Approval Fill Notifications
-When an `inspector` uploads a monthly Word template and launches a period, the service SHALL push non-approval `mreport_fill` notices into `待我处理` for participating departments (excluding non-department-management inspectors from self-notification, with no manual reminder button); each notice SHALL open the split editor directly and auto-clear upon save or period close.
+When an `inspector` uploads a monthly Word template and launches a period, the period SHALL open immediately for participating departments via the top-bar `月报` entry without any approval workflow or manual reminder button, and SHALL NOT push `mreport_fill` items into any user's `待我处理` (`GET /api/supervision/todos`) queue.
 
 #### Scenario: Inspector launches a monthly report period
 - **WHEN** an `inspector` uploads the monthly `.docx` template and clicks launch
-- **THEN** participating departments receive `mreport_fill` items in `待我处理`, non-dept-management inspectors do not receive a self-fill notification, and saving the department report clears the notification without any approval step
+- **THEN** participating departments can open and collaboratively edit the period directly from the top-bar `月报` entry without any approval step, and `GET /api/supervision/todos` returns zero `mreport_fill` items for all roles
 
 ### Requirement: Base ADR 0010 Univer Real-Time Collaboration and Graceful Fallback
 The monthly report editor SHALL render a full-height split layout — left collaborative canvas via base ADR 0010 `/api/open/v1/collab/*` (`visibility_scope="app_isolated"`) and right AI reference panel with left-aligned `表1-1 / 表2-1` task pills opening `TaskDrawer` — hiding raw task `code` and degrading cleanly to single-user canvas plus dual attached tables if collab is unreachable.

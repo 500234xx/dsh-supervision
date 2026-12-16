@@ -174,7 +174,7 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
                     ) : null}
                     {catFields.assign_date !== false && detail.assign_date ? (
                         <div>
-                            <div className="sup-kv__label">交办时间</div>
+                            <div className="sup-kv__label">任务下达时间</div>
                             <div className="sup-kv__val q-mono">{detail.assign_date}</div>
                         </div>
                     ) : null}

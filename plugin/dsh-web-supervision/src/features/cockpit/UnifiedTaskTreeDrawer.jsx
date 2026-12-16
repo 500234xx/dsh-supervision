@@ -5,7 +5,7 @@ import { Button, CheckControl, CollapseBox, CountBadge, EmptyState, Icon, Tag } 
 export function isDefaultExpandedCategory(catCode, catName) {
     const code = String(catCode || '').toUpperCase();
     const name = String(catName || '');
-    return code === 'ZYH' || code === 'MREPORT' || name.includes('周月会') || name.includes('月报通知');
+    return code === 'ZYH' || name.includes('周月会');
 }
 
 function buildCategoryDeptGroups(items = []) {

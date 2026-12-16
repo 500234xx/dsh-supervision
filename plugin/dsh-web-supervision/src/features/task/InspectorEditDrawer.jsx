@@ -324,7 +324,7 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                         />
                     </Field>
                     {catFields.assign_date !== false ? (
-                        <Field label="交办时间">
+                        <Field label="任务下达时间">
                             <DatePickerCn
                                 value={assignDate}
                                 onChange={(v) => {

@@ -458,38 +458,37 @@ def test_cockpit_nullable_rate_lossless_excel_roundtrip_and_vocab_seeded_guard()
         {"username": "heyingchun", "real_name": "何迎春"},
         {"username": "hechuang", "real_name": "何闯"},
     ]}
+    from app import ledger_sync
+
     req_exp = _FakeReq()
-    with patch.object(cockpit, "engine", eng), \
-         patch.object(cockpit, "_org_map", return_value=fake_org), \
-         patch.object(cockpit, "_real_names_map", return_value={"heyingchun": "何迎春", "hechuang": "何闯"}), \
-         patch.object(cockpit, "_require_user", return_value=("yikedeng", None)), \
-         patch.object(cockpit, "_is_inspector", return_value=True), \
-         patch.object(cockpit, "_has_company_readonly_view", return_value=False):
+    with patch.object(ledger_sync, "engine", eng), \
+         patch.object(ledger_sync, "_real_names_map", return_value={"heyingchun": "何迎春", "hechuang": "何闯"}), \
+         patch.object(ledger_sync, "_require_user", return_value=("yikedeng", None)), \
+         patch.object(ledger_sync, "_inspectors", return_value={"yikedeng"}), \
+         patch.object(ledger_sync, "_has_company_readonly_view", return_value=False):
         exp_resp = cockpit.sup_export_tasks(req_exp)
 
     xlsx_bytes = exp_resp.body
     wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
     ws = wb.active
-    headers = [ws.cell(3, c).value for c in range(1, ws.max_column + 1)]
-    for col_must in ("任务类别", "任务下达领导", "牵头领导", "风险等级"):
+    headers = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
+    assert headers == list(ledger_sync.UNIFIED_EXPORT_HEADERS)
+    for col_must in ("任务编号", "任务下达领导", "分管/牵头领导", "任务下达时间"):
         assert col_must in headers
     for col_retired in ("是否纳入督办", "备注"):
         assert col_retired not in headers
 
     sheets = normalize_xlsx(xlsx_bytes)
-    custom_fields = [{"key": "cf_risk", "label": "风险等级", "type": "select", "options": ["高", "中", "低"]}]
     with patch.object(auth_org, "_platform_directory", return_value=fake_pdir):
-        parsed = tasks_flow._extract_structured_sheet_candidates(sheets, fake_org["departments"], custom_fields)
+        parsed = tasks_flow._extract_structured_sheet_candidates(sheets, fake_org["departments"])
 
     assert len(parsed) == 1
     p0 = parsed[0]
     assert p0["code"] == "GLOSSLESS021"
-    assert p0["category_name"] == "周月会部署任务"
     assert p0["included"] is True
     assert p0["issue_leaders"] == ["heyingchun"]
     assert p0["lead_leaders"] == ["hechuang"]
     assert p0["remark"] == ""
-    assert p0["extra"].get("cf_risk") == "高"
 
 
 def test_decision_a2_seed_titles_deprefixed():
@@ -585,14 +584,15 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
     assert me_plain["task_leader"] is False
 
     # 5) GET /api/supervision/export/tasks?ids=... 仅导出当前筛选命中的任务行
+    from app import ledger_sync
+
     req_exp_one = _FakeReq(query_params={"ids": "31"})
     req_exp_none = _FakeReq(query_params={"ids": "none"})
-    with patch.object(cockpit, "engine", eng), \
-         patch.object(cockpit, "_org_map", return_value=fake_org), \
-         patch.object(cockpit, "_real_names_map", return_value={}), \
-         patch.object(cockpit, "_require_user", return_value=("yikedeng", None)), \
-         patch.object(cockpit, "_is_inspector", return_value=True), \
-         patch.object(cockpit, "_has_company_readonly_view", return_value=False):
+    with patch.object(ledger_sync, "engine", eng), \
+         patch.object(ledger_sync, "_real_names_map", return_value={}), \
+         patch.object(ledger_sync, "_require_user", return_value=("yikedeng", None)), \
+         patch.object(ledger_sync, "_inspectors", return_value={"yikedeng"}), \
+         patch.object(ledger_sync, "_has_company_readonly_view", return_value=False):
         resp_one = cockpit.sup_export_tasks(req_exp_one)
         resp_none = cockpit.sup_export_tasks(req_exp_none)
 
@@ -601,7 +601,7 @@ def test_audit_batch_approve_clear_principal_clear_executor_task_leader_and_expo
     assert sheets_one[0]["rows"][0][0] == "GBATCH000031"
 
     wb_none = openpyxl.load_workbook(io.BytesIO(resp_none.body))
-    assert wb_none.active.max_row == 3
+    assert wb_none.active.max_row == 1
     sheets_none = normalize_xlsx(resp_none.body)
     assert sheets_none == [] or len(sheets_none[0]["rows"]) == 0
 

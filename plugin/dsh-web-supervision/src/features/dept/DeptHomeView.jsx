@@ -1,4 +1,4 @@
-// 部门负责人 / 部门管理员专属单主场：统一 4 格总览条（待我处理 | 本周已办/应办(一键代办) | 全部任务(多选+导出台账) | 超期任务）
+// 部门工作台（v2.5.8：顶部「本周（默认）| 全量」切换 + 统一 4 格总览 + 类别筛选与一键代办 + 默认未归档 + 唯一「导出台账」直下）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -27,14 +27,18 @@ import {
     resolveTaskStatusMeta,
     todayIsoCn,
 } from '../../lib/status.js';
-import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
+import {
+    buildUnifiedExportQueryParams,
+    FinishDateRangeFilter,
+    matchesArchiveWindow,
+} from '../../shared/FinishDateRangeFilter.jsx';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
-import { buildLedgerExportQueryParams, ExportLedgerMenu } from '../../shared/ExportLedgerMenu.jsx';
 import { TodoGroup } from '../todo/TodoGroup.jsx';
 
 export function DeptHomeView() {
     const {
         me,
+        cats,
         tasks,
         todos,
         depts,
@@ -46,7 +50,6 @@ export function DeptHomeView() {
         ackingNoticeId,
         ackNotice,
         openTask,
-        openMReportEditor,
     } = useSupData();
     const toast = useToast();
     const today = todayIsoCn();
@@ -73,20 +76,21 @@ export function DeptHomeView() {
     }, [me]);
 
     const [selectedDeptId, setSelectedDeptId] = useState('');
-    const [tab, setTab] = useState(null); // 'todo' | 'cycle' | 'all' | 'risk'
+    const [timeScope, setTimeScope] = useState('week'); // 'week' | 'all'
+    const [tab, setTab] = useState(null); // 'todo' | 'cycle' | 'risk' | 'all'
     const [cycleSubFilter, setCycleSubFilter] = useState('all'); // 'all' | 'undue' | 'done'
+    const [catFilter, setCatFilter] = useState('');
     const [stageFilter, setStageFilter] = useState('all'); // 'all' | 'confirm_change' | 'active' | 'archived'
     const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'resp' | 'coop'
-    const [windowMode, setWindowMode] = useState('recent30');
+    const [archiveStatus, setArchiveStatus] = useState('unarchived'); // 'unarchived' | 'archived' | 'all'
     const [finishFrom, setFinishFrom] = useState('');
     const [finishTo, setFinishTo] = useState('');
     const [kw, setKw] = useState('');
     const [execFilter, setExecFilter] = useState('');
-    const [weeklyTasks, setWeeklyTasks] = useState([]);
+    const [weekDueTasks, setWeekDueTasks] = useState([]);
+    const [allDueTasks, setAllDueTasks] = useState([]);
     const [deptAuxLoaded, setDeptAuxLoaded] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
-    const [highlightWindow, setHighlightWindow] = useState('7d');
-    const [highlightSinceDate, setHighlightSinceDate] = useState('');
     const [batchBusy, setBatchBusy] = useState(false);
 
     const activeDeptSet = useMemo(() => {
@@ -106,10 +110,12 @@ export function DeptHomeView() {
                 ? `/cockpit/dataset?scope=dept&dept_id=${encodeURIComponent(selectedDeptId)}`
                 : '/cockpit/dataset?scope=dept';
             const ckRes = await supApi(qs);
-            setWeeklyTasks(ckRes?.weekly_tasks || []);
+            setWeekDueTasks(ckRes?.week_due_tasks || ckRes?.weekly_tasks || []);
+            setAllDueTasks(ckRes?.all_due_tasks || ckRes?.weekly_tasks || []);
         } catch (err) {
-            setWeeklyTasks([]);
-            toast?.(err?.message || '加载本周应办数据失败', 'danger');
+            setWeekDueTasks([]);
+            setAllDueTasks([]);
+            toast?.(err?.message || '加载应办数据失败', 'danger');
         } finally {
             setDeptAuxLoaded(true);
         }
@@ -128,7 +134,8 @@ export function DeptHomeView() {
     }, [todos, selectedDeptId]);
 
     const scopedWeeklyTasks = useMemo(() => {
-        return (weeklyTasks || [])
+        const rawDue = timeScope === 'all' ? allDueTasks : weekDueTasks;
+        return (rawDue || [])
             .map((wt) => {
                 const deptOrders = (wt.orders || []).filter(
                     (o) => Number(o.dept_id || 0) === 0 || activeDeptSet.has(Number(o.dept_id)),
@@ -146,7 +153,7 @@ export function DeptHomeView() {
                 };
             })
             .filter(Boolean);
-    }, [weeklyTasks, activeDeptSet]);
+    }, [timeScope, weekDueTasks, allDueTasks, activeDeptSet]);
 
     const cycleStats = useMemo(() => {
         let done = 0;
@@ -205,21 +212,43 @@ export function DeptHomeView() {
         return opts;
     }, [allDeptTasks, activeDeptSet]);
 
+    const catOptions = useMemo(
+        () =>
+            (cats || [])
+                .filter((c) => c.enabled !== false)
+                .map((c) => ({ value: String(c.id), label: c.name })),
+        [cats],
+    );
+
+    const allDeptCounts = useMemo(() => {
+        let archived = 0;
+        for (const t of allDeptTasks) {
+            if (isTaskEffectivelyDone(t)) archived += 1;
+        }
+        return {
+            total: allDeptTasks.length,
+            unarchived: allDeptTasks.length - archived,
+            archived,
+        };
+    }, [allDeptTasks]);
+
+    const effectiveArchiveStatus =
+        effectiveTab === 'risk'
+            ? 'unarchived'
+            : stageFilter === 'archived'
+              ? 'archived'
+              : stageFilter === 'confirm_change' || stageFilter === 'active'
+                ? 'unarchived'
+                : archiveStatus;
+
     const filteredTaskRows = useMemo(() => {
         const q = kw.trim().toLowerCase();
         const source = effectiveTab === 'risk' ? riskTasks : allDeptTasks;
-        const effWindow =
-            effectiveTab === 'all' &&
-            stageFilter === 'archived' &&
-            windowMode === 'recent30' &&
-            !finishFrom &&
-            !finishTo
-                ? 'all'
-                : effectiveTab === 'risk'
-                  ? 'all'
-                  : windowMode;
         return source.filter((t) => {
-            if (!matchesArchiveWindow(t, { windowMode: effWindow, finishFrom, finishTo }, today)) {
+            if (!matchesArchiveWindow(t, { archiveStatus: effectiveArchiveStatus, finishFrom, finishTo })) {
+                return false;
+            }
+            if (catFilter && String(t.category_id) !== String(catFilter)) {
                 return false;
             }
             if (effectiveTab === 'all') {
@@ -250,15 +279,15 @@ export function DeptHomeView() {
         effectiveTab,
         allDeptTasks,
         riskTasks,
+        catFilter,
         stageFilter,
         kindFilter,
-        windowMode,
+        effectiveArchiveStatus,
         finishFrom,
         finishTo,
         execFilter,
         kw,
         activeDeptSet,
-        today,
     ]);
 
     const filteredWeeklyRows = useMemo(() => {
@@ -266,13 +295,14 @@ export function DeptHomeView() {
         return scopedWeeklyTasks.filter((wt) => {
             if (cycleSubFilter === 'undue' && wt.scoped_done) return false;
             if (cycleSubFilter === 'done' && !wt.scoped_done) return false;
+            if (catFilter && String(wt.category_id) !== String(catFilter)) return false;
             if (q) {
                 const hay = `${wt.display_code || ''} ${wt.code || ''} ${wt.title || ''} ${wt.category_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
             return true;
         });
-    }, [scopedWeeklyTasks, cycleSubFilter, kw]);
+    }, [scopedWeeklyTasks, cycleSubFilter, catFilter, kw]);
 
     const filteredTodos = useMemo(() => {
         const q = kw.trim().toLowerCase();
@@ -283,28 +313,22 @@ export function DeptHomeView() {
     }, [deptTodos, kw]);
 
     const todoGroups = useMemo(() => {
-        const mreport = [];
         const returned = [];
         const assign = [];
         const approve = [];
         const fill = [];
         const other = [];
         for (const td of filteredTodos) {
-            if (td.kind === 'mreport_fill') mreport.push(td);
-            else if (td.kind === 'return_notice') returned.push(td);
+            if (td.kind === 'return_notice') returned.push(td);
             else if (td.kind === 'branch_assign') assign.push(td);
             else if (td.kind && td.kind.endsWith('_approve')) approve.push(td);
             else if (td.kind === 'directive') other.push(td);
             else fill.push(td);
         }
-        return { mreport, returned, assign, approve, fill, other };
+        return { returned, assign, approve, fill, other };
     }, [filteredTodos]);
 
     const handleTodoClick = (item) => {
-        if (item.kind === 'mreport_fill' && item.mreport_id) {
-            openMReportEditor(item.mreport_id);
-            return;
-        }
         if (item.task_id) openTask(item.task_id);
     };
 
@@ -334,12 +358,12 @@ export function DeptHomeView() {
     const deptTasksPag = usePagination(filteredTaskRows, {
         defaultPageSize: 20,
         pageSizeOptions: [20, 50, 100],
-        resetKey: `${effectiveTab}|${selectedDeptId}|${stageFilter}|${kindFilter}|${windowMode}|${finishFrom}|${finishTo}|${execFilter}|${kw}`,
+        resetKey: `${effectiveTab}|${selectedDeptId}|${catFilter}|${stageFilter}|${kindFilter}|${effectiveArchiveStatus}|${finishFrom}|${finishTo}|${execFilter}|${kw}`,
     });
     const deptCyclePag = usePagination(filteredWeeklyRows, {
         defaultPageSize: 15,
         pageSizeOptions: [15, 30, 50],
-        resetKey: `${selectedDeptId}|${cycleSubFilter}|${kw}`,
+        resetKey: `${selectedDeptId}|${timeScope}|${catFilter}|${cycleSubFilter}|${kw}`,
     });
 
     const filteredRowIds = useMemo(
@@ -373,44 +397,40 @@ export function DeptHomeView() {
         });
     };
 
-    const buildDeptExportQueryParams = ({ forBriefing = false } = {}) => {
+    const handleExportUnified = () => {
         const isTableTab = effectiveTab === 'all' || effectiveTab === 'risk';
+        const targetRows = isTableTab ? filteredTaskRows : allDeptTasks;
+        if (validSelectedIds.size === 0 && targetRows.length === 0) {
+            toast?.('当前筛选结果为空，暂无可导出的任务', 'warn');
+            return;
+        }
         const hasActiveFilter = Boolean(
             isTableTab &&
                 (effectiveTab === 'risk' ||
                     kw ||
+                    catFilter ||
                     execFilter ||
                     stageFilter !== 'all' ||
                     kindFilter !== 'all' ||
                     finishFrom ||
                     finishTo ||
-                    windowMode !== 'all'),
+                    effectiveArchiveStatus !== 'all'),
         );
-        return buildLedgerExportQueryParams({
-            forBriefing,
+        const qs = buildUnifiedExportQueryParams({
+            scope: 'dept',
+            catFilter: catFilter || 'all',
             deptId: selectedDeptId,
+            archiveStatus: effectiveArchiveStatus,
             selectedIds: validSelectedIds,
-            filteredRows: isTableTab ? filteredTaskRows : allDeptTasks,
+            filteredRows: targetRows,
             hasActiveFilter,
-            highlightWindow,
-            highlightSinceDate,
-            toast,
         });
-    };
-
-    const handleExportStandard = () => {
-        const qs = buildDeptExportQueryParams({ forBriefing: false });
-        if (qs == null) return;
         window.open(buildSupDownloadUrl(`/export/tasks${qs}`), '_blank', 'noopener');
     };
 
-    const handleExportBriefing = () => {
-        const qs = buildDeptExportQueryParams({ forBriefing: true });
-        if (qs == null) return;
-        window.open(buildSupDownloadUrl(`/export/briefing${qs}`), '_blank', 'noopener');
-    };
+    const scopePrefix = timeScope === 'all' ? '全量' : '本周';
 
-    // 与指挥驾驶舱严格统一的 4 项核心指标
+    // 与驾驶舱及个人工作台严格统一的 4 格总览卡
     const metricItems = useMemo(
         () => [
             {
@@ -423,25 +443,17 @@ export function DeptHomeView() {
             },
             {
                 key: 'cycle',
-                label: '本周已办 / 应办',
+                label: `${scopePrefix}已办 / 应办`,
                 value: deptAuxLoaded ? `${cycleStats.done}/${cycleStats.total}` : '…',
                 tone: deptAuxLoaded ? (cycleStats.undue > 0 ? 'warn' : 'brand') : undefined,
                 sub: !deptAuxLoaded
-                    ? '统计本周应办中…'
+                    ? `统计${scopePrefix}应办中…`
                     : cycleStats.total === 0
-                      ? '本周暂无应办事项'
+                      ? `${scopePrefix}暂无应办事项`
                       : cycleStats.undue > 0
-                        ? `未办 ${cycleStats.undue} 项 · 按任务计`
-                        : '本周任务全部已办',
+                        ? `未办 ${cycleStats.undue} 项 · 支持一键代办`
+                        : `${scopePrefix}应办任务全部已办`,
                 testId: 'sup-dept-kpi-cycle',
-            },
-            {
-                key: 'all',
-                label: '全部任务',
-                value: allDeptTasks.length,
-                tone: 'brand',
-                sub: '本部门主办与配合全量总数（默认在办+近30天完结）',
-                testId: 'sup-dept-kpi-all',
             },
             {
                 key: 'risk',
@@ -451,8 +463,24 @@ export function DeptHomeView() {
                 sub: '主办超期预警事项',
                 testId: 'sup-dept-kpi-risk',
             },
+            {
+                key: 'all',
+                label: '全部任务',
+                value: allDeptCounts.total,
+                tone: 'brand',
+                sub: `未归档 ${allDeptCounts.unarchived} · 已归档 ${allDeptCounts.archived}`,
+                testId: 'sup-dept-kpi-all',
+            },
         ],
-        [isPureDeptAdmin, deptTodos.length, deptAuxLoaded, cycleStats, allDeptTasks.length, riskTasks.length],
+        [
+            isPureDeptAdmin,
+            deptTodos.length,
+            scopePrefix,
+            deptAuxLoaded,
+            cycleStats,
+            allDeptCounts,
+            riskTasks.length,
+        ],
     );
 
     const columns = useMemo(
@@ -637,19 +665,33 @@ export function DeptHomeView() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-view-body-dept">
-            {managedDeptOptions.length > 1 ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span className="q-subtle">所辖部门：</span>
-                    <Combobox
-                        inline
-                        allowClear
-                        value={selectedDeptId}
-                        onChange={setSelectedDeptId}
-                        options={managedDeptOptions}
-                        placeholder="全部所辖部门"
-                    />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {managedDeptOptions.length > 1 ? (
+                        <>
+                            <span className="q-subtle">所辖部门：</span>
+                            <Combobox
+                                inline
+                                allowClear
+                                value={selectedDeptId}
+                                onChange={setSelectedDeptId}
+                                options={managedDeptOptions}
+                                placeholder="全部所辖部门"
+                            />
+                        </>
+                    ) : null}
                 </div>
-            ) : null}
+                <Segmented
+                    size="sm"
+                    items={[
+                        { value: 'week', label: '本周', testId: 'sup-dept-scope-week' },
+                        { value: 'all', label: '全量', testId: 'sup-dept-scope-all' },
+                    ]}
+                    value={timeScope}
+                    onChange={setTimeScope}
+                    testId="sup-dept-time-scope"
+                />
+            </div>
 
             <MetricStrip
                 items={metricItems}
@@ -659,7 +701,7 @@ export function DeptHomeView() {
                 testId="sup-dept-kpis"
             />
 
-            <div className="sup-toolbar" style={{ justifyContent: 'space-between' }}>
+            <div className="sup-toolbar" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div className="sup-toolbar__filters">
                     <SearchInput
                         value={kw}
@@ -668,12 +710,23 @@ export function DeptHomeView() {
                         className="sup-search"
                         data-testid="sup-dept-search"
                     />
+                    {effectiveTab !== 'todo' ? (
+                        <Combobox
+                            inline
+                            allowClear
+                            value={catFilter}
+                            onChange={(v) => setCatFilter(v || '')}
+                            options={catOptions}
+                            placeholder="全部任务类别"
+                            testId="sup-dept-cat-filter"
+                        />
+                    ) : null}
                     {effectiveTab === 'cycle' ? (
                         <Segmented
                             items={[
                                 { value: 'all', label: `全部应办 (${cycleStats.total})` },
-                                { value: 'undue', label: `本周未办 (${cycleStats.undue})` },
-                                { value: 'done', label: `本周已办 (${cycleStats.done})` },
+                                { value: 'undue', label: `${scopePrefix}未办 (${cycleStats.undue})` },
+                                { value: 'done', label: `${scopePrefix}已办 (${cycleStats.done})` },
                             ]}
                             value={cycleSubFilter}
                             onChange={setCycleSubFilter}
@@ -716,16 +769,17 @@ export function DeptHomeView() {
                             testId="sup-dept-exec-filter"
                         />
                     ) : null}
-                    {(kw || execFilter || stageFilter !== 'all' || kindFilter !== 'all' || finishFrom || finishTo || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
+                    {(kw || catFilter || execFilter || stageFilter !== 'all' || kindFilter !== 'all' || archiveStatus !== 'unarchived' || finishFrom || finishTo || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
                         <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => {
                                 setKw('');
+                                setCatFilter('');
                                 setExecFilter('');
                                 setStageFilter('all');
                                 setKindFilter('all');
-                                setWindowMode('recent30');
+                                setArchiveStatus('unarchived');
                                 setFinishFrom('');
                                 setFinishTo('');
                                 setCycleSubFilter('all');
@@ -746,30 +800,28 @@ export function DeptHomeView() {
                             {`取消已选（${validSelectedIds.size}）`}
                         </Button>
                     ) : null}
-                    <ExportLedgerMenu
-                        selectedCount={validSelectedIds.size}
-                        filteredCount={effectiveTab === 'all' || effectiveTab === 'risk' ? filteredTaskRows.length : allDeptTasks.length}
-                        highlightWindow={highlightWindow}
-                        onHighlightWindowChange={setHighlightWindow}
-                        highlightSinceDate={highlightSinceDate}
-                        onHighlightSinceDateChange={setHighlightSinceDate}
-                        onExportStandard={handleExportStandard}
-                        onExportBriefing={handleExportBriefing}
-                        testId="sup-dept-export-menu"
-                    />
+                    <Button
+                        size="sm"
+                        variant={validSelectedIds.size > 0 ? 'primary' : 'secondary'}
+                        icon="download"
+                        onClick={handleExportUnified}
+                        data-testid="sup-dept-export-btn"
+                    >
+                        {validSelectedIds.size > 0 ? `导出台账（已选 ${validSelectedIds.size}）` : '导出台账'}
+                    </Button>
                 </div>
             </div>
 
             {effectiveTab === 'all' ? (
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <FinishDateRangeFilter
-                        windowMode={stageFilter === 'archived' && !finishFrom && !finishTo ? 'all' : windowMode}
-                        onWindowModeChange={setWindowMode}
+                        archiveStatus={effectiveArchiveStatus}
+                        onArchiveStatusChange={setArchiveStatus}
                         finishFrom={finishFrom}
                         onFinishFromChange={setFinishFrom}
                         finishTo={finishTo}
                         onFinishToChange={setFinishTo}
-                        showWindowToggle={stageFilter !== 'archived'}
+                        showArchiveToggle={stageFilter === 'all'}
                         testId="sup-dept-finish-filter"
                     />
                 </div>
@@ -780,11 +832,11 @@ export function DeptHomeView() {
                     <EmptyState
                         icon="checkCircle"
                         title="本部门待指派与待处理事项已全部清零"
-                        desc="可切换上方「本周已办 / 应办」跟进任务进度或直接代办。"
+                        desc={`可切换上方「${scopePrefix}已办 / 应办」跟进任务进度或直接代办。`}
                         action={
                             cycleStats.undue > 0 ? (
                                 <Button size="sm" variant="primary" onClick={() => setTab('cycle')}>
-                                    {`查看本周未办（${cycleStats.undue} 项）`}
+                                    {`查看${scopePrefix}未办（${cycleStats.undue} 项）`}
                                 </Button>
                             ) : allDeptTasks.length > 0 ? (
                                 <Button size="sm" variant="secondary" onClick={() => setTab('all')}>
@@ -795,11 +847,6 @@ export function DeptHomeView() {
                     />
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                        <TodoGroup
-                            title="月报填写通知"
-                            items={todoGroups.mreport}
-                            onItemClick={handleTodoClick}
-                        />
                         <TodoGroup
                             title="退回知晓提醒"
                             items={todoGroups.returned}
@@ -838,8 +885,12 @@ export function DeptHomeView() {
                 filteredWeeklyRows.length === 0 ? (
                     <EmptyState
                         icon="checkCircle"
-                        title={cycleSubFilter === 'undue' ? '本部门本周所有应办任务均已办结' : '当前筛选下暂无本周应办任务'}
-                        desc="按周任务每周计入，按月/按季任务在月末/季末自动计入，执行人主动填报时同步计入本周应办。"
+                        title={
+                            cycleSubFilter === 'undue'
+                                ? `本部门${scopePrefix}所有应办任务均已办结`
+                                : `当前筛选下暂无${scopePrefix}应办任务`
+                        }
+                        desc="按周任务每周计入，按月/按季及年度任务在专责发起填报或月末/季末自动计入应办列表。"
                     />
                 ) : (
                     <>
@@ -873,7 +924,11 @@ export function DeptHomeView() {
                                             <span className="sup-meta-seg">
                                                 <StatusDot
                                                     tone={isDone ? 'done' : 'warn'}
-                                                    label={isDone ? `本周已办（${doneCnt}/${totalCnt}）` : `本周待办（${doneCnt}/${totalCnt}）`}
+                                                    label={
+                                                        isDone
+                                                            ? `${scopePrefix}已办（${doneCnt}/${totalCnt}）`
+                                                            : `${scopePrefix}待办（${doneCnt}/${totalCnt}）`
+                                                    }
                                                 />
                                             </span>
                                         </div>

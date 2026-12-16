@@ -226,8 +226,8 @@ def normalize_xlsx(data: bytes) -> list[dict]:
                     str(cells[i]).strip() == headers[i] for i in non_empty_idxs
                 ):
                     continue
-                # 分组/分类列向下继承（仅当其他实质业务列非空时才向下填充空分组格）
-                if inherit_cols:
+                # 分组/分类列向下继承（仅用于无「任务编号」锚点的手工原始分解表；平台标准导出表的合并格已由 ws.merged_cells 精确展开）
+                if inherit_cols and "任务编号" not in headers:
                     has_substantive = (
                         any(cells[i] not in (None, "") for i in substantive_cols)
                         if substantive_cols

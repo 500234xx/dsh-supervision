@@ -229,6 +229,7 @@ PRESET_CATEGORIES = [
         "sort_no": 1,
         "name": "周月会部署任务",
         "code": "ZYH",
+        "default_enabled": True,
         "config": _make_preset_cfg(
             standard=True,
             progress_pct=True,
@@ -244,6 +245,7 @@ PRESET_CATEGORIES = [
         "sort_no": 2,
         "name": "年度目标任务",
         "code": "NDMB",
+        "default_enabled": True,
         "config": _make_preset_cfg(
             standard=True,
             progress_pct=True,
@@ -259,6 +261,7 @@ PRESET_CATEGORIES = [
         "sort_no": 3,
         "name": "“1388”“235”落地举措",
         "code": "L1388_235",
+        "default_enabled": False,
         "config": _make_preset_cfg(
             standard=True,
             progress_pct=True,
@@ -275,6 +278,7 @@ PRESET_CATEGORIES = [
         "sort_no": 4,
         "name": "月度目标任务",
         "code": "YDMB",
+        "default_enabled": False,
         "config": _make_preset_cfg(
             standard=True,
             progress_pct=True,
@@ -290,6 +294,7 @@ PRESET_CATEGORIES = [
         "sort_no": 5,
         "name": "领导指示批示任务",
         "code": "LDZS",
+        "default_enabled": False,
         "config": _make_preset_cfg(
             standard=True,
             progress_pct=False,
@@ -401,7 +406,7 @@ def _seed_presets(*, force_vocab: bool = False) -> int:
                 text(
                     "INSERT INTO sup_categories"
                     " (name, code, enabled, config, sort_no, in_cockpit_chart, created_at)"
-                    " SELECT :n, :c, true, :cfg, :s, true, :now"
+                    " SELECT :n, :c, :en, :cfg, :s, true, :now"
                     " WHERE NOT EXISTS ("
                     "   SELECT 1 FROM sup_categories WHERE code = :c OR name = :n"
                     " )"
@@ -409,12 +414,43 @@ def _seed_presets(*, force_vocab: bool = False) -> int:
                 {
                     "n": p["name"],
                     "c": p["code"],
+                    "en": bool(p.get("default_enabled", True)),
                     "s": p["sort_no"],
                     "cfg": json.dumps(p["config"], ensure_ascii=False),
                     "now": now_iso,
                 },
             )
             created += res.rowcount or 0
+
+        # v2.5.8 一次性幂等收敛：默认仅启用「周月会部署任务」「年度目标任务」，其余 3 个未开放测试的预置类别默认停用（管理员可按需重开）
+        if has_settings:
+            scope_flag = conn.execute(
+                text("SELECT value FROM sup_settings WHERE key = 'v258_category_scope_applied' LIMIT 1")
+            ).scalar()
+            if str(scope_flag or "") != "1":
+                conn.execute(
+                    text(
+                        "UPDATE sup_categories SET enabled = false"
+                        " WHERE code IN ('L1388_235', 'YDMB', 'LDZS')"
+                    )
+                )
+                if {"key", "value", "updated_by", "updated_at"} <= settings_cols:
+                    conn.execute(
+                        text(
+                            "INSERT INTO sup_settings (key, value, updated_by, updated_at)"
+                            " VALUES ('v258_category_scope_applied', '1', 'system', :now)"
+                            " ON CONFLICT (key) DO UPDATE SET value = '1'"
+                        ),
+                        {"now": now_iso},
+                    )
+                elif {"key", "value"} <= settings_cols:
+                    conn.execute(
+                        text(
+                            "INSERT INTO sup_settings (key, value)"
+                            " VALUES ('v258_category_scope_applied', '1')"
+                            " ON CONFLICT (key) DO UPDATE SET value = '1'"
+                        )
+                    )
 
         vocab_already_seeded = False
         if has_settings and not force_vocab:

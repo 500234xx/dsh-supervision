@@ -359,7 +359,7 @@ export function CandidateList({
                                     />
                                 </Field>
                             ) : null}
-                            <Field label="交办时间">
+                            <Field label="任务下达时间">
                                 <DatePickerCn
                                     value={cand.assign_date || ''}
                                     onChange={(v) => updateAt(idx, { assign_date: v })}

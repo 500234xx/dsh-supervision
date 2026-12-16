@@ -1846,51 +1846,45 @@ def test_v31_t4_annual_decomp_wildcards_completed_date_and_briefing_export():
         assert wd_act.get("prefill_completed_date") == "2026-12-08"
         assert wd_act.get("completed_date") == "2026-12-08"
 
-        # 导出上会通报台账 Excel（仅筛选这两项周月例会任务，验证表头、总体情况导语、推进中65%、实际完成时间与 #C6EFCE 标绿）
-        r_brief = client.get(
+        # 导出统一最全字段台账 Excel（v2.5.8 已收敛 /export/briefing 为统一 /export/tasks）
+        r_retired = client.get(
             f"/api/supervision/export/briefing?ids={tid_week},{tid_old}",
             headers=insp_hdr,
             cookies=insp_ck,
         )
-        assert r_brief.status_code == 200
-        wb_b = openpyxl.load_workbook(io.BytesIO(r_brief.content))
+        assert r_retired.status_code == 404
+
+        r_exp = client.get(
+            f"/api/supervision/export/tasks?ids={tid_week},{tid_old}",
+            headers=insp_hdr,
+            cookies=insp_ck,
+        )
+        assert r_exp.status_code == 200
+        wb_b = openpyxl.load_workbook(io.BytesIO(r_exp.content))
         ws_b = wb_b.active
 
-        row2_summary = str(ws_b["A2"].value or "")
-        assert row2_summary.startswith("总体情况："), f"Row 2 缺少总体情况导语: {row2_summary}"
-        assert "推进中" in row2_summary
-        assert "本周更新进度1项" in row2_summary or "本周更新进度" in row2_summary
+        row1_headers = [str(ws_b.cell(1, c).value or "").strip() for c in range(1, ws_b.max_column + 1)]
+        assert "任务编号" in row1_headers
+        assert "任务下达时间" in row1_headers
+        assert "重点工作任务分解" in row1_headers
+        assert "执行情况" in row1_headers
+        assert "完成状态" in row1_headers
 
-        row3_headers = [str(ws_b.cell(3, c).value or "").strip() for c in range(1, ws_b.max_column + 1)]
-        assert "实际完成时间" in row3_headers
-        assert "完成状态" in row3_headers
-        assert "完成情况" in row3_headers
-
-        col_title = row3_headers.index("任务内容") + 1
-        col_cdate = row3_headers.index("实际完成时间") + 1
-        col_status = row3_headers.index("完成状态") + 1
-        col_prog = row3_headers.index("完成情况") + 1
+        col_title = row1_headers.index("工作要求") + 1
+        col_prog = row1_headers.index("执行情况") + 1
 
         found_updated_row = None
         found_old_row = None
-        for r_idx in range(4, ws_b.max_row + 1):
+        for r_idx in range(2, ws_b.max_row + 1):
             t_val = str(ws_b.cell(r_idx, col_title).value or "")
             if "边界防火墙策略收敛" in t_val:
                 found_updated_row = r_idx
             elif "历史备份磁带库异地封存核查" in t_val:
                 found_old_row = r_idx
 
-        assert found_updated_row is not None, "通报台账未找到本周更新任务行"
-        assert found_old_row is not None, "通报台账未找到未更新对照任务行"
-
-        assert str(ws_b.cell(found_updated_row, col_cdate).value or "") == "2026-12-08"
-        assert str(ws_b.cell(found_updated_row, col_status).value or "") == "推进中65%"
+        assert found_updated_row is not None, "统一台账未找到本周更新任务行"
+        assert found_old_row is not None, "统一台账未找到未更新对照任务行"
         assert "高危端口收敛与压测" in str(ws_b.cell(found_updated_row, col_prog).value or "")
-
-        upd_fill_rgb = str(ws_b.cell(found_updated_row, col_title).fill.fgColor.rgb or "").upper()
-        old_fill_rgb = str(ws_b.cell(found_old_row, col_title).fill.fgColor.rgb or "").upper()
-        assert upd_fill_rgb.endswith("C6EFCE"), f"本周更新行应填充淡绿 #C6EFCE，实际: {upd_fill_rgb}"
-        assert not old_fill_rgb.endswith("C6EFCE"), f"历史未更新行不应标绿，实际: {old_fill_rgb}"
 
 
 def test_v31_t5_alembic_0031_source_backfill_frontend_schema_parity_and_isolation():
@@ -2217,39 +2211,28 @@ def test_v31_t5_alembic_0031_source_backfill_frontend_schema_parity_and_isolatio
             )
 
         # 戴诚即使显式传入 ?ids=L1,L2,L3 试探越权导出，返回表内也绝不能包含 L3
-        r_ldr_brief = client.get(
-            f"/api/supervision/export/briefing?ids={tid_l1},{tid_l2},{tid_l3}",
+        r_ldr_exp = client.get(
+            f"/api/supervision/export/tasks?ids={tid_l1},{tid_l2},{tid_l3}",
             headers=ldr_dai_hdr,
         )
-        assert r_ldr_brief.status_code == 200
-        assert "filename*=UTF-8''" in (r_ldr_brief.headers.get("content-disposition") or "")
-        wb_ldr = openpyxl.load_workbook(io.BytesIO(r_ldr_brief.content))
+        assert r_ldr_exp.status_code == 200
+        assert "filename*=UTF-8''" in (r_ldr_exp.headers.get("content-disposition") or "")
+        wb_ldr = openpyxl.load_workbook(io.BytesIO(r_ldr_exp.content))
         ws_ldr = wb_ldr.active
-        ldr_headers = [str(ws_ldr.cell(3, c).value or "").strip() for c in range(1, ws_ldr.max_column + 1)]
-        assert ldr_headers == [
-            "序号",
-            "交办时间",
-            "任务内容",
-            "牵头领导",
-            "责任部门（中心）",
-            "完成时限",
-            "实际完成时间",
-            "完成情况",
-            "完成状态",
-            "最新要求",
-        ]
-        ldr_titles = [str(ws_ldr.cell(r, 3).value or "") for r in range(4, ws_ldr.max_row + 1)]
+        ldr_headers = [str(ws_ldr.cell(1, c).value or "").strip() for c in range(1, ws_ldr.max_column + 1)]
+        col_t_ldr = ldr_headers.index("工作要求") + 1
+        ldr_titles = [str(ws_ldr.cell(r, col_t_ldr).value or "") for r in range(2, ws_ldr.max_row + 1)]
         assert any("戴诚本人下达的综合行政督办项" in t for t in ldr_titles)
         assert any("戴诚本人牵头分管的技发攻坚项" in t for t in ldr_titles)
         assert not any("谢禄江牵头且与戴诚无关的通信保密项" in t for t in ldr_titles)
 
         # 对照：督办专责导出相同 ids 可见全部 3 项
-        r_insp_brief = client.get(
-            f"/api/supervision/export/briefing?ids={tid_l1},{tid_l2},{tid_l3}",
+        r_insp_exp = client.get(
+            f"/api/supervision/export/tasks?ids={tid_l1},{tid_l2},{tid_l3}",
             headers=insp_hdr,
         )
-        ws_insp = openpyxl.load_workbook(io.BytesIO(r_insp_brief.content)).active
-        insp_titles = [str(ws_insp.cell(r, 3).value or "") for r in range(4, ws_insp.max_row + 1)]
+        ws_insp = openpyxl.load_workbook(io.BytesIO(r_insp_exp.content)).active
+        insp_titles = [str(ws_insp.cell(r, col_t_ldr).value or "") for r in range(2, ws_insp.max_row + 1)]
         assert any("谢禄江牵头且与戴诚无关的通信保密项" in t for t in insp_titles)
 
         # (c.2) 全量新增 2.3.0 写端点与专责端点的非浏览器 / 跨站 Origin / 越权角色 403 护栏矩阵

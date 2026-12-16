@@ -794,7 +794,7 @@ export function OrgAdminView() {
             <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <div className="sup-title-with-help">
                     <div className="sup-panel__title">督办专责配置</div>
-                    <HelpTip text="督办专责已统一包含督办全量业务（全景台账、建单导入、14 列修订回滚、发起考核、月报全局管理、全公司视野）与完整「系统管理」权限；底座平台管理员仅保留系统管理兜底入口，不自动附带督办业务视野。四类角色（督办专责、领导、部门负责人、执行人）支持按人自由叠加。" />
+                    <HelpTip text="督办专责已统一包含督办全量业务（全景台账、建单导入、批量处理与回滚、发起考核、月报全局管理、全公司视野）与完整「系统管理」权限；底座平台管理员仅保留系统管理兜底入口，不自动附带督办业务视野。四类角色（督办专责、领导、部门负责人、执行人）支持按人自由叠加。" />
                 </div>
                 <div className="sup-kv-grid">
                     <Field label="督办专责（可多人，含系统管理权限）">

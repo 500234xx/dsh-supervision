@@ -23,7 +23,7 @@ const MREPORT_GROUP_OPTIONS = [
 ];
 
 const FIELD_LABELS = [
-    ['assign_date', '交办时间'],
+    ['assign_date', '任务下达时间'],
     ['l1_l2_l3', '三级分类'],
     ['standard', '完成标准'],
     ['progress_pct', '形象进度%'],

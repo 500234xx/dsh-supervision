@@ -1,4 +1,4 @@
-// 驾驶舱态势卡：任务类别构成环图（v2.5.2 全量口径与 KPI 总数严格一致，未匹配类别归入「其他类别」，点击扇区直滑三层树抽屉）
+// 驾驶舱态势卡：任务类别构成环图（全量口径与总览卡片总数严格一致，未匹配类别归入「其他类别」，点击扇区直滑三层树抽屉）
 import React, { useMemo } from 'react';
 import { EmptyState, getChartTokens } from '@dsh-web/ui';
 import { EChartBox } from './EChartBox.jsx';
@@ -12,8 +12,9 @@ export function CategoryDonutPanel({
     const tokens = getChartTokens(chartTheme);
 
     const data = useMemo(() => {
+        const enabledCats = (categories || []).filter((c) => c.enabled !== false);
         const catMap = new Map();
-        for (const c of categories || []) {
+        for (const c of enabledCats) {
             catMap.set(Number(c.id), c);
         }
         const counts = new Map();
@@ -26,7 +27,7 @@ export function CategoryDonutPanel({
                 otherCount += 1;
             }
         }
-        const items = (categories || [])
+        const items = enabledCats
             .map((c, idx) => ({
                 id: Number(c.id),
                 name: c.name,

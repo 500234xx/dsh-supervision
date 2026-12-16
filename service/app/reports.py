@@ -257,12 +257,14 @@ def _run_report_cycle(today: datetime.date) -> dict:
             {"d": today.isoformat()},
         ).rowcount
 
-        # 同步刷新在办任务超期/配合滞后聚合标
-        all_active_ids = (
-            conn.execute(text("SELECT id FROM sup_tasks WHERE stage = 'active'"))
-            .scalars()
-            .all()
+        # 同步刷新在办任务超期/配合滞后聚合标（自动跳过已批量软删任务）
+        t_cols_cyc = {c["name"] for c in insp.get_columns("sup_tasks")}
+        active_sql = (
+            "SELECT id FROM sup_tasks WHERE stage = 'active' AND COALESCE(soft_deleted, FALSE) = FALSE"
+            if "soft_deleted" in t_cols_cyc
+            else "SELECT id FROM sup_tasks WHERE stage = 'active'"
         )
+        all_active_ids = conn.execute(text(active_sql)).scalars().all()
         for tid in all_active_ids:
             recompute_task_aggregates(conn, tid, today=today)
 
@@ -1597,11 +1599,13 @@ def sup_reports(request: Request):
         params["t"] = int(task_id)
     if late in ("1", "true"):
         cond.append("r.late = true")
-    if cond:
-        sql += " WHERE " + " AND ".join(cond)
-    sql += " ORDER BY r.id DESC"
-
     with engine.connect() as conn:
+        t_cols_rep = {c["name"] for c in sa.inspect(conn).get_columns("sup_tasks")}
+        if "soft_deleted" in t_cols_rep:
+            cond.append("COALESCE(t.soft_deleted, FALSE) = FALSE")
+        if cond:
+            sql += " WHERE " + " AND ".join(cond)
+        sql += " ORDER BY r.id DESC"
         rows = conn.execute(text(sql), params).mappings().all()
         t_ids = list({r["task_id"] for r in rows})
         lines_by_task: dict[int, list] = {}
