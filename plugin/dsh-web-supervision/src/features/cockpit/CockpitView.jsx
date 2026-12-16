@@ -1,16 +1,16 @@
-// 指挥/督办驾驶舱主场（v2.5.8：顶部「本周（默认）| 全量」切换 + 统一 4 格总览卡 + 部门/领导排行与应办督导榜 + 类别/趋势/日历）
+// 指挥/督办驾驶舱主场（v2.5.10：款式 ① 文件夹凸耳连体总览条［待我处理 + 已办/应办三段进度条］+ 外侧独立超期/全部任务 + 五面板）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
     EmptyState,
-    MetricStrip,
     Segmented,
     TableSkeleton,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
-import { taskMatchesDept, uName } from '../../lib/helpers.js';
+import { countUniqueTodoTasks, taskMatchesDept, uName } from '../../lib/helpers.js';
 import { isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
+import { CycleOverviewStrip } from '../../shared/CycleOverviewStrip.jsx';
 import { RankingPanel } from './RankingPanel.jsx';
 import { CycleDeptPanel } from './CycleDeptPanel.jsx';
 import { CategoryDonutPanel } from './CategoryDonutPanel.jsx';
@@ -199,8 +199,11 @@ export function CockpitView() {
                 .filter((td) => td.task_id != null && undueTaskIds.has(Number(td.task_id)))
                 .map((td) => Number(td.task_id)),
         ).size;
+        const pendingTaskCount = countUniqueTodoTasks(pendingTodos);
+        const pendingItemCount = pendingTodos.length;
         return {
-            pendingSign: pendingTodos.length,
+            pendingSign: pendingTaskCount,
+            pendingItemCount,
             total,
             active,
             archived: doneCnt,
@@ -248,71 +251,6 @@ export function CockpitView() {
     };
 
     const scopePrefix = timeScope === 'all' ? '全量' : '本周';
-
-    const metricItems = useMemo(
-        () => [
-            {
-                key: 'pending_sign',
-                label: '待我处理',
-                value: summary.pendingSign,
-                tone: summary.pendingSign > 0 ? 'warn' : 'brand',
-                sub: summary.pendingSign > 0 ? '按类别与部门一键批量处理' : '当前已全部清零',
-                filterable: false,
-                onClick: () => setDueDrawerState('approvals'),
-                testId: 'sup-kpi-pending-sign',
-            },
-            {
-                key: 'weekly_due',
-                label: `${scopePrefix}已办 / 应办`,
-                value: `${summary.dueTaskDone}/${summary.dueTaskTotal}`,
-                tone: summary.dueTaskUndue > 0 ? 'warn' : 'brand',
-                sub:
-                    summary.dueTaskTotal === 0
-                        ? `${scopePrefix}暂无应办事项`
-                        : summary.dueTaskUndue > 0
-                          ? summary.pendingInDue > 0
-                              ? `未办 ${summary.dueTaskUndue} 项（含待我处理 ${summary.pendingInDue}）`
-                              : `未办 ${summary.dueTaskUndue} 项`
-                          : `${scopePrefix}应办任务全部已办`,
-                filterable: false,
-                onClick: () => setDueDrawerState('cycle'),
-                testId: 'sup-ck-weekly-due',
-            },
-            {
-                key: 'overdue',
-                label: '超期任务',
-                value: summary.overdue,
-                tone: summary.overdue > 0 ? 'warn' : undefined,
-                sub: '主办超期未完结事项',
-                filterable: false,
-                onClick: () =>
-                    openDrill({
-                        title: '超期任务',
-                        subtitle: `当前视野共 ${summary.overdue} 项主办超期未完结事项`,
-                        tasks: summary.overdueTasks,
-                        initialStatusTab: 'overdue',
-                        defaultArchiveStatus: 'unarchived',
-                    }),
-                testId: 'sup-kpi-overdue',
-            },
-            {
-                key: 'total',
-                label: '全部任务',
-                value: summary.total,
-                sub: `未归档 ${summary.active} · 已归档 ${summary.archived}`,
-                filterable: false,
-                onClick: () =>
-                    openDrill({
-                        title: '全部任务',
-                        subtitle: `当前视野共 ${summary.total} 项任务`,
-                        tasks: baseScopedTasks,
-                        defaultArchiveStatus: 'unarchived',
-                    }),
-                testId: 'sup-kpi-total',
-            },
-        ],
-        [summary, scopePrefix, baseScopedTasks],
-    );
 
     const drilledLeaderName =
         drillLeader != null
@@ -462,63 +400,94 @@ export function CockpitView() {
 
     return (
         <div className="sup-cockpit" data-testid="sup-view-body-cockpit">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {drillDeptId != null ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="arrowLeft"
-                            onClick={() => setDrillDeptId(null)}
-                        >
-                            {`返回上级排行 · 当前下钻：${drilledDeptName}`}
-                        </Button>
-                    ) : drillLeader != null ? (
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="arrowLeft"
-                            onClick={() => setDrillLeader(null)}
-                        >
-                            {`返回领导排行 · 当前下钻：${drilledLeaderName}`}
-                        </Button>
+            {drillDeptId != null || drillLeader != null || canCompanyReadonlyView ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        {drillDeptId != null ? (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                icon="arrowLeft"
+                                onClick={() => setDrillDeptId(null)}
+                            >
+                                {`返回上级排行 · 当前下钻：${drilledDeptName}`}
+                            </Button>
+                        ) : drillLeader != null ? (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                icon="arrowLeft"
+                                onClick={() => setDrillLeader(null)}
+                            >
+                                {`返回领导排行 · 当前下钻：${drilledLeaderName}`}
+                            </Button>
+                        ) : null}
+                    </div>
+
+                    {canCompanyReadonlyView ? (
+                        <Segmented
+                            items={[
+                                { value: 'mine', label: '我的分管与下达', testId: 'sup-company-scope-mine' },
+                                { value: 'company', label: '全公司总览（只读）', testId: 'sup-company-scope-all' },
+                            ]}
+                            value={companyViewMode}
+                            onChange={(next) => {
+                                setDrillLeader(null);
+                                setDrillDeptId(null);
+                                setCompanyViewMode(next);
+                            }}
+                            testId="sup-company-scope-switch"
+                        />
                     ) : null}
-                    <Segmented
-                        size="sm"
-                        items={[
-                            { value: 'week', label: '本周', testId: 'sup-ck-scope-week' },
-                            { value: 'all', label: '全量', testId: 'sup-ck-scope-all' },
-                        ]}
-                        value={timeScope}
-                        onChange={setTimeScope}
-                        testId="sup-ck-time-scope"
-                    />
                 </div>
+            ) : null}
 
-                {canCompanyReadonlyView ? (
-                    <Segmented
-                        items={[
-                            { value: 'mine', label: '我的分管与下达', testId: 'sup-company-scope-mine' },
-                            { value: 'company', label: '全公司总览（只读）', testId: 'sup-company-scope-all' },
-                        ]}
-                        value={companyViewMode}
-                        onChange={(next) => {
-                            setDrillLeader(null);
-                            setDrillDeptId(null);
-                            setCompanyViewMode(next);
-                        }}
-                        testId="sup-company-scope-switch"
-                    />
-                ) : null}
-            </div>
-
-            <div className="sup-metrics-cockpit-wrap">
-                <MetricStrip
-                    items={metricItems}
-                    className="sup-metrics-compact sup-metrics-cockpit"
-                    testId="sup-ck-kpis"
-                />
-            </div>
+            <CycleOverviewStrip
+                timeScope={timeScope}
+                onTimeScopeChange={setTimeScope}
+                weekStart={ds?.bounds?.week_start}
+                weekEnd={ds?.bounds?.week_end}
+                pendingTaskCount={summary.pendingSign}
+                pendingItemCount={summary.pendingItemCount}
+                pendingSub={summary.pendingSign > 0 ? '按类别与部门一键批量处理' : '当前已全部清零'}
+                dueDone={summary.dueTaskDone}
+                dueTotal={summary.dueTaskTotal}
+                duePendingInDue={summary.pendingInDue}
+                dueLoaded={Boolean(ds)}
+                overdueCount={summary.overdue}
+                overdueSub="主办超期未完结"
+                totalCount={summary.total}
+                totalSub={`在办 ${summary.active} · 已归档 ${summary.archived}`}
+                onSelectPending={() => setDueDrawerState('approvals')}
+                onSelectDue={() => setDueDrawerState('cycle')}
+                onSelectOverdue={() =>
+                    openDrill({
+                        title: '超期任务',
+                        subtitle: `当前视野共 ${summary.overdue} 项主办超期未完结事项`,
+                        tasks: summary.overdueTasks,
+                        initialStatusTab: 'overdue',
+                        defaultArchiveStatus: 'unarchived',
+                    })
+                }
+                onSelectTotal={() =>
+                    openDrill({
+                        title: '全部任务',
+                        subtitle: `当前视野共 ${summary.total} 项任务`,
+                        tasks: baseScopedTasks,
+                        defaultArchiveStatus: 'unarchived',
+                    })
+                }
+                testIds={{
+                    strip: 'sup-ck-kpis',
+                    scope: 'sup-ck-time-scope',
+                    scopeWeek: 'sup-ck-scope-week',
+                    scopeAll: 'sup-ck-scope-all',
+                    pending: 'sup-kpi-pending-sign',
+                    due: 'sup-ck-weekly-due',
+                    overdue: 'sup-kpi-overdue',
+                    total: 'sup-kpi-total',
+                }}
+            />
 
             <div className="sup-ck-grid sup-stagger-item" style={{ '--sup-i': 1 }}>
                 <RankingPanel

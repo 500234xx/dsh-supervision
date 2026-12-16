@@ -4,6 +4,7 @@ import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton, Tag } from 
 import { sanitizeErrorMessage } from './api.js';
 import { DataProvider, useSupData } from './DataProvider.jsx';
 import { useRoles } from './useRoles.js';
+import { countUniqueTodoTasks } from '../lib/helpers.js';
 import { LedgerView } from '../features/ledger/LedgerView.jsx';
 import { TodoView } from '../features/todo/TodoView.jsx';
 import { DeptHomeView } from '../features/dept/DeptHomeView.jsx';
@@ -154,14 +155,15 @@ function ShellInner({ t }) {
             ? cockpitHeadTitle
             : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
 
-    // 督办专责/管理员的个人待办统一收口至「指挥驾驶舱」首格，并在顶栏驾驶舱页签显示实时数字角标
+    // 督办专责/管理员的个人待办统一收口至驾驶舱首格，顶栏页签角标严格按唯一任务数计
+    const todoTaskCount = countUniqueTodoTasks(todos);
     const patrolItems = roleProfile.patrolViews.map((it) => {
         if (
             it.value === 'cockpit' &&
             roleProfile.homeView !== 'cockpit' &&
-            (todos || []).length > 0
+            todoTaskCount > 0
         ) {
-            return { ...it, count: todos.length };
+            return { ...it, count: todoTaskCount };
         }
         return it;
     });

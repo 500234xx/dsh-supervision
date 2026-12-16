@@ -1,11 +1,10 @@
-// 个人工作台（v2.5.8：顶部「本周（默认）| 全量」切换 + 统一 4 格总览［待我处理 | 已办/应办 | 超期任务 | 全部任务］+ 默认未归档）
+// 个人工作台（v2.5.10：款式 ① 文件夹凸耳连体总览条［唯一任务闭环］+ 默认未归档）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
     Combobox,
     EmptyState,
     greetingNow,
-    MetricStrip,
     SearchInput,
     Segmented,
     StatusDot,
@@ -15,7 +14,8 @@ import {
 } from '@dsh-web/ui';
 import { executeBatchTodos, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
+import { countUniqueTodoTasks, displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
+import { CycleOverviewStrip } from '../../shared/CycleOverviewStrip.jsx';
 import {
     FREQ_LABELS,
     isTaskEffectivelyDone,
@@ -59,6 +59,7 @@ export function TodoView() {
     const [finishTo, setFinishTo] = useState('');
     const [weekDueTasks, setWeekDueTasks] = useState([]);
     const [allDueTasks, setAllDueTasks] = useState([]);
+    const [weekBounds, setWeekBounds] = useState(null);
     const [personalTaskIds, setPersonalTaskIds] = useState(() => new Set());
     const [auxLoaded, setAuxLoaded] = useState(false);
     const [batchBusy, setBatchBusy] = useState(false);
@@ -68,6 +69,7 @@ export function TodoView() {
             const res = await supApi('/cockpit/dataset?scope=personal');
             setWeekDueTasks(res?.week_due_tasks || res?.weekly_tasks || []);
             setAllDueTasks(res?.all_due_tasks || res?.weekly_tasks || []);
+            setWeekBounds(res?.bounds || null);
             setPersonalTaskIds(new Set((res?.tasks || []).map((t) => Number(t.id))));
         } catch (err) {
             setWeekDueTasks([]);
@@ -190,6 +192,7 @@ export function TodoView() {
         };
     }, [myLedgerList]);
 
+    const totalTodoTasks = useMemo(() => countUniqueTodoTasks(todos), [todos]);
     const totalTodos = (todos || []).length;
 
     useEffect(() => {
@@ -271,59 +274,16 @@ export function TodoView() {
     };
 
     const scopePrefix = timeScope === 'all' ? '全量' : '本周';
-
-    const metricItems = useMemo(
-        () => [
-            {
-                key: 'todo',
-                label: '待我处理',
-                value: totalTodos,
-                tone: totalTodos > 0 ? 'warn' : undefined,
-                sub: totalTodos > 0 ? '本周期应报 · 确认标准 · 审批与要求' : '当前待办已全部清零',
-                testId: 'sup-exec-kpi-todo',
-            },
-            {
-                key: 'cycle',
-                label: `${scopePrefix}已办 / 应办`,
-                value: auxLoaded ? `${personalDueStats.done}/${personalDueStats.total}` : '…',
-                tone: auxLoaded ? (personalDueStats.undue > 0 ? 'warn' : 'brand') : undefined,
-                sub: !auxLoaded
-                    ? `统计${scopePrefix}应办中…`
-                    : personalDueStats.total === 0
-                      ? `${scopePrefix}暂无应办事项`
-                      : personalDueStats.undue > 0
-                        ? `未办 ${personalDueStats.undue} 项`
-                        : `${scopePrefix}应办任务全部已办`,
-                testId: 'sup-exec-kpi-cycle',
-            },
-            {
-                key: 'risk',
-                label: '超期任务',
-                value: myOverdueList.length,
-                tone: myOverdueList.length > 0 ? 'warn' : undefined,
-                sub: '个人主办超期未完结事项',
-                testId: 'sup-exec-kpi-risk',
-            },
-            {
-                key: 'ledger',
-                label: '全部任务',
-                value: myLedgerList.length,
-                tone: 'brand',
-                sub: `未归档 ${ledgerCounts.unarchived} · 已归档 ${ledgerCounts.archived}`,
-                testId: 'sup-exec-kpi-ledger',
-            },
-        ],
-        [
-            totalTodos,
-            scopePrefix,
-            auxLoaded,
-            personalDueStats,
-            myOverdueList.length,
-            myLedgerList.length,
-            ledgerCounts.unarchived,
-            ledgerCounts.archived,
-        ],
-    );
+    const execPendingInDue = useMemo(() => {
+        const undueIds = new Set(activeDueTasks.filter((wt) => !wt.done).map((wt) => Number(wt.task_id)));
+        const hit = new Set();
+        for (const td of todos || []) {
+            if (td.task_id != null && undueIds.has(Number(td.task_id))) {
+                hit.add(Number(td.task_id));
+            }
+        }
+        return hit.size;
+    }, [activeDueTasks, todos]);
 
     const execLedgerPag = usePagination(filteredLedger, {
         defaultPageSize: 15,
@@ -443,38 +403,53 @@ export function TodoView() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-view-body-todo">
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-                <div>
-                    <div style={{ fontSize: 'var(--q-fs-headline)', fontWeight: 600 }}>
-                        {greetingNow()}
-                        {greetingDisplayName ? `，${greetingDisplayName}` : ''}
-                    </div>
-                    <div className="q-subtle" style={{ marginTop: 4 }}>
-                        {totalTodos === 0
-                            ? myLedgerList.length > 0
-                                ? `当前待办已全部清零，个人承办事项共 ${myLedgerList.length} 项可随时查阅或主动更新`
-                                : '当前所有督办工作均已按期处理完毕'
-                            : `当前共有 ${totalTodos} 项待处理事项（提交后自动清零，未完结任务将在下一填报周期或专责发起时再次推送）`}
-                    </div>
+            <div>
+                <div style={{ fontSize: 'var(--q-fs-headline)', fontWeight: 600 }}>
+                    {greetingNow()}
+                    {greetingDisplayName ? `，${greetingDisplayName}` : ''}
                 </div>
-                <Segmented
-                    size="sm"
-                    items={[
-                        { value: 'week', label: '本周', testId: 'sup-exec-scope-week' },
-                        { value: 'all', label: '全量', testId: 'sup-exec-scope-all' },
-                    ]}
-                    value={timeScope}
-                    onChange={setTimeScope}
-                    testId="sup-exec-time-scope"
-                />
+                <div className="q-subtle" style={{ marginTop: 4 }}>
+                    {totalTodoTasks === 0
+                        ? myLedgerList.length > 0
+                            ? `当前待办已全部清零，个人承办事项共 ${myLedgerList.length} 项可随时查阅或主动更新`
+                            : '当前所有督办工作均已按期处理完毕'
+                        : totalTodos > totalTodoTasks
+                          ? `当前共有 ${totalTodoTasks} 个待处理任务（含 ${totalTodos} 条支线待办），办完后「已办 / 应办」即时同步更新`
+                          : `当前共有 ${totalTodoTasks} 个待处理任务，办完后「已办 / 应办」即时同步更新`}
+                </div>
             </div>
 
-            <MetricStrip
-                items={metricItems}
+            <CycleOverviewStrip
+                timeScope={timeScope}
+                onTimeScopeChange={setTimeScope}
+                weekStart={weekBounds?.week_start}
+                weekEnd={weekBounds?.week_end}
                 activeKey={effectiveTab}
-                onSelect={(k) => setTab(k || 'todo')}
-                className="sup-metrics-compact"
-                testId="sup-exec-kpis"
+                pendingTaskCount={totalTodoTasks}
+                pendingItemCount={totalTodos}
+                pendingSub={totalTodoTasks > 0 ? '本周期应报 · 确认标准 · 审批与要求' : '当前待办已全部清零'}
+                dueDone={personalDueStats.done}
+                dueTotal={personalDueStats.total}
+                duePendingInDue={execPendingInDue}
+                dueLoaded={auxLoaded}
+                overdueCount={myOverdueList.length}
+                overdueSub="个人主办超期未完结"
+                totalCount={myLedgerList.length}
+                totalSub={`在办 ${ledgerCounts.unarchived} · 已归档 ${ledgerCounts.archived}`}
+                onSelectPending={() => setTab('todo')}
+                onSelectDue={() => setTab('cycle')}
+                onSelectOverdue={() => setTab('risk')}
+                onSelectTotal={() => setTab('ledger')}
+                testIds={{
+                    strip: 'sup-exec-kpis',
+                    scope: 'sup-exec-time-scope',
+                    scopeWeek: 'sup-exec-scope-week',
+                    scopeAll: 'sup-exec-scope-all',
+                    pending: 'sup-exec-kpi-todo',
+                    due: 'sup-exec-kpi-cycle',
+                    overdue: 'sup-exec-kpi-risk',
+                    total: 'sup-exec-kpi-ledger',
+                }}
             />
 
             {effectiveTab === 'todo' ? (

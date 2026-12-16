@@ -8367,7 +8367,14 @@ def sup_todos(request: Request):
     name, err = _require_user(request)
     if err:
         return err
-    return {"todos": _my_todos(name)}
+    items = _my_todos(name)
+    uniq_tids = {int(td["task_id"]) for td in items if td.get("task_id") is not None}
+    non_task_cnt = sum(1 for td in items if td.get("task_id") is None)
+    return {
+        "todos": items,
+        "todo_task_count": len(uniq_tids) + non_task_cnt,
+        "todo_item_count": len(items),
+    }
 
 
 # ==================== 1.1 文档/Excel 台账上传解析与幂等回导确认 ====================

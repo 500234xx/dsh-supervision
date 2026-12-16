@@ -131,10 +131,10 @@ def test_doc_extract_legacy_doc_via_open_gateway_and_fail_loud(monkeypatch):
 
 
 def test_all_in_one_tgz_layout_and_offline_dockerfile():
-    """验证唯一现行全栈一体包 tools/toolbox/dsh-web-supervision-2.5.9.tgz 满足 V3 全栈一体包离线规范。"""
+    """验证唯一现行全栈一体包 tools/toolbox/dsh-web-supervision-2.5.10.tgz 满足 V3 全栈一体包离线规范。"""
     pkg_json = json.loads((REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json").read_text(encoding="utf-8"))
     ver = pkg_json["version"]
-    assert ver == "2.5.9"
+    assert ver == "2.5.10"
     tgz_path = REPO_ROOT / "tools" / "toolbox" / f"dsh-web-supervision-{ver}.tgz"
     assert tgz_path.is_file(), f"缺少一体包产物: {tgz_path}"
     with tarfile.open(tgz_path, "r:gz") as tf:
@@ -143,7 +143,7 @@ def test_all_in_one_tgz_layout_and_offline_dockerfile():
         dockerfile_txt = tf.extractfile("package/service/Dockerfile").read().decode("utf-8")
 
     assert pkg_meta["version"] == ver
-    assert pkg_meta["version"] == "2.5.9"
+    assert pkg_meta["version"] == "2.5.10"
     assert pkg_meta["dsh"]["backend"] == {
         "serviceName": "supervision",
         "port": 8000,
@@ -455,12 +455,12 @@ def test_responsive_1280_layout_and_nowrap_action_guards():
         REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "features" / "ledger" / "LedgerToolbar.jsx"
     ).read_text(encoding="utf-8")
 
-    assert ".sup-metrics-cockpit" in sup_css
-    assert "repeat(4, minmax(0, 1fr))" in sup_css
+    assert ".sup-overview-strip" in sup_css
+    assert ".sup-cycle-pair" in sup_css
     assert ".sup-head__right > *" in sup_css
     assert ".sup-toolbar__actions" in sup_css
     assert ".sup-shell .q-col-actions" in sup_css
-    assert "sup-metrics-cockpit" in ck_jsx
+    assert "CycleOverviewStrip" in ck_jsx
     assert "sup-toolbar__actions" in toolbar_jsx
 
 

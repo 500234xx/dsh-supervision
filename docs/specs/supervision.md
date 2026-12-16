@@ -1,4 +1,4 @@
-# dsh-supervision 场景规格总览（2.5.9 现行基线）
+# dsh-supervision 场景规格总览（2.5.10 现行基线）
 
 > **权威活规格已迁入 OpenSpec 标准目录 [`openspec/specs/`](../../openspec/specs/)**（由 `@fission-ai/openspec` 与 `tools/repo-check.py` `R8` 在 GitHub CI 中自动强校验）。本文件作为「重点工作督办」能力域总览索引、总准则摘要与历史修订台账，不再与子域规格重复抄写正文。
 >
@@ -6,7 +6,7 @@
 
 ## 核心定位与三条总准则
 
-1. **纯业务应用双模解耦与底座只读对接**：通过全栈一体包（`tools/toolbox/dsh-web-supervision-2.5.9.tgz`）或 `compose.yml` 叠加挂载至平台底座，仅经 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `${DSH_OPEN_API_URL}` + `Bearer ${DSH_SERVICE_TOKEN}`（单一配置模型档位）消费底座能力，零跨仓侵入、零直连底座 SQL、写操作强制浏览器通道与同源校验且禁止跨网关误重放。
+1. **纯业务应用双模解耦与底座只读对接**：通过全栈一体包（`tools/toolbox/dsh-web-supervision-2.5.10.tgz`）或 `compose.yml` 叠加挂载至平台底座，仅经 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `${DSH_OPEN_API_URL}` + `Bearer ${DSH_SERVICE_TOKEN}`（单一配置模型档位）消费底座能力，零跨仓侵入、零直连底座 SQL、写操作强制浏览器通道与同源校验且禁止跨网关误重放。
 2. **4 大标准业务角色无冲突叠加、平台管理员边界与纯主办极简闭环**：督办管理员统一并入 `督办专责（inspector）`、部门管理员能力并入 `部门负责人（dept_head）`，收敛为 `督办专责 / 领导 / 部门负责人 / 执行人` 4 大可叠加角色；底座 `platform_admin` 仅保留 `系统管理` 兜底入口不附带全公司业务视野；普通领导默认严格 `本人下达 ∪ 本人牵头`（按人按需可授只读 `company_readonly_view`）；配合部门全量纯只读零流转零关联写权限；工作日历按 `view=cockpit|dept|todo|company` 严格隔离。
 3. **Fail-Loud 零兜底、青衡 2.0 统一质感与底座协同融合**：AI 识文、OCR 与智能问数去噪传全文、失败直报绝不假兜底；直接联编底座 `@dsh-web/ui` 与全仓共享 `Pagination.jsx`；纯月报对接底座 ADR 0010 Univer 多人实时协同（缺服务平滑降级）与自动无审批填写通知，并静默回写台账。
 

@@ -1,4 +1,4 @@
-// 部门工作台（v2.5.8：顶部「本周（默认）| 全量」切换 + 统一 4 格总览 + 类别筛选与一键代办 + 默认未归档 + 唯一「导出台账」直下）
+// 部门工作台（v2.5.10：款式 ① 文件夹凸耳连体总览条 + 类别筛选与一键代办 + 默认未归档 + 唯一「导出台账」直下）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
@@ -6,7 +6,6 @@ import {
     Combobox,
     DataTable,
     EmptyState,
-    MetricStrip,
     SearchInput,
     Segmented,
     StatusDot,
@@ -16,7 +15,8 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl, executeBatchTodos, supApi } from '../../app/api.js';
-import { displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
+import { countUniqueTodoTasks, displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
+import { CycleOverviewStrip } from '../../shared/CycleOverviewStrip.jsx';
 import {
     daysUntil,
     isBranchEffectivelyDone,
@@ -89,6 +89,8 @@ export function DeptHomeView() {
     const [execFilter, setExecFilter] = useState('');
     const [weekDueTasks, setWeekDueTasks] = useState([]);
     const [allDueTasks, setAllDueTasks] = useState([]);
+    const [deptScopedTodos, setDeptScopedTodos] = useState(null);
+    const [weekBounds, setWeekBounds] = useState(null);
     const [deptAuxLoaded, setDeptAuxLoaded] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
     const [batchBusy, setBatchBusy] = useState(false);
@@ -112,9 +114,12 @@ export function DeptHomeView() {
             const ckRes = await supApi(qs);
             setWeekDueTasks(ckRes?.week_due_tasks || ckRes?.weekly_tasks || []);
             setAllDueTasks(ckRes?.all_due_tasks || ckRes?.weekly_tasks || []);
+            setDeptScopedTodos(Array.isArray(ckRes?.todos) ? ckRes.todos : []);
+            setWeekBounds(ckRes?.bounds || null);
         } catch (err) {
             setWeekDueTasks([]);
             setAllDueTasks([]);
+            setDeptScopedTodos(null);
             toast?.(err?.message || '加载应办数据失败', 'danger');
         } finally {
             setDeptAuxLoaded(true);
@@ -125,13 +130,35 @@ export function DeptHomeView() {
         loadDeptAux();
     }, [loadDeptAux, refreshTick]);
 
+    const allDeptTasks = useMemo(
+        () =>
+            (tasks || []).filter((t) => {
+                const inResp = (t.dept_ids || []).some((did) => activeDeptSet.has(Number(did)));
+                const inCoop = (t.coop_ids || []).some((did) => activeDeptSet.has(Number(did)));
+                return inResp || inCoop;
+            }),
+        [tasks, activeDeptSet],
+    );
+
+    const deptTaskIdLookup = useMemo(() => new Set(allDeptTasks.map((t) => Number(t.id))), [allDeptTasks]);
+
     const deptTodos = useMemo(() => {
-        return (todos || []).filter((td) => {
-            if (!selectedDeptId) return true;
-            if (!td.dept_id) return true;
-            return Number(td.dept_id) === Number(selectedDeptId);
+        const src = Array.isArray(deptScopedTodos) ? deptScopedTodos : todos || [];
+        return src.filter((td) => {
+            if (td.dept_id) {
+                return activeDeptSet.has(Number(td.dept_id));
+            }
+            if (td.task_id != null) {
+                return deptTaskIdLookup.has(Number(td.task_id));
+            }
+            return true;
         });
-    }, [todos, selectedDeptId]);
+    }, [deptScopedTodos, todos, activeDeptSet, deptTaskIdLookup]);
+
+    const deptTodoTaskIds = useMemo(
+        () => new Set(deptTodos.map((td) => Number(td.task_id)).filter(Boolean)),
+        [deptTodos],
+    );
 
     const scopedWeeklyTasks = useMemo(() => {
         const rawDue = timeScope === 'all' ? allDueTasks : weekDueTasks;
@@ -143,9 +170,12 @@ export function DeptHomeView() {
                 const matchesRespDept = (wt.resp_dept_ids || []).some((did) =>
                     activeDeptSet.has(Number(did)),
                 );
-                if (!matchesRespDept && deptOrders.length === 0) return null;
+                const hasDeptTodo = deptTodoTaskIds.has(Number(wt.task_id));
+                if (!matchesRespDept && deptOrders.length === 0 && !hasDeptTodo) return null;
                 const effOrders = deptOrders.length > 0 ? deptOrders : wt.orders || [];
-                const isDone = effOrders.length > 0 ? effOrders.every((o) => o.done) : Boolean(wt.done);
+                const isDone =
+                    !hasDeptTodo &&
+                    (effOrders.length > 0 ? effOrders.every((o) => o.done) : Boolean(wt.done));
                 return {
                     ...wt,
                     scoped_orders: effOrders,
@@ -153,7 +183,7 @@ export function DeptHomeView() {
                 };
             })
             .filter(Boolean);
-    }, [timeScope, weekDueTasks, allDueTasks, activeDeptSet]);
+    }, [timeScope, weekDueTasks, allDueTasks, activeDeptSet, deptTodoTaskIds]);
 
     const cycleStats = useMemo(() => {
         let done = 0;
@@ -164,16 +194,6 @@ export function DeptHomeView() {
         }
         return { total: scopedWeeklyTasks.length, done, undue };
     }, [scopedWeeklyTasks]);
-
-    const allDeptTasks = useMemo(
-        () =>
-            (tasks || []).filter((t) => {
-                const inResp = (t.dept_ids || []).some((did) => activeDeptSet.has(Number(did)));
-                const inCoop = (t.coop_ids || []).some((did) => activeDeptSet.has(Number(did)));
-                return inResp || inCoop;
-            }),
-        [tasks, activeDeptSet],
-    );
 
     const riskTasks = useMemo(() => {
         return allDeptTasks.filter((t) => {
@@ -429,59 +449,17 @@ export function DeptHomeView() {
     };
 
     const scopePrefix = timeScope === 'all' ? '全量' : '本周';
-
-    // 与驾驶舱及个人工作台严格统一的 4 格总览卡
-    const metricItems = useMemo(
-        () => [
-            {
-                key: 'todo',
-                label: '待我处理',
-                value: deptTodos.length,
-                tone: deptTodos.length > 0 ? 'warn' : undefined,
-                sub: isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 处理审批',
-                testId: 'sup-dept-kpi-todo',
-            },
-            {
-                key: 'cycle',
-                label: `${scopePrefix}已办 / 应办`,
-                value: deptAuxLoaded ? `${cycleStats.done}/${cycleStats.total}` : '…',
-                tone: deptAuxLoaded ? (cycleStats.undue > 0 ? 'warn' : 'brand') : undefined,
-                sub: !deptAuxLoaded
-                    ? `统计${scopePrefix}应办中…`
-                    : cycleStats.total === 0
-                      ? `${scopePrefix}暂无应办事项`
-                      : cycleStats.undue > 0
-                        ? `未办 ${cycleStats.undue} 项 · 支持一键代办`
-                        : `${scopePrefix}应办任务全部已办`,
-                testId: 'sup-dept-kpi-cycle',
-            },
-            {
-                key: 'risk',
-                label: '超期任务',
-                value: riskTasks.length,
-                tone: riskTasks.length > 0 ? 'warn' : undefined,
-                sub: '主办超期预警事项',
-                testId: 'sup-dept-kpi-risk',
-            },
-            {
-                key: 'all',
-                label: '全部任务',
-                value: allDeptCounts.total,
-                tone: 'brand',
-                sub: `未归档 ${allDeptCounts.unarchived} · 已归档 ${allDeptCounts.archived}`,
-                testId: 'sup-dept-kpi-all',
-            },
-        ],
-        [
-            isPureDeptAdmin,
-            deptTodos.length,
-            scopePrefix,
-            deptAuxLoaded,
-            cycleStats,
-            allDeptCounts,
-            riskTasks.length,
-        ],
-    );
+    const deptTodoTaskCount = useMemo(() => countUniqueTodoTasks(deptTodos), [deptTodos]);
+    const deptPendingInDue = useMemo(() => {
+        const undueIds = new Set(scopedWeeklyTasks.filter((wt) => !wt.scoped_done).map((wt) => Number(wt.task_id)));
+        const hit = new Set();
+        for (const td of deptTodos || []) {
+            if (td.task_id != null && undueIds.has(Number(td.task_id))) {
+                hit.add(Number(td.task_id));
+            }
+        }
+        return hit.size;
+    }, [scopedWeeklyTasks, deptTodos]);
 
     const columns = useMemo(
         () => [
@@ -665,40 +643,51 @@ export function DeptHomeView() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="sup-view-body-dept">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            {managedDeptOptions.length > 1 ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {managedDeptOptions.length > 1 ? (
-                        <>
-                            <span className="q-subtle">所辖部门：</span>
-                            <Combobox
-                                inline
-                                allowClear
-                                value={selectedDeptId}
-                                onChange={setSelectedDeptId}
-                                options={managedDeptOptions}
-                                placeholder="全部所辖部门"
-                            />
-                        </>
-                    ) : null}
+                    <span className="q-subtle">所辖部门：</span>
+                    <Combobox
+                        inline
+                        allowClear
+                        value={selectedDeptId}
+                        onChange={setSelectedDeptId}
+                        options={managedDeptOptions}
+                        placeholder="全部所辖部门"
+                    />
                 </div>
-                <Segmented
-                    size="sm"
-                    items={[
-                        { value: 'week', label: '本周', testId: 'sup-dept-scope-week' },
-                        { value: 'all', label: '全量', testId: 'sup-dept-scope-all' },
-                    ]}
-                    value={timeScope}
-                    onChange={setTimeScope}
-                    testId="sup-dept-time-scope"
-                />
-            </div>
+            ) : null}
 
-            <MetricStrip
-                items={metricItems}
+            <CycleOverviewStrip
+                timeScope={timeScope}
+                onTimeScopeChange={setTimeScope}
+                weekStart={weekBounds?.week_start}
+                weekEnd={weekBounds?.week_end}
                 activeKey={effectiveTab}
-                onSelect={(k) => setTab(k || (deptTodos.length > 0 ? 'todo' : 'all'))}
-                className="sup-metrics-compact"
-                testId="sup-dept-kpis"
+                pendingTaskCount={deptTodoTaskCount}
+                pendingItemCount={deptTodos.length}
+                pendingSub={isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 处理审批'}
+                dueDone={cycleStats.done}
+                dueTotal={cycleStats.total}
+                duePendingInDue={deptPendingInDue}
+                dueLoaded={deptAuxLoaded}
+                overdueCount={riskTasks.length}
+                overdueSub="主办超期预警事项"
+                totalCount={allDeptCounts.total}
+                totalSub={`在办 ${allDeptCounts.unarchived} · 已归档 ${allDeptCounts.archived}`}
+                onSelectPending={() => setTab('todo')}
+                onSelectDue={() => setTab('cycle')}
+                onSelectOverdue={() => setTab('risk')}
+                onSelectTotal={() => setTab('all')}
+                testIds={{
+                    strip: 'sup-dept-kpis',
+                    scope: 'sup-dept-time-scope',
+                    scopeWeek: 'sup-dept-scope-week',
+                    scopeAll: 'sup-dept-scope-all',
+                    pending: 'sup-dept-kpi-todo',
+                    due: 'sup-dept-kpi-cycle',
+                    overdue: 'sup-dept-kpi-risk',
+                    total: 'sup-dept-kpi-all',
+                }}
             />
 
             <div className="sup-toolbar" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>

@@ -563,3 +563,240 @@ def test_v258_defense2_revision_archive_partial_blank_l1_and_composite_dept_scop
         )
         assert r_prev_nd.status_code == 200, r_prev_nd.text
         assert r_prev_nd.json()["summary"] == {"added": 0, "modified": 0, "deleted": 0, "unchanged": 1}, r_prev_nd.json()
+
+
+def test_v2510_paired_unique_task_closure_and_all_scope_archived():
+    """v2.5.10 核心闭环回归：
+    1) 单任务多支线同执行人时，待我处理按唯一任务计 1（todo_item_count=2），绝不出现待办 > 应办；
+    2) 执行人提交完本人全部支线后（即使尚在 flow 待审），个人已办/应办立刻 +1（0/1 -> 1/1）；
+    3) 部门负责人审完出本部门后（即使尚待领导终审），部门工作台已办/应办立刻 +1；
+    4) 领导批完本人步骤后，驾驶舱已办/应办立刻 +1；
+    5) 全量（all_due_tasks）包含历史已归档任务（done=True），本周（week_due_tasks）不含早于本周的已归档任务。
+    """
+    eng = _make_v25_engine()
+    with eng.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO dept_roles (dept_id, role, username) VALUES (10, 'head', 'duanli')"
+                " ON CONFLICT (dept_id, role) DO UPDATE SET username = 'duanli'"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO dept_roles (dept_id, role, username) VALUES (10, 'leader', 'daicheng')"
+                " ON CONFLICT (dept_id, role) DO UPDATE SET username = 'daicheng'"
+            )
+        )
+    from app.db import today_cn
+
+    with _patch_env(eng, fixed_date=today_cn()), TestClient(main.app) as client:
+        # 1. 创建双主办年度任务（dept 10 + dept 20），且两条支线均由 chenlu 执行
+        r_nd = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 2,
+                "title": "v2.5.10 双主办同执行人闭环测试任务",
+                "l1_name": "安全管理",
+                "l2_name": "机房监控",
+                "assign_date": "2026-06-01",
+                "deadline": "2026-12-31",
+                "issue_leaders": ["zhangjinming"],
+                "lead_leaders": ["daicheng"],
+                "resp_dept_ids": [10, 20],
+            },
+        )
+        assert r_nd.status_code in (200, 201), r_nd.text
+        tid = r_nd.json()["id"]
+        with eng.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE sup_task_depts"
+                    " SET executor = 'chenlu', dept_head = 'duanli', lead_leader = 'daicheng', lead_leaders = '[\"daicheng\"]'"
+                    " WHERE task_id = :t AND kind = 'resp'"
+                ),
+                {"t": tid},
+            )
+
+        # 再创建 1 项历史已归档任务（归档于 2026-01-15，早于本周），用于检验「全量含历史已归档」
+        r_arch = client.post(
+            "/api/supervision/tasks",
+            headers=_browser_headers("yikedeng"),
+            json={
+                "category_id": 1,
+                "title": "v2.5.10 历史已归档周月任务",
+                "assign_date": "2026-01-05",
+                "deadline": "2026-01-20",
+                "issue_leaders": ["zhangjinming"],
+                "lead_leaders": ["daicheng"],
+                "resp_dept_ids": [10],
+            },
+        )
+        assert r_arch.status_code in (200, 201), r_arch.text
+        arch_tid = r_arch.json()["id"]
+        with eng.begin() as conn:
+            conn.execute(
+                text("UPDATE sup_task_depts SET executor = 'chenlu', dept_head = 'duanli' WHERE task_id = :t"),
+                {"t": arch_tid},
+            )
+            conn.execute(
+                text("UPDATE sup_tasks SET stage = 'archived', status = '已完成', archived_at = '2026-01-15T10:00:00+08:00' WHERE id = :t"),
+                {"t": arch_tid},
+            )
+
+        # 专责向年度任务发起填报（2 条支线均生成 open 填报单）
+        r_disp = client.post(
+            "/api/supervision/tasks/batch-dispatch-report",
+            headers=_browser_headers("yikedeng"),
+            json={"task_ids": [tid]},
+        )
+        assert r_disp.status_code == 200, r_disp.text
+
+        # 2. 执行人 chenlu：todo_task_count=1（唯一任务），todo_item_count=2（两条支线）；本周 0/1，全量 1/2（含历史已归档）
+        td_exec0 = client.get("/api/supervision/todos", headers=_browser_headers("chenlu")).json()
+        assert td_exec0["todo_task_count"] == 1
+        assert td_exec0["todo_item_count"] == 2
+        ck_exec0 = client.get("/api/supervision/cockpit/dataset?scope=personal", headers=_browser_headers("chenlu")).json()
+        assert ck_exec0["metrics"]["todo"] == 1
+        wk0 = {w["task_id"]: w for w in ck_exec0["week_due_tasks"]}
+        al0 = {w["task_id"]: w for w in ck_exec0["all_due_tasks"]}
+        assert tid in wk0 and wk0[tid]["done"] is False
+        assert arch_tid not in wk0
+        assert arch_tid in al0 and al0[arch_tid]["done"] is True
+        assert tid in al0 and al0[tid]["done"] is False
+
+        # 3. 执行人先提交第 1 条支线（dept 10）-> 任务尚有第 2 条待办，仍记待我处理 1、本周未办
+        r_sub1 = client.post(
+            f"/api/supervision/tasks/{tid}/branches/10/report",
+            headers=_browser_headers("chenlu"),
+            json={"report_status": "推进中", "progress_pct": 50, "progress_note": "支线1已提交"},
+        )
+        assert r_sub1.status_code in (200, 201), r_sub1.text
+        td_exec1 = client.get("/api/supervision/todos", headers=_browser_headers("chenlu")).json()
+        assert td_exec1["todo_task_count"] == 1 and td_exec1["todo_item_count"] == 1
+        ck_exec1 = client.get("/api/supervision/cockpit/dataset?scope=personal", headers=_browser_headers("chenlu")).json()
+        assert {w["task_id"]: w for w in ck_exec1["week_due_tasks"]}[tid]["done"] is False
+
+        # 4. 执行人提交第 2 条支线（dept 20）-> 即使尚在 flow 待审，执行人立刻 待我处理=0 且 本周 1/1、全量 2/2！
+        r_sub2 = client.post(
+            f"/api/supervision/tasks/{tid}/branches/20/report",
+            headers=_browser_headers("chenlu"),
+            json={"report_status": "推进中", "progress_pct": 60, "progress_note": "支线2已提交"},
+        )
+        assert r_sub2.status_code in (200, 201), r_sub2.text
+        td_exec2 = client.get("/api/supervision/todos", headers=_browser_headers("chenlu")).json()
+        assert td_exec2["todo_task_count"] == 0
+        ck_exec2 = client.get("/api/supervision/cockpit/dataset?scope=personal", headers=_browser_headers("chenlu")).json()
+        assert {w["task_id"]: w for w in ck_exec2["week_due_tasks"]}[tid]["done"] is True
+        assert sum(1 for w in ck_exec2["all_due_tasks"] if w["done"]) == 2
+
+        # 5. 部门负责人 duanli（dept 10）：待我处理 1 -> 审批通过（流转至 daicheng 待审）-> 部门工作台立刻 待我处理=0 且 本周 1/1！
+        ck_dept0 = client.get("/api/supervision/cockpit/dataset?scope=dept&dept_id=10", headers=_browser_headers("duanli")).json()
+        dept_steps = [td for td in ck_dept0["todos"] if td.get("task_id") == tid and td.get("dept_id") == 10 and td.get("step_id")]
+        assert len(dept_steps) == 1
+        assert {w["task_id"]: w for w in ck_dept0["week_due_tasks"]}[tid]["done"] is False
+        r_dh_ok = client.post(
+            f"/api/supervision/steps/{dept_steps[0]['step_id']}",
+            headers=_browser_headers("duanli"),
+            json={"action": "approve", "comment": "部门同意"},
+        )
+        assert r_dh_ok.status_code == 200, r_dh_ok.text
+        ck_dept1 = client.get("/api/supervision/cockpit/dataset?scope=dept&dept_id=10", headers=_browser_headers("duanli")).json()
+        assert {w["task_id"]: w for w in ck_dept1["week_due_tasks"]}[tid]["done"] is True
+        assert ck_dept1["metrics"]["todo"] == 0
+
+        # 5b. 领导 daicheng：模拟执行人上周提交、领导本周跨周审批年度季度单 -> 审批后不得从本周消失，必须保留并记 done=True！
+        with eng.begin() as conn:
+            conn.execute(
+                text("UPDATE sup_reports SET submitted_at = '2026-06-01T10:00:00+08:00' WHERE task_id = :t AND dept_id = 10"),
+                {"t": tid},
+            )
+        ck_ldr0 = client.get("/api/supervision/cockpit/dataset", headers=_browser_headers("daicheng")).json()
+        ldr_steps = [td for td in ck_ldr0["todos"] if td.get("task_id") == tid and td.get("dept_id") == 10 and td.get("step_id")]
+        assert len(ldr_steps) == 1
+        r_ldr_ok = client.post(
+            f"/api/supervision/steps/{ldr_steps[0]['step_id']}",
+            headers=_browser_headers("daicheng"),
+            json={"action": "approve", "comment": "同意"},
+        )
+        assert r_ldr_ok.status_code == 200, r_ldr_ok.text
+        ck_ldr1 = client.get("/api/supervision/cockpit/dataset", headers=_browser_headers("daicheng")).json()
+        w_ldr = {w["task_id"]: w for w in ck_ldr1["week_due_tasks"]}[tid]
+        assert any(o.get("dept_id") == 10 and o.get("done") is True for o in w_ldr["orders"])
+        assert arch_tid in {w["task_id"] for w in ck_ldr1["all_due_tasks"] if w["done"]}
+
+        # 6. 校验前端款式 ① 共享连体组件已接入三端工作台
+        strip_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "src" / "shared" / "CycleOverviewStrip.jsx"
+        assert strip_path.is_file()
+        for rel in (
+            "plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx",
+            "plugin/dsh-web-supervision/src/features/dept/DeptHomeView.jsx",
+            "plugin/dsh-web-supervision/src/features/todo/TodoView.jsx",
+        ):
+            assert "CycleOverviewStrip" in (REPO_ROOT / rel).read_text(encoding="utf-8")
+
+        # 7. Defense ② 回归：跨周审批周频任务（上周五提交、本周一审批）及二轮退回重提不误判已办
+        from app.cockpit import build_weekly_tasks
+
+        bounds_wk = {
+            "today": "2026-06-15",
+            "week_start": "2026-06-15",
+            "week_end": "2026-06-21",
+            "month_start": "2026-06-01",
+            "month_end": "2026-06-30",
+        }
+        fake_task = {
+            "id": 9001,
+            "code": "T9001",
+            "display_code": "DB-2026-901",
+            "title": "跨周审批与二轮退回验证任务",
+            "category_id": 1,
+            "category_name": "周月会部署任务",
+            "stage": "active",
+            "flow_stage": "active",
+            "is_my_lead": True,
+            "issue_leaders": ["zhangjinming"],
+            "resp_dept_ids": [10],
+            "resp_dept_label": "技术发展部",
+            "deadline": "2026-07-01",
+            "resp_branches": [
+                {
+                    "dept_id": 10,
+                    "dept_name": "技术发展部",
+                    "line_status": "active",
+                    "freq": "weekly",
+                    "executor": "chenlu",
+                    "executor_name": "陈露",
+                    "lead_leaders": ["daicheng"],
+                }
+            ],
+        }
+        # 7a) 上周五提交的周频单，本周一由 daicheng 审批通过 -> daicheng 应立刻看到 done=True
+        wt_cross = build_weekly_tasks(
+            [fake_task],
+            rep_rows=[{"id": 501, "task_id": 9001, "dept_id": 10, "status": "done", "period_start": "2026-06-08", "submitted_at": "2026-06-12T17:00:00+08:00"}],
+            step_rows=[{"task_id": 9001, "dept_id": 10, "stage": "report", "report_id": 501, "round": 1, "role": "lead_leader", "approver": "daicheng", "status": "approved", "acted_at": "2026-06-15T09:00:00+08:00"}],
+            change_rows=[],
+            bounds=bounds_wk,
+            viewer_username="daicheng",
+            viewer_role_mode="leader",
+            time_scope="week",
+        )
+        assert len(wt_cross) == 1 and wt_cross[0]["done"] is True
+
+        # 7b) 同一 report_id 经退回重提进入第 2 轮（第 1 轮 daicheng 已 approved，第 2 轮尚在 dept_head、daicheng 为 pending）-> 不得提前标 done=True
+        wt_r2 = build_weekly_tasks(
+            [fake_task],
+            rep_rows=[{"id": 502, "task_id": 9001, "dept_id": 10, "status": "flow", "period_start": "2026-06-15", "submitted_at": "2026-06-15T11:00:00+08:00"}],
+            step_rows=[
+                {"task_id": 9001, "dept_id": 10, "stage": "report", "report_id": 502, "round": 1, "role": "lead_leader", "approver": "daicheng", "status": "approved", "acted_at": "2026-06-15T09:00:00+08:00"},
+                {"task_id": 9001, "dept_id": 10, "stage": "report", "report_id": 502, "round": 2, "role": "dept_head", "approver": "duanli", "status": "active", "acted_at": None},
+                {"task_id": 9001, "dept_id": 10, "stage": "report", "report_id": 502, "round": 2, "role": "lead_leader", "approver": "daicheng", "status": "pending", "acted_at": None},
+            ],
+            change_rows=[],
+            bounds=bounds_wk,
+            viewer_username="daicheng",
+            viewer_role_mode="leader",
+            time_scope="week",
+        )
+        assert len(wt_r2) == 1 and wt_r2[0]["done"] is False

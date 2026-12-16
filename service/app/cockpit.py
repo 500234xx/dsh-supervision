@@ -162,6 +162,12 @@ def compute_cockpit_metrics(
     on_time_nullable = (
         round(on_time_cnt * 100.0 / total_sched, 1) if total_sched > 0 else None
     )
+    uniq_todo_tids = {
+        int(td["task_id"]) for td in (todos or []) if td.get("task_id") is not None
+    }
+    non_task_todos = sum(1 for td in (todos or []) if td.get("task_id") is None)
+    todo_task_count = len(uniq_todo_tids) + non_task_todos
+    todo_item_count = len(todos or [])
     return {
         "total": len(tasks),
         "active": len(active_tasks),
@@ -174,7 +180,9 @@ def compute_cockpit_metrics(
         "week_done_tasks": week_done_tasks,
         "due": week_due_tasks,
         "due_reported": week_done_tasks,
-        "todo": len(todos),
+        "todo": todo_task_count,
+        "todo_task_count": todo_task_count,
+        "todo_item_count": todo_item_count,
         "on_time_rate": on_time_nullable,
         "on_time_rate_nullable": on_time_nullable,
     }
@@ -194,14 +202,18 @@ def build_weekly_tasks(
     viewer_username: str = "",
     viewer_role_mode: str = "all",
     time_scope: str = "week",
+    viewer_todos: list[dict] | None = None,
+    acked_tids_week: set[int] | None = None,
 ) -> list[dict]:
-    """按唯一任务构建「已办 / 应办」工单详情列表（支持 time_scope='week' 本周默认 与 'all' 全量在办）：
-    - 部门中心 / 督办专责 / 牵头领导 / 个人视角：全量执行履约口径（周频每周计入，月/季频在末周计入，
-      专责定向发起的 open 待报单及非末周主动提交/退回整改立即计入；time_scope='all' 时含全部在办未归档任务）；
-    - 任务下达领导视角（对本人仅任下达领导且非本线牵头领导的两级任务）：week 模式按 6 类须把关事项计入，
-      all 模式纳入全部在办任务（含未来时限）。
+    """按唯一任务构建「已办 / 应办」工单详情列表（支持 time_scope='week' 本周默认 与 'all' 全量累计）：
+    - 统一按唯一任务计数，严格满足「已办 + 待我处理 + 推进待交 = 应办」；
+    - 按查看者角色（personal / dept / leader / company）判定本人/本部门本关是否已办：
+      执行人提交后、部门审核流转出部门后、领导签批本人步骤后或签收要求后即刻已办 +1（被退回自动回落未办）；
+    - 任意处于 viewer_todos 的任务必纳入应办分母且标记未办，确保待我处理任务数恒 <= 未办任务数；
+    - time_scope='all' 纳入全部历史已归档完结任务（计为已办）与全部在办任务。
     """
     is_all_scope = str(time_scope or "week").strip().lower() == "all"
+    role_mode = str(viewer_role_mode or "all").strip().lower()
     ws_str = str(bounds["week_start"])
     we_str = str(bounds["week_end"])
     today_d = _safe_date(bounds["today"]) or today_cn()
@@ -240,20 +252,102 @@ def build_weekly_tasks(
     for asr in assess_rows or []:
         assess_by_task.setdefault(int(asr["task_id"]), []).append(asr)
 
+    DEPT_STEP_ROLES = {"supervisor_head", "dept_head", "dept_admin"}
     comp_active_by_task: dict[int, bool] = {}
     accept_summary_pending: dict[int, bool] = {}
     steps_by_task: dict[int, list] = {}
     rejected_report_ids: set[int] = set()
+    acted_this_week_rep_ids: set[int] = set()
+    my_acted_this_week_rep_ids: set[int] = set()
+    dept_active_rep_ids: set[int] = set()
+    dept_active_chg_ids: set[int] = set()
+    dept_active_acc_tb: set[tuple[int, int]] = set()
+    dept_active_comp_tids: set[int] = set()
+
+    # 预先计算每条审批链的最新轮次（防止退回重提二轮审批时误读一轮 approved 记录导致提前标 done=True）
+    latest_round_by_key: dict[tuple[str, int, int, int], int] = {}
     for st in step_rows or []:
         tid = int(st["task_id"])
+        st_stage = str(st.get("stage") or "")
+        st_rid = int(st["report_id"]) if st.get("report_id") else 0
+        st_did = int(st.get("dept_id") or 0)
+        rnd = int(st.get("round") or 0)
+        rk = (st_stage, tid, st_did, st_rid)
+        if rnd > latest_round_by_key.get(rk, -1):
+            latest_round_by_key[rk] = rnd
+
+    my_open_rep_ids: set[int] = set()
+    my_approved_rep_ids: set[int] = set()
+    my_open_chg_ids: set[int] = set()
+    my_approved_chg_ids: set[int] = set()
+    my_open_acc_tb: set[tuple[int, int]] = set()
+    my_approved_acc_tb: set[tuple[int, int]] = set()
+    my_open_comp_tids: set[int] = set()
+    my_approved_comp_tids: set[int] = set()
+
+    for st in step_rows or []:
+        tid = int(st["task_id"])
+        st_stage = str(st.get("stage") or "")
+        st_status = st.get("status")
+        st_role = st.get("role")
+        st_app = st.get("approver")
+        st_rid = int(st["report_id"]) if st.get("report_id") else None
+        st_did = int(st.get("dept_id") or 0)
+        rnd = int(st.get("round") or 0)
+        is_latest_round = rnd == latest_round_by_key.get((st_stage, tid, st_did, st_rid or 0), rnd)
         steps_by_task.setdefault(tid, []).append(st)
-        if st.get("status") == "rejected" and st.get("stage") == "report" and st.get("report_id"):
-            rejected_report_ids.add(int(st["report_id"]))
-        if st.get("status") in ("active", "pending"):
-            if st.get("stage") == "completion":
+        if st_status == "rejected" and st_stage == "report" and st_rid:
+            rejected_report_ids.add(st_rid)
+        if st_stage == "report" and st_rid and st_status in ("approved", "rejected"):
+            if ws_str <= date_str_cn(st.get("acted_at")) <= we_str:
+                acted_this_week_rep_ids.add(st_rid)
+                if viewer_username and st_app == viewer_username:
+                    my_acted_this_week_rep_ids.add(st_rid)
+        if st_status in ("active", "pending"):
+            if st_stage == "completion":
                 comp_active_by_task[tid] = True
-            elif st.get("stage") == "accept" and st.get("step_group") == "summary":
+                if st_role in DEPT_STEP_ROLES:
+                    dept_active_comp_tids.add(tid)
+            elif st_stage == "accept" and st.get("step_group") == "summary":
                 accept_summary_pending[tid] = True
+            if st_stage == "report" and st_rid and st_role in DEPT_STEP_ROLES:
+                dept_active_rep_ids.add(st_rid)
+            if st_stage == "change" and st_rid and st_role in DEPT_STEP_ROLES:
+                dept_active_chg_ids.add(st_rid)
+            if st_stage == "accept" and st_role in DEPT_STEP_ROLES:
+                dept_active_acc_tb.add((tid, st_did))
+        if viewer_username and st_app == viewer_username and is_latest_round:
+            if st_stage == "report" and st_rid:
+                if st_status in ("active", "pending"):
+                    my_open_rep_ids.add(st_rid)
+                elif st_status == "approved":
+                    my_approved_rep_ids.add(st_rid)
+            elif st_stage == "change" and st_rid:
+                if st_status in ("active", "pending"):
+                    my_open_chg_ids.add(st_rid)
+                elif st_status == "approved":
+                    my_approved_chg_ids.add(st_rid)
+            elif st_stage == "accept":
+                if st_status in ("active", "pending"):
+                    my_open_acc_tb.add((tid, st_did))
+                elif st_status == "approved":
+                    my_approved_acc_tb.add((tid, st_did))
+            elif st_stage == "completion":
+                if st_status in ("active", "pending"):
+                    my_open_comp_tids.add(tid)
+                elif st_status == "approved":
+                    my_approved_comp_tids.add(tid)
+
+    my_approved_rep_ids -= my_open_rep_ids
+    my_approved_chg_ids -= my_open_chg_ids
+    my_approved_acc_tb -= my_open_acc_tb
+    my_approved_comp_tids -= my_open_comp_tids
+
+    my_todo_by_task: dict[int, list[dict]] = {}
+    for td in viewer_todos or []:
+        if td.get("task_id") is not None:
+            my_todo_by_task.setdefault(int(td["task_id"]), []).append(td)
+    acked_week_set = set(acked_tids_week or ())
 
     def _append_standard_branch_orders(
         tid: int, stage: str, orders: list[dict], b: dict, has_comp_active: bool
@@ -272,14 +366,25 @@ def build_weekly_tasks(
             None,
         )
         if pend_ch:
+            ch_id = int(pend_ch["id"]) if pend_ch.get("id") else None
+            ch_done = False
+            if role_mode == "personal":
+                ch_done = bool(
+                    ch_id not in my_open_chg_ids
+                    and (ch_id in my_approved_chg_ids or (viewer_username and b.get("executor") == viewer_username))
+                )
+            elif role_mode == "dept":
+                ch_done = bool(ch_id not in dept_active_chg_ids and ch_id not in my_open_chg_ids)
+            elif role_mode == "leader":
+                ch_done = bool(ch_id in my_approved_chg_ids and ch_id not in my_open_chg_ids)
             orders.append(
                 {
                     "order_type": "任务变更",
                     "dept_id": did,
                     "dept_name": b["dept_name"],
-                    "done": False,
+                    "done": ch_done,
                     "no_progress": False,
-                    "status_label": "变更审批中",
+                    "status_label": "已签待会签" if ch_done else "变更审批中",
                     "executor_name": ex_nm,
                 }
             )
@@ -316,7 +421,40 @@ def build_weekly_tasks(
                 ),
                 None,
             )
-            rep = open_rej or open_dispatched or (week_reps[-1] if week_reps else (nat_reps[-1] if nat_reps else None))
+            flow_rep = next((rp for rp in reversed(tb_reps) if rp.get("status") == "flow"), None)
+            acted_wk_rep = next(
+                (
+                    rp
+                    for rp in reversed(tb_reps)
+                    if int(rp["id"]) in (my_acted_this_week_rep_ids if role_mode == "personal" else acted_this_week_rep_ids)
+                ),
+                None,
+            )
+            is_weekly_exec_personal = bool(
+                role_mode == "personal"
+                and not is_all_scope
+                and fq == "weekly"
+                and viewer_username
+                and b.get("executor") == viewer_username
+            )
+            if is_weekly_exec_personal:
+                rep = (
+                    open_rej
+                    or open_dispatched
+                    or flow_rep
+                    or (week_reps[-1] if week_reps else None)
+                    or acted_wk_rep
+                )
+            else:
+                rep = (
+                    open_rej
+                    or open_dispatched
+                    or flow_rep
+                    or (week_reps[-1] if week_reps else None)
+                    or acted_wk_rep
+                    or (nat_reps[-1] if nat_reps else (tb_reps[-1] if is_all_scope and tb_reps else None))
+                )
+            rep_id = int(rep["id"]) if rep and rep.get("id") is not None else None
             sub_d = date_str_cn(rep.get("submitted_at")) if rep else ""
             sub_this_week = bool(sub_d and ws_str <= sub_d <= we_str)
             is_flow = bool(rep and rep.get("status") == "flow")
@@ -325,10 +463,30 @@ def build_weekly_tasks(
             is_bounced_open = bool(open_rej)
             has_open_dispatched = bool(open_dispatched)
 
+            viewer_done_flow = False
+            if is_flow and not is_bounced_open and not has_open_dispatched:
+                if role_mode == "personal":
+                    viewer_done_flow = bool(
+                        rep_id not in my_open_rep_ids
+                        and (
+                            (viewer_username and b.get("executor") == viewer_username)
+                            or rep_id in my_approved_rep_ids
+                        )
+                    )
+                elif role_mode == "dept":
+                    viewer_done_flow = bool(
+                        rep_id not in dept_active_rep_ids and rep_id not in my_open_rep_ids
+                    )
+                elif role_mode == "leader":
+                    viewer_done_flow = bool(
+                        rep_id in my_approved_rep_ids and rep_id not in my_open_rep_ids
+                    )
+
+            acted_this_week = bool(rep_id and rep_id in acted_this_week_rep_ids)
             should_include = False
             if is_all_scope or fq == "weekly" or is_bounced_open or has_open_dispatched:
                 should_include = True
-            elif is_flow or sub_this_week:
+            elif is_flow or sub_this_week or acted_this_week:
                 should_include = True
             elif fq == "monthly" and is_last_week_of_month:
                 if not (is_done_rep and sub_d and sub_d < ws_str):
@@ -338,33 +496,31 @@ def build_weekly_tasks(
                     should_include = True
 
             if should_include:
-                lbl = (
-                    "退回整改待重提"
-                    if is_bounced_open
-                    else (
-                        "待填报"
-                        if has_open_dispatched
-                        else (
-                            "无进展办结"
-                            if is_no_prog
-                            else (
-                                "已审结"
-                                if is_done_rep
-                                else ("待审核签批" if is_flow else "待填报")
-                            )
-                        )
-                    )
-                )
+                order_done = bool((is_done_rep or viewer_done_flow) and not is_bounced_open and not has_open_dispatched)
+                if is_bounced_open:
+                    lbl = "退回整改待重提"
+                elif has_open_dispatched:
+                    lbl = "待填报"
+                elif is_no_prog:
+                    lbl = "无进展办结"
+                elif is_done_rep:
+                    lbl = "已审结"
+                elif viewer_done_flow:
+                    lbl = "已批待终审" if role_mode == "leader" else "已提交待审"
+                elif is_flow:
+                    lbl = "待审核签批"
+                else:
+                    lbl = "待填报"
                 orders.append(
                     {
                         "order_type": "周期填报",
                         "dept_id": did,
                         "dept_name": b["dept_name"],
-                        "done": is_done_rep and not is_bounced_open and not has_open_dispatched,
+                        "done": order_done,
                         "no_progress": is_no_prog,
                         "status_label": lbl,
                         "executor_name": ex_nm,
-                        "report_id": rep.get("id") if rep else None,
+                        "report_id": rep_id,
                         "freq": fq,
                     }
                 )
@@ -407,8 +563,9 @@ def build_weekly_tasks(
     weekly_tasks: list[dict] = []
     for tk in tasks or []:
         tid = int(tk["id"])
+        has_my_todo_or_ack = bool(tid in my_todo_by_task or tid in acked_week_set)
         arch_d = str(tk.get("archived_date") or date_str_cn(tk.get("archived_at")) or "")
-        if tk.get("stage") == "archived" and (not arch_d or arch_d < ws_str):
+        if not is_all_scope and not has_my_todo_or_ack and tk.get("stage") == "archived" and (not arch_d or arch_d < ws_str):
             continue
 
         resp_branches = [
@@ -416,7 +573,7 @@ def build_weekly_tasks(
             for b in (tk.get("resp_branches") or [])
             if filter_dept_id is None or int(b["dept_id"]) == int(filter_dept_id)
         ]
-        if not resp_branches:
+        if not resp_branches and not has_my_todo_or_ack:
             continue
 
         orders: list[dict] = []
@@ -524,6 +681,18 @@ def build_weekly_tasks(
                                     "executor_name": ex_nm,
                                 }
                             )
+                        elif (tid, did) in my_approved_acc_tb:
+                            orders.append(
+                                {
+                                    "order_type": "标准确认",
+                                    "dept_id": did,
+                                    "dept_name": b["dept_name"],
+                                    "done": True,
+                                    "no_progress": False,
+                                    "status_label": "标准已审",
+                                    "executor_name": ex_nm,
+                                }
+                            )
                     else:
                         _append_standard_branch_orders(tid, stage, orders, b, has_comp_active)
                     continue
@@ -601,9 +770,19 @@ def build_weekly_tasks(
                         None,
                     )
                     flow_rep = next((rp for rp in reversed(tb_reps) if rp.get("status") == "flow"), None)
-                    latest_wk_rep = open_rej or flow_rep or (week_reps[-1] if week_reps else None)
+                    acted_wk_rep = next(
+                        (rp for rp in reversed(tb_reps) if int(rp["id"]) in acted_this_week_rep_ids),
+                        None,
+                    )
+                    latest_wk_rep = (
+                        open_rej
+                        or flow_rep
+                        or (week_reps[-1] if week_reps else None)
+                        or acted_wk_rep
+                        or (tb_reps[-1] if is_all_scope and tb_reps else None)
+                    )
 
-                    # ⑤ 延期/滞后异常升级（在途、被退回整改中或本周提交）
+                    # ⑤ 延期/滞后异常升级（在途、被退回整改中、本周提交或本周审批）
                     abn_rep = next(
                         (
                             rp
@@ -613,6 +792,7 @@ def build_weekly_tasks(
                                 rp.get("status") == "flow"
                                 or (open_rej and rp.get("id") == open_rej.get("id"))
                                 or (ws_str <= date_str_cn(rp.get("submitted_at")) <= we_str)
+                                or int(rp["id"]) in acted_this_week_rep_ids
                             )
                         ),
                         None,
@@ -622,17 +802,13 @@ def build_weekly_tasks(
                     is_last_cycle = bool(dl_d and dl_d <= week_end)
 
                     if abn_rep:
+                        abn_rid = int(abn_rep["id"]) if abn_rep.get("id") is not None else None
                         is_abn_bounced = bool(open_rej and abn_rep.get("id") == open_rej.get("id"))
-                        my_abn_done = (
-                            False
-                            if is_abn_bounced
-                            else any(
-                                s.get("stage") == "report"
-                                and s.get("report_id") == abn_rep.get("id")
-                                and s.get("approver") == viewer_username
-                                and s.get("status") == "approved"
-                                for s in t_steps
-                            )
+                        my_abn_done = bool(
+                            not is_abn_bounced
+                            and abn_rid is not None
+                            and abn_rid in my_approved_rep_ids
+                            and abn_rid not in my_open_rep_ids
                         )
                         abn_done = bool(not is_abn_bounced and (abn_rep.get("status") == "done" or my_abn_done))
                         abn_lbl = (
@@ -653,18 +829,14 @@ def build_weekly_tasks(
                             }
                         )
                     elif is_last_cycle or is_all_scope:
+                        lc_rid = int(latest_wk_rep["id"]) if latest_wk_rep and latest_wk_rep.get("id") is not None else None
                         is_lc_bounced = bool(open_rej)
                         is_no_prog = bool(not is_lc_bounced and latest_wk_rep and latest_wk_rep.get("no_progress"))
                         my_lc_done = bool(
                             not is_lc_bounced
-                            and latest_wk_rep
-                            and any(
-                                s.get("stage") == "report"
-                                and s.get("report_id") == latest_wk_rep.get("id")
-                                and s.get("approver") == viewer_username
-                                and s.get("status") == "approved"
-                                for s in t_steps
-                            )
+                            and lc_rid is not None
+                            and lc_rid in my_approved_rep_ids
+                            and lc_rid not in my_open_rep_ids
                         )
                         is_done_rep = bool(
                             not is_lc_bounced
@@ -723,7 +895,7 @@ def build_weekly_tasks(
                         "executor_name": "",
                     }
                 )
-            elif stage == "archived" and arch_d and ws_str <= arch_d <= we_str:
+            elif stage == "archived" and (is_all_scope or (arch_d and ws_str <= arch_d <= we_str)):
                 orders.append(
                     {
                         "order_type": "销项归档",
@@ -834,27 +1006,52 @@ def build_weekly_tasks(
                             }
                         )
                     elif ls == "pending_accept":
+                        did_b = int(b["dept_id"])
+                        acc_done = False
+                        if role_mode == "personal":
+                            acc_done = bool(
+                                (tid, did_b) not in my_open_acc_tb
+                                and (
+                                    (viewer_username and b.get("executor") == viewer_username)
+                                    or (tid, did_b) in my_approved_acc_tb
+                                )
+                            )
+                        elif role_mode == "dept":
+                            acc_done = bool(
+                                (tid, did_b) not in dept_active_acc_tb
+                                and (tid, did_b) not in my_open_acc_tb
+                            )
+                        elif role_mode == "leader":
+                            acc_done = bool(
+                                (tid, did_b) in my_approved_acc_tb
+                                and (tid, did_b) not in my_open_acc_tb
+                            )
                         orders.append(
                             {
                                 "order_type": "标准确认",
                                 "dept_id": b["dept_id"],
                                 "dept_name": b["dept_name"],
-                                "done": False,
+                                "done": acc_done,
                                 "no_progress": False,
-                                "status_label": "标准审核中",
+                                "status_label": "标准已审" if acc_done and role_mode == "leader" else ("已提标准待审" if acc_done else "标准审核中"),
                                 "executor_name": ex_nm,
                             }
                         )
                     elif ls == "branch_approved":
-                        sum_pending = comp_active_by_task.get(tid) or accept_summary_pending.get(tid) or (filter_dept_id is None)
+                        did_b = int(b["dept_id"])
+                        if role_mode in ("personal", "dept", "leader"):
+                            br_done = (tid, 0) not in my_open_acc_tb and (tid, did_b) not in my_open_acc_tb
+                        else:
+                            sum_pending = comp_active_by_task.get(tid) or accept_summary_pending.get(tid) or (filter_dept_id is None)
+                            br_done = not sum_pending
                         orders.append(
                             {
                                 "order_type": "标准确认",
                                 "dept_id": b["dept_id"],
                                 "dept_name": b["dept_name"],
-                                "done": not sum_pending,
+                                "done": br_done,
                                 "no_progress": False,
-                                "status_label": "待汇总终审" if sum_pending else "本部门已审",
+                                "status_label": "标准已审" if br_done and role_mode == "leader" else ("本部门已审" if br_done else "待汇总终审"),
                                 "executor_name": ex_nm,
                             }
                         )
@@ -864,18 +1061,31 @@ def build_weekly_tasks(
                     _append_standard_branch_orders(tid, stage, orders, b, has_comp_active)
 
                 if stage == "active" and has_comp_active:
+                    comp_done = False
+                    if role_mode == "personal":
+                        comp_done = bool(
+                            tid not in my_open_comp_tids
+                            and (
+                                tid in my_approved_comp_tids
+                                or any(viewer_username and b.get("executor") == viewer_username for b in resp_branches)
+                            )
+                        )
+                    elif role_mode == "dept":
+                        comp_done = bool(tid not in dept_active_comp_tids and tid not in my_open_comp_tids)
+                    elif role_mode == "leader":
+                        comp_done = bool(tid in my_approved_comp_tids and tid not in my_open_comp_tids)
                     orders.append(
                         {
                             "order_type": "销项归档",
                             "dept_id": 0,
                             "dept_name": tk.get("resp_dept_label") or "",
-                            "done": False,
+                            "done": comp_done,
                             "no_progress": False,
-                            "status_label": "待销项评定",
+                            "status_label": "已提销项待评" if comp_done else "待销项评定",
                             "executor_name": "",
                         }
                     )
-                elif stage == "archived" and arch_d and ws_str <= arch_d <= we_str:
+                elif stage == "archived" and (is_all_scope or (arch_d and ws_str <= arch_d <= we_str)):
                     orders.append(
                         {
                             "order_type": "销项归档",
@@ -888,8 +1098,53 @@ def build_weekly_tasks(
                         }
                     )
 
+        # 闭环兜底：凡当前停留在「待我处理」的任务必纳入应办分母且标记未办；本周刚签收要求/提醒且无其他未办者记已办
+        t_todos = my_todo_by_task.get(tid) or []
+        if t_todos:
+            if not orders or all(o["done"] for o in orders):
+                kind_labels = {
+                    "directive": ("工作要求", "待签收要求"),
+                    "return_notice": ("退回提醒", "待确认知晓"),
+                    "branch_assign": ("指派执行人", "待指派执行人"),
+                    "branch_returned": ("退回重派", "退回待处理"),
+                    "assess_approve": ("任务考核", "考核待签批"),
+                    "leader_report_review": ("阶段汇报", "待审阅专报"),
+                }
+                seen_k: set[tuple[str, int]] = set()
+                for td in t_todos:
+                    kd = str(td.get("kind") or "")
+                    did_td = int(td.get("dept_id") or 0)
+                    if (kd, did_td) in seen_k:
+                        continue
+                    seen_k.add((kd, did_td))
+                    ot, sl = kind_labels.get(kd, ("待我处理", "待我处理"))
+                    orders.append(
+                        {
+                            "order_type": ot,
+                            "dept_id": did_td,
+                            "dept_name": td.get("dept_name") or tk.get("resp_dept_label") or "",
+                            "done": False,
+                            "no_progress": False,
+                            "status_label": sl,
+                            "executor_name": "",
+                        }
+                    )
+        elif not orders and tid in acked_week_set:
+            orders.append(
+                {
+                    "order_type": "要求签收",
+                    "dept_id": 0,
+                    "dept_name": tk.get("resp_dept_label") or "",
+                    "done": True,
+                    "no_progress": False,
+                    "status_label": "已确认知晓",
+                    "executor_name": "",
+                }
+            )
+
         if not orders:
             continue
+        task_done = all(o["done"] for o in orders) and not t_todos
         weekly_tasks.append(
             {
                 "task_id": tid,
@@ -904,7 +1159,7 @@ def build_weekly_tasks(
                 "resp_dept_ids": tk.get("resp_dept_ids") or [],
                 "resp_dept_label": tk.get("resp_dept_label") or "",
                 "deadline": tk.get("deadline") or "",
-                "done": all(o["done"] for o in orders),
+                "done": task_done,
                 "done_orders": sum(1 for o in orders if o["done"]),
                 "total_orders": len(orders),
                 "orders": orders,
@@ -998,6 +1253,30 @@ def _collect_cockpit_slice(
             if sa.inspect(conn).has_table("sup_assessments")
             else []
         )
+        acked_tids_week: set[int] = set()
+        ws_iso_q = week_start.isoformat()
+        we_iso_q = week_end.isoformat()
+        if sa.inspect(conn).has_table("sup_directive_targets") and sa.inspect(conn).has_table("sup_directives"):
+            for ar in conn.execute(
+                text(
+                    "SELECT d.task_id, dt.acked_at FROM sup_directive_targets dt"
+                    " JOIN sup_directives d ON d.id = dt.directive_id"
+                    " WHERE dt.username = :u AND dt.acked_at IS NOT NULL"
+                ),
+                {"u": username},
+            ).mappings().all():
+                if ws_iso_q <= date_str_cn(ar.get("acked_at")) <= we_iso_q:
+                    acked_tids_week.add(int(ar["task_id"]))
+        if sa.inspect(conn).has_table("sup_task_notices"):
+            for ar in conn.execute(
+                text(
+                    "SELECT task_id, acked_at FROM sup_task_notices"
+                    " WHERE target_username = :u AND acked_at IS NOT NULL"
+                ),
+                {"u": username},
+            ).mappings().all():
+                if ws_iso_q <= date_str_cn(ar.get("acked_at")) <= we_iso_q:
+                    acked_tids_week.add(int(ar["task_id"]))
         qc_issue_cnt = (
             conn.execute(
                 text("SELECT COUNT(*) FROM sup_report_checks WHERE has_issue = true")
@@ -1065,18 +1344,18 @@ def _collect_cockpit_slice(
         default_leader_filter = "dept"
 
     # 按唯一 code 去重构建任务切片（所有领导平等实施严格 本人下达 ∪ 本人牵头 视野隔离）
+    raw_my_todos = _my_todos(username)
+    my_todo_tids_all = {int(td["task_id"]) for td in raw_my_todos if td.get("task_id") is not None}
+    my_any_step_tids = {
+        int(s["task_id"])
+        for s in all_step_rows
+        if s.get("approver") == username and s.get("status") in ("active", "pending", "approved")
+    }
     seen_codes: set[str] = set()
     tasks_out: list[dict] = []
     vis_task_ids: set[int] = set()
     vis_branch_keys: set[tuple[int, int]] = set()
     involved_vis_depts: set[int] = set()
-
-    pending_chg_tids = {int(c["task_id"]) for c in change_rows if c.get("status") == "flow"}
-    active_comp_tids = {
-        int(s["task_id"])
-        for s in all_step_rows
-        if s.get("stage") == "completion" and s.get("status") in ("active", "pending")
-    }
 
     for tr in task_rows:
         code = tr["code"]
@@ -1086,10 +1365,19 @@ def _collect_cockpit_slice(
         involved_depts = {l["dept_id"] for l in t_lines}
 
         if scope_type == "dept":
-            if not (
+            in_dept_or_exec = bool(
                 (involved_depts & lock_depts)
                 or any(l.get("executor") == username for l in t_lines)
-            ):
+            )
+            in_personal_cross = bool(
+                not force_dept_scope
+                and (
+                    int(tr["id"]) in my_todo_tids_all
+                    or int(tr["id"]) in acked_tids_week
+                    or int(tr["id"]) in my_any_step_tids
+                )
+            )
+            if not (in_dept_or_exec or in_personal_cross):
                 continue
 
         issue_leaders = _jload_list(tr.get("issue_leaders"))
@@ -1542,7 +1830,7 @@ def _collect_cockpit_slice(
         )
 
     all_todos = [
-        td for td in _my_todos(username) if td.get("task_id") in vis_task_ids
+        td for td in raw_my_todos if td.get("task_id") in vis_task_ids
     ]
     on_time_rate_nullable = (
         round(on_time_reps * 100.0 / total_sched_reps, 1)
@@ -1611,6 +1899,7 @@ def _collect_cockpit_slice(
         "change_rows_all": change_rows,
         "lr_rows_all": lr_rows,
         "assess_rows_all": assess_rows,
+        "acked_tids_week": acked_tids_week,
         "report_ledger": report_ledger,
         "todos": all_todos,
         "health": {
@@ -1667,37 +1956,42 @@ def sup_cockpit_dataset(request: Request):
         tasks = [t for t in tasks if did in t["resp_dept_ids"] or did in t["coop_dept_ids"]]
     elif req_scope == "personal":
         my_mgmt_set = _my_head_depts(name) | _my_admin_depts(name) | _my_supervisor_depts(name)
-        ws_iso = ds["bounds"]["week_start"]
-        we_iso = ds["bounds"]["week_end"]
-        my_step_tids = {
-            int(s["task_id"])
-            for s in (ds.get("step_rows_all") or [])
-            if s.get("approver") == name
-            and (
-                s.get("status") == "active"
-                or (
-                    s.get("status") == "approved"
-                    and ws_iso <= date_str_cn(s.get("acted_at")) <= we_iso
-                )
-            )
-        }
+        my_step_tb_any: set[tuple[int, int]] = set()
+        my_step_summary_tids: set[int] = set()
+        for s in ds.get("step_rows_all") or []:
+            if s.get("approver") != name or s.get("status") not in ("active", "pending", "approved"):
+                continue
+            s_tid = int(s["task_id"])
+            s_did = int(s.get("dept_id") or 0)
+            if s_did > 0:
+                my_step_tb_any.add((s_tid, s_did))
+            else:
+                my_step_summary_tids.add(s_tid)
+        my_todo_dids_by_tid: dict[int, set[int]] = {}
+        for td in ds.get("todos") or []:
+            if td.get("task_id") is not None:
+                my_todo_dids_by_tid.setdefault(int(td["task_id"]), set()).add(int(td.get("dept_id") or 0))
+        acked_p = ds.get("acked_tids_week") or set()
         personal_tasks: list[dict] = []
         for t in tasks:
+            tid_int = int(t["id"])
             if name in (t.get("issue_leaders") or []):
                 personal_tasks.append(t)
                 continue
+            todo_dids = my_todo_dids_by_tid.get(tid_int) or set()
             my_brs = [
                 b
                 for b in (t.get("resp_branches") or [])
                 if (
                     name in (b.get("lead_leaders") or [])
                     or b.get("executor") == name
+                    or int(b.get("dept_id") or 0) in todo_dids
+                    or (tid_int, int(b.get("dept_id") or 0)) in my_step_tb_any
                     or (
                         t.get("stage") == "pending_accept"
                         and b.get("line_status") == "pending_assign"
                         and int(b.get("dept_id") or 0) in my_mgmt_set
                     )
-                    or (int(t["id"]) in my_step_tids and int(b.get("dept_id") or 0) in my_mgmt_set)
                 )
             ]
             if my_brs:
@@ -1708,6 +2002,8 @@ def sup_cockpit_dataset(request: Request):
                         "resp_dept_ids": [b["dept_id"] for b in my_brs],
                     }
                 )
+            elif tid_int in my_todo_dids_by_tid or tid_int in acked_p or tid_int in my_step_summary_tids:
+                personal_tasks.append(t)
         tasks = personal_tasks
 
     flat_branches = []
@@ -1778,7 +2074,15 @@ def sup_cockpit_dataset(request: Request):
         )
     ]
     scoped_steps = [td for td in scoped_todos if td.get("step_id")]
-    eff_role_mode = "leader" if (ds["scope_type"] == "leader" and req_scope not in ("dept", "personal")) else "all"
+    if req_scope == "personal":
+        eff_role_mode = "personal"
+    elif req_scope == "dept" or ds["scope_type"] == "dept":
+        eff_role_mode = "dept"
+    elif ds["scope_type"] == "leader":
+        eff_role_mode = "leader"
+    else:
+        eff_role_mode = "company"
+    acked_wk = ds.get("acked_tids_week") or set()
     week_due_tasks = build_weekly_tasks(
         tasks,
         ds.get("rep_rows_all") or [],
@@ -1792,6 +2096,8 @@ def sup_cockpit_dataset(request: Request):
         viewer_username=name,
         viewer_role_mode=eff_role_mode,
         time_scope="week",
+        viewer_todos=scoped_todos,
+        acked_tids_week=acked_wk,
     )
     all_due_tasks = build_weekly_tasks(
         tasks,
@@ -1806,6 +2112,8 @@ def sup_cockpit_dataset(request: Request):
         viewer_username=name,
         viewer_role_mode=eff_role_mode,
         time_scope="all",
+        viewer_todos=scoped_todos,
+        acked_tids_week=acked_wk,
     )
     scoped_weekly_tasks = all_due_tasks if time_scope == "all" else week_due_tasks
     metrics = compute_cockpit_metrics(
@@ -1817,7 +2125,7 @@ def sup_cockpit_dataset(request: Request):
         **{
             k: v
             for k, v in ds.items()
-            if k not in ("rep_rows_all", "step_rows_all", "change_rows_all", "lr_rows_all", "assess_rows_all")
+            if k not in ("rep_rows_all", "step_rows_all", "change_rows_all", "lr_rows_all", "assess_rows_all", "acked_tids_week")
         },
         "scope": (
             "personal"
@@ -1865,6 +2173,10 @@ def sup_stats(request: Request):
         for r in ds["due_this_week"]
         if ds["scope_type"] != "leader" or r["is_my_lead"]
     ]
+    stats_task_ids = {t["id"] for t in tasks}
+    stats_todos = [
+        td for td in ds["todos"] if not td.get("task_id") or td.get("task_id") in stats_task_ids
+    ]
     wt_list = build_weekly_tasks(
         tasks,
         ds.get("rep_rows_all") or [],
@@ -1873,14 +2185,17 @@ def sup_stats(request: Request):
         bounds,
         lr_rows=ds.get("lr_rows_all") or [],
         assess_rows=ds.get("assess_rows_all") or [],
+        categories=ds.get("categories") or [],
         viewer_username=name,
-        viewer_role_mode="leader" if ds["scope_type"] == "leader" else "all",
+        viewer_role_mode="leader" if ds["scope_type"] == "leader" else ("dept" if ds["scope_type"] == "dept" else "company"),
+        viewer_todos=stats_todos,
+        acked_tids_week=ds.get("acked_tids_week") or set(),
     )
     metrics = compute_cockpit_metrics(
-        tasks, due_reps, ds["todos"], ds["health"], bounds, weekly_tasks=wt_list
+        tasks, due_reps, stats_todos, ds["health"], bounds, weekly_tasks=wt_list
     )
     due_open_ids = sorted({w["task_id"] for w in wt_list if not w["done"]})
-    todo_ids = sorted({td["task_id"] for td in ds["todos"] if td.get("task_id")})
+    todo_ids = sorted({td["task_id"] for td in stats_todos if td.get("task_id")})
 
     rates: dict[str, dict] = {}
     for w in wt_list:

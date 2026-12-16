@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, CheckControl, Drawer, SearchInput, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
 import { executeBatchTodos, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
+import { countUniqueTodoTasks, displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { ROLE_LABELS } from '../../lib/status.js';
 import { UnifiedTaskTree } from './UnifiedTaskTreeDrawer.jsx';
 
@@ -312,7 +312,10 @@ export function DueApprovalDrawer({
                             size="sm"
                             variant="primary"
                             busy={ackingDirectiveId === td.directive_id}
-                            onClick={() => ackDirective(td.directive_id, { onAfter: onRefresh })}
+                            onClick={async () => {
+                                await ackDirective(td.directive_id, { onAfter: onRefresh });
+                                if ((todos || []).length <= 1) onClose?.();
+                            }}
                         >
                             知晓
                         </Button>
@@ -351,8 +354,8 @@ export function DueApprovalDrawer({
                                 tone={wt.done ? 'done' : 'warn'}
                                 label={
                                     wt.done
-                                        ? `${scopeLabel}已办（${wt.done_orders}/${wt.total_orders} 工单）`
-                                        : `${scopeLabel}未办（已完成 ${wt.done_orders}/${wt.total_orders} 工单）`
+                                        ? `${scopeLabel}已办（${wt.done_orders}/${wt.total_orders} 支线）`
+                                        : `${scopeLabel}未办（已完成 ${wt.done_orders}/${wt.total_orders} 支线）`
                                 }
                             />
                         </span>
@@ -385,6 +388,7 @@ export function DueApprovalDrawer({
     const allSelected =
         allBatchKeys.length > 0 && validSelectedSpecs.length === allBatchKeys.length;
     const weeklyDisplayCount = Array.isArray(weeklyTasks) ? weeklyTasks.length : 0;
+    const todoTaskCount = countUniqueTodoTasks(todos);
 
     return (
         <Drawer
@@ -397,7 +401,7 @@ export function DueApprovalDrawer({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', width: '100%' }}>
                     <Segmented
                         items={[
-                            { value: 'approvals', label: '待我处理', count: todos.length },
+                            { value: 'approvals', label: '待我处理', count: todoTaskCount },
                             { value: 'cycle', label: `${scopeLabel}应办`, count: weeklyDisplayCount },
                         ]}
                         value={tab}

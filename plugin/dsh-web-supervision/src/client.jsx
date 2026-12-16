@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CountBadge, ensureQinghengStyles } from '@dsh-web/ui';
 import SUP_CSS from './sup.css';
+import { countUniqueTodoTasks } from './lib/helpers.js';
 import { LOCALE_MESSAGES, NS, PANEL_ID } from './locale/zh.js';
 import { Panel } from './app/Panel.jsx';
 
@@ -30,7 +31,12 @@ function SideBadge({ anchorRef, compact }) {
             fetch('api/dsh-web-supervision/todos', { credentials: 'same-origin' })
                 .then((r) => (r.ok ? r.json() : null))
                 .then((b) => {
-                    if (alive && b) setCount((b.todos || []).length);
+                    if (!alive || !b) return;
+                    if (typeof b.todo_task_count === 'number') {
+                        setCount(b.todo_task_count);
+                    } else {
+                        setCount(countUniqueTodoTasks(b.todos));
+                    }
                 })
                 .catch(() => {});
         const onSync = (e) => {

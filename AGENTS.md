@@ -1,6 +1,6 @@
 # dsh-supervision
 
-平级底座仓 `../dsh-web-intranet`（内网多用户智能体平台底座）之上的独立全栈 GUI **「业务应用」**仓：**「重点工作督办（智能督察督办 2.5.9）」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、开放模型与公共能力网关（含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、个人资料库/工具箱/数字员工与合规审计；本仓独立承载督办全生命周期闭环管控，界面内不展示底座品牌徽章。
+平级底座仓 `../dsh-web-intranet`（内网多用户智能体平台底座）之上的独立全栈 GUI **「业务应用」**仓：**「重点工作督办（智能督察督办 2.5.10）」**。底座负责统一身份（ISC_SSO）、个人 DSH 容器、开放模型与公共能力网关（含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、个人资料库/工具箱/数字员工与合规审计；本仓独立承载督办全生命周期闭环管控，界面内不展示底座品牌徽章。
 
 ## 6 条场景不变式
 
@@ -31,7 +31,7 @@
 - OpenSpec 规格强校验：`openspec validate --all --strict --no-interactive`（归档校验加 `--archived`）
 - 六大链路不变量巡检（`R7`）：`python3 .agents/skills/supervision-chain-governance/scripts/audit_chains.py`
 - 仓内文档与合规防漂移巡检（`R1–R8`）：`python3 tools/repo-check.py --strict`
-- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动生成唯一 `tools/toolbox/dsh-web-supervision-2.5.9.tgz`）
+- 前端构建与全栈一体包打包：`python3 tools/pack_all_in_one.py`（自动生成唯一 `tools/toolbox/dsh-web-supervision-2.5.10.tgz`）
 - 一键规范发版（Tag + Release + 成品附件 + SHA256）：`python3 tools/release_github.py`（支持 `--dry-run` / `--bump X.Y.Z`）
 - 本机叠加底座起栈（含 `mock-isc` / `mock-llm`）：
   `SCENARIO_DIR=$(pwd) docker compose --profile dev-mock -f ../dsh-web-intranet/deploy/docker-compose.yml -f compose.yml up -d --build`

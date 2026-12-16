@@ -2,7 +2,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@dsh-web/ui';
 import { rootApi, sanitizeErrorMessage, supApi, warmSupSession } from './api.js';
-import { buildPersonOptions, setDirectoryUsers } from '../lib/helpers.js';
+import { buildPersonOptions, countUniqueTodoTasks, setDirectoryUsers } from '../lib/helpers.js';
 
 const SupDataContext = createContext(null);
 
@@ -160,7 +160,9 @@ export function DataProvider({ children }) {
                 setTodos(nextTodos);
                 if (typeof window !== 'undefined') {
                     window.dispatchEvent(
-                        new CustomEvent('dsh-sup-todos-sync', { detail: { count: nextTodos.length } }),
+                        new CustomEvent('dsh-sup-todos-sync', {
+                            detail: { count: countUniqueTodoTasks(nextTodos) },
+                        }),
                     );
                 }
             }
@@ -257,7 +259,7 @@ export function DataProvider({ children }) {
                     ),
             );
             if (typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: next.length } }));
+                window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: countUniqueTodoTasks(next) } }));
             }
             return next;
         });
@@ -275,7 +277,7 @@ export function DataProvider({ children }) {
                         (td) => !(td.kind === 'return_notice' && Number(td.notice_id) === Number(noticeId)),
                     );
                     if (typeof window !== 'undefined') {
-                        window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: next.length } }));
+                        window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: countUniqueTodoTasks(next) } }));
                     }
                     return next;
                 });

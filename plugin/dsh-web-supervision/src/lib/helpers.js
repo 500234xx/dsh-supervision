@@ -387,6 +387,38 @@ export function stripStandardPrefix(text) {
     return String(text || '').trim().replace(/^完成标准[：:]\s*/, '');
 }
 
+// 统一按唯一任务数统计待我处理数量（单任务多支线仅计 1 个任务，无 task_id 的条目单独计 1）
+export function countUniqueTodoTasks(todos) {
+    const taskIds = new Set();
+    let nonTask = 0;
+    for (const td of todos || []) {
+        if (td && td.task_id != null && td.task_id !== '') {
+            taskIds.add(Number(td.task_id));
+        } else if (td) {
+            nonTask += 1;
+        }
+    }
+    return taskIds.size + nonTask;
+}
+
+// 将周起止日期格式化为紧凑锚点（如 12/14–20 或 12/29–01/04）；缺省按东八区当前自然周推算
+export function formatWeekRangeLabel(weekStart, weekEnd) {
+    let ws = String(weekStart || '').slice(0, 10);
+    let we = String(weekEnd || '').slice(0, 10);
+    if (!ws || !we) {
+        const now = new Date(Date.now() + 8 * 3600 * 1000);
+        const day = now.getUTCDay() || 7;
+        const mon = new Date(now.getTime() - (day - 1) * 86400000);
+        const sun = new Date(mon.getTime() + 6 * 86400000);
+        ws = mon.toISOString().slice(0, 10);
+        we = sun.toISOString().slice(0, 10);
+    }
+    const [, sm, sd] = ws.split('-');
+    const [, em, ed] = we.split('-');
+    if (!sm || !sd || !em || !ed) return '';
+    return sm === em ? `${Number(sm)}/${Number(sd)}–${Number(ed)}` : `${Number(sm)}/${Number(sd)}–${Number(em)}/${Number(ed)}`;
+}
+
 // 判定「待我处理」单条是否支持复选框勾选一键批量处理，并返回标准批处理描述符
 export function getTodoBatchSpec(td) {
     if (!td) return null;

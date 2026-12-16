@@ -212,13 +212,15 @@ def test_item2_llm_reasoning_effort_minimal_and_400_retry(monkeypatch):
 
 def test_item3_and_4_cockpit_invariants_and_qa_filters():
     ck_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx").read_text(encoding="utf-8")
+    strip_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/shared/CycleOverviewStrip.jsx").read_text(encoding="utf-8")
     dock_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/cockpit/DueApprovalDrawer.jsx").read_text(encoding="utf-8")
 
-    # 1) 顶部指标条按筛选子集实时重算（v2.5.8 统一 4 指标 + 本周/全量切换 + 部门排行 + 可选月日历 + 三层树批量处理）
-    assert "待我处理" in ck_jsx
-    assert "已办 / 应办" in ck_jsx
-    assert "全部任务" in ck_jsx
-    assert "超期任务" in ck_jsx
+    # 1) 顶部文件夹凸耳连体总览条（v2.5.10 共享 CycleOverviewStrip + 本周/全量凸耳 + 部门排行 + 可选月日历 + 三层树批量处理）
+    assert "CycleOverviewStrip" in ck_jsx
+    assert "待我处理" in strip_jsx
+    assert "已办 / 应办" in strip_jsx
+    assert "全部任务" in strip_jsx
+    assert "超期任务" in strip_jsx
     assert "批量处理" in dock_jsx and "sup-weekly-batch-approve" in dock_jsx
 
     # 2) 驾驶舱内嵌问答严格遵循 view_mode + role_mode + filter
