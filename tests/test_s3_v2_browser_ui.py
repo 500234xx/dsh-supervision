@@ -73,9 +73,9 @@ def test_supervision_v2_real_browser_workbench_and_cockpit(stack):
             assert page.locator(f"[data-testid='sup-branch-{d_coop}']").is_visible()
             page.locator("button[aria-label='关闭']").first.click()
 
-            # 4. 经顶栏单主场巡检开关切换到指挥驾驶舱：校验去重 KPI、顶栏「督办助手」抽屉唤醒、集中签批与本周期反馈抽屉
-            page.locator("[data-testid='sup-view-cockpit']").click()
-            ck = page.locator("[data-testid='sup-view-body-cockpit']")
+            # 4. 经顶栏单主场巡检开关切换到全景驾驶舱：校验去重 KPI、顶栏「督办助手」抽屉唤醒、集中签批与本周期反馈抽屉
+            page.locator("[data-testid='sup-view-company-cockpit']").click()
+            ck = page.locator("[data-testid='sup-view-body-company-cockpit']")
             ck.wait_for(timeout=20_000)
             assert page.locator("[data-testid='sup-ck-kpis']").is_visible()
 

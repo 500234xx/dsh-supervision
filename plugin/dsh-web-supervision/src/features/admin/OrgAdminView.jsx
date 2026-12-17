@@ -11,8 +11,10 @@ import {
     FileDropzone,
     HelpTip,
     IconButton,
+    InlineNotice,
     Input,
     Modal,
+    NumberStepper,
     PersonPicker,
     SearchInput,
     Segmented,
@@ -28,6 +30,7 @@ import { useSupData } from '../../app/DataProvider.jsx';
 import { buildRootDownloadUrl, resolveSupBase, rootApi } from '../../app/api.js';
 import { buildPersonOptions } from '../../lib/helpers.js';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
+import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
 
 const _orgAdminCache = {
     orgData: null,
@@ -42,6 +45,20 @@ const DEFAULT_ROLE_OPTIONS = [
     { value: 'dept_head', label: '部门负责人' },
     { value: 'executor', label: '执行人' },
 ];
+
+const DASHBOARD_VIEW_OPTIONS = [
+    { value: 'company_cockpit', label: '全景驾驶舱' },
+    { value: 'leader_cockpit', label: '领导驾驶舱' },
+    { value: 'dept', label: '部门工作台' },
+    { value: 'todo', label: '个人工作台' },
+];
+
+const DASHBOARD_VIEW_LABEL_MAP = {
+    company_cockpit: '全景驾驶舱',
+    leader_cockpit: '领导驾驶舱',
+    dept: '部门工作台',
+    todo: '个人工作台',
+};
 
 let _aliasRowSeq = 0;
 function stampAliasRows(rows = []) {
@@ -64,12 +81,17 @@ export function OrgAdminView() {
     const [importBusy, setImportBusy] = useState(false);
 
     const [editModal, setEditModal] = useState(null);
-    // { username, display_name, dept_tag, roles, leader_dept_ids }
+    const [mergeMemberModal, setMergeMemberModal] = useState(null); // { sourceUsername, sourceName, targetUsername }
+    const [mergeMemberBusy, setMergeMemberBusy] = useState(false);
     const [saveMemberBusy, setSaveMemberBusy] = useState(false);
+
+    const [rosterModalOpen, setRosterModalOpen] = useState(false);
+    const [rosterBusy, setRosterBusy] = useState(false);
 
     const [newDeptOpen, setNewDeptOpen] = useState(false);
     const [newDeptName, setNewDeptName] = useState('');
-    const [editDeptModal, setEditDeptModal] = useState(null); // { id, name }
+    const [editDeptModal, setEditDeptModal] = useState(null); // { id, name, sort_no }
+    const [mergeDeptModal, setMergeDeptModal] = useState(null); // { id, name, targetId }
     const [deptBusy, setDeptBusy] = useState(false);
 
     const [aliasRows, setAliasRows] = useState(() =>
@@ -198,13 +220,24 @@ export function OrgAdminView() {
     };
 
     const openEditMemberModal = (row) => {
+        const isInsp = (row.roles || []).includes('inspector');
+        const hasCustom =
+            Array.isArray(row.dashboard_views_custom) ||
+            (!isInsp && Boolean(row.company_readonly_view));
+        const effViews = Array.isArray(row.dashboard_views) ? [...row.dashboard_views] : [];
+        const initViews = Array.isArray(row.dashboard_views_custom)
+            ? [...row.dashboard_views_custom]
+            : effViews;
         setEditModal({
             username: row.username,
             display_name: row.display_name || row.username,
             dept_tag: row.dept_tag || '',
             roles: [...(row.roles || [])],
             leader_dept_ids: [...(row.leader_dept_ids || [])].map(Number),
-            company_readonly_view: Boolean(row.company_readonly_view),
+            sort_no: row.sort_no != null ? String(row.sort_no) : '1000',
+            useCustomViews: hasCustom,
+            dashboard_views: initViews,
+            default_dashboard_views: Array.isArray(row.default_dashboard_views) ? [...row.default_dashboard_views] : effViews,
         });
     };
 
@@ -217,6 +250,14 @@ export function OrgAdminView() {
         }
         const nextRoles = editModal.roles || [];
         const hasLeaderRole = nextRoles.includes('leader');
+        const nextCustomViews = editModal.useCustomViews ? (editModal.dashboard_views || []) : null;
+        const parsedSort = Number(editModal.sort_no);
+        const sortNoPayload = Number.isFinite(parsedSort) ? Math.round(parsedSort) : 1000;
+        const crvPayload = Boolean(
+            nextCustomViews
+                ? nextCustomViews.includes('company_cockpit') && !nextRoles.includes('inspector')
+                : false,
+        );
         setSaveMemberBusy(true);
         try {
             const res = await rootApi(`/admin/members/${encodeURIComponent(un)}`, {
@@ -226,20 +267,69 @@ export function OrgAdminView() {
                     dept_tag: String(editModal.dept_tag || '').trim(),
                     roles: nextRoles,
                     leader_dept_ids: hasLeaderRole ? (editModal.leader_dept_ids || []) : [],
-                    company_readonly_view: Boolean(editModal.company_readonly_view),
+                    sort_no: sortNoPayload,
+                    dashboard_views: nextCustomViews,
+                    company_readonly_view: crvPayload,
                 },
             });
             toast?.(
                 res.created_dept
-                    ? `已保存「${res.member?.display_name || un}」归口与角色，并自动创建部门中心「${res.member?.dept_tag}」`
-                    : `已保存「${res.member?.display_name || un}」归口与角色配置`,
+                    ? `已保存「${res.member?.display_name || un}」归口、角色与驾驶舱配置，并自动创建部门中心「${res.member?.dept_tag}」`
+                    : `已保存「${res.member?.display_name || un}」归口、角色与驾驶舱配置`,
             );
             setEditModal(null);
             await refreshBoth();
         } catch (err) {
-            toast?.(err.message || '保存成员归口与角色失败', 'danger');
+            toast?.(err.message || '保存成员配置失败', 'danger');
         } finally {
             setSaveMemberBusy(false);
+        }
+    };
+
+    const handleMergeMember = async () => {
+        if (!mergeMemberModal?.sourceUsername || !mergeMemberModal?.targetUsername) {
+            toast?.('请选择保留的目标通讯录正式账号', 'danger');
+            return;
+        }
+        setMergeMemberBusy(true);
+        try {
+            await rootApi('/admin/members/merge', {
+                method: 'POST',
+                body: {
+                    source_username: mergeMemberModal.sourceUsername,
+                    target_username: mergeMemberModal.targetUsername,
+                },
+            });
+            toast?.(`已将「${mergeMemberModal.sourceUsername}」的历史任务、审批步骤与角色无损迁移至「${mergeMemberModal.targetUsername}」`);
+            setMergeMemberModal(null);
+            await refreshBoth();
+        } catch (err) {
+            toast?.(err.message || '合并重名账号失败', 'danger');
+        } finally {
+            setMergeMemberBusy(false);
+        }
+    };
+
+    const handleImportRosterFiles = async (files) => {
+        const file = files?.[0];
+        if (!file) return;
+        setRosterBusy(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await rootApi('/admin/org/import-roster', {
+                method: 'POST',
+                body: fd,
+            });
+            setRosterModalOpen(false);
+            toast?.(
+                `已按通讯录顺序更新 ${res.dept_updated || 0} 个部门中心及 ${res.member_updated || 0} 名成员的看板排序`,
+            );
+            await refreshBoth();
+        } catch (err) {
+            toast?.(err.message || '导入通讯录排序失败', 'danger');
+        } finally {
+            setRosterBusy(false);
         }
     };
 
@@ -259,11 +349,14 @@ export function OrgAdminView() {
     const handleRoleChange = async (dept, roleKey, val) => {
         try {
             const cur = dept.roles || {};
+            const curHeads = Array.isArray(cur.heads) ? cur.heads : cur.head ? [cur.head] : [];
+            const nextHeads = roleKey === 'heads' ? (Array.isArray(val) ? val : []) : curHeads;
             await rootApi(`/admin/departments/${dept.id}/roles`, {
                 method: 'PUT',
                 body: {
                     admin: roleKey === 'admin' ? (val || null) : (cur.admin || null),
-                    head: roleKey === 'head' ? (val || null) : (cur.head || null),
+                    heads: nextHeads,
+                    head: nextHeads[0] || null,
                     leader: roleKey === 'leader' ? (val || null) : (cur.leader || null),
                 },
             });
@@ -315,17 +408,20 @@ export function OrgAdminView() {
             toast?.('部门名称不能为空', 'danger');
             return;
         }
+        const snNum = Number(editDeptModal.sort_no);
+        const body = { name: nm };
+        if (Number.isFinite(snNum)) body.sort_no = Math.round(snNum);
         setDeptBusy(true);
         try {
             await rootApi(`/admin/departments/${editDeptModal.id}`, {
                 method: 'PATCH',
-                body: { name: nm },
+                body,
             });
             setEditDeptModal(null);
-            toast?.(`已更名为「${nm}」`);
+            toast?.(`已保存部门「${nm}」信息与排序`);
             await refreshBoth();
         } catch (err) {
-            toast?.(err.message || '修改部门名称失败', 'danger');
+            toast?.(err.message || '修改部门信息失败', 'danger');
         } finally {
             setDeptBusy(false);
         }
@@ -349,6 +445,35 @@ export function OrgAdminView() {
             await refreshBoth();
         } catch (err) {
             toast?.(err.message || '删除部门失败', 'danger');
+        } finally {
+            setDeptBusy(false);
+        }
+    };
+
+    const handleMergeDept = async () => {
+        if (!mergeDeptModal?.id || !mergeDeptModal?.targetId) {
+            toast?.('请选择要并入的目标正式部门', 'danger');
+            return;
+        }
+        const srcName = mergeDeptModal.name;
+        const targetObj = (orgData?.departments || []).find(
+            (d) => Number(d.id) === Number(mergeDeptModal.targetId),
+        );
+        const dstName = targetObj?.name || '';
+        setDeptBusy(true);
+        try {
+            const res = await rootApi(`/admin/departments/${mergeDeptModal.id}/merge`, {
+                method: 'POST',
+                body: { target_dept_id: Number(mergeDeptModal.targetId) },
+            });
+            const m = res?.merged || {};
+            toast?.(
+                `已将「${srcName}」无损并入「${dstName}」（迁移成员 ${m.members || 0} 人、任务支线 ${(m.branches || 0) + (m.branches_deduped || 0)} 条，并自动登记别名）`,
+            );
+            setMergeDeptModal(null);
+            await refreshBoth();
+        } catch (err) {
+            toast?.(err.message || '合并部门失败', 'danger');
         } finally {
             setDeptBusy(false);
         }
@@ -475,28 +600,42 @@ export function OrgAdminView() {
             },
             {
                 key: 'roles',
-                title: '督办角色',
-                render: (row) => (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        {row.roles_zh?.length || row.company_readonly_view ? (
-                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                                {(row.roles_zh || []).map((rz) => (
-                                    <Tag key={rz}>{rz}</Tag>
-                                ))}
-                                {row.company_readonly_view ? (
-                                    <Tag tone="brand">全局只读监督</Tag>
-                                ) : null}
-                            </div>
-                        ) : (
-                            <span className="q-subtle">未指定角色</span>
-                        )}
-                        {row.leader_dept_names?.length ? (
-                            <span className="q-subtle" style={{ fontSize: 12 }}>
-                                分管：{row.leader_dept_names.join('、')}
-                            </span>
-                        ) : null}
-                    </div>
-                ),
+                title: '督办角色与驾驶舱',
+                render: (row) => {
+                    const effViews = Array.isArray(row.dashboard_views) ? row.dashboard_views : [];
+                    const isCustomViews = Array.isArray(row.dashboard_views_custom);
+                    return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            {row.roles_zh?.length ? (
+                                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                    {(row.roles_zh || []).map((rz) => (
+                                        <Tag key={rz}>{rz}</Tag>
+                                    ))}
+                                    {row.sort_no != null && Number(row.sort_no) < 1000 ? (
+                                        <Tag>{`序 ${row.sort_no}`}</Tag>
+                                    ) : null}
+                                </div>
+                            ) : (
+                                <span className="q-subtle">未指定角色</span>
+                            )}
+                            {effViews.length > 0 ? (
+                                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                                    {effViews.map((vk) => (
+                                        <Tag key={vk} tone={isCustomViews ? 'brand' : undefined}>
+                                            {DASHBOARD_VIEW_LABEL_MAP[vk] || vk}
+                                        </Tag>
+                                    ))}
+                                    {isCustomViews ? <span className="q-subtle" style={{ fontSize: 11 }}>已定制</span> : null}
+                                </div>
+                            ) : null}
+                            {row.leader_dept_names?.length ? (
+                                <span className="q-subtle" style={{ fontSize: 12 }}>
+                                    分管：{row.leader_dept_names.join('、')}
+                                </span>
+                            ) : null}
+                        </div>
+                    );
+                },
             },
             {
                 key: 'actions',
@@ -512,8 +651,21 @@ export function OrgAdminView() {
                             onClick={() => openEditMemberModal(row)}
                             data-testid={`sup-admin-member-edit-${row.username}`}
                         >
-                            编辑归口与角色
+                            编辑配置
                         </Button>
+                        <IconButton
+                            icon="layers"
+                            label={`将重名账号 ${row.username} 合并至正式账号`}
+                            size="sm"
+                            onClick={() =>
+                                setMergeMemberModal({
+                                    sourceUsername: row.username,
+                                    sourceName: row.display_name || row.username,
+                                    targetUsername: '',
+                                })
+                            }
+                            data-testid={`sup-admin-member-merge-${row.username}`}
+                        />
                     </div>
                 ),
             },
@@ -531,6 +683,7 @@ export function OrgAdminView() {
                     <div>
                         <div className="q-cell-title">{row.name}</div>
                         <div className="q-cell-meta">
+                            <span className="sup-meta-seg q-mono">{`序 ${row.sort_no ?? 1000}`}</span>
                             <span className="sup-meta-seg">
                                 <StatusDot
                                     tone={row.enabled ? 'active' : 'idle'}
@@ -544,24 +697,32 @@ export function OrgAdminView() {
             },
             {
                 key: 'head',
-                title: '部门负责人',
-                width: '30%',
-                render: (row) => (
-                    <PersonPicker
-                        users={adminUsers}
-                        preferDeptName={row.name}
-                        disabled={!row.enabled}
-                        value={row.roles?.head || ''}
-                        onChange={(v) => handleRoleChange(row, 'head', v)}
-                        placeholder="选择部门负责人"
-                    />
-                ),
+                title: '部门负责人（可多选 · 或签）',
+                width: '32%',
+                render: (row) => {
+                    const curHeads = Array.isArray(row.roles?.heads)
+                        ? row.roles.heads
+                        : row.roles?.head
+                          ? [row.roles.head]
+                          : [];
+                    return (
+                        <SerialLeaderPicker
+                            users={adminUsers}
+                            preferDeptName={row.name}
+                            disabled={!row.enabled}
+                            value={curHeads}
+                            onChange={(v) => handleRoleChange(row, 'heads', v)}
+                            placeholder="可多选多位部门负责人"
+                            testId={`sup-admin-dept-heads-${row.id}`}
+                        />
+                    );
+                },
             },
             {
                 key: 'leader',
                 title: '分管领导',
                 priority: 2,
-                width: '30%',
+                width: '26%',
                 render: (row) => (
                     <PersonPicker
                         users={adminUsers}
@@ -576,7 +737,7 @@ export function OrgAdminView() {
                 key: 'enabled',
                 title: '状态与操作',
                 align: 'center',
-                width: 148,
+                width: 176,
                 render: (row) => (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
                         <Switch
@@ -587,11 +748,25 @@ export function OrgAdminView() {
                         />
                         <IconButton
                             icon="pencil"
-                            label={`重命名 ${row.name}`}
+                            label={`编辑 ${row.name} 名称与排序`}
                             size="sm"
                             disabled={deptBusy}
-                            onClick={() => setEditDeptModal({ id: row.id, name: row.name || '' })}
+                            onClick={() =>
+                                setEditDeptModal({
+                                    id: row.id,
+                                    name: row.name || '',
+                                    sort_no: String(row.sort_no ?? 1000),
+                                })
+                            }
                             data-testid={`sup-admin-dept-edit-${row.id}`}
+                        />
+                        <IconButton
+                            icon="layers"
+                            label={`将 ${row.name} 合并至其他部门`}
+                            size="sm"
+                            disabled={deptBusy}
+                            onClick={() => setMergeDeptModal({ id: row.id, name: row.name || '', targetId: '' })}
+                            data-testid={`sup-admin-dept-merge-${row.id}`}
                         />
                         <IconButton
                             icon="trash"
@@ -894,15 +1069,27 @@ export function OrgAdminView() {
                         <div className="q-section-title">业务归口部门与角色配置</div>
                         <HelpTip text="成员归口保存或 Excel 导入会自动同步生成归口部门；立项选中归口部门时自动带出对应的部门负责人（含部门管理能力）与分管领导。" />
                     </div>
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        icon="plus"
-                        onClick={() => setNewDeptOpen(true)}
-                        data-testid="sup-admin-dept-add-btn"
-                    >
-                        手工新增归口部门
-                    </Button>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="upload"
+                            busy={rosterBusy}
+                            onClick={() => setRosterModalOpen(true)}
+                            data-testid="sup-admin-roster-import-btn"
+                        >
+                            导入通讯录排序
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="plus"
+                            onClick={() => setNewDeptOpen(true)}
+                            data-testid="sup-admin-dept-add-btn"
+                        >
+                            手工新增归口部门
+                        </Button>
+                    </div>
                 </div>
 
                 <DataTable
@@ -1169,19 +1356,86 @@ export function OrgAdminView() {
                             </Field>
                         </CollapseBox>
 
-                        <Field
-                            label="跨部门全局只读监督视野"
-                            helpTip="开启后，该账号无需绑定各部门角色或介入日常审批流，即可在指挥驾驶舱、督办台账与月报工作台切换只读总览全公司数据。"
-                        >
-                            <CheckControl
-                                checked={Boolean(editModal.company_readonly_view)}
-                                onChange={(next) =>
-                                    setEditModal((p) => ({ ...p, company_readonly_view: next }))
-                                }
-                                testId="sup-admin-member-company-readonly"
+                        <div className="sup-kv-grid">
+                            <Field
+                                label="看板排序号（越小越靠前）"
+                                helpTip="用于控制领导驾驶舱/全景驾驶舱中「按牵头领导」与成员列表的展示顺序，亦可通过「导入通讯录排序」一键同步。"
                             >
-                                授予全公司只读监督视野（免介入日常审批，可只读总览全公司驾驶舱、台账与月报）
-                            </CheckControl>
+                                <NumberStepper
+                                    value={editModal.sort_no ?? '1000'}
+                                    onChange={(v) => setEditModal((p) => ({ ...p, sort_no: v }))}
+                                    min={1}
+                                    max={99999}
+                                    step={10}
+                                    testId="sup-admin-member-sort-input"
+                                />
+                            </Field>
+                        </div>
+
+                        <Field
+                            label="可见驾驶舱与工作台（支持按人模块化配置）"
+                            helpTip="默认按用户所属角色自动派生；切换为「自定义配置」后可为任意领导额外叠加「全景驾驶舱（只读监督）」或自由增减各类工作台模块。"
+                        >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4 }}>
+                                <Segmented
+                                    size="sm"
+                                    items={[
+                                        { value: 'default', label: '跟随角色默认', testId: 'sup-admin-views-default' },
+                                        { value: 'custom', label: '按人自定义配置', testId: 'sup-admin-views-custom' },
+                                    ]}
+                                    value={editModal.useCustomViews ? 'custom' : 'default'}
+                                    onChange={(modeVal) =>
+                                        setEditModal((p) => ({
+                                            ...p,
+                                            useCustomViews: modeVal === 'custom',
+                                            dashboard_views:
+                                                modeVal === 'custom'
+                                                    ? p.dashboard_views?.length
+                                                        ? p.dashboard_views
+                                                        : [...(p.default_dashboard_views || [])]
+                                                    : [...(p.default_dashboard_views || [])],
+                                        }))
+                                    }
+                                    testId="sup-admin-member-views-mode"
+                                />
+                                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                                    {DASHBOARD_VIEW_OPTIONS.map((vo) => {
+                                        const activeList = editModal.useCustomViews
+                                            ? editModal.dashboard_views || []
+                                            : editModal.default_dashboard_views || [];
+                                        const checked = activeList.includes(vo.value);
+                                        return (
+                                            <CheckControl
+                                                key={vo.value}
+                                                checked={checked}
+                                                onChange={(next) => {
+                                                    setEditModal((prev) => {
+                                                        const base = prev.useCustomViews
+                                                            ? prev.dashboard_views || []
+                                                            : prev.default_dashboard_views || [];
+                                                        const nextList = next
+                                                            ? [...new Set([...base, vo.value])]
+                                                            : base.filter((x) => x !== vo.value);
+                                                        return {
+                                                            ...prev,
+                                                            useCustomViews: true,
+                                                            dashboard_views: nextList,
+                                                        };
+                                                    });
+                                                }}
+                                                testId={`sup-admin-member-view-${vo.value}`}
+                                            >
+                                                {vo.label}
+                                            </CheckControl>
+                                        );
+                                    })}
+                                </div>
+                                <span className="q-subtle" style={{ fontSize: 12 }}>
+                                    {editModal.useCustomViews
+                                        ? '提示：非督办专责勾选「全景驾驶舱」后自动以全公司只读监督视角展示，绝不附带全景台账修改与删单权限。'
+                                        : '当前按角色自动派生；直接勾选或取消任意板块将自动切换为按人自定义配置。'}
+                                </span>
+                            </div>
                         </Field>
                     </div>
                 ) : null}
@@ -1214,24 +1468,143 @@ export function OrgAdminView() {
             <Modal
                 open={Boolean(editDeptModal)}
                 size="s"
-                title="修改部门中心名称"
+                title="编辑部门中心名称与排序"
                 onClose={() => !deptBusy && setEditDeptModal(null)}
                 testId="sup-admin-dept-rename-modal"
                 footer={
                     <>
                         <Button variant="ghost" disabled={deptBusy} onClick={() => setEditDeptModal(null)}>取消</Button>
-                        <Button variant="primary" busy={deptBusy} onClick={handleRenameDept} data-testid="sup-admin-dept-rename-save">保存名称</Button>
+                        <Button variant="primary" busy={deptBusy} onClick={handleRenameDept} data-testid="sup-admin-dept-rename-save">保存修改</Button>
                     </>
                 }
             >
-                <Field label="部门中心 / 专班名称" required>
-                    <Input
-                        value={editDeptModal?.name || ''}
-                        onChange={(e) => setEditDeptModal((p) => (p ? { ...p, name: e.target.value } : p))}
-                        placeholder="请输入新的部门名称"
-                        data-testid="sup-admin-dept-rename-input"
-                    />
-                </Field>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Field label="部门中心 / 专班名称" required>
+                        <Input
+                            value={editDeptModal?.name || ''}
+                            onChange={(e) => setEditDeptModal((p) => (p ? { ...p, name: e.target.value } : p))}
+                            placeholder="请输入官方全称"
+                            data-testid="sup-admin-dept-rename-input"
+                        />
+                    </Field>
+                    <Field label="看板排序号（越小越靠前）">
+                        <NumberStepper
+                            value={editDeptModal?.sort_no ?? '1000'}
+                            onChange={(v) => setEditDeptModal((p) => (p ? { ...p, sort_no: v } : p))}
+                            min={1}
+                            max={99999}
+                            step={10}
+                            testId="sup-admin-dept-sort-input"
+                        />
+                    </Field>
+                </div>
+            </Modal>
+
+            <Modal
+                open={rosterModalOpen}
+                size="s"
+                title="导入单位通讯录刷新看板排序"
+                onClose={() => !rosterBusy && setRosterModalOpen(false)}
+                testId="sup-admin-roster-import-modal"
+                footer={
+                    <Button variant="ghost" disabled={rosterBusy} onClick={() => setRosterModalOpen(false)}>
+                        关闭
+                    </Button>
+                }
+            >
+                <FileDropzone
+                    accept=".xlsx,.xlsm"
+                    disabled={rosterBusy}
+                    label={
+                        rosterBusy
+                            ? '正在解析通讯录并更新看板排序…'
+                            : '拖拽或选择单位通讯录 Excel（.xlsx）'
+                    }
+                    hint="系统将按通讯录内出现的部门/中心与领导/成员顺序自动写入 sort_no，全景/领导驾驶舱实时按此顺序展示。"
+                    onFiles={handleImportRosterFiles}
+                    testId="sup-admin-roster-dropzone"
+                />
+            </Modal>
+
+            <Modal
+                open={Boolean(mergeMemberModal)}
+                size="m"
+                title={`合并重名账号「${mergeMemberModal?.sourceName || ''}（${mergeMemberModal?.sourceUsername || ''}）」`}
+                onClose={() => !mergeMemberBusy && setMergeMemberModal(null)}
+                testId="sup-admin-member-merge-modal"
+                footer={
+                    <>
+                        <Button variant="ghost" disabled={mergeMemberBusy} onClick={() => setMergeMemberModal(null)}>取消</Button>
+                        <Button
+                            variant="primary"
+                            busy={mergeMemberBusy}
+                            disabled={!mergeMemberModal?.targetUsername}
+                            onClick={handleMergeMember}
+                            data-testid="sup-admin-member-merge-confirm"
+                        >
+                            确认无损迁移
+                        </Button>
+                    </>
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <InlineNotice tone="info" title="重名旧账号无损归并">
+                        确认后，「{mergeMemberModal?.sourceUsername || ''}」名下的全部任务领导/执行人归属、在途审批步骤、填报与月报记录及角色配置将完整迁移至目标通讯录正式账号。
+                    </InlineNotice>
+                    <Field label="选择保留的通讯录正式账号" required>
+                        <PersonPicker
+                            users={adminUsers.filter((u) => u.username !== mergeMemberModal?.sourceUsername)}
+                            value={mergeMemberModal?.targetUsername || ''}
+                            onChange={(val) =>
+                                setMergeMemberModal((p) => (p ? { ...p, targetUsername: val || '' } : p))
+                            }
+                            placeholder="搜索并选择目标正式账号"
+                            testId="sup-admin-member-merge-target"
+                        />
+                    </Field>
+                </div>
+            </Modal>
+
+            <Modal
+                open={Boolean(mergeDeptModal)}
+                size="m"
+                title={`合并重复部门「${mergeDeptModal?.name || ''}」`}
+                onClose={() => !deptBusy && setMergeDeptModal(null)}
+                testId="sup-admin-dept-merge-modal"
+                footer={
+                    <>
+                        <Button variant="ghost" disabled={deptBusy} onClick={() => setMergeDeptModal(null)}>取消</Button>
+                        <Button
+                            variant="primary"
+                            busy={deptBusy}
+                            disabled={!mergeDeptModal?.targetId}
+                            onClick={handleMergeDept}
+                            data-testid="sup-admin-dept-merge-confirm"
+                        >
+                            确认无损合并
+                        </Button>
+                    </>
+                }
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <InlineNotice tone="info" title="无损迁移并自动建立别名归口">
+                        合并后，「{mergeDeptModal?.name || ''}」名下的全部督办任务、填报与流转记录、月报、部门成员及空缺岗位将完整并入目标部门，原名称自动登记为该部门的识别别名，避免后续成员同步再次分裂。
+                    </InlineNotice>
+                    <Field label="选择保留的目标正式部门" required>
+                        <Combobox
+                            searchable
+                            value={mergeDeptModal?.targetId ? String(mergeDeptModal.targetId) : ''}
+                            onChange={(val) =>
+                                setMergeDeptModal((p) => (p ? { ...p, targetId: val || '' } : p))
+                            }
+                            options={(orgData?.departments || [])
+                                .filter((d) => Number(d.id) !== Number(mergeDeptModal?.id))
+                                .map((d) => ({ value: String(d.id), label: d.name }))}
+                            placeholder="请选择要保留的唯一正式部门"
+                            testId="sup-admin-dept-merge-target"
+                        />
+                    </Field>
+                </div>
             </Modal>
         </div>
     );

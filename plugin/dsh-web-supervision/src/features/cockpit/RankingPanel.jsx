@@ -70,6 +70,7 @@ export function RankingPanel({
                     byLdr.set(ldr.username, {
                         key: ldr.username,
                         name: ldr.name || uName(ldr.username),
+                        sortNo: ldr.sort_no != null ? Number(ldr.sort_no) : 1000,
                         done: 0,
                         normal: 0,
                         overdue: 0,
@@ -101,6 +102,7 @@ export function RankingPanel({
                         byLdr.set(u, {
                             key: u,
                             name: u === '__unassigned__' ? '未指定牵头领导' : uName(u),
+                            sortNo: u === '__unassigned__' ? 999999 : 50000,
                             done: 0,
                             normal: 0,
                             overdue: 0,
@@ -116,7 +118,12 @@ export function RankingPanel({
             }
             return [...byLdr.values()]
                 .filter((r) => r.total > 0)
-                .sort((a, b) => b.total - a.total || b.overdue - a.overdue);
+                .sort(
+                    (a, b) =>
+                        (a.key === '__unassigned__' ? 1 : 0) - (b.key === '__unassigned__' ? 1 : 0) ||
+                        a.sortNo - b.sortNo ||
+                        String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'),
+                );
         }
 
         const byDept = new Map();
@@ -124,6 +131,7 @@ export function RankingPanel({
             byDept.set(d.id, {
                 key: d.id,
                 name: d.name,
+                sortNo: d.sort_no != null ? Number(d.sort_no) : 1000,
                 done: 0,
                 normal: 0,
                 overdue: 0,
@@ -136,7 +144,7 @@ export function RankingPanel({
             if (respBrs.length === 0) {
                 if (drillLeader || restrictToDepts) continue;
                 if (!byDept.has(0)) {
-                    byDept.set(0, { key: 0, name: '待分配归口', done: 0, normal: 0, overdue: 0, total: 0 });
+                    byDept.set(0, { key: 0, name: '待分配归口', sortNo: 999999, done: 0, normal: 0, overdue: 0, total: 0 });
                 }
                 const rec0 = byDept.get(0);
                 rec0.total += 1;
@@ -159,6 +167,7 @@ export function RankingPanel({
                     byDept.set(did, {
                         key: did,
                         name: b.dept_name || '待分配归口',
+                        sortNo: did === 0 ? 999999 : 50000,
                         done: 0,
                         normal: 0,
                         overdue: 0,
@@ -174,7 +183,12 @@ export function RankingPanel({
         }
         return [...byDept.values()]
             .filter((r) => r.total > 0)
-            .sort((a, b) => (Number(a.key) === 0 ? 1 : 0) - (Number(b.key) === 0 ? 1 : 0) || b.total - a.total || b.overdue - a.overdue);
+            .sort(
+                (a, b) =>
+                    (Number(a.key) === 0 ? 1 : 0) - (Number(b.key) === 0 ? 1 : 0) ||
+                    a.sortNo - b.sortNo ||
+                    Number(a.key) - Number(b.key),
+            );
     }, [tasks, depts, leaders, today, effectiveMode, scopeDeptId, drillLeader, restrictToDepts]);
 
     const maxTotal = useMemo(

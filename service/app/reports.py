@@ -53,6 +53,7 @@ from app.tasks_flow import (
     _finish_report_approval,
     _linked_tasks_for_code,
     _save_attachments,
+    line_dept_heads,
     _task_issue_leaders,
     _task_lines,
     _task_people,
@@ -756,11 +757,11 @@ def _submit_single_report(
     if should_escalate_report_to_issue_leader(cat_fields, task_row, line_row, status):
         issue_leaders = _task_issue_leaders(cat_fields, task_row)
         raw_pairs = (
-            _branch_role_pairs(cat_fields, line_row)
+            _branch_role_pairs(cat_fields, line_row, conn=conn)
             + [("issue_leader", u) for u in issue_leaders]
         )
     else:
-        raw_pairs = _branch_role_pairs(cat_fields, line_row)
+        raw_pairs = _branch_role_pairs(cat_fields, line_row, conn=conn)
     # v2.5.0 常规任务填报「已完成」直接走完整审批链（部门负责人 -> [牵头领导] -> 任务下达领导），
     # 审批通过即由 trigger_completion_convergence 直接归档，不再切出二次四档打分弹窗。
     step_defs = build_deduped_steps(raw_pairs)
@@ -1148,7 +1149,8 @@ async def sup_report_submit(report_id: int, request: Request):
             return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
         if (
             line["executor"] != actor
-            and actor not in (line.get("dept_head"), line.get("dept_admin"))
+            and actor not in line_dept_heads(line, include_org_heads=True, conn=conn)
+            and actor != line.get("dept_admin")
             and rep["dept_id"] not in member_depts
             and not is_insp
         ):
@@ -1301,7 +1303,11 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         if line["line_status"] not in ("active", "rejected"):
             return JSONResponse({"error": "本部门支线已结项或未激活，无需重复填报"}, status_code=409)
 
-        is_mgr = actor in (line.get("dept_head"), line.get("dept_admin")) or dept_id in dept_roles_me
+        is_mgr = (
+            actor in line_dept_heads(line, include_org_heads=True, conn=conn)
+            or actor == line.get("dept_admin")
+            or dept_id in dept_roles_me
+        )
         if line.get("executor"):
             allowed = line["executor"] == actor or is_mgr or is_insp
         else:
@@ -1490,8 +1496,9 @@ async def sup_report_withdraw(report_id: int, request: Request):
                 line is not None
                 and (
                     line.get("executor") == actor
-                    or actor in (line.get("dept_head"), line.get("dept_admin"))
-                    or rep["dept_id"] in _my_dept_roles(actor)
+                    or actor in line_dept_heads(line, include_org_heads=True, conn=conn)
+                    or actor == line.get("dept_admin")
+                    or rep["dept_id"] in _my_dept_roles(actor, conn=conn)
                 )
             )
             or rep.get("submitted_by") == actor

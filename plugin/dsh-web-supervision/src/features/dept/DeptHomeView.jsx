@@ -33,6 +33,7 @@ import {
     matchesArchiveWindow,
 } from '../../shared/FinishDateRangeFilter.jsx';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
+import { ProgressBadge } from '../../shared/ProgressBadge.jsx';
 import { TodoGroup } from '../todo/TodoGroup.jsx';
 
 export function DeptHomeView() {
@@ -41,6 +42,8 @@ export function DeptHomeView() {
         cats,
         tasks,
         todos,
+        weekTodos,
+        allTodos,
         depts,
         loading,
         reload,
@@ -89,7 +92,8 @@ export function DeptHomeView() {
     const [execFilter, setExecFilter] = useState('');
     const [weekDueTasks, setWeekDueTasks] = useState([]);
     const [allDueTasks, setAllDueTasks] = useState([]);
-    const [deptScopedTodos, setDeptScopedTodos] = useState(null);
+    const [deptWeekTodos, setDeptWeekTodos] = useState(null);
+    const [deptAllTodos, setDeptAllTodos] = useState(null);
     const [weekBounds, setWeekBounds] = useState(null);
     const [deptAuxLoaded, setDeptAuxLoaded] = useState(false);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
@@ -114,12 +118,15 @@ export function DeptHomeView() {
             const ckRes = await supApi(qs);
             setWeekDueTasks(ckRes?.week_due_tasks || ckRes?.weekly_tasks || []);
             setAllDueTasks(ckRes?.all_due_tasks || ckRes?.weekly_tasks || []);
-            setDeptScopedTodos(Array.isArray(ckRes?.todos) ? ckRes.todos : []);
+            const fallbackTodos = Array.isArray(ckRes?.todos) ? ckRes.todos : [];
+            setDeptWeekTodos(Array.isArray(ckRes?.week_todos) ? ckRes.week_todos : fallbackTodos);
+            setDeptAllTodos(Array.isArray(ckRes?.all_todos) ? ckRes.all_todos : fallbackTodos);
             setWeekBounds(ckRes?.bounds || null);
         } catch (err) {
             setWeekDueTasks([]);
             setAllDueTasks([]);
-            setDeptScopedTodos(null);
+            setDeptWeekTodos(null);
+            setDeptAllTodos(null);
             toast?.(err?.message || '加载应办数据失败', 'danger');
         } finally {
             setDeptAuxLoaded(true);
@@ -143,7 +150,14 @@ export function DeptHomeView() {
     const deptTaskIdLookup = useMemo(() => new Set(allDeptTasks.map((t) => Number(t.id))), [allDeptTasks]);
 
     const deptTodos = useMemo(() => {
-        const src = Array.isArray(deptScopedTodos) ? deptScopedTodos : todos || [];
+        const src =
+            timeScope === 'all'
+                ? Array.isArray(deptAllTodos)
+                    ? deptAllTodos
+                    : allTodos || todos || []
+                : Array.isArray(deptWeekTodos)
+                  ? deptWeekTodos
+                  : weekTodos || todos || [];
         return src.filter((td) => {
             if (td.dept_id) {
                 return activeDeptSet.has(Number(td.dept_id));
@@ -153,7 +167,7 @@ export function DeptHomeView() {
             }
             return true;
         });
-    }, [deptScopedTodos, todos, activeDeptSet, deptTaskIdLookup]);
+    }, [timeScope, deptWeekTodos, deptAllTodos, weekTodos, allTodos, todos, activeDeptSet, deptTaskIdLookup]);
 
     const deptTodoTaskIds = useMemo(
         () => new Set(deptTodos.map((td) => Number(td.task_id)).filter(Boolean)),
@@ -546,7 +560,9 @@ export function DeptHomeView() {
                                         <StatusDot tone={brMeta.tone} label={brMeta.label} />
                                     </span>
                                     {b.progress_pct != null ? (
-                                        <span className="sup-meta-seg q-mono">{Math.round(b.progress_pct)}%</span>
+                                        <span className="sup-meta-seg">
+                                            <ProgressBadge pct={b.progress_pct} size="sm" />
+                                        </span>
                                     ) : null}
                                 </div>
                             ) : null}

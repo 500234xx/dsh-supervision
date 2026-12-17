@@ -5,6 +5,7 @@ import { executeBatchTodos, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { countUniqueTodoTasks, displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { ROLE_LABELS } from '../../lib/status.js';
+import { ProgressBadge } from '../../shared/ProgressBadge.jsx';
 import { UnifiedTaskTree } from './UnifiedTaskTreeDrawer.jsx';
 
 const TODO_KIND_LABELS = {
@@ -239,24 +240,47 @@ export function DueApprovalDrawer({
                 </div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="q-cell-title">{td.title}</div>
-                    <div className="q-cell-meta">
+                    <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                         {shownCode ? <span className="sup-meta-seg q-mono">{shownCode}</span> : null}
+                        {td.is_first_report ? (
+                            <span className="sup-meta-seg">
+                                <span className="sup-first-badge" data-testid={`sup-due-first-${td.step_id || td.task_id}`}>
+                                    首次 · 请重点核定完成标准
+                                </span>
+                            </span>
+                        ) : null}
                         <span className="sup-meta-seg">
                             <Tag tone={td.kind === 'return_notice' || td.is_returned ? 'warn' : undefined}>{kindLabel}</Tag>
                         </span>
+                        {td.kind === 'report_fill' && td.period_end ? (
+                            <span className="sup-meta-seg q-mono">{`截止 ${td.period_end}`}</span>
+                        ) : null}
                         {roleText ? <span className="sup-meta-seg">{roleText}</span> : null}
+                        {td.progress_pct != null ? (
+                            <span className="sup-meta-seg">
+                                <ProgressBadge pct={td.progress_pct} size="sm" showTrack={false} />
+                            </span>
+                        ) : null}
                     </div>
-                    {td.kind === 'accept_approve' && td.branch_standard ? (
-                        <div className="q-subtle">
-                            {`拟定标准：${td.branch_standard.length > 80 ? `${td.branch_standard.slice(0, 80)}…` : td.branch_standard}`}
+                    {td.kind === 'accept_approve' && (td.branch_standard || td.progress_note) ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
+                            {td.branch_standard ? (
+                                <div className="q-subtle">
+                                    {`拟定标准：${td.branch_standard.length > 80 ? `${td.branch_standard.slice(0, 80)}…` : td.branch_standard}`}
+                                </div>
+                            ) : null}
+                            {td.progress_note ? (
+                                <div className="q-subtle">
+                                    {`首次进展：${td.progress_note.length > 72 ? `${td.progress_note.slice(0, 72)}…` : td.progress_note}`}
+                                </div>
+                            ) : null}
                         </div>
                     ) : null}
                     {(td.kind === 'report_approve' || td.kind === 'completion_approve') &&
-                    (td.report_status || td.progress_pct != null || td.progress_note) ? (
+                    (td.report_status || td.progress_note) ? (
                         <div className="q-subtle">
                             {[
                                 td.report_status || null,
-                                td.progress_pct != null ? `${Math.round(Number(td.progress_pct))}%` : null,
                                 td.progress_note
                                     ? td.progress_note.length > 72
                                         ? `${td.progress_note.slice(0, 72)}…`

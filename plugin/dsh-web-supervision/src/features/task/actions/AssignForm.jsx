@@ -1,6 +1,9 @@
+// 首次派单指派表单（v2.5.15：支持多位部门负责人或签 + 部门负责人可一步合并「指派执行人 + 完成标准 + 首次进展」）
 import React, { useMemo, useState } from 'react';
-import { Button, Combobox, Field, Modal, PersonPicker, Textarea, useToast } from '@dsh-web/ui';
+import { Button, Combobox, Field, Modal, PersonPicker, Segmented, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
+import { SerialLeaderPicker } from '../../../shared/SerialLeaderPicker.jsx';
+import { PlanForm } from './PlanForm.jsx';
 
 export function AssignForm({
     taskId,
@@ -8,12 +11,20 @@ export function AssignForm({
     depts = [],
     catFields,
     personList,
+    initialLinks = [],
     onDone,
     onCloseAfterAction,
+    onDirtyChange,
 }) {
     const toast = useToast();
     const [executor, setExecutor] = useState(action.prefill_executor || '');
-    const [deptHead, setDeptHead] = useState(action.prefill_dept_head || '');
+    const [deptHeads, setDeptHeads] = useState(() => {
+        if (Array.isArray(action.prefill_dept_heads) && action.prefill_dept_heads.length > 0) {
+            return action.prefill_dept_heads.filter(Boolean);
+        }
+        return action.prefill_dept_head ? [action.prefill_dept_head] : [];
+    });
+    const [assignMode, setAssignMode] = useState('assign_only'); // 'assign_only' | 'assign_and_fill'
     const [busy, setBusy] = useState(false);
 
     // 错派退回督办专责弹窗
@@ -43,16 +54,21 @@ export function AssignForm({
             toast?.('请选择本支线具体执行人', 'danger');
             return;
         }
+        if (showDeptHead && deptHeads.length === 0) {
+            toast?.('请至少选择一位部门负责人', 'danger');
+            return;
+        }
         setBusy(true);
         try {
             await supApi(`/tasks/${taskId}/branches/${action.dept_id}/assign`, {
                 method: 'POST',
                 body: {
                     executor,
-                    dept_head: showDeptHead ? deptHead : null,
+                    dept_head: showDeptHead ? (deptHeads[0] || null) : null,
+                    dept_heads: showDeptHead ? deptHeads : [],
                 },
             });
-            toast?.('已指派具体执行人');
+            toast?.('已指派具体执行人，待执行人合并提交完成标准与首次进展');
             await onDone();
         } catch (err) {
             toast?.(err.message || '指派失败', 'danger');
@@ -113,7 +129,26 @@ export function AssignForm({
 
     return (
         <>
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="sup-first-banner" data-testid="sup-assign-first-banner">
+                    <div>
+                        <div className="sup-first-banner__title">首次承接 · 指派执行人与首期填报合并</div>
+                        <div className="sup-first-banner__desc">
+                            指派后执行人将一次提交「量化完成标准 + 首次工作进展」，领导重点核定完成标准通过即自动办结首期；亦可直接由本部门负责人一步代填完成标准与首次进展。
+                        </div>
+                    </div>
+                    <Segmented
+                        size="sm"
+                        items={[
+                            { value: 'assign_only', label: '指派给执行人填报' },
+                            { value: 'assign_and_fill', label: '指派并合并首次填报' },
+                        ]}
+                        value={assignMode}
+                        onChange={setAssignMode}
+                        testId="sup-assign-mode-switch"
+                    />
+                </div>
+
                 <div className="sup-kv-grid">
                     <Field label="具体执行人" required>
                         <PersonPicker
@@ -127,47 +162,62 @@ export function AssignForm({
                         />
                     </Field>
                     {showDeptHead ? (
-                        <Field label="部门负责人" required>
-                            <PersonPicker
+                        <Field label="部门负责人（支持多选 · 或签防卡单）" required>
+                            <SerialLeaderPicker
                                 users={personList}
                                 preferDeptName={action.dept_name}
-                                value={deptHead}
-                                onChange={setDeptHead}
-                                allowClear={false}
-                                placeholder="确认部门负责人"
+                                value={deptHeads}
+                                onChange={setDeptHeads}
+                                placeholder="可多选多位部门负责人，任一通过即流转"
                                 testId="sup-assign-depthead"
                             />
                         </Field>
                     ) : null}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() => setReturnOpen(true)}
-                            data-testid="sup-assign-return-btn"
-                        >
-                            退回督办专责
-                        </Button>
-                        {otherDeptOptions.length > 0 ? (
+
+                {assignMode === 'assign_and_fill' ? (
+                    <PlanForm
+                        taskId={taskId}
+                        action={action}
+                        catFields={catFields}
+                        initialLinks={initialLinks}
+                        inlineExecutor={executor}
+                        inlineDeptHeads={showDeptHead ? deptHeads : []}
+                        hideFirstBanner
+                        onDone={onDone}
+                        onSubmitted={onCloseAfterAction || onDone}
+                        onDirtyChange={onDirtyChange}
+                    />
+                ) : (
+                    <form onSubmit={handleSubmit} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <Button
                                 size="sm"
                                 variant="secondary"
                                 disabled={busy}
-                                onClick={() => setTransferOpen(true)}
-                                data-testid="sup-assign-transfer-btn"
+                                onClick={() => setReturnOpen(true)}
+                                data-testid="sup-assign-return-btn"
                             >
-                                转发其他部门
+                                退回督办专责
                             </Button>
-                        ) : null}
-                    </div>
-                    <Button type="submit" variant="primary" busy={busy} data-testid="sup-assign-submit">
-                        确认指派
-                    </Button>
-                </div>
-            </form>
+                            {otherDeptOptions.length > 0 ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={busy}
+                                    onClick={() => setTransferOpen(true)}
+                                    data-testid="sup-assign-transfer-btn"
+                                >
+                                    转发其他部门
+                                </Button>
+                            ) : null}
+                        </div>
+                        <Button type="submit" variant="primary" busy={busy} data-testid="sup-assign-submit">
+                            确认指派
+                        </Button>
+                    </form>
+                )}
+            </div>
 
             <Modal
                 open={returnOpen}

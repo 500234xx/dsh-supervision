@@ -4,6 +4,30 @@
 
 ---
 
+## [2.5.16] - 2026-12-17
+
+### 缺陷修复与体验优化 (Fixed & Polished)
+- **修复窄抽屉下填报进度区块（`.sup-pct-hero`）右溢与占位符截断**：在 [sup.css](plugin/dsh-web-supervision/src/sup.css) 为 `.sup-kv-grid > *` 增加 `min-width: 0`、为 `完成状态 + 形象进度` 行新增自适应列宽比例 `.sup-kv-grid--status-pct` 并收紧 `.sup-pct-hero` 折行与最小宽度约束；[ReportForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx) 与 [PlanForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/PlanForm.jsx) 精简选择器占位符为「选择进度」，彻底消除卡片边框右溢与省略号截断。
+
+## [2.5.15] - 2026-12-17
+
+### 新增与优化 (Added & Changed)
+- **官方全称归口映射、重复部门/重名账号原子合并与通讯录顺序看板（零硬编码）**：
+  - 新增 Alembic 迁移 [0035_v2515_roster_order_views_and_first_report.py](service/alembic/versions/0035_v2515_roster_order_views_and_first_report.py) 与组织通讯录治理模块 [org_roster.py](service/app/org_roster.py)：提供重复部门无损合并（`POST /api/admin/departments/{dept_id}/merge`，主办覆盖配合、精确别名防误判、Univer 月报自动融合并重置 `collab_id` 按全量任务重建）、重名旧账号无损迁移（`POST /api/admin/members/merge`）、看板排序配置（`POST /api/admin/org/reorder`）及标准通讯录 Excel 一键导入排序（`POST /api/admin/org/import-roster`）；
+  - 全景/领导驾驶舱的「按部门中心」「按牵头领导」与「应办 / 未办督导榜」严格按 `departments.sort_no` / `sup_members.sort_no` 通讯录顺序展示。
+- **周月会任务首次下达合并填报 + 醒目「首次」标识 + 多选部门负责人（或签防卡单）**：
+  - 周月会任务首次下达时将「指派执行人（支持部门负责人一步代填）+ 量化完成标准核定 + 首次工作进展」合并为一次提交与一轮审批，所有待办、任务与审批卡醒目标注 **`首次 · 请重点核定完成标准`**，终审通过后自动激活并办结首期不重发；
+  - 部门负责人支持在「组织与权限管理」及派单表单多选（`departments.head_users` / `sup_task_depts.dept_heads`），审批实行**或签**（任一负责人签批通过即自动将同部门其他负责人步骤置 `merged` 并推进至领导层，彻底防止单人休假/出差卡单）。
+- **年度目标任务「发起填报」自定义截止时间、本周/全量口径联动与直接撤回**：
+  - [BatchProcessDrawer.jsx](plugin/dsh-web-supervision/src/features/ledger/BatchProcessDrawer.jsx) 发起填报支持由督办专责自定义 `填报截止时间`（默认本周日），并在发起页签内直接展示近期发起批次与一键「撤回发起」按钮；
+  - 未退回填报单在「全量」视角下立即可见支持提前填报，在「本周」视角下仅当 `period_end <= 本周日`（或本周已提前提交）时推入「本周待我处理」与「本周应办」。
+- **模块化可配置驾驶舱更名与自由叠加**：
+  - `指挥驾驶舱` 更名为 **`领导驾驶舱`**，`督办驾驶舱` 更名为 **`全景驾驶舱`**；
+  - 支持在「组织与权限管理」按人模块化配置可见驾驶舱与工作台（`sup_members.dashboard_views`：`全景驾驶舱 / 领导驾驶舱 / 部门工作台 / 个人工作台`），默认跟随角色派生，管理员可按需为任意领导叠加「全景驾驶舱（全公司只读监督视角）」。
+- **醒目任务进展与表单精简 + 批量设置领导**：
+  - 新增全仓共享 [ProgressBadge.jsx](plugin/dsh-web-supervision/src/shared/ProgressBadge.jsx) 及高亮填报区块样式，显著突出任务进展百分比与核心填报内容；[ReportForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx) 移除冗余「实际完成时间」；
+  - 导入核对页 [CandidateList.jsx](plugin/dsh-web-supervision/src/features/create-import/CandidateList.jsx) 与全景台账 [BatchProcessDrawer.jsx](plugin/dsh-web-supervision/src/features/ledger/BatchProcessDrawer.jsx) 双入口支持批量设置「任务下达领导」与「分管 / 牵头领导」（`POST /api/supervision/tasks/batch-leaders`），留存快照支持一键撤回。
+
 ## [2.5.14] - 2026-12-17
 
 ### 缺陷修复 (Fixed)

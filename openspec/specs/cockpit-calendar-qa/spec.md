@@ -6,16 +6,20 @@
 
 ## Requirements
 
-### Requirement: Composable Multi-Role Navigation and Inspector Todo Convergence
-`useRoles` SHALL compose the 4 business roles additively around a unified personal overview model: `leader` uses `指挥驾驶舱`, `inspector` uses `督办驾驶舱` + `全景台账` (with personal todos converged into `督办驾驶舱` and top-bar badge strictly equal to `待我处理`), `dept_head` uses `部门工作台` + `个人工作台`, and pure `executor` uses the lightweight `个人工作台`.
+### Requirement: Configurable Multi-Cockpit Navigation and Inspector Todo Convergence
+`useRoles` SHALL compose visible dashboard/workbench tabs from each member's role-derived defaults or administrator-configured `dashboard_views`: `inspector` defaults to `全景台账` + `全景驾驶舱` (with personal todos converged into `全景驾驶舱` and top-bar badge strictly equal to `本周待我处理`), `leader` defaults to `领导驾驶舱` (and may additionally be granted `全景驾驶舱` in read-only mode), `dept_head` defaults to `部门工作台` + `个人工作台`, and pure `executor` defaults to `个人工作台`.
 
 #### Scenario: Inspector has pending personal todos
 - **WHEN** an `inspector` views `全景台账` while having pending review/notice items
-- **THEN** `全景台账` renders no redundant personal todo block while the `督办驾驶舱` top-bar tab displays the exact numeric badge matching `待我处理`
+- **THEN** `全景台账` renders no redundant personal todo block while the `全景驾驶舱` top-bar tab displays the exact numeric badge matching `待我处理`
 
 #### Scenario: Pure department head opens supervision
-- **WHEN** a user holds only `dept_head` (without `leader`, `inspector`, or `company_readonly_view`)
+- **WHEN** a user holds only `dept_head` (without `leader`, `inspector`, or manual `全景驾驶舱` grant)
 - **THEN** the user lands on `部门工作台`, can switch to `个人工作台`, sees `工作日历` and `月报` controls in the top bar, and has no full-company cockpit tab
+
+#### Scenario: Dashboard department and leader rankings follow roster sort order
+- **WHEN** a user views `全景驾驶舱` or `领导驾驶舱` rankings (`按部门中心`, `按牵头领导`, and `应办 / 未办督导榜`)
+- **THEN** departments and leaders render strictly in configured `sort_no` roster order rather than arbitrary count ordering, with prominent visual progress percentage indicators across lists, branch cards, and reporting forms
 
 ### Requirement: Five-Panel Cockpit and Deduplicated Four KPIs
 Personal overview views and `部门工作台` SHALL render a Style-2 shared paired card with a centered straddling capsule bridge (`本周 MM/DD–DD | 全量`, without `截至当前`) unifying `待我处理` and `已办 / 应办` (with a clear 3-segment progress bar) alongside frameless standalone `超期任务` and `全部任务` indicators. Paired counts SHALL count unique tasks, guarantee `已办 + 待我处理 + 推进待交 = 应办`, advance immediately on completion, and count archived tasks as done in `全量` mode.
@@ -55,7 +59,7 @@ All four cockpit drilldown drawers (`待我处理`, `本周已办 / 应办`, `�
 The backend SHALL silently extract sub-deadlines from completion standards without exposing manual milestone editor UI, and `GET /api/supervision/calendar` SHALL accept `view=cockpit|dept|todo|company` to strictly isolate due items and prior-month plan items to the active view and caller role; pure department managers and executors SHALL have direct top-bar access to the `工作日历` drawer.
 
 #### Scenario: Leader and executor inspect work calendar in different views
-- **WHEN** a dual-role leader views `工作日历` inside `指挥驾驶舱` (`view=cockpit`) or an executor opens `工作日历` (`view=todo`)
+- **WHEN** a dual-role leader views `工作日历` inside `领导驾驶舱` (`view=cockpit`) or an executor opens `工作日历` (`view=todo`)
 - **THEN** the cockpit calendar shows only `本人下达 ∪ 本人牵头` items (excluding unrelated department tasks) and the executor calendar shows only tasks assigned to that executor (excluding peers in the same department)
 
 ### Requirement: Self-Contained Supervision Assistant Drawer

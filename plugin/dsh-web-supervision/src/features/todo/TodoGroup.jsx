@@ -3,6 +3,7 @@ import { Button, CountBadge, StatusDot, Tag } from '@dsh-web/ui';
 import { ROLE_LABELS } from '../../lib/status.js';
 import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
+import { ProgressBadge } from '../../shared/ProgressBadge.jsx';
 
 function describeTodoMeta(item) {
     const parts = [];
@@ -41,7 +42,7 @@ function describeTodoMeta(item) {
         } else if (item.late) {
             parts.push({ tone: 'warn', text: `逾期未报 · 截止 ${item.period_end}` });
         } else if (item.period_end) {
-            parts.push({ text: `本周期至 ${item.period_end}` });
+            parts.push({ text: `填报截止 ${item.period_end}` });
         }
     } else if (item.kind === 'directive') {
         parts.push({ text: `${uName(item.author)}下达最新要求` });
@@ -54,7 +55,7 @@ function describeTodoMeta(item) {
 function actionLabelFor(item) {
     if (item.kind && item.kind.endsWith('_approve')) return '签批';
     if (item.kind === 'branch_assign') return '指派';
-    if (item.kind === 'branch_plan') return item.is_returned ? '修改重提' : '确认标准';
+    if (item.kind === 'branch_plan') return item.is_returned ? '修改重提' : '首次填报';
     if (item.kind === 'branch_returned') return '改派';
     if (item.kind === 'return_notice') return '知晓';
     if (item.kind === 'report_fill') return item.is_returned ? '整改重提' : '填报';
@@ -135,7 +136,16 @@ export function TodoGroup({
                         >
                             <div style={{ minWidth: 0, flex: 1 }}>
                                 <div className="q-cell-title">{mainTitle}</div>
-                                <div className="q-cell-meta" style={{ marginTop: 4 }}>
+                                <div className="q-cell-meta" style={{ marginTop: 4, flexWrap: 'wrap' }}>
+                                    {item.is_first_report ? (
+                                        <span className="sup-meta-seg">
+                                            <span className="sup-first-badge" data-testid={`sup-todo-first-${item.task_id || idx}`}>
+                                                {item.kind === 'accept_approve'
+                                                    ? '首次 · 请重点核定完成标准'
+                                                    : '首次填报 · 含完成标准核定'}
+                                            </span>
+                                        </span>
+                                    ) : null}
                                     {meta.map((m, mi) => (
                                         <span key={mi} className="sup-meta-seg">
                                             {m.tag ? (
@@ -147,6 +157,11 @@ export function TodoGroup({
                                             )}
                                         </span>
                                     ))}
+                                    {item.progress_pct != null ? (
+                                        <span className="sup-meta-seg">
+                                            <ProgressBadge pct={item.progress_pct} size="sm" showTrack={false} />
+                                        </span>
+                                    ) : null}
                                 </div>
                                 {item.kind === 'directive' && item.text ? (
                                     <div className="q-subtle" style={{ marginTop: 4 }}>

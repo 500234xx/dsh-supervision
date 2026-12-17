@@ -27,7 +27,7 @@ function formatMonthCaption(ym) {
 }
 
 export function MReportView() {
-    const { me, refreshTick, reload, openTask, companyViewMode } = useSupData();
+    const { me, refreshTick, reload, openTask } = useSupData();
     const toast = useToast();
     const confirm = useConfirm();
 
@@ -50,9 +50,6 @@ export function MReportView() {
     const listSeq = useRef(0);
     const isInspector = Boolean(me?.inspector);
     const canManagePeriod = isInspector;
-    const isCompanyReadonly = Boolean(
-        companyViewMode === 'company' && me?.company_readonly_view && !canManagePeriod,
-    );
     const periodCaption = formatMonthCaption(monthPeriod);
 
     const loadList = useCallback(async () => {
@@ -63,7 +60,6 @@ export function MReportView() {
                 period_type: 'monthly',
                 period: monthPeriod,
             });
-            if (companyViewMode === 'company') params.set('scope', 'company');
             const res = await supApi(`/mreports?${params.toString()}`);
             if (seq !== listSeq.current) return;
             const rows = Array.isArray(res?.items) ? res.items : [];
@@ -79,7 +75,7 @@ export function MReportView() {
         } finally {
             if (seq === listSeq.current) setLoading(false);
         }
-    }, [monthPeriod, companyViewMode, toast]);
+    }, [monthPeriod, toast]);
 
     useEffect(() => {
         loadList();
@@ -341,7 +337,6 @@ export function MReportView() {
                         periodClosed={periodClosed}
                         me={me}
                         loading={loading}
-                        companyReadonly={isCompanyReadonly}
                         onOpenEditor={setEditorId}
                     />
                 )}
@@ -352,7 +347,6 @@ export function MReportView() {
                     reportId={editorId}
                     me={me}
                     periodClosed={periodClosed}
-                    companyReadonly={isCompanyReadonly}
                     onClose={() => setEditorId(null)}
                     onOpenTask={openTask}
                     onSavedList={refreshAll}

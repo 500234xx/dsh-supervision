@@ -1,33 +1,44 @@
 import React, { useState } from 'react';
 import { Button, Field, InlineNotice, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
+import { ProgressBadge } from '../../../shared/ProgressBadge.jsx';
 
-function SummaryGroupBlock({ label, tagLabel, items = [] }) {
+function SummaryGroupBlock({ label, tagLabel, items = [], isFirstReport = false }) {
     if (!items.length) return null;
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="q-subtle" style={{ fontWeight: 600 }}>{label}</div>
             {items.map((it) => (
                 <div
                     key={it.dept_id || it.dept_name}
-                    style={{
-                        background: 'var(--q-bg)',
-                        padding: '8px 12px',
-                        borderRadius: 'var(--q-r-md)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                    }}
+                    className="sup-filled-box sup-filled-box--standard"
                 >
-                    <div className="q-cell-meta">
-                        <Tag>{tagLabel}</Tag>
-                        <strong>{it.dept_name}</strong>
-                        {it.deadline ? <span>· 时限 {it.deadline}</span> : null}
-                        {it.freq_label ? <span>· {it.freq_label}反馈</span> : null}
-                        {it.progress_pct != null ? <span>· 进度 {Math.round(it.progress_pct)}%</span> : null}
+                    <div className="sup-filled-box__head">
+                        <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                            <Tag>{tagLabel}</Tag>
+                            <strong>{it.dept_name}</strong>
+                            {it.executor_name ? <span>· 执行人 {it.executor_name}</span> : null}
+                            {it.deadline ? <span className="q-mono">· 时限 {it.deadline}</span> : null}
+                            {it.freq_label ? <span>· {it.freq_label}反馈</span> : null}
+                        </div>
+                        {it.progress_pct != null ? (
+                            <ProgressBadge pct={it.progress_pct} size="md" />
+                        ) : null}
                     </div>
-                    {it.standard ? <div className="q-prose">{it.standard}</div> : null}
-                    {it.progress_note ? <div className="q-subtle">{`完结进展：${it.progress_note}`}</div> : null}
+                    {it.standard ? (
+                        <div>
+                            <div className="sup-filled-box__label">拟定完成标准</div>
+                            <div className="sup-filled-box__body">{it.standard}</div>
+                        </div>
+                    ) : null}
+                    {it.progress_note ? (
+                        <div className="sup-filled-box" style={{ marginTop: 4 }}>
+                            <div className="sup-filled-box__label">
+                                {isFirstReport ? `首次工作进展${it.report_status ? ` · ${it.report_status}` : ''}` : '完结 / 最新进展'}
+                            </div>
+                            <div className="sup-filled-box__body">{it.progress_note}</div>
+                        </div>
+                    ) : null}
                 </div>
             ))}
         </div>
@@ -67,9 +78,21 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
     const changeSummary = action.change_summary;
     const endorsements = action.leader_endorsements || [];
     const isReportingToIssuer = Boolean(action.is_reporting_to_issuer);
+    const isFirstReport = Boolean(action.is_first_report || action.kind === 'approve_accept');
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {isFirstReport ? (
+                <div className="sup-first-banner" data-testid="sup-approve-first-banner">
+                    <div>
+                        <div className="sup-first-banner__title">首次 · 请重点核定完成标准</div>
+                        <div className="sup-first-banner__desc">
+                            该任务为首次提交，请重点核定量化完成标准、完成时限与反馈频率，并同步审阅首次工作进展；终审通过后即正式进入常态推进并办结首期填报。
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
             {endorsements.length > 0 ? (
                 <InlineNotice tone="default" title="牵头领导汇报把关意见" testId="sup-leader-endorsements">
                     {endorsements.map((ed, i) => (
@@ -82,45 +105,70 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
 
             {summaryGroups ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <SummaryGroupBlock label="主办部门完成标准" tagLabel="主办" items={summaryGroups.resp} />
-                    <SummaryGroupBlock label="配合部门协同标准" tagLabel="配合" items={summaryGroups.coop} />
+                    <SummaryGroupBlock
+                        label={isFirstReport ? '主办部门完成标准与首次进展' : '主办部门完成标准'}
+                        tagLabel="主办"
+                        items={summaryGroups.resp}
+                        isFirstReport={isFirstReport}
+                    />
+                    <SummaryGroupBlock
+                        label="配合部门协同标准"
+                        tagLabel="配合"
+                        items={summaryGroups.coop}
+                        isFirstReport={isFirstReport}
+                    />
                 </div>
             ) : planSummary ? (
-                <div
-                    style={{
-                        background: 'var(--q-bg)',
-                        padding: '10px 12px',
-                        borderRadius: 'var(--q-r-md)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                    }}
-                >
-                    <div className="q-cell-meta">
-                        {planSummary.dept_name ? <strong>{planSummary.dept_name}</strong> : null}
-                        {planSummary.deadline ? <span>时限：{planSummary.deadline}</span> : null}
-                        {planSummary.freq_label ? <span>频率：{planSummary.freq_label}</span> : null}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="sup-filled-box sup-filled-box--standard">
+                        <div className="sup-filled-box__head">
+                            <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                {planSummary.dept_name ? <strong>{planSummary.dept_name}</strong> : null}
+                                {planSummary.executor_name ? <span>执行人：{planSummary.executor_name}</span> : null}
+                                {planSummary.deadline ? <span className="q-mono">时限：{planSummary.deadline}</span> : null}
+                                {planSummary.freq_label ? <span>频率：{planSummary.freq_label}</span> : null}
+                            </div>
+                            {planSummary.progress_pct != null ? (
+                                <ProgressBadge pct={planSummary.progress_pct} size="md" />
+                            ) : null}
+                        </div>
+                        {planSummary.standard ? (
+                            <div>
+                                <div className="sup-filled-box__label">拟定完成标准（请重点核定）</div>
+                                <div className="sup-filled-box__body">{planSummary.standard}</div>
+                            </div>
+                        ) : null}
                     </div>
-                    {planSummary.standard ? <div className="q-prose">{planSummary.standard}</div> : null}
+                    {planSummary.progress_note ? (
+                        <div className="sup-filled-box">
+                            <div className="sup-filled-box__head">
+                                <span className="sup-filled-box__label">
+                                    {`首次工作进展${planSummary.report_status ? ` · ${planSummary.report_status}` : ''}`}
+                                </span>
+                            </div>
+                            <div className="sup-filled-box__body">{planSummary.progress_note}</div>
+                        </div>
+                    ) : null}
                 </div>
             ) : changeSummary ? (
-                <div
-                    style={{
-                        background: 'var(--q-bg)',
-                        padding: '10px 12px',
-                        borderRadius: 'var(--q-r-md)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                    }}
-                >
+                <div className="sup-filled-box sup-filled-box--standard">
                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                         {changeSummary.dept_name ? <strong>{changeSummary.dept_name}</strong> : null}
-                        {changeSummary.new_deadline ? <span>新时限：{changeSummary.new_deadline}</span> : null}
+                        {changeSummary.new_deadline ? <span className="q-mono">新时限：{changeSummary.new_deadline}</span> : null}
                         {changeSummary.new_freq_label ? <span>新频率：{changeSummary.new_freq_label}</span> : null}
                     </div>
-                    {changeSummary.new_criteria ? <div className="q-prose">新标准：{changeSummary.new_criteria}</div> : null}
-                    {changeSummary.reason ? <div className="q-prose">变更理由：{changeSummary.reason}</div> : null}
+                    {changeSummary.new_criteria ? (
+                        <div>
+                            <div className="sup-filled-box__label">变更后完成标准</div>
+                            <div className="sup-filled-box__body">{changeSummary.new_criteria}</div>
+                        </div>
+                    ) : null}
+                    {changeSummary.reason ? (
+                        <div>
+                            <div className="sup-filled-box__label">变更理由</div>
+                            <div className="sup-filled-box__body">{changeSummary.reason}</div>
+                        </div>
+                    ) : null}
                 </div>
             ) : action.prefill_note ? (
                 <div className="sup-std-vs-prog">
@@ -131,8 +179,13 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
                         </div>
                     ) : null}
                     <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
-                        <div className="sup-std-vs-prog__label">
-                            {`本期填报进展${action.prefill_status ? ` · ${action.prefill_status}` : ''}${action.prefill_pct != null ? ` (${Math.round(action.prefill_pct)}%)` : ''}`}
+                        <div className="sup-filled-box__head">
+                            <div className="sup-std-vs-prog__label">
+                                {`本期填报进展${action.prefill_status ? ` · ${action.prefill_status}` : ''}`}
+                            </div>
+                            {action.prefill_pct != null ? (
+                                <ProgressBadge pct={action.prefill_pct} size="md" />
+                            ) : null}
                         </div>
                         <div className="sup-std-vs-prog__body">{action.prefill_note}</div>
                         {action.delay_note ? (

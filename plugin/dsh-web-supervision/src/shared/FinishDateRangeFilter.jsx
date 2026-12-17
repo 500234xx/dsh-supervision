@@ -31,7 +31,6 @@ export function matchesArchiveWindow(
 }
 
 export function buildUnifiedExportQueryParams({
-    companyViewMode = 'mine',
     scope = '',
     catFilter = 'all',
     deptId = '',
@@ -43,8 +42,6 @@ export function buildUnifiedExportQueryParams({
     const params = new URLSearchParams();
     if (scope) {
         params.set('scope', scope);
-    } else if (companyViewMode === 'company') {
-        params.set('scope', 'company');
     }
     if (catFilter && catFilter !== 'all') {
         params.set('category_id', String(catFilter));

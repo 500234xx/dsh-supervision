@@ -39,7 +39,6 @@ export function LedgerView() {
         loading,
         loadError,
         reload,
-        companyViewMode,
         openTask,
         openCreate,
         openImport,
@@ -288,7 +287,6 @@ export function LedgerView() {
             return;
         }
         const qs = buildUnifiedExportQueryParams({
-            companyViewMode,
             catFilter,
             deptId,
             archiveStatus: effectiveArchiveStatus,
@@ -520,7 +518,6 @@ export function LedgerView() {
                 archiveStatus={effectiveArchiveStatus}
                 finishFrom={finishFrom}
                 finishTo={finishTo}
-                companyViewMode={companyViewMode}
                 selectedIds={validSelectedIds}
                 allTasks={tasks || []}
                 onClearSelection={() => setSelectedIds(new Set())}

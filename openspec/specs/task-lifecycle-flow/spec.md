@@ -41,8 +41,15 @@ When a regular task branch submits completion (`已完成`) and passes final app
 - **WHEN** an executor submits a regular task report marked `已完成` and the final approver approves it
 - **THEN** the task transitions directly to archived state and clears all pending completion actions
 
+### Requirement: Merged First-Time Standard Confirmation and Initial Progress Report
+On a newly issued weekly/monthly meeting task (`pending_accept`), executor assignment (or manager proxy), completion standard confirmation, and initial progress reporting SHALL merge into one submission and one approval cycle (`部门负责人（多选或签）→ 分管/牵头领导 → 任务下达领导`), prominently badged `首次 · 请重点核定完成标准`; final approval activates the task and completes the first period.
+
+#### Scenario: Weekly meeting task completes first-time merged submission and approval
+- **WHEN** a department assigns an executor (or proxies directly) and submits completion standard, deadline, frequency, and initial progress/percentage together on a newly issued `周月会部署任务`
+- **THEN** every approver sees a prominent `首次 · 请重点核定完成标准` badge with both standard and initial progress highlighted, and final approval simultaneously confirms the standard, activates the task, and marks the current period reported
+
 ### Requirement: Periodic Reporting and Anti-Slacking Circuit Breaker
-Executor reporting SHALL use 5% step progress, optional `completed_date`, `已线下汇报领导` (skipping AI fluff checks while keeping approvals), and in-flight `撤回重填`; first `无进展` SHALL clear without approval, while the 2nd+ consecutive `无进展` or a branch within 3 days of deadline (or overdue) with progress `< 50%` SHALL require a reason (`>= 5` chars) and log an attention warning.
+Executor reporting SHALL use 5% step progress (omitting redundant `实际完成时间` from the progress form while highlighting progress percentage and filled content visually), `已线下汇报领导` (skipping AI fluff checks while keeping approvals), and in-flight `撤回重填`; first `无进展` SHALL clear without approval, while the 2nd+ consecutive `无进展` or a branch within 3 days of deadline (or overdue) with progress `< 50%` SHALL require a reason (`>= 5` chars) and log an attention warning.
 
 #### Scenario: Executor submits second consecutive no-progress report
 - **WHEN** a responsible branch clicks `无进展` for the second consecutive cycle

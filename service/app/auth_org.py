@@ -202,6 +202,102 @@ ROLE_ALIAS_TO_CODE: dict[str, str] = {
 }
 ROLE_ORDER_INDEX: dict[str, int] = {code: idx for idx, (code, _) in enumerate(MEMBER_ROLE_DEFS)}
 
+# 可配置驾驶舱/工作台标准标识（按角色默认派生，督办专责/管理员可按人手动叠加或定制）
+VALID_DASHBOARD_VIEWS: tuple[str, ...] = (
+    "company_cockpit",
+    "leader_cockpit",
+    "dept",
+    "todo",
+)
+DASHBOARD_VIEW_LABELS: dict[str, str] = {
+    "company_cockpit": "全景驾驶舱",
+    "leader_cockpit": "领导驾驶舱",
+    "dept": "部门工作台",
+    "todo": "个人工作台",
+}
+_DASHBOARD_VIEW_ORDER: dict[str, int] = {k: i for i, k in enumerate(VALID_DASHBOARD_VIEWS)}
+
+
+def parse_dashboard_views(raw) -> list[str] | None:
+    """解析成员自定义可见驾驶舱配置：None 表示跟随角色默认；非空/空列表校验全部标识合法性（Fail-Loud）。"""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return None
+        try:
+            raw = json.loads(s)
+        except Exception as exc:
+            raise ValueError("dashboard_views JSON 格式非法") from exc
+    if not isinstance(raw, list):
+        raise ValueError("dashboard_views 必须为数组或 null")
+    out: list[str] = []
+    bad: list[str] = []
+    for item in raw:
+        v = str(item or "").strip()
+        if not v:
+            continue
+        if v not in VALID_DASHBOARD_VIEWS:
+            bad.append(v)
+        elif v not in out:
+            out.append(v)
+    if bad:
+        raise ValueError(f"包含不支持的驾驶舱配置项：{'、'.join(bad)}")
+    out.sort(key=lambda k: _DASHBOARD_VIEW_ORDER.get(k, 99))
+    return out
+
+
+def compute_default_dashboard_views(
+    *,
+    is_inspector: bool = False,
+    is_leader: bool = False,
+    is_dept_manager: bool = False,
+    is_executor: bool = False,
+    is_platform_admin: bool = False,
+    company_readonly_view: bool = False,
+) -> list[str]:
+    """根据用户当前角色自动派生默认可见驾驶舱/工作台列表。"""
+    views: list[str] = []
+    if is_inspector or company_readonly_view:
+        views.append("company_cockpit")
+    if is_leader:
+        views.append("leader_cockpit")
+    if is_dept_manager:
+        views.append("dept")
+    if is_executor or (not views and not is_platform_admin):
+        views.append("todo")
+    views.sort(key=lambda k: _DASHBOARD_VIEW_ORDER.get(k, 99))
+    return views
+
+
+def resolve_user_dashboard_views(
+    *,
+    custom_views: list[str] | None,
+    is_inspector: bool = False,
+    is_leader: bool = False,
+    is_dept_manager: bool = False,
+    is_executor: bool = False,
+    is_platform_admin: bool = False,
+    company_readonly_view: bool = False,
+) -> tuple[list[str], list[str] | None, list[str]]:
+    """返回 (effective_views, custom_views, default_views)。"""
+    defaults = compute_default_dashboard_views(
+        is_inspector=is_inspector,
+        is_leader=is_leader,
+        is_dept_manager=is_dept_manager,
+        is_executor=is_executor,
+        is_platform_admin=is_platform_admin,
+        company_readonly_view=company_readonly_view,
+    )
+    if custom_views is not None:
+        eff = list(custom_views)
+        if company_readonly_view and "company_cockpit" not in eff:
+            eff.append("company_cockpit")
+        eff.sort(key=lambda k: _DASHBOARD_VIEW_ORDER.get(k, 99))
+        return eff, list(custom_views), defaults
+    return defaults, None, defaults
+
 
 def parse_member_roles(raw_roles) -> list[str]:
     """解析角色数组或分隔符文本为标准去重有序代码列表；遇到未知角色名立即抛 ValueError（Fail-Loud）。"""
@@ -240,7 +336,7 @@ def format_member_roles_zh(roles: list[str]) -> list[str]:
 
 
 def _ensure_sup_members_table(conn) -> None:
-    """确保 sup_members 表及 company_readonly_view 字段存在（兼容未跑 Alembic 的内存 SQLite 单元测试环境）。"""
+    """确保 sup_members 表及 company_readonly_view / sort_no / dashboard_views 字段存在（兼容未跑 Alembic 的内存 SQLite 单元测试环境）。"""
     if not _cached_has_table(conn, "sup_members"):
         conn.execute(
             text(
@@ -251,6 +347,8 @@ def _ensure_sup_members_table(conn) -> None:
                 " dept_tag TEXT NOT NULL DEFAULT '',"
                 " roles TEXT NOT NULL DEFAULT '[]',"
                 " company_readonly_view BOOLEAN NOT NULL DEFAULT FALSE,"
+                " sort_no INTEGER NOT NULL DEFAULT 1000,"
+                " dashboard_views TEXT,"
                 " updated_by TEXT,"
                 " updated_at TEXT"
                 ")"
@@ -259,6 +357,12 @@ def _ensure_sup_members_table(conn) -> None:
         _invalidate_schema_cache(conn, "sup_members")
         return
     cols = _cached_table_columns(conn, "sup_members")
+    if not {"company_readonly_view", "sort_no", "dashboard_views"} <= cols:
+        live_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_members")}
+        if live_cols != cols:
+            _invalidate_schema_cache(conn, "sup_members")
+            cols = live_cols
+    altered = False
     if "company_readonly_view" not in cols:
         conn.execute(
             text(
@@ -266,11 +370,97 @@ def _ensure_sup_members_table(conn) -> None:
                 " ADD COLUMN company_readonly_view BOOLEAN NOT NULL DEFAULT FALSE"
             )
         )
+        altered = True
+    if "sort_no" not in cols:
+        conn.execute(
+            text(
+                "ALTER TABLE sup_members"
+                " ADD COLUMN sort_no INTEGER NOT NULL DEFAULT 1000"
+            )
+        )
+        altered = True
+    if "dashboard_views" not in cols:
+        conn.execute(
+            text(
+                "ALTER TABLE sup_members"
+                " ADD COLUMN dashboard_views TEXT"
+            )
+        )
+        altered = True
+    if altered:
         _invalidate_schema_cache(conn, "sup_members")
 
 
 def _ensure_dept_extra_cols(conn) -> set[str]:
-    return set(_cached_table_columns(conn, "departments"))
+    cols = set(_cached_table_columns(conn, "departments"))
+    if _cached_has_table(conn, "departments") and "head_users" not in cols:
+        live_cols = {c["name"] for c in sa.inspect(conn).get_columns("departments")}
+        if "head_users" not in live_cols:
+            conn.execute(
+                text("ALTER TABLE departments ADD COLUMN head_users TEXT NOT NULL DEFAULT '[]'")
+            )
+        _invalidate_schema_cache(conn, "departments")
+        cols = set(_cached_table_columns(conn, "departments"))
+    return cols
+
+
+def _get_dept_heads_in_tx(conn, dept_id: int) -> list[str]:
+    """读取部门全部负责人列表（departments.head_users 与 dept_roles(head) 并集保序；纯只读不触发 DDL）。"""
+    d_cols = (
+        set(_cached_table_columns(conn, "departments"))
+        if _cached_has_table(conn, "departments")
+        else set()
+    )
+    out: list[str] = []
+    if "head_users" in d_cols:
+        raw = conn.execute(
+            text("SELECT head_users FROM departments WHERE id = :i"),
+            {"i": int(dept_id)},
+        ).scalar()
+        for u in _jload_list(raw):
+            cu = str(u or "").strip()
+            if cu and cu not in out:
+                out.append(cu)
+    if _cached_has_table(conn, "dept_roles"):
+        r_head = conn.execute(
+            text("SELECT username FROM dept_roles WHERE dept_id = :i AND role = 'head' LIMIT 1"),
+            {"i": int(dept_id)},
+        ).scalar()
+        cu = str(r_head or "").strip()
+        if cu and cu not in out:
+            out.insert(0, cu)
+    return out
+
+
+def _save_dept_heads_in_tx(conn, dept_id: int, heads: list[str]) -> list[str]:
+    """写入部门多位负责人并同步 dept_roles(role='head') 为首位负责人。"""
+    cleaned: list[str] = []
+    for u in heads or []:
+        cu = str(u or "").strip()
+        if cu and cu not in cleaned:
+            cleaned.append(cu)
+    d_cols = _ensure_dept_extra_cols(conn)
+    if "head_users" in d_cols:
+        conn.execute(
+            text("UPDATE departments SET head_users = :hu WHERE id = :i"),
+            {"hu": json.dumps(cleaned, ensure_ascii=False), "i": int(dept_id)},
+        )
+    if _cached_has_table(conn, "dept_roles"):
+        if cleaned:
+            conn.execute(
+                text(
+                    "INSERT INTO dept_roles (dept_id, role, username)"
+                    " VALUES (:d, 'head', :u) ON CONFLICT (dept_id, role)"
+                    " DO UPDATE SET username = :u"
+                ),
+                {"d": int(dept_id), "u": cleaned[0]},
+            )
+        else:
+            conn.execute(
+                text("DELETE FROM dept_roles WHERE dept_id = :d AND role = 'head'"),
+                {"d": int(dept_id)},
+            )
+    return cleaned
 
 
 def _user_for_token(token: str) -> str | None:
@@ -535,10 +725,12 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
             if "company_readonly_view" in sm_cols
             else "0 AS company_readonly_view"
         )
+        sn_sel = "sort_no" if "sort_no" in sm_cols else "1000 AS sort_no"
+        dv_sel = "dashboard_views" if "dashboard_views" in sm_cols else "NULL AS dashboard_views"
         rows = c.execute(
             text(
                 "SELECT username, display_name, unit_tag, dept_tag, roles,"
-                f" {crv_sel}, updated_by, updated_at"
+                f" {crv_sel}, {sn_sel}, {dv_sel}, updated_by, updated_at"
                 " FROM sup_members"
             )
         ).mappings().all()
@@ -547,6 +739,14 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
             if not un:
                 continue
             raw_roles = _jload_list(r["roles"])
+            try:
+                dv_parsed = parse_dashboard_views(r.get("dashboard_views"))
+            except ValueError:
+                dv_parsed = None
+            try:
+                sn_val = int(r.get("sort_no")) if r.get("sort_no") is not None else 1000
+            except (TypeError, ValueError):
+                sn_val = 1000
             out[un] = {
                 "username": un,
                 "display_name": str(r["display_name"] or "").strip(),
@@ -554,6 +754,8 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
                 "dept_tag": str(r["dept_tag"] or "").strip(),
                 "roles": [str(x).strip() for x in raw_roles if str(x).strip()],
                 "company_readonly_view": _coerce_bool_col(r.get("company_readonly_view")),
+                "sort_no": sn_val,
+                "dashboard_views": dv_parsed,
                 "updated_by": str(r["updated_by"] or ""),
                 "updated_at": str(r["updated_at"] or ""),
             }
@@ -570,12 +772,17 @@ def _load_sup_members_map(*, conn=None) -> dict[str, dict]:
 
 
 def _has_company_readonly_view(username: str, *, conn=None) -> bool:
-    """判定账号是否显式开通「全公司只读监督视野」（仅依据 sup_members.company_readonly_view，严禁读 platform_roles.principal）。"""
+    """判定账号是否显式开通「全景驾驶舱/全公司只读监督视野」（依据 sup_members.company_readonly_view 或 dashboard_views 含 company_cockpit）。"""
     un = str(username or "").strip()
     if not un:
         return False
     m = _load_sup_members_map(conn=conn).get(un)
-    return bool(m and m.get("company_readonly_view"))
+    if not m:
+        return False
+    dv = m.get("dashboard_views")
+    if isinstance(dv, list):
+        return "company_cockpit" in dv
+    return bool(m.get("company_readonly_view"))
 
 
 def _real_names_map() -> dict[str, str]:
@@ -836,8 +1043,52 @@ def _is_in_supervision_scope(username: str) -> bool:
     return False
 
 
+def _resolve_canonical_dept_name(conn, raw_name: str) -> str:
+    """将输入的部门名/显式配置别名归一到唯一启用态正式部门名（仅采信精确匹配与显式配置别名，绝不靠启发式猜词或盲目去括号误吞独立合法部门）。"""
+    clean = str(raw_name or "").strip()
+    if not clean:
+        return ""
+    if not _cached_has_table(conn, "departments"):
+        return clean
+    rows = [
+        dict(r)
+        for r in conn.execute(
+            text("SELECT id, name, enabled FROM departments ORDER BY id")
+        ).mappings().all()
+    ]
+    if not rows:
+        return clean
+    enabled_names = {
+        str(r["name"] or "").strip()
+        for r in rows
+        if r.get("enabled") and str(r["name"] or "").strip()
+    }
+    if clean in enabled_names:
+        return clean
+
+    explicit_aliases: dict[str, str] = {}
+    env_raw = (os.environ.get("DSH_SUP_DEPT_ABBREV_MAP") or "").strip()
+    if env_raw:
+        try:
+            env_obj = json.loads(env_raw)
+            if isinstance(env_obj, dict):
+                for k, v in env_obj.items():
+                    ck, cv = str(k or "").strip(), str(v or "").strip()
+                    if ck and cv:
+                        explicit_aliases[ck] = cv
+        except Exception:
+            pass
+    explicit_aliases.update(_read_setting_json_dict(conn, "dept_abbrev_map"))
+
+    mapped = str(explicit_aliases.get(clean) or "").strip()
+    if mapped and mapped in enabled_names:
+        return mapped
+    return clean
+
+
 def _ensure_dept_for_tag(conn, dept_tag: str, unit_tag: str = "") -> tuple[int, bool]:
     """根据内部配置的 dept_tag（及可选 unit_tag）幂等获取或创建启用态归口部门，返回 (dept_id, created)。"""
+    dept_tag = _resolve_canonical_dept_name(conn, dept_tag)
     d_cols = _ensure_dept_extra_cols(conn)
     has_cname = "company_name" in d_cols
     has_cid = "company_id" in d_cols
@@ -913,6 +1164,14 @@ def _refresh_sup_member_from_tables(conn, username: str, *, actor: str = "system
         ),
         {"u": un},
     ).mappings().all()
+    head_dept_names: list[str] = []
+    if "head_users" in d_cols:
+        for dr_hu in conn.execute(
+            text("SELECT name, head_users FROM departments WHERE head_users LIKE :pat ORDER BY id"),
+            {"pat": f"%{un}%"},
+        ).mappings().all():
+            if un in _jload_list(dr_hu.get("head_users")):
+                head_dept_names.append(str(dr_hu.get("name") or "").strip())
 
     roles_set: set[str] = set()
     if cur:
@@ -929,6 +1188,10 @@ def _refresh_sup_member_from_tables(conn, username: str, *, actor: str = "system
             roles_set.add(mapped)
         if not first_role_dept and dr["name"]:
             first_role_dept = str(dr["name"]).strip()
+    if head_dept_names:
+        roles_set.add("dept_head")
+        if not first_role_dept:
+            first_role_dept = head_dept_names[0]
     if ud and not (roles_set & {"inspector", "leader", "dept_head"}):
         roles_set.add("executor")
 
@@ -976,11 +1239,16 @@ def _upsert_member_in_tx(
     now_iso: str,
     leader_dept_ids: list[int] | None = None,
     company_readonly_view: bool | None = None,
-) -> bool:
+    sort_no: int | None = None,
+    dashboard_views_provided: bool = False,
+    dashboard_views: list[str] | None = None,
+) -> tuple[bool, str]:
     """在单事务内原子写入 sup_members 并同步映射 departments / user_departments / dept_roles / platform_roles。
-    支持同时维护该成员担任分管领导的多部门中心列表（leader_dept_ids）与全公司只读监督视野开关。返回是否新建了部门中心。
+    支持同时维护多中心分管范围（leader_dept_ids）、看板排序号（sort_no）与按人可配置驾驶舱（dashboard_views）。
+    返回 (created_dept, canonical_dept_tag)。
     """
     _ensure_sup_members_table(conn)
+    dept_tag = _resolve_canonical_dept_name(conn, dept_tag)
     norm_roles: list[str] = []
     for raw_r in roles or []:
         mapped_r = ROLE_ALIAS_TO_CODE.get(str(raw_r or "").strip(), str(raw_r or "").strip())
@@ -994,49 +1262,63 @@ def _upsert_member_in_tx(
         key=lambda c: ROLE_ORDER_INDEX.get(c, 99),
     )
 
-    if company_readonly_view is None:
-        conn.execute(
-            text(
-                "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles,"
-                " company_readonly_view, updated_by, updated_at)"
-                " VALUES (:u, :dn, '', :dt, :rs, FALSE, :by, :now)"
-                " ON CONFLICT (username) DO UPDATE SET"
-                " display_name = :dn, unit_tag = '', dept_tag = :dt,"
-                " roles = :rs, updated_by = :by, updated_at = :now"
-            ),
-            {
-                "u": username,
-                "dn": display_name,
-                "dt": dept_tag,
-                "rs": json.dumps(eff_roles, ensure_ascii=False),
-                "by": actor,
-                "now": now_iso,
-            },
+    cur_sm = conn.execute(
+        text(
+            "SELECT company_readonly_view, sort_no, dashboard_views FROM sup_members WHERE username = :u LIMIT 1"
+        ),
+        {"u": username},
+    ).mappings().first()
+
+    # 同步 company_readonly_view 与 dashboard_views，保证新旧契约零漂移（以显式 dashboard_views 为唯一真相源）
+    if dashboard_views_provided:
+        dv_val_sql = (
+            json.dumps(dashboard_views, ensure_ascii=False)
+            if dashboard_views is not None
+            else None
         )
+        if dashboard_views is not None:
+            eff_crv = bool("company_cockpit" in dashboard_views and "inspector" not in eff_roles)
+        else:
+            eff_crv = bool(company_readonly_view) if company_readonly_view is not None else False
     else:
-        conn.execute(
-            text(
-                "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles,"
-                " company_readonly_view, updated_by, updated_at)"
-                " VALUES (:u, :dn, '', :dt, :rs, :crv, :by, :now)"
-                " ON CONFLICT (username) DO UPDATE SET"
-                " display_name = :dn, unit_tag = '', dept_tag = :dt,"
-                " roles = :rs, company_readonly_view = :crv,"
-                " updated_by = :by, updated_at = :now"
-            ),
-            {
-                "u": username,
-                "dn": display_name,
-                "dt": dept_tag,
-                "rs": json.dumps(eff_roles, ensure_ascii=False),
-                "crv": bool(company_readonly_view),
-                "by": actor,
-                "now": now_iso,
-            },
-        )
+        dv_val_sql = cur_sm.get("dashboard_views") if cur_sm else None
+        if company_readonly_view is None:
+            eff_crv = _coerce_bool_col(cur_sm.get("company_readonly_view")) if cur_sm else False
+        else:
+            eff_crv = bool(company_readonly_view)
+
+    eff_sort_no = (
+        int(sort_no)
+        if sort_no is not None
+        else (int(cur_sm.get("sort_no")) if cur_sm and cur_sm.get("sort_no") is not None else 1000)
+    )
+
+    conn.execute(
+        text(
+            "INSERT INTO sup_members (username, display_name, unit_tag, dept_tag, roles,"
+            " company_readonly_view, sort_no, dashboard_views, updated_by, updated_at)"
+            " VALUES (:u, :dn, '', :dt, :rs, :crv, :sn, :dv, :by, :now)"
+            " ON CONFLICT (username) DO UPDATE SET"
+            " display_name = :dn, unit_tag = '', dept_tag = :dt,"
+            " roles = :rs, company_readonly_view = :crv, sort_no = :sn,"
+            " dashboard_views = :dv, updated_by = :by, updated_at = :now"
+        ),
+        {
+            "u": username,
+            "dn": display_name,
+            "dt": dept_tag,
+            "rs": json.dumps(eff_roles, ensure_ascii=False),
+            "crv": eff_crv,
+            "sn": eff_sort_no,
+            "dv": dv_val_sql,
+            "by": actor,
+            "now": now_iso,
+        },
+    )
 
     created_dept = False
     did: int | None = None
+    d_cols_up = _ensure_dept_extra_cols(conn)
     if dept_tag:
         did, created_dept = _ensure_dept_for_tag(conn, dept_tag)
         conn.execute(
@@ -1047,19 +1329,40 @@ def _upsert_member_in_tx(
             {"u": username, "d": did},
         )
         if "dept_head" in eff_roles:
+            # 多部门负责人支持：把该成员加入本部门 head_users（不覆盖已有其他负责人），同时从其他已脱离部门移除
+            if "head_users" in d_cols_up:
+                for other_d in conn.execute(
+                    text("SELECT id, head_users FROM departments WHERE id != :d AND head_users LIKE :pat"),
+                    {"d": did, "pat": f"%{username}%"},
+                ).mappings().all():
+                    other_heads = _jload_list(other_d.get("head_users"))
+                    if username in other_heads:
+                        _save_dept_heads_in_tx(
+                            conn,
+                            int(other_d["id"]),
+                            [u for u in other_heads if u != username],
+                        )
             conn.execute(
                 text("DELETE FROM dept_roles WHERE username = :u AND role = 'head' AND dept_id != :d"),
                 {"u": username, "d": did},
             )
-            conn.execute(
-                text(
-                    "INSERT INTO dept_roles (dept_id, role, username)"
-                    " VALUES (:d, 'head', :u) ON CONFLICT (dept_id, role)"
-                    " DO UPDATE SET username = :u"
-                ),
-                {"d": did, "u": username},
-            )
+            cur_heads = _get_dept_heads_in_tx(conn, did)
+            if username not in cur_heads:
+                cur_heads.append(username)
+            _save_dept_heads_in_tx(conn, did, cur_heads)
         else:
+            if "head_users" in d_cols_up:
+                for other_d in conn.execute(
+                    text("SELECT id, head_users FROM departments WHERE head_users LIKE :pat"),
+                    {"pat": f"%{username}%"},
+                ).mappings().all():
+                    other_heads = _jload_list(other_d.get("head_users"))
+                    if username in other_heads:
+                        _save_dept_heads_in_tx(
+                            conn,
+                            int(other_d["id"]),
+                            [u for u in other_heads if u != username],
+                        )
             conn.execute(
                 text("DELETE FROM dept_roles WHERE username = :u AND role IN ('head', 'admin')"),
                 {"u": username},
@@ -1070,6 +1373,18 @@ def _upsert_member_in_tx(
             {"u": username},
         )
         if "dept_head" not in eff_roles:
+            if "head_users" in d_cols_up:
+                for other_d in conn.execute(
+                    text("SELECT id, head_users FROM departments WHERE head_users LIKE :pat"),
+                    {"pat": f"%{username}%"},
+                ).mappings().all():
+                    other_heads = _jload_list(other_d.get("head_users"))
+                    if username in other_heads:
+                        _save_dept_heads_in_tx(
+                            conn,
+                            int(other_d["id"]),
+                            [u for u in other_heads if u != username],
+                        )
             conn.execute(
                 text("DELETE FROM dept_roles WHERE username = :u AND role IN ('head', 'admin')"),
                 {"u": username},
@@ -1126,12 +1441,16 @@ def _upsert_member_in_tx(
             {"u": username},
         )
 
-    return created_dept
+    return created_dept, dept_tag
 
 
 def _org_map():
     with engine.connect() as conn:
-        d_cols = _ensure_dept_extra_cols(conn)
+        d_cols = (
+            set(_cached_table_columns(conn, "departments"))
+            if _cached_has_table(conn, "departments")
+            else set()
+        )
         sel_parts = ["id", "name", "enabled"]
         for opt_col, default_sql in (
             ("company_id", "'' AS company_id"),
@@ -1139,10 +1458,11 @@ def _org_map():
             ("isc_org_id", "'' AS isc_org_id"),
             ("isc_org_path", "'' AS isc_org_path"),
             ("parent_id", "NULL AS parent_id"),
-            ("sort_no", "0 AS sort_no"),
+            ("sort_no", "1000 AS sort_no"),
+            ("head_users", "'[]' AS head_users"),
         ):
             sel_parts.append(opt_col if opt_col in d_cols else default_sql)
-        order_sql = "company_id, sort_no, id" if {"company_id", "sort_no"} <= d_cols else "id"
+        order_sql = "COALESCE(sort_no, 1000), id" if "sort_no" in d_cols else "id"
         depts = (
             conn.execute(
                 text(f"SELECT {', '.join(sel_parts)} FROM departments ORDER BY {order_sql}")
@@ -1163,9 +1483,10 @@ def _org_map():
     by_dept: dict[int, dict] = {}
     for d in depts:
         item = dict(d)
+        raw_hu = _jload_list(item.pop("head_users", "[]"))
         item["dept_tag"] = item["name"]
         item["members"] = []
-        item["roles"] = {}
+        item["roles"] = {"heads": [str(u).strip() for u in raw_hu if str(u).strip()]}
         by_dept[item["id"]] = item
 
     for m in members:
@@ -1174,6 +1495,14 @@ def _org_map():
     for r in droles:
         if r.dept_id in by_dept:
             by_dept[r.dept_id]["roles"][r.role] = r.username
+            if r.role == "head" and r.username:
+                h_list = by_dept[r.dept_id]["roles"].setdefault("heads", [])
+                if r.username not in h_list:
+                    h_list.insert(0, r.username)
+    for item in by_dept.values():
+        h_list = item["roles"].get("heads") or []
+        if h_list and not item["roles"].get("head"):
+            item["roles"]["head"] = h_list[0]
 
     inspectors = sorted({r.username for r in proles if r.role in ("inspector", "sup_admin")})
     sup_admins = list(inspectors)
@@ -1254,6 +1583,12 @@ def admin_create_dept(request: Request, body: dict):
         ).first()
         if dup:
             return JSONResponse({"error": f"部门中心「{name}」已存在"}, 409)
+        canonical = _resolve_canonical_dept_name(conn, name)
+        if canonical and canonical != name:
+            return JSONResponse(
+                {"error": f"「{name}」已对应现有部门「{canonical}」的别名，无需重复新建"},
+                409,
+            )
         did, _ = _ensure_dept_for_tag(conn, name)
     return JSONResponse(
         {
@@ -1316,6 +1651,16 @@ def admin_update_dept(dept_id: int, request: Request, body: dict):
                 text("UPDATE departments SET enabled = :e WHERE id = :i"),
                 {"e": bool(body["enabled"]), "i": dept_id},
             )
+        if "sort_no" in body and "sort_no" in d_cols:
+            try:
+                sn_val = int(body["sort_no"])
+            except (TypeError, ValueError):
+                return JSONResponse({"error": "sort_no 必须为整数"}, 400)
+            conn.execute(
+                text("UPDATE departments SET sort_no = :sn WHERE id = :i"),
+                {"sn": sn_val, "i": dept_id},
+            )
+    _invalidate_dir_cache()
     return {"ok": True}
 
 
@@ -1459,6 +1804,41 @@ def admin_delete_dept(dept_id: int, request: Request):
     return {"ok": True, "deleted_id": dept_id}
 
 
+def _mreport_richness_score(mr: dict) -> tuple[int, int, int, int]:
+    """比较同月两份部门月报的内容丰富度（优先保留人工协同改过、已填正文或进展较多的那份）。"""
+    collab_rev = int(mr.get("collab_rev") or 0)
+    sec_chars = 0
+    raw_secs = mr.get("sections")
+    if isinstance(raw_secs, str) and raw_secs.strip():
+        try:
+            sec_obj = json.loads(raw_secs)
+            if isinstance(sec_obj, dict):
+                sec_chars = sum(len(str(v or "").strip()) for v in sec_obj.values())
+        except Exception:
+            sec_chars = len(raw_secs.strip())
+    filled_rows = 0
+    raw_tbls = mr.get("tables")
+    if isinstance(raw_tbls, str) and raw_tbls.strip():
+        try:
+            tbls = json.loads(raw_tbls)
+            if isinstance(tbls, list):
+                for tb in tbls:
+                    for row in (tb.get("rows") or []) if isinstance(tb, dict) else []:
+                        if isinstance(row, dict) and str(row.get("col5") or row.get("工作进展") or "").strip():
+                            filled_rows += 1
+        except Exception:
+            pass
+    has_editor = 1 if str(mr.get("updated_by") or "").strip() else 0
+    return (1 if collab_rev > 1 else 0, has_editor, filled_rows, sec_chars)
+
+
+async def admin_merge_dept(dept_id: int, request: Request, body: dict):
+    """委托 org_roster.admin_merge_dept 执行原子合并重复部门。"""
+    from app.org_roster import admin_merge_dept as _impl
+
+    return await _impl(dept_id, request, body)
+
+
 def admin_set_user_dept(username: str, request: Request, body: dict):
     actor, err = _require_admin(request)
     if err:
@@ -1506,14 +1886,20 @@ def admin_set_user_dept(username: str, request: Request, body: dict):
 
 
 def admin_set_dept_roles(dept_id: int, request: Request, body: dict):
-    """登记业务归口部门三类角色：{admin, head, leader} → 用户名或 null，并同步 sup_members。"""
+    """登记业务归口部门角色：{heads: [...], head, admin, leader}（支持部门负责人多选或签），并同步 sup_members。"""
     actor, err = _require_admin(request)
     if err:
         return err
     with engine.connect() as conn:
+        d_cols = (
+            set(_cached_table_columns(conn, "departments"))
+            if _cached_has_table(conn, "departments")
+            else set()
+        )
+        hu_sel = ", head_users" if "head_users" in d_cols else ", '[]' AS head_users"
         dept = (
             conn.execute(
-                text("SELECT enabled FROM departments WHERE id = :i"),
+                text(f"SELECT enabled{hu_sel} FROM departments WHERE id = :i"),
                 {"i": dept_id},
             )
             .mappings()
@@ -1527,10 +1913,38 @@ def admin_set_dept_roles(dept_id: int, request: Request, body: dict):
             ).all()
             if r.username
         }
+        if dept:
+            for u in _jload_list(dept.get("head_users")):
+                if u:
+                    prev_holders.add(str(u).strip())
     if not dept:
         return JSONResponse({"error": "no such department"}, 404)
     touched_users = set(prev_holders)
+
+    heads_provided = "heads" in body
+    cleaned_heads: list[str] = []
+    if heads_provided:
+        raw_heads = body.get("heads")
+        if raw_heads is None:
+            raw_heads = []
+        if not isinstance(raw_heads, list):
+            return JSONResponse({"error": "heads 必须为数组"}, status_code=400)
+        for item in raw_heads:
+            u = str(item or "").strip()
+            if not u:
+                continue
+            if not dept["enabled"]:
+                return JSONResponse({"error": "department disabled"}, status_code=409)
+            err = _check_selectable(u)
+            if err:
+                return err
+            if u not in cleaned_heads:
+                cleaned_heads.append(u)
+            touched_users.add(u)
+
     for role in DEPT_ROLES:
+        if role == "head" and heads_provided:
+            continue
         if role not in body or body[role] is None:
             continue
         if not dept["enabled"]:
@@ -1542,8 +1956,15 @@ def admin_set_dept_roles(dept_id: int, request: Request, body: dict):
             return err
         touched_users.add(body[role])
     with engine.begin() as conn:
+        if heads_provided:
+            _save_dept_heads_in_tx(conn, dept_id, cleaned_heads)
+        elif "head" in body:
+            if body["head"] is None:
+                _save_dept_heads_in_tx(conn, dept_id, [])
+            else:
+                _save_dept_heads_in_tx(conn, dept_id, [str(body["head"]).strip()])
         for role in DEPT_ROLES:
-            if role not in body:
+            if role == "head" or role not in body:
                 continue
             if body[role] is None:
                 conn.execute(
@@ -1561,6 +1982,7 @@ def admin_set_dept_roles(dept_id: int, request: Request, body: dict):
             )
         for u in touched_users:
             _refresh_sup_member_from_tables(conn, u, actor=actor)
+    _invalidate_dir_cache()
     return {"ok": True}
 
 
@@ -1708,6 +2130,14 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
         if dept_tag:
             dept_tags_set.add(dept_tag)
 
+        eff_views, custom_views, def_views = resolve_user_dashboard_views(
+            custom_views=sm.get("dashboard_views"),
+            is_inspector="inspector" in role_codes,
+            is_leader="leader" in role_codes or bool(ldr_ids),
+            is_dept_manager="dept_head" in role_codes,
+            is_executor="executor" in role_codes,
+            company_readonly_view=bool(sm.get("company_readonly_view", False)),
+        )
         rec = {
             "username": un,
             "authorized": auth_ok,
@@ -1719,7 +2149,14 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
             "roles_zh": format_member_roles_zh(role_codes),
             "leader_dept_ids": ldr_ids,
             "leader_dept_names": ldr_names,
-            "company_readonly_view": bool(sm.get("company_readonly_view", False)),
+            "company_readonly_view": bool(
+                sm.get("company_readonly_view", False)
+                or (isinstance(custom_views, list) and "company_cockpit" in custom_views)
+            ),
+            "sort_no": int(sm.get("sort_no") if sm.get("sort_no") is not None else 1000),
+            "dashboard_views": eff_views,
+            "dashboard_views_custom": custom_views,
+            "default_dashboard_views": def_views,
             "configured": configured,
             "dept_path": dept_tag or ref_dept,
             "dept_paths": [dept_tag] if dept_tag else ([ref_dept] if ref_dept else []),
@@ -1732,10 +2169,15 @@ def _build_merged_members_snapshot(*, admin_view: bool = False) -> dict:
             rec["updated_at"] = sm.get("updated_at") or ""
         members_out.append(rec)
 
+    members_out.sort(key=lambda m: (int(m.get("sort_no") if m.get("sort_no") is not None else 1000), m["username"]))
+
     return {
         "members": members_out,
         "dept_tags": sorted(dept_tags_set),
         "role_options": [{"value": code, "label": zh} for code, zh in MEMBER_ROLE_DEFS],
+        "dashboard_view_options": [
+            {"value": k, "label": DASHBOARD_VIEW_LABELS[k]} for k in VALID_DASHBOARD_VIEWS
+        ],
         "unassigned_dept_label": UNASSIGNED_DEPT_LABEL,
         "product_name": PRODUCT_NAME,
     }
@@ -1841,6 +2283,21 @@ async def admin_upsert_member(username: str, request: Request):
         else:
             return JSONResponse({"error": "company_readonly_view 须为布尔值"}, status_code=400)
 
+    sort_no_arg: int | None = None
+    if "sort_no" in body and body.get("sort_no") is not None and str(body.get("sort_no")).strip() != "":
+        try:
+            sort_no_arg = int(body.get("sort_no"))
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "sort_no 须为整数"}, status_code=400)
+
+    dv_provided = "dashboard_views" in body
+    dv_arg: list[str] | None = None
+    if dv_provided:
+        try:
+            dv_arg = parse_dashboard_views(body.get("dashboard_views"))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
     pdir = _platform_directory() or {}
     iu = next((u for u in (pdir.get("users") or []) if u.get("username") == target_u), None) or {}
     display_name = str(body.get("display_name") or iu.get("real_name") or target_u).strip()
@@ -1852,7 +2309,7 @@ async def admin_upsert_member(username: str, request: Request):
     now_iso = _now_iso()
     try:
         with engine.begin() as conn:
-            created_dept = _upsert_member_in_tx(
+            created_dept, canonical_dept_tag = _upsert_member_in_tx(
                 conn,
                 username=target_u,
                 display_name=display_name,
@@ -1863,25 +2320,40 @@ async def admin_upsert_member(username: str, request: Request):
                 now_iso=now_iso,
                 leader_dept_ids=leader_dept_ids,
                 company_readonly_view=crv_arg,
+                sort_no=sort_no_arg,
+                dashboard_views_provided=dv_provided,
+                dashboard_views=dv_arg,
             )
             ldr_rows = conn.execute(
                 text(
                     "SELECT d.id, d.name FROM dept_roles dr"
                     " JOIN departments d ON d.id = dr.dept_id"
                     " WHERE dr.username = :u AND dr.role = 'leader' AND d.enabled = true"
-                    " ORDER BY d.id"
+                    " ORDER BY COALESCE(d.sort_no, 1000), d.id"
                 ),
                 {"u": target_u},
             ).all()
-            eff_crv = _coerce_bool_col(
-                conn.execute(
-                    text("SELECT company_readonly_view FROM sup_members WHERE username = :u"),
-                    {"u": target_u},
-                ).scalar()
-            )
+            sm_row = conn.execute(
+                text(
+                    "SELECT company_readonly_view, sort_no, dashboard_views"
+                    " FROM sup_members WHERE username = :u"
+                ),
+                {"u": target_u},
+            ).mappings().first()
+            eff_crv = _coerce_bool_col(sm_row["company_readonly_view"]) if sm_row else False
+            eff_sn = int(sm_row["sort_no"]) if sm_row and sm_row.get("sort_no") is not None else 1000
+            raw_dv = parse_dashboard_views(sm_row.get("dashboard_views")) if sm_row else None
     except PermissionError as exc:
         return JSONResponse({"error": str(exc)}, status_code=403)
 
+    eff_views, custom_views, def_views = resolve_user_dashboard_views(
+        custom_views=raw_dv,
+        is_inspector="inspector" in roles,
+        is_leader="leader" in roles or bool(ldr_rows),
+        is_dept_manager="dept_head" in roles,
+        is_executor="executor" in roles,
+        company_readonly_view=eff_crv,
+    )
     _invalidate_dir_cache()
     return {
         "ok": True,
@@ -1889,13 +2361,17 @@ async def admin_upsert_member(username: str, request: Request):
         "member": {
             "username": target_u,
             "display_name": display_name,
-            "dept_tag": dept_tag,
-            "dept_display": dept_tag or UNASSIGNED_DEPT_LABEL,
+            "dept_tag": canonical_dept_tag,
+            "dept_display": canonical_dept_tag or UNASSIGNED_DEPT_LABEL,
             "roles": roles,
             "roles_zh": format_member_roles_zh(roles),
             "leader_dept_ids": [int(r.id) for r in ldr_rows],
             "leader_dept_names": [str(r.name) for r in ldr_rows],
-            "company_readonly_view": eff_crv,
+            "company_readonly_view": bool(eff_crv or (isinstance(custom_views, list) and "company_cockpit" in custom_views)),
+            "sort_no": eff_sn,
+            "dashboard_views": eff_views,
+            "dashboard_views_custom": custom_views,
+            "default_dashboard_views": def_views,
         },
     }
 
@@ -2139,7 +2615,7 @@ async def admin_members_import(request: Request):
             for item in rows_to_import:
                 un = item["username"]
                 dn = item["display_name"] or p_real_names.get(un) or un
-                created = _upsert_member_in_tx(
+                created, canon_dt = _upsert_member_in_tx(
                     conn,
                     username=un,
                     display_name=dn,
@@ -2149,8 +2625,8 @@ async def admin_members_import(request: Request):
                     actor_is_platform_admin=is_plat_adm,
                     now_iso=now_iso,
                 )
-                if created and item["dept_tag"] and item["dept_tag"] not in created_depts:
-                    created_depts.append(item["dept_tag"])
+                if created and canon_dt and canon_dt not in created_depts:
+                    created_depts.append(canon_dt)
     except PermissionError as exc:
         return JSONResponse({"error": str(exc)}, status_code=403)
 
@@ -2254,21 +2730,30 @@ def _has_explicit_executor_role(username: str) -> tuple[bool, bool]:
     return explicit_role, has_branch
 
 
-def _my_dept_roles(username: str) -> set[int]:
-    """我是哪些归口部门的部门管理员/部门负责人（看本部门任务的依据）。"""
-    with engine.connect() as conn:
-        rows = conn.execute(
+def _my_dept_roles(username: str, *, conn=None) -> set[int]:
+    """我是哪些归口部门的部门管理员/部门负责人（兼容多负责人 head_users 与 dept_roles；支持复用外部事务连接）。"""
+    out = set(_my_head_depts(username, conn=conn))
+
+    def _run(c) -> None:
+        rows = c.execute(
             text(
                 "SELECT dept_id FROM dept_roles WHERE username = :u"
                 " AND role IN ('admin','head')"
             ),
             {"u": username},
         ).all()
-    return {r.dept_id for r in rows}
+        out.update(int(r.dept_id) for r in rows if r.dept_id is not None)
+
+    if conn is not None:
+        _run(conn)
+    else:
+        with engine.connect() as c:
+            _run(c)
+    return out
 
 
 def _user_member_depts(username: str) -> set[int]:
-    """用户所属的全部业务归口部门 id（纯内部 dept_roles + user_departments + sup_members.dept_tag 映射，零依赖底座 orgs）。"""
+    """用户所属的全部业务归口部门 id（纯内部 dept_roles + head_users + user_departments + sup_members.dept_tag 映射，零依赖底座 orgs）。"""
     out = set(_my_dept_roles(username))
     with engine.connect() as conn:
         for r in conn.execute(
@@ -2292,17 +2777,41 @@ def _user_member_depts(username: str) -> set[int]:
     return out
 
 
-def _my_head_depts(username: str) -> set[int]:
-    """我是哪些归口部门的部门负责人。"""
-    with engine.connect() as conn:
-        rows = conn.execute(
+def _my_head_depts(username: str, *, conn=None) -> set[int]:
+    """我是哪些归口部门的部门负责人（同时支持 dept_roles(head) 与 departments.head_users 多选；只读查询零 DDL）。"""
+    un = str(username or "").strip()
+    if not un:
+        return set()
+    out: set[int] = set()
+
+    def _run(c) -> None:
+        rows = c.execute(
             text(
                 "SELECT dept_id FROM dept_roles WHERE username = :u"
                 " AND role = 'head'"
             ),
-            {"u": username},
+            {"u": un},
         ).all()
-    return {r.dept_id for r in rows}
+        out.update(int(r.dept_id) for r in rows if r.dept_id is not None)
+        d_cols = (
+            set(_cached_table_columns(c, "departments"))
+            if _cached_has_table(c, "departments")
+            else set()
+        )
+        if "head_users" in d_cols:
+            for dr in c.execute(
+                text("SELECT id, head_users FROM departments WHERE enabled = true AND head_users LIKE :pat"),
+                {"pat": f"%{un}%"},
+            ).mappings().all():
+                if un in _jload_list(dr.get("head_users")):
+                    out.add(int(dr["id"]))
+
+    if conn is not None:
+        _run(conn)
+    else:
+        with engine.connect() as c:
+            _run(c)
+    return out
 
 
 def _my_admin_depts(username: str) -> set[int]:
@@ -2607,7 +3116,11 @@ def _build_dept_aliases_payload(conn) -> dict:
         get_dept_short_map,
     )
 
-    d_cols = _ensure_dept_extra_cols(conn)
+    d_cols = (
+        set(_cached_table_columns(conn, "departments"))
+        if _cached_has_table(conn, "departments")
+        else set()
+    )
     sel_parts = [
         "id",
         "name",

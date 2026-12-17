@@ -11,11 +11,12 @@ export function CycleDeptPanel({
     const scopeLabel = timeScope === 'all' ? '全量' : '本周';
     const rows = useMemo(() => {
         const map = new Map();
-        const ensureDept = (did, fallbackName) => {
+        const ensureDept = (did, fallbackName, sortNo = null) => {
             if (!map.has(did)) {
                 map.set(did, {
                     deptId: did,
                     deptName: fallbackName || (did === 0 ? '待分配归口' : `#${did}`),
+                    sortNo: sortNo != null ? Number(sortNo) : did === 0 ? 999999 : 50000,
                     total: 0,
                     done: 0,
                     undue: 0,
@@ -26,7 +27,7 @@ export function CycleDeptPanel({
             return map.get(did);
         };
         for (const d of depts || []) {
-            ensureDept(Number(d.id), d.name);
+            ensureDept(Number(d.id), d.name, d.sort_no != null ? Number(d.sort_no) : 1000);
         }
 
         for (const wt of weeklyTasks || []) {
@@ -62,7 +63,12 @@ export function CycleDeptPanel({
         }
         return [...map.values()]
             .filter((r) => r.total > 0)
-            .sort((a, b) => b.undue - a.undue || b.total - a.total);
+            .sort(
+                (a, b) =>
+                    (Number(a.deptId) === 0 ? 1 : 0) - (Number(b.deptId) === 0 ? 1 : 0) ||
+                    a.sortNo - b.sortNo ||
+                    Number(a.deptId) - Number(b.deptId),
+            );
     }, [weeklyTasks, depts]);
 
     const summary = useMemo(() => {

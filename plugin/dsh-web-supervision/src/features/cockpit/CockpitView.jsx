@@ -1,9 +1,8 @@
-// 指挥/督办驾驶舱主场（v2.5.11：款式 ② 居中骑缝悬浮胶囊桥连体总览条［待我处理 + 已办/应办三段进度条］+ 外侧无框超期/全部任务 + 五面板）
+// 领导驾驶舱 / 全景驾驶舱主场（v2.5.15：模块化双视图［mode='leader'|'company'］+ 通讯录排序 + 周期/全量待办联动）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
     EmptyState,
-    Segmented,
     TableSkeleton,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
@@ -20,19 +19,17 @@ import { CockpitDrillDrawer } from './CockpitDrillDrawer.jsx';
 
 const _cockpitCache = new Map();
 
-export function CockpitView() {
+export function CockpitView({ mode = 'company' }) {
     const {
         me,
         refreshTick,
         reload,
         openTask,
         setCockpitQaCtx,
-        canCompanyReadonlyView,
-        companyViewMode,
-        setCompanyViewMode,
     } = useSupData();
-    const isCompanyReadonlyActive = Boolean(canCompanyReadonlyView && companyViewMode === 'company');
-    const cacheKey = `${me?.username || '__anon__'}:${isCompanyReadonlyActive ? 'company' : 'mine'}`;
+    const isCompanyMode = mode === 'company';
+    const isCompanyReadonlyActive = Boolean(isCompanyMode && !me?.inspector);
+    const cacheKey = `${me?.username || '__anon__'}:${mode}`;
 
     const [ds, setDs] = useState(() => _cockpitCache.get(cacheKey) || null);
     const [loading, setLoading] = useState(() => !_cockpitCache.has(cacheKey));
@@ -52,9 +49,7 @@ export function CockpitView() {
         }
         setErr(null);
         try {
-            const data = await supApi(
-                isCompanyReadonlyActive ? '/cockpit/dataset?view_mode=company' : '/cockpit/dataset',
-            );
+            const data = await supApi(`/cockpit/dataset?view_mode=${encodeURIComponent(mode)}`);
             _cockpitCache.set(cacheKey, data);
             setDs(data);
         } catch (e) {
@@ -62,7 +57,7 @@ export function CockpitView() {
         } finally {
             setLoading(false);
         }
-    }, [cacheKey, isCompanyReadonlyActive]);
+    }, [cacheKey, mode]);
 
     useEffect(() => {
         if (_cockpitCache.has(cacheKey)) {
@@ -71,11 +66,9 @@ export function CockpitView() {
         loadDataset({ silent: _cockpitCache.has(cacheKey) });
     }, [loadDataset, refreshTick, cacheKey]);
 
-    const effectiveViewMode = isCompanyReadonlyActive
-        ? 'all'
-        : ds?.scope_type === 'leader'
-          ? 'mine'
-          : 'all';
+    const effectiveViewMode = isCompanyMode
+        ? 'company'
+        : 'leader';
 
     const effectiveScopeDeptId =
         drillDeptId ||
@@ -103,7 +96,7 @@ export function CockpitView() {
     const baseScopedTasks = useMemo(() => {
         const raw = ds?.tasks || [];
         return raw.filter((tk) => {
-            if (effectiveViewMode === 'mine' && ds?.scope_type === 'leader' && !tk.is_my_lead) {
+            if (effectiveViewMode === 'leader' && ds?.scope_type === 'leader' && !tk.is_my_lead) {
                 return false;
             }
             if (drillLeader != null) {
@@ -179,12 +172,23 @@ export function CockpitView() {
     }, [ds?.all_due_tasks, ds?.week_due_tasks, ds?.weekly_tasks, timeScope, scopedTaskIds, effectiveScopeDeptId]);
 
     const pendingTodos = useMemo(() => {
-        const raw = Array.isArray(ds?.todos) ? ds.todos : [];
+        const raw =
+            timeScope === 'all'
+                ? Array.isArray(ds?.all_todos)
+                    ? ds.all_todos
+                    : Array.isArray(ds?.todos)
+                      ? ds.todos
+                      : []
+                : Array.isArray(ds?.week_todos)
+                  ? ds.week_todos
+                  : Array.isArray(ds?.todos)
+                    ? ds.todos
+                    : [];
         return raw.filter((td) => {
             if (td.task_id != null) return scopedTaskIds.has(Number(td.task_id));
             return true;
         });
-    }, [ds?.todos, scopedTaskIds]);
+    }, [ds?.all_todos, ds?.week_todos, ds?.todos, timeScope, scopedTaskIds]);
 
     const summary = useMemo(() => {
         const total = baseScopedTasks.length;
@@ -399,8 +403,8 @@ export function CockpitView() {
     }
 
     return (
-        <div className="sup-cockpit" data-testid="sup-view-body-cockpit">
-            {drillDeptId != null || drillLeader != null || canCompanyReadonlyView ? (
+        <div className="sup-cockpit" data-testid={`sup-view-body-${isCompanyMode ? 'company-cockpit' : 'leader-cockpit'}`}>
+            {drillDeptId != null || drillLeader != null ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                         {drillDeptId != null ? (
@@ -423,22 +427,6 @@ export function CockpitView() {
                             </Button>
                         ) : null}
                     </div>
-
-                    {canCompanyReadonlyView ? (
-                        <Segmented
-                            items={[
-                                { value: 'mine', label: '我的分管与下达', testId: 'sup-company-scope-mine' },
-                                { value: 'company', label: '全公司总览（只读）', testId: 'sup-company-scope-all' },
-                            ]}
-                            value={companyViewMode}
-                            onChange={(next) => {
-                                setDrillLeader(null);
-                                setDrillDeptId(null);
-                                setCompanyViewMode(next);
-                            }}
-                            testId="sup-company-scope-switch"
-                        />
-                    ) : null}
                 </div>
             ) : null}
 
@@ -547,8 +535,8 @@ export function CockpitView() {
                 />
 
                 <CalendarPanel
-                    scopeCompany={isCompanyReadonlyActive}
-                    view={isCompanyReadonlyActive ? 'company' : 'cockpit'}
+                    scopeCompany={isCompanyMode}
+                    view={isCompanyMode ? 'company' : 'leader'}
                     onOpenTask={openTask}
                 />
             </div>

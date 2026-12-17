@@ -25,6 +25,11 @@ from app.ai_assist import (
     sup_mreport_ai_draft,
     sup_report_ai_draft,
 )
+from app.org_roster import (
+    admin_import_roster_excel,
+    admin_merge_member,
+    admin_org_reorder,
+)
 from app.auth_org import (
     _DIR_CACHE,
     _browser_user,
@@ -35,6 +40,7 @@ from app.auth_org import (
     admin_list_members,
     admin_members_import,
     admin_members_template,
+    admin_merge_dept,
     admin_put_dept_aliases,
     admin_set_dept_roles,
     admin_set_inspectors,
@@ -89,6 +95,7 @@ from app.ledger_sync import (
     sup_ledger_revision_rollback,
     sup_ledger_revisions_list,
     sup_tasks_batch_dispatch_report,
+    sup_tasks_batch_set_leaders,
 )
 from app.mreport_collab import (
     sup_mreport_close_period,
@@ -231,12 +238,16 @@ def _register_routes() -> None:
         ("/api/admin/directory", admin_directory, ["GET"]),
         ("/api/admin/members/template", admin_members_template, ["GET"]),
         ("/api/admin/members/import", admin_members_import, ["POST"]),
+        ("/api/admin/members/merge", admin_merge_member, ["POST"]),
         ("/api/admin/members", admin_list_members, ["GET"]),
         ("/api/admin/members/{username}", admin_upsert_member, ["PUT"]),
         ("/api/admin/org/admins", admin_set_sup_admins, ["PUT"]),
+        ("/api/admin/org/reorder", admin_org_reorder, ["POST"]),
+        ("/api/admin/org/import-roster", admin_import_roster_excel, ["POST"]),
         ("/api/admin/departments", admin_create_dept, ["POST"]),
         ("/api/admin/departments/{dept_id}", admin_update_dept, ["PATCH"]),
         ("/api/admin/departments/{dept_id}", admin_delete_dept, ["DELETE"]),
+        ("/api/admin/departments/{dept_id}/merge", admin_merge_dept, ["POST"]),
         ("/api/admin/users/{username}/department", admin_set_user_dept, ["PUT"]),
         ("/api/admin/departments/{dept_id}/roles", admin_set_dept_roles, ["PUT"]),
         ("/api/admin/org/qc-policy", admin_set_qc_policy, ["PUT"]),
@@ -266,6 +277,7 @@ def _register_routes() -> None:
         ("/api/supervision/tasks", sup_create_task, ["POST"]),
         ("/api/supervision/tasks/batch-delete", sup_batch_delete_tasks, ["POST"]),
         ("/api/supervision/tasks/batch-dispatch-report", sup_tasks_batch_dispatch_report, ["POST"]),
+        ("/api/supervision/tasks/batch-leaders", sup_tasks_batch_set_leaders, ["POST"]),
         ("/api/supervision/ledger/export-revision", sup_ledger_export_revision, ["GET"]),
         ("/api/supervision/ledger/import-revision/preview", sup_ledger_import_revision_preview, ["POST"]),
         ("/api/supervision/ledger/import-revision/apply", sup_ledger_import_revision_apply, ["POST"]),

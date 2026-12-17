@@ -14,9 +14,9 @@ import {
     useToast,
 } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
-import { REPORT_STATUS_OPTIONS, todayIsoCn } from '../../../lib/status.js';
+import { REPORT_STATUS_OPTIONS } from '../../../lib/status.js';
 import { displayCode, LINK_RELATION_LABELS, readFilesAsAttachments } from '../../../lib/helpers.js';
-import { DateInputCn } from '../../../shared/ChineseDateInputs.jsx';
+import { ProgressBadge } from '../../../shared/ProgressBadge.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
 
 const PCT_STEP5_OPTIONS = Array.from({ length: 21 }, (_, idx) => {
@@ -72,12 +72,6 @@ export function ReportForm({
     );
     const [progressNote, setProgressNote] = useState(action.prefill_note || '');
     const [progressPct, setProgressPct] = useState(() => snapPctToStep5(action.prefill_pct));
-    const [completedDate, setCompletedDate] = useState(() => {
-        if (action.prefill_completed_date) return action.prefill_completed_date;
-        if (action.completed_date) return action.completed_date;
-        if (action.prefill_status === '已完成') return todayIsoCn();
-        return '';
-    });
     const [delayNote, setDelayNote] = useState(action.prefill_delay_note || '');
     const [offlineReported, setOfflineReported] = useState(false);
     const [attachments, setAttachments] = useState([]);
@@ -198,9 +192,6 @@ export function ReportForm({
         setProgressNote(textVal);
         if (aiDiff?.report_status) {
             setReportStatus(aiDiff.report_status);
-            if (aiDiff.report_status === '已完成' && !completedDate) {
-                setCompletedDate(todayIsoCn());
-            }
         }
         if (showPct && aiDiff?.progress_pct != null) setProgressPct(snapPctToStep5(aiDiff.progress_pct));
         if (aiDiff?.delay_note) setDelayNote(aiDiff.delay_note);
@@ -277,7 +268,6 @@ export function ReportForm({
                     report_status: reportStatus,
                     progress_note: progressNote.trim(),
                     progress_pct: parsedPct,
-                    completed_date: completedDate,
                     delay_note: delayNote.trim(),
                     offline_reported: offlineReported,
                     no_progress: false,
@@ -302,7 +292,7 @@ export function ReportForm({
     };
 
     const editorBody = (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+        <div className="sup-form-highlight" style={{ minWidth: 0 }}>
             <Field label="本期进展" required>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                     <Button
@@ -325,11 +315,6 @@ export function ReportForm({
                                 }
                                 if (showPct && priorReport.progress_pct != null) {
                                     setProgressPct(snapPctToStep5(priorReport.progress_pct));
-                                }
-                                if (priorReport.completed_date) {
-                                    setCompletedDate(priorReport.completed_date);
-                                } else if (priorReport.report_status === '已完成' && !completedDate) {
-                                    setCompletedDate(todayIsoCn());
                                 }
                                 markDirty();
                             }}
@@ -397,65 +382,48 @@ export function ReportForm({
                 </div>
             ) : null}
 
-            <div className="sup-kv-grid">
-                <Field label="完成状态" required>
-                    <Combobox
-                        value={reportStatus}
-                        onChange={(v) => {
-                            setReportStatus(v);
-                            if (v === '已完成') {
-                                if (showPct && !progressPct) setProgressPct('100');
-                                if (!completedDate) setCompletedDate(todayIsoCn());
-                            }
-                            markDirty();
-                        }}
-                        options={REPORT_STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
-                        testId="sup-report-status"
-                    />
-                </Field>
-                {showPct ? (
-                    <Field label="形象进度">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            <Combobox
-                                value={progressPct}
-                                onChange={(val) => {
-                                    setProgressPct(val || '');
-                                    markDirty();
-                                }}
-                                options={PCT_STEP5_OPTIONS}
-                                placeholder="选择形象进度（0%–100%）"
-                                testId="sup-report-pct"
-                            />
-                            <div
-                                className="sup-mr-mini-track"
-                                style={{ maxWidth: 'none' }}
-                                aria-hidden="true"
-                            >
-                                <div
-                                    className="sup-mr-mini-fill"
-                                    style={{
-                                        width: `${Math.max(0, Math.min(100, Number(progressPct) || 0))}%`,
-                                    }}
-                                />
-                            </div>
-                        </div>
+            <div className="sup-form-highlight">
+                <div className="sup-kv-grid sup-kv-grid--status-pct">
+                    <Field label="完成状态" required>
+                        <Combobox
+                            value={reportStatus}
+                            onChange={(v) => {
+                                setReportStatus(v);
+                                if (v === '已完成') {
+                                    if (showPct && !progressPct) setProgressPct('100');
+                                }
+                                markDirty();
+                            }}
+                            options={REPORT_STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
+                            testId="sup-report-status"
+                        />
                     </Field>
-                ) : null}
-                <Field
-                    label="实际完成时间"
-                    helpTip="提报已完成时默认带入当天日期，也可按实际办结日期修改或清空。"
-                >
-                    <DateInputCn
-                        value={completedDate}
-                        onChange={(val) => {
-                            setCompletedDate(val || '');
-                            markDirty();
-                        }}
-                        allowClear
-                        placeholder="选择实际完成日期（可选）"
-                        testId="sup-report-completed-date"
-                    />
-                </Field>
+                    {showPct ? (
+                        <Field label="形象进度">
+                            <div className="sup-pct-hero">
+                                <div className="sup-pct-hero__picker">
+                                    <Combobox
+                                        value={progressPct}
+                                        onChange={(val) => {
+                                            setProgressPct(val || '');
+                                            markDirty();
+                                        }}
+                                        options={PCT_STEP5_OPTIONS}
+                                        placeholder="选择进度"
+                                        testId="sup-report-pct"
+                                    />
+                                </div>
+                                <div className="sup-pct-hero__bar">
+                                    <ProgressBadge
+                                        pct={progressPct === '' ? 0 : progressPct}
+                                        size="lg"
+                                        testId="sup-report-pct-badge"
+                                    />
+                                </div>
+                            </div>
+                        </Field>
+                    ) : null}
+                </div>
             </div>
 
             {referenceItems.length > 0 ? (

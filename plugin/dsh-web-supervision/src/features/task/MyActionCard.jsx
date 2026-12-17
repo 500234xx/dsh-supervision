@@ -10,12 +10,12 @@ import { ScoreForm } from './actions/ScoreForm.jsx';
 import { AckForm } from './actions/AckForm.jsx';
 
 const ACTION_TITLES = {
-    assign: '指派本部门执行人',
+    assign: '首次承接 · 指派执行人',
     returned_reassign: '错派退回 · 核实改派部门',
-    plan: '确认完成标准',
+    plan: '首次填报 · 完成标准与首次进展',
     report: '填报工作进展',
     withdraw_report: '本期填报正在签批流转中',
-    approve_accept: '审核完成标准',
+    approve_accept: '首次审核 · 核定完成标准与进展',
     approve_report: '审核进展填报',
     approve_completion: '销项归档审批',
     score_completion: '销项评定',
@@ -95,10 +95,17 @@ export function MyActionCard({
                     }))}
                 />
             ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)', color: 'var(--q-brand-text)' }}>
-                        {`${cur.is_proxy ? '代办 · ' : ''}${ACTION_TITLES[cur.kind] || '待您处理'}`}
-                    </span>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-title-sm)', color: 'var(--q-brand-text)' }}>
+                            {`${cur.is_proxy ? '代办 · ' : ''}${ACTION_TITLES[cur.kind] || '待您处理'}`}
+                        </span>
+                        {cur.is_first_report ? (
+                            <span className="sup-first-badge" data-testid="sup-action-first-badge">
+                                {cur.kind === 'approve_accept' ? '首次 · 请重点核定完成标准' : '首次'}
+                            </span>
+                        ) : null}
+                    </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                         {cur.is_proxy ? <Tag>部门代办</Tag> : null}
                         {cur.dept_name ? <Tag>{cur.dept_name}</Tag> : null}
@@ -160,8 +167,10 @@ export function MyActionCard({
                     depts={depts}
                     catFields={catFields}
                     personList={personList}
+                    initialLinks={detail.links || []}
                     onDone={finishAndClose}
                     onCloseAfterAction={finishAndClose}
+                    onDirtyChange={onDirtyChange}
                 />
             ) : null}
 

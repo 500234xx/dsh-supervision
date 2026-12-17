@@ -928,7 +928,9 @@ def build_my_actions(
                     )
                 )
             elif dl["line_status"] == "pending_assign" and (
-                caller in (dl.get("dept_head"), dl.get("dept_admin")) or did in dept_roles_me
+                caller in (dl.get("dept_head"), dl.get("dept_admin"))
+                or caller in (dl.get("dept_heads") or [])
+                or did in dept_roles_me
             ):
                 actions.append(
                     _base_item(
@@ -936,22 +938,42 @@ def build_my_actions(
                         dept_id=did,
                         dept_name=dl["dept_name"],
                         branch_kind=dl["kind"],
+                        is_first_report=True,
                         prefill_executor=dl.get("executor") or "",
                         prefill_dept_head=dl.get("dept_head") or "",
+                        prefill_dept_heads=dl.get("dept_heads") or ([dl["dept_head"]] if dl.get("dept_head") else []),
+                        prefill_note=dl.get("standard") or "",
+                        prefill_deadline=dl.get("deadline") or task.get("deadline") or "",
+                        prefill_freq=dl.get("freq") or task.get("feedback_freq") or "weekly",
+                        prefill_status=dl.get("report_status") or "推进中",
+                        prefill_pct=dl.get("progress_pct"),
+                        prefill_progress_note=dl.get("progress_note") or "",
                     )
                 )
             elif dl["line_status"] in ("pending_plan", "rejected") and (
                 dl.get("executor") == caller
                 or caller in (dl.get("dept_head"), dl.get("dept_admin"))
+                or caller in (dl.get("dept_heads") or [])
                 or did in dept_roles_me
             ):
                 ex_u = str(dl.get("executor") or "")
+                first_rep_cands = [
+                    rp_c
+                    for rp_c in (dl.get("open_reports") or []) + ([dl["flow_report"]] if dl.get("flow_report") else [])
+                    if rp_c
+                ]
+                first_rep_cand = next(
+                    (rp_c for rp_c in first_rep_cands if rp_c.get("is_first_report")),
+                    first_rep_cands[0] if first_rep_cands else None,
+                )
+                first_rep_atts = (first_rep_cand.get("attachments") or []) if first_rep_cand else []
                 actions.append(
                     _base_item(
                         "plan",
                         dept_id=did,
                         dept_name=dl["dept_name"],
                         branch_kind=dl["kind"],
+                        is_first_report=True,
                         is_proxy=bool(ex_u and ex_u != caller),
                         executor=ex_u,
                         executor_name=rnames.get(ex_u, ex_u) if ex_u else "",
@@ -961,7 +983,13 @@ def build_my_actions(
                         prefill_note=dl.get("standard") or "",
                         prefill_deadline=dl.get("deadline") or task.get("deadline") or "",
                         prefill_freq=dl.get("freq") or task.get("feedback_freq") or "weekly",
+                        prefill_status=dl.get("report_status") or "推进中",
+                        prefill_pct=dl.get("progress_pct"),
+                        prefill_progress_note=dl.get("progress_note") or "",
+                        prefill_delay_note=str((first_rep_cand or {}).get("delay_note") or ""),
+                        prefill_offline_reported=bool((first_rep_cand or {}).get("offline_reported")),
                         prefill_milestones=dl.get("milestones") or [],
+                        attachments=first_rep_atts,
                     )
                 )
 
@@ -981,28 +1009,32 @@ def build_my_actions(
             )
             is_mgr = (
                 caller in (dl.get("dept_head"), dl.get("dept_admin"))
+                or caller in (dl.get("dept_heads") or [])
                 or dl["dept_id"] in dept_roles_me
             )
             if flow_rep is not None:
-                active_rep_st = next(
-                    (
-                        s
-                        for s in steps_out
-                        if s.get("stage") == "report"
-                        and s.get("report_id") == flow_rep["id"]
-                        and s.get("status") == "active"
-                    ),
-                    None,
-                )
-                is_cur_approver = bool(
-                    active_rep_st and active_rep_st.get("approver") == caller
+                active_rep_steps = [
+                    s
+                    for s in steps_out
+                    if s.get("stage") == "report"
+                    and s.get("report_id") == flow_rep["id"]
+                    and s.get("status") == "active"
+                ]
+                is_cur_approver = any(
+                    s.get("approver") == caller for s in active_rep_steps
                 )
                 if (is_exec or flow_rep.get("submitted_by") == caller or is_mgr) and not is_cur_approver:
-                    if active_rep_st:
-                        ap_u = str(active_rep_st.get("approver") or "")
-                        ap_nm = rnames.get(ap_u, ap_u)
-                        ro_nm = ROLE_LABELS.get(str(active_rep_st.get("role") or ""), "")
-                        approver_label = f"{ro_nm} · {ap_nm}" if (ro_nm and ap_nm) else (ap_nm or ro_nm)
+                    if active_rep_steps:
+                        first_st = active_rep_steps[0]
+                        ro_nm = ROLE_LABELS.get(str(first_st.get("role") or ""), "")
+                        ap_names: list[str] = []
+                        for s_item in active_rep_steps:
+                            ap_u = str(s_item.get("approver") or "")
+                            ap_nm = rnames.get(ap_u, ap_u)
+                            if ap_nm and ap_nm not in ap_names:
+                                ap_names.append(ap_nm)
+                        joined_nm = " / ".join(ap_names)
+                        approver_label = f"{ro_nm} · {joined_nm}" if (ro_nm and joined_nm) else (joined_nm or ro_nm)
                     else:
                         hb = str(flow_rep.get("held_by") or "")
                         approver_label = flow_rep.get("approver_label") or (rnames.get(hb, hb) if hb else "")
@@ -1300,8 +1332,10 @@ def build_my_actions(
                         {
                             "dept_id": l["dept_id"],
                             "dept_name": l["dept_name"],
+                            "executor_name": l.get("executor_name") or rnames.get(l.get("executor") or "", l.get("executor") or ""),
                             "standard": l.get("standard") or "",
                             "deadline": l.get("deadline") or "",
+                            "report_status": l.get("report_status") or "",
                             "progress_note": l.get("progress_note") or "",
                             "progress_pct": l.get("progress_pct"),
                             "freq_label": FREQ_LABELS.get(l.get("freq") or "weekly", "按周"),
@@ -1326,9 +1360,13 @@ def build_my_actions(
             elif dl and stg == "accept":
                 plan_summary = {
                     "dept_name": dl["dept_name"],
+                    "executor_name": dl.get("executor_name") or rnames.get(dl.get("executor") or "", dl.get("executor") or ""),
                     "standard": dl.get("standard") or "",
                     "deadline": dl.get("deadline") or "",
                     "freq_label": FREQ_LABELS.get(dl.get("freq") or "weekly", "按周"),
+                    "report_status": dl.get("report_status") or "",
+                    "progress_pct": dl.get("progress_pct"),
+                    "progress_note": dl.get("progress_note") or "",
                 }
         elif stg == "change" and ch_obj:
             change_summary = {
@@ -1352,6 +1390,7 @@ def build_my_actions(
                 role=st.get("role") or "",
                 role_label=ROLE_LABELS.get(st.get("role") or "", ""),
                 step_group=st.get("step_group") or "branch",
+                is_first_report=bool(stg == "accept"),
                 score_required=bool(stg == "completion" and not has_later),
                 is_reporting_to_issuer=is_reporting_to_issuer,
                 leader_endorsements=leader_endorsements,
@@ -1362,6 +1401,11 @@ def build_my_actions(
                 report_check=rep_obj.get("check") if rep_obj else None,
                 attachments=(
                     (rep_obj.get("attachments") if rep_obj else None)
+                    or (
+                        (dl.get("flow_report") or {}).get("attachments")
+                        if stg == "accept" and dl
+                        else None
+                    )
                     or (ch_obj.get("attachments") if ch_obj else None)
                     or (as_obj.get("attachments") if as_obj else None)
                     or []

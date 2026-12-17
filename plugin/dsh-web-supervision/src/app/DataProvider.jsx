@@ -13,6 +13,8 @@ export function DataProvider({ children }) {
     const [dictItems, setDictItems] = useState([]);
     const [tasks, setTasks] = useState([]);
     const [todos, setTodos] = useState([]);
+    const [weekTodos, setWeekTodos] = useState([]);
+    const [allTodos, setAllTodos] = useState([]);
     const [stats, setStats] = useState(null);
     const [depts, setDepts] = useState([]);
     const [dirUsers, setDirUsers] = useState([]);
@@ -36,11 +38,10 @@ export function DataProvider({ children }) {
     const [activeMReportId, setActiveMReportId] = useState(null);
     const [qaOpen, setQaOpen] = useState(false);
     const [cockpitQaCtx, setCockpitQaCtx] = useState(null);
-    const [companyViewMode, setCompanyViewModeState] = useState('mine'); // 'mine' | 'company'
-    const canCompanyReadonlyView = Boolean(me?.company_readonly_view);
-    const setCompanyViewMode = useCallback((next) => {
-        setCompanyViewModeState(next === 'company' ? 'company' : 'mine');
-    }, []);
+    const canCompanyReadonlyView = Boolean(
+        !me?.inspector &&
+            (me?.company_readonly_view || (me?.dashboard_views || []).includes('company_cockpit')),
+    );
 
     // 监听工作台跨场景动作意图（智能会议纪要 -> 纪要智能识文立项），读取后立即清理 sessionStorage 防重复触发
     const consumeMinutesIntent = useCallback((rawIntent) => {
@@ -108,12 +109,11 @@ export function DataProvider({ children }) {
 
         try {
             await warmSupSession();
-            const tasksPath = companyViewMode === 'company' ? '/tasks?scope=company' : '/tasks';
             const [rMe, rCats, rDict, rTasks, rTodos, rStats, rDepts, rDir] = await Promise.allSettled([
                 supApi('/me'),
                 supApi('/categories'),
                 supApi('/dict'),
-                supApi(tasksPath),
+                supApi('/tasks'),
                 supApi('/todos'),
                 supApi('/stats'),
                 supApi('/depts'),
@@ -148,20 +148,24 @@ export function DataProvider({ children }) {
             const meVal = rMe.value;
             hydratedRef.current = true;
             setMe(meVal);
-            if (!meVal?.company_readonly_view && companyViewMode === 'company') {
-                setCompanyViewModeState('mine');
-            }
 
             if (rCats.status === 'fulfilled') setCats(rCats.value.categories || []);
             if (rDict.status === 'fulfilled') setDictItems(rDict.value.items || []);
             if (rTasks.status === 'fulfilled') setTasks(rTasks.value.tasks || []);
             if (rTodos.status === 'fulfilled') {
-                const nextTodos = rTodos.value.todos || [];
-                setTodos(nextTodos);
+                const nextWeekTodos = Array.isArray(rTodos.value.week_todos)
+                    ? rTodos.value.week_todos
+                    : rTodos.value.todos || [];
+                const nextAllTodos = Array.isArray(rTodos.value.all_todos)
+                    ? rTodos.value.all_todos
+                    : nextWeekTodos;
+                setTodos(nextWeekTodos);
+                setWeekTodos(nextWeekTodos);
+                setAllTodos(nextAllTodos);
                 if (typeof window !== 'undefined') {
                     window.dispatchEvent(
                         new CustomEvent('dsh-sup-todos-sync', {
-                            detail: { count: countUniqueTodoTasks(nextTodos) },
+                            detail: { count: countUniqueTodoTasks(nextWeekTodos) },
                         }),
                     );
                 }
@@ -208,7 +212,7 @@ export function DataProvider({ children }) {
                 setRevalidating(false);
             }
         }
-    }, [companyViewMode]);
+    }, []);
 
     useEffect(() => {
         reload();
@@ -249,8 +253,8 @@ export function DataProvider({ children }) {
     );
 
     const dismissBranchTodo = useCallback((taskId, deptId, kinds = ['branch_plan', 'branch_assign']) => {
-        setTodos((prev) => {
-            const next = (prev || []).filter(
+        const filterOut = (prev) =>
+            (prev || []).filter(
                 (td) =>
                     !(
                         kinds.includes(td.kind) &&
@@ -258,11 +262,15 @@ export function DataProvider({ children }) {
                         (deptId == null || Number(td.dept_id) === Number(deptId))
                     ),
             );
+        setTodos((prev) => {
+            const next = filterOut(prev);
             if (typeof window !== 'undefined') {
                 window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: countUniqueTodoTasks(next) } }));
             }
             return next;
         });
+        setWeekTodos(filterOut);
+        setAllTodos(filterOut);
     }, []);
 
     const ackNotice = useCallback(
@@ -272,15 +280,19 @@ export function DataProvider({ children }) {
             try {
                 await supApi(`/notices/${noticeId}/ack`, { method: 'POST', body: {} });
                 toast?.('已确认知晓退回提醒');
-                setTodos((prev) => {
-                    const next = (prev || []).filter(
+                const filterOut = (prev) =>
+                    (prev || []).filter(
                         (td) => !(td.kind === 'return_notice' && Number(td.notice_id) === Number(noticeId)),
                     );
+                setTodos((prev) => {
+                    const next = filterOut(prev);
                     if (typeof window !== 'undefined') {
                         window.dispatchEvent(new CustomEvent('dsh-sup-todos-sync', { detail: { count: countUniqueTodoTasks(next) } }));
                     }
                     return next;
                 });
+                setWeekTodos(filterOut);
+                setAllTodos(filterOut);
                 await reload();
                 if (onAfter) await onAfter();
             } catch (err) {
@@ -299,6 +311,8 @@ export function DataProvider({ children }) {
             dictItems,
             tasks,
             todos,
+            weekTodos,
+            allTodos,
             stats,
             depts,
             deptNames,
@@ -344,8 +358,6 @@ export function DataProvider({ children }) {
             cockpitQaCtx,
             setCockpitQaCtx,
             canCompanyReadonlyView,
-            companyViewMode,
-            setCompanyViewMode,
         }),
         [
             me,
@@ -353,6 +365,8 @@ export function DataProvider({ children }) {
             dictItems,
             tasks,
             todos,
+            weekTodos,
+            allTodos,
             stats,
             depts,
             deptNames,
@@ -380,8 +394,6 @@ export function DataProvider({ children }) {
             qaOpen,
             cockpitQaCtx,
             canCompanyReadonlyView,
-            companyViewMode,
-            setCompanyViewMode,
         ],
     );
 

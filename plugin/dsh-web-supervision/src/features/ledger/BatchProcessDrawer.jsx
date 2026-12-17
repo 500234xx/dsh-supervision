@@ -6,6 +6,7 @@ import {
     Combobox,
     Drawer,
     EmptyState,
+    Field,
     FileDropzone,
     InlineNotice,
     SearchInput,
@@ -18,17 +19,32 @@ import {
     useToast,
 } from '@dsh-web/ui';
 import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { useSupData } from '../../app/DataProvider.jsx';
 import { displayCode, taskMatchesDept, uName } from '../../lib/helpers.js';
-import { isTaskEffectivelyDone, isTaskRespOverdue, resolveFlowStage } from '../../lib/status.js';
+import { isTaskEffectivelyDone, isTaskRespOverdue, resolveFlowStage, todayIsoCn } from '../../lib/status.js';
+import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import {
     buildUnifiedExportQueryParams,
     matchesArchiveWindow,
 } from '../../shared/FinishDateRangeFilter.jsx';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
+import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
+
+function getCurrentWeekSundayIso() {
+    const todayStr = todayIsoCn();
+    const parts = todayStr.split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return todayStr;
+    const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    const dow = dt.getUTCDay(); // 0=Sun, 1=Mon ... 6=Sat
+    const addDays = dow === 0 ? 0 : 7 - dow;
+    dt.setUTCDate(dt.getUTCDate() + addDays);
+    return dt.toISOString().slice(0, 10);
+}
 
 const REV_TYPE_META = {
     excel_sync: { label: '修订回导', tone: 'brand' },
     batch_dispatch: { label: '批量发起填报', tone: 'warn' },
+    batch_leaders: { label: '批量设置领导', tone: 'brand' },
     batch_delete: { label: '批量删除', tone: 'warn' },
 };
 
@@ -45,7 +61,15 @@ function formatRevisionSummary(rev) {
         const tasksCnt = sm.dispatched_tasks ?? rev.dispatched_tasks ?? 0;
         const brCnt = sm.dispatched_branches ?? rev.dispatched_branches ?? 0;
         const skipCnt = sm.skipped_branches ?? 0;
-        return `涉及 ${tasksCnt} 项任务 · 发起 ${brCnt} 条支线${skipCnt > 0 ? `（跳过 ${skipCnt} 条在途）` : ''}`;
+        const dlPart = sm.deadline ? ` · 截止 ${sm.deadline}` : '';
+        return `涉及 ${tasksCnt} 项任务 · 发起 ${brCnt} 条支线${dlPart}${skipCnt > 0 ? `（跳过 ${skipCnt} 条在途）` : ''}`;
+    }
+    if (type === 'batch_leaders') {
+        const cnt = sm.updated_tasks ?? 0;
+        const parts = [];
+        if (sm.apply_issue) parts.push('任务下达领导');
+        if (sm.apply_lead) parts.push('牵头领导');
+        return `批量调整 ${cnt} 项任务的${parts.join('与') || '领导'}`;
     }
     if (type === 'batch_delete') {
         return `软删除 ${sm.deleted ?? rev.deleted_count ?? 0} 项任务`;
@@ -73,7 +97,6 @@ export function BatchProcessDrawer({
     archiveStatus = 'unarchived',
     finishFrom = '',
     finishTo = '',
-    companyViewMode = 'mine',
     selectedIds = null,
     allTasks = [],
     onClearSelection,
@@ -82,6 +105,7 @@ export function BatchProcessDrawer({
 }) {
     const toast = useToast();
     const confirm = useConfirm();
+    const { personList } = useSupData();
 
     const prevOpenRef = useRef(false);
     const [tab, setTab] = useState(initialTab);
@@ -93,6 +117,10 @@ export function BatchProcessDrawer({
     const [scopeFinishFrom, setScopeFinishFrom] = useState(finishFrom || '');
     const [scopeFinishTo, setScopeFinishTo] = useState(finishTo || '');
     const [pickedIds, setPickedIds] = useState(() => new Set());
+    const [dispatchDeadline, setDispatchDeadline] = useState(() => getCurrentWeekSundayIso());
+    const [batchIssueLeaders, setBatchIssueLeaders] = useState([]);
+    const [batchLeadLeaders, setBatchLeadLeaders] = useState([]);
+    const [leadersBusy, setLeadersBusy] = useState(false);
 
     const [previewBusy, setPreviewBusy] = useState(false);
     const [applyBusy, setApplyBusy] = useState(false);
@@ -174,6 +202,13 @@ export function BatchProcessDrawer({
 
     const pickedCount = effectivePickedIds.size;
 
+    const leadersTargetTasks = useMemo(() => {
+        if (pickedCount > 0) {
+            return (allTasks || []).filter((t) => effectivePickedIds.has(t.id));
+        }
+        return scopedRows;
+    }, [pickedCount, effectivePickedIds, allTasks, scopedRows]);
+
     const visibleIds = useMemo(() => visiblePool.map((t) => t.id), [visiblePool]);
     const allVisibleChecked = visibleIds.length > 0 && visibleIds.every((id) => effectivePickedIds.has(id));
     const someVisibleChecked = visibleIds.some((id) => effectivePickedIds.has(id));
@@ -240,6 +275,9 @@ export function BatchProcessDrawer({
             setScopeFinishFrom(finishFrom || '');
             setScopeFinishTo(finishTo || '');
             setPickedIds(new Set(selectedIds ? [...selectedIds] : []));
+            setDispatchDeadline(getCurrentWeekSundayIso());
+            setBatchIssueLeaders([]);
+            setBatchLeadLeaders([]);
             setPreview(null);
             setPreviewErr('');
             setExcludedDeleteCodes(new Set());
@@ -259,7 +297,6 @@ export function BatchProcessDrawer({
 
     const handleExportFullLedger = () => {
         const qs = buildUnifiedExportQueryParams({
-            companyViewMode,
             catFilter: pickedCount > 0 ? 'all' : scopeCatId || 'all',
             deptId: pickedCount > 0 ? '' : scopeDeptId,
             archiveStatus: pickedCount > 0 ? 'all' : scopeArchive,
@@ -347,27 +384,84 @@ export function BatchProcessDrawer({
             toast?.('当前没有可发起填报的常态推进任务', 'warn');
             return;
         }
+        if (!dispatchDeadline) {
+            toast?.('请先设置本次发起填报的截止时间', 'danger');
+            return;
+        }
         setDispatchBusy(true);
         try {
             const res = await supApi('/tasks/batch-dispatch-report', {
                 method: 'POST',
-                body: { task_ids: ids },
+                body: { task_ids: ids, deadline: dispatchDeadline },
             });
             const pushed = Number(res?.dispatched_branches ?? 0);
             const skipped = Number(res?.skipped_branches ?? 0);
             toast?.(
                 pushed > 0
-                    ? `已向 ${pushed} 条在办主办支线发起填报待办${skipped > 0 ? `（${skipped} 条已有在途填报已跳过）` : ''}，可在「操作记录与撤回」一键撤回`
+                    ? `已向 ${pushed} 条在办主办支线发起填报（截止 ${res?.deadline || dispatchDeadline}）${skipped > 0 ? `，${skipped} 条已有在途已跳过` : ''}，下方可随时直接撤回`
                     : '目标任务当前暂无可新发起的主办支线（可能已有在途填报）',
             );
             setPickedIds(new Set());
             onClearSelection?.();
             await Promise.all([loadRevisions(), onApplied?.()]);
-            if (pushed > 0) setTab('history');
         } catch (err) {
             toast?.(err.message || '批量发起填报失败', 'danger');
         } finally {
             setDispatchBusy(false);
+        }
+    };
+
+    const handleBatchSetLeaders = async () => {
+        const targetIds = leadersTargetTasks.map((t) => t.id);
+        if (!targetIds.length) {
+            toast?.('当前筛选范围内暂无可设置领导的任务', 'danger');
+            return;
+        }
+        const applyIssue = batchIssueLeaders.length > 0;
+        const applyLead = batchLeadLeaders.length > 0;
+        if (!applyIssue && !applyLead) {
+            toast?.('请至少选择「任务下达领导」或「牵头领导」其中一项', 'danger');
+            return;
+        }
+        const scopeDesc = pickedCount > 0 ? `已勾选的 ${targetIds.length} 项任务` : `当前筛选出的全部 ${targetIds.length} 项任务`;
+        const fieldsDesc = [applyIssue ? '任务下达领导' : '', applyLead ? '牵头领导' : ''].filter(Boolean).join('与');
+        if (confirm) {
+            const ok = await confirm({
+                title: `确认批量更新 ${targetIds.length} 项任务的领导？`,
+                body: `将把所选${fieldsDesc}统一应用至${scopeDesc}，自动同步未审结流转节点并留存快照，支持一键撤回。`,
+                confirmText: '确认批量应用',
+                cancelText: '取消',
+            });
+            if (!ok) return;
+        }
+        setLeadersBusy(true);
+        try {
+            const res = await supApi('/tasks/batch-leaders', {
+                method: 'POST',
+                body: {
+                    task_ids: targetIds,
+                    apply_issue: applyIssue,
+                    apply_lead: applyLead,
+                    ...(applyIssue ? { issue_leaders: batchIssueLeaders } : {}),
+                    ...(applyLead ? { lead_leaders: batchLeadLeaders } : {}),
+                },
+            });
+            const updated = Number(res?.updated_tasks ?? 0);
+            toast?.(
+                updated > 0
+                    ? `已批量更新 ${updated} 项任务的${fieldsDesc}，可在「操作记录与撤回」一键撤回`
+                    : '目标任务暂未发生领导变更',
+            );
+            setBatchIssueLeaders([]);
+            setBatchLeadLeaders([]);
+            setPickedIds(new Set());
+            onClearSelection?.();
+            await Promise.all([loadRevisions(), onApplied?.()]);
+            if (updated > 0) setTab('history');
+        } catch (err) {
+            toast?.(err.message || '批量设置领导失败', 'danger');
+        } finally {
+            setLeadersBusy(false);
         }
     };
 
@@ -377,9 +471,11 @@ export function BatchProcessDrawer({
         const bodyText =
             type === 'batch_dispatch'
                 ? '撤回将作废本次批量发起中所有尚未提交的待填报单；若有部门已提前提交进展，将予以保留并提示数量。'
-                : type === 'batch_delete'
-                  ? '撤回将无损恢复本次批量删除的全部任务与支线记录。'
-                  : '撤回将无损恢复本次修订修改或软删除的全部任务字段与支线，并将本次新增行标记软删除。';
+                : type === 'batch_leaders'
+                  ? '撤回将无损还原本次批量调整前的任务下达领导与牵头领导配置，并同步未审步骤。'
+                  : type === 'batch_delete'
+                    ? '撤回将无损恢复本次批量删除的全部任务与支线记录。'
+                    : '撤回将无损恢复本次修订修改或软删除的全部任务字段与支线，并将本次新增行标记软删除。';
         if (confirm) {
             const ok = await confirm({
                 title: `确认一键撤回「${rev.filename || `批次 #${rev.id}`}」？`,
@@ -410,13 +506,19 @@ export function BatchProcessDrawer({
         }
     };
 
+    const recentDispatchRevs = useMemo(
+        () => (revisions || []).filter((r) => r.revision_type === 'batch_dispatch').slice(0, 6),
+        [revisions],
+    );
+
     const exportCount = pickedCount > 0 ? pickedCount : scopedRows.length;
     const effectiveTabPickedCount = tab === 'dispatch' ? dispatchTargetTasks.length : pickedCount;
+    const showArchiveFilter = tab === 'sync' || tab === 'leaders';
     const hasDrawerFilter = Boolean(
         scopeCatId ||
             scopeDeptId ||
             scopeKw ||
-            (tab === 'sync' && (scopeArchive !== 'unarchived' || scopeStatusTab !== 'all' || scopeFinishFrom || scopeFinishTo)),
+            (showArchiveFilter && (scopeArchive !== 'unarchived' || scopeStatusTab !== 'all' || scopeFinishFrom || scopeFinishTo)),
     );
 
     const renderFilterAndPicker = (modeLabel) => (
@@ -449,7 +551,7 @@ export function BatchProcessDrawer({
                         placeholder="全部主办部门"
                         testId="sup-batch-dept-select"
                     />
-                    {tab === 'sync' ? (
+                    {showArchiveFilter ? (
                         <Combobox
                             inline
                             value={scopeArchive}
@@ -572,6 +674,7 @@ export function BatchProcessDrawer({
                     items={[
                         { value: 'sync', label: '导出与修订回导', testId: 'sup-batch-tab-sync' },
                         { value: 'dispatch', label: '批量发起填报', testId: 'sup-batch-tab-dispatch' },
+                        { value: 'leaders', label: '批量设置领导', testId: 'sup-batch-tab-leaders' },
                         { value: 'history', label: `操作记录与撤回 (${revisions.length})`, testId: 'sup-batch-tab-history' },
                     ]}
                     value={tab}
@@ -761,7 +864,7 @@ export function BatchProcessDrawer({
                                 variant="primary"
                                 icon="send"
                                 busy={dispatchBusy}
-                                disabled={dispatchTargetTasks.length === 0}
+                                disabled={dispatchTargetTasks.length === 0 || !dispatchDeadline}
                                 onClick={handleBatchDispatch}
                                 data-testid="sup-batch-dispatch-confirm"
                             >
@@ -770,10 +873,120 @@ export function BatchProcessDrawer({
                                     : `确认发起填报（${dispatchTargetTasks.length} 项）`}
                             </Button>
                         </div>
-                        <div className="q-subtle" style={{ marginBottom: 10 }}>
-                            按任务类别、主办部门或关键词筛选并勾选处于「常态推进」的任务，即时向主办部门发起填报单；发起后立即进入执行人「待我处理」及部门/驾驶舱「已办 / 应办」，支持在操作记录中随时一键撤回。
+                        <div className="q-subtle" style={{ marginBottom: 12 }}>
+                            按任务类别（如年度目标任务）、主办部门或关键词筛选并勾选处于「常态推进」的任务，设置截止时间后向主办部门发起填报单；发错或改期时可随时在下方一键撤回。
+                        </div>
+                        <div className="sup-form-highlight" style={{ marginBottom: 12 }}>
+                            <Field
+                                label="本次填报截止时间"
+                                required
+                                hint="截止日落在本周日及以内时，立即推入「本周待我处理」与「本周应办」；截止日在未来周时，先进入「全量待我处理 / 全量应办」支持提前填报，到达截止所在周自动推入「本周待我处理」。"
+                            >
+                                <div style={{ maxWidth: 260 }}>
+                                    <DatePickerCn
+                                        value={dispatchDeadline}
+                                        onChange={setDispatchDeadline}
+                                        allowClear={false}
+                                        testId="sup-dispatch-deadline"
+                                    />
+                                </div>
+                            </Field>
                         </div>
                         {renderFilterAndPicker('发起填报')}
+                    </div>
+
+                    {recentDispatchRevs.length > 0 ? (
+                        <div className="sup-section-card" data-testid="sup-dispatch-recent-list">
+                            <div className="q-section-head">
+                                <span className="q-section-title">近期发起填报记录（支持直接撤回）</span>
+                                <Button size="sm" variant="ghost" onClick={() => setTab('history')}>
+                                    查看全部记录
+                                </Button>
+                            </div>
+                            <div className="sup-dispatch-recent">
+                                {recentDispatchRevs.map((rev) => (
+                                    <div key={rev.id} className="sup-mr-snap-card">
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, flex: 1 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                <Tag tone="warn">发起填报</Tag>
+                                                <span style={{ fontWeight: 600 }}>{rev.filename || `发起批次 #${rev.id}`}</span>
+                                            </div>
+                                            <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                                <span className="sup-meta-seg">{`${uName(rev.created_by)} 发起于 ${fmtTime(rev.created_at)}`}</span>
+                                                <span className="sup-meta-seg">{formatRevisionSummary(rev)}</span>
+                                                <span className="sup-meta-seg">
+                                                    {rev.rolled_back_at ? (
+                                                        <StatusDot tone="idle" label={`已撤回于 ${fmtTime(rev.rolled_back_at)}`} />
+                                                    ) : (
+                                                        <StatusDot tone="done" label="已生效" />
+                                                    )}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        {!rev.rolled_back_at ? (
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                icon="history"
+                                                busy={rollbackBusyId === rev.id}
+                                                onClick={() => handleRollback(rev)}
+                                                data-testid={`sup-dispatch-withdraw-${rev.id}`}
+                                            >
+                                                撤回发起
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : null}
+                </div>
+            ) : tab === 'leaders' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div className="sup-section-card" data-testid="sup-batch-leaders-panel">
+                        <div className="q-section-head">
+                            <span className="q-section-title">批量设置任务领导</span>
+                            <Button
+                                size="sm"
+                                variant="primary"
+                                icon="users"
+                                busy={leadersBusy}
+                                disabled={
+                                    leadersTargetTasks.length === 0 ||
+                                    (!batchIssueLeaders.length && !batchLeadLeaders.length)
+                                }
+                                onClick={handleBatchSetLeaders}
+                                data-testid="sup-batch-leaders-confirm"
+                            >
+                                {pickedCount > 0
+                                    ? `批量应用到已选（${leadersTargetTasks.length} 项）`
+                                    : `批量应用到当前筛选（${leadersTargetTasks.length} 项）`}
+                            </Button>
+                        </div>
+                        <div className="q-subtle" style={{ marginBottom: 12 }}>
+                            适合周月会部署任务等批量立项场景：筛选并勾选目标任务后，一键统一指定「任务下达领导」或「分管 / 牵头领导」（留空项保持原配置不变），自动留存快照支持一键撤回。
+                        </div>
+                        <div className="sup-kv-grid" style={{ marginBottom: 14 }}>
+                            <Field label="批量设置任务下达领导（可选）">
+                                <SerialLeaderPicker
+                                    users={personList}
+                                    value={batchIssueLeaders}
+                                    onChange={setBatchIssueLeaders}
+                                    placeholder="留空则保持各任务原有下达领导"
+                                    testId="sup-batch-leaders-issue-picker"
+                                />
+                            </Field>
+                            <Field label="批量设置分管 / 牵头领导（可选）">
+                                <SerialLeaderPicker
+                                    users={personList}
+                                    value={batchLeadLeaders}
+                                    onChange={setBatchLeadLeaders}
+                                    placeholder="留空则保持各支线原有牵头领导"
+                                    testId="sup-batch-leaders-lead-picker"
+                                />
+                            </Field>
+                        </div>
+                        {renderFilterAndPicker('批量设领导')}
                     </div>
                 </div>
             ) : revLoading ? (
@@ -782,7 +995,7 @@ export function BatchProcessDrawer({
                 <EmptyState
                     icon="history"
                     title="暂无批量操作记录"
-                    desc="执行修订回导、批量发起填报或批量删除后，系统均会留存完整快照，可在此处随时一键撤回。"
+                    desc="执行修订回导、批量发起填报、批量设置领导或批量删除后，系统均会留存完整快照，可在此处随时一键撤回。"
                 />
             ) : (
                 <>

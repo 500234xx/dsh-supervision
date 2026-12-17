@@ -372,7 +372,8 @@ def test_item7_and_8_labels_roles_single_view_and_catalog_endpoints():
     assert "(isDeptHead || isDeptAdmin || isSupervisorHead)" in roles_js
     assert "homeView = 'todo';" in roles_js
     assert "homeView = 'dept';" in roles_js
-    assert "homeView = 'cockpit';" in roles_js
+    assert "homeView = 'leader_cockpit';" in roles_js
+    assert "homeView = 'company_cockpit';" in roles_js
     assert "canConfig" in roles_js
 
     org_setup = (REPO_ROOT / "tools/demo-org-setup.py").read_text(encoding="utf-8")

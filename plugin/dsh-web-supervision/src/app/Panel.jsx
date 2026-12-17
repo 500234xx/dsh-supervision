@@ -26,7 +26,8 @@ const SUBVIEW_TITLES = {
 
 const PATROL_TITLES = {
     ledger: '重点工作督办',
-    cockpit: '指挥驾驶舱',
+    company_cockpit: '全景驾驶舱',
+    leader_cockpit: '领导驾驶舱',
     dept: '部门工作台',
     todo: '个人工作台',
     admin: '系统管理',
@@ -60,7 +61,6 @@ function ShellInner({ t }) {
         closeQa,
         cockpitQaCtx,
         canCompanyReadonlyView,
-        companyViewMode,
     } = useSupData();
 
     const roleProfile = useRoles(me);
@@ -146,32 +146,39 @@ function ShellInner({ t }) {
         );
     }
 
-    const cockpitHeadTitle = roleProfile.isLeader ? '指挥驾驶舱' : '督办驾驶舱';
     const headTitle = subView
         ? SUBVIEW_TITLES[subView] || roleProfile.homeTitle
         : roleProfile.patrolViews.length > 1
           ? '重点工作督办'
-          : activeMainView === 'cockpit'
-            ? cockpitHeadTitle
-            : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
+          : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
 
-    // 督办专责/管理员的个人待办统一收口至驾驶舱首格，顶栏页签角标严格按唯一任务数计
+    // 督办专责的个人待办统一收口至驾驶舱首格，顶栏页签角标严格按唯一任务数计
     const todoTaskCount = countUniqueTodoTasks(todos);
+    const hasCompanyTab = roleProfile.patrolViews.some((x) => x.value === 'company_cockpit');
     const patrolItems = roleProfile.patrolViews.map((it) => {
-        if (
-            it.value === 'cockpit' &&
-            roleProfile.homeView !== 'cockpit' &&
-            todoTaskCount > 0
-        ) {
+        const isPrimaryCockpitTab =
+            (it.value === 'company_cockpit' && roleProfile.homeView !== 'company_cockpit') ||
+            (!hasCompanyTab && it.value === 'leader_cockpit' && roleProfile.homeView !== 'leader_cockpit');
+        if (isPrimaryCockpitTab && todoTaskCount > 0) {
             return { ...it, count: todoTaskCount };
         }
         return it;
     });
+    const isCockpitView = effectiveView === 'company_cockpit' || effectiveView === 'leader_cockpit';
     const showTopbarCalendar = Boolean(
         !subView &&
             effectiveView !== 'admin' &&
-            (!roleProfile.hasCockpit || effectiveView === 'dept' || effectiveView === 'todo'),
+            (!isCockpitView && (!roleProfile.hasCockpit || effectiveView === 'dept' || effectiveView === 'todo')),
     );
+    const showCompanyReadonlyBadge = Boolean(
+        !roleProfile.isInspector && effectiveView === 'company_cockpit' && canCompanyReadonlyView,
+    );
+    const calendarViewArg =
+        effectiveView === 'company_cockpit'
+            ? 'company'
+            : effectiveView === 'leader_cockpit'
+              ? 'leader'
+              : effectiveView;
 
     return (
         <div
@@ -204,7 +211,7 @@ function ShellInner({ t }) {
                         />
                     ) : null}
 
-                    {canCompanyReadonlyView && companyViewMode === 'company' ? (
+                    {showCompanyReadonlyBadge ? (
                         <Tag tone="brand" data-testid="sup-company-readonly-tag">
                             全公司只读监督视角
                         </Tag>
@@ -290,12 +297,13 @@ function ShellInner({ t }) {
                 ) : null}
             </header>
 
-            <main className={`sup-body ${effectiveView === 'cockpit' ? 'sup-body--full' : ''}`.trim()}>
+            <main className={`sup-body ${isCockpitView ? 'sup-body--full' : ''}`.trim()}>
                 <div key={effectiveView} className="sup-view-stage">
                     {effectiveView === 'ledger' ? <LedgerView /> : null}
                     {effectiveView === 'dept' ? <DeptHomeView /> : null}
                     {effectiveView === 'todo' ? <TodoView /> : null}
-                    {effectiveView === 'cockpit' ? <CockpitView /> : null}
+                    {effectiveView === 'company_cockpit' ? <CockpitView key="company" mode="company" /> : null}
+                    {effectiveView === 'leader_cockpit' ? <CockpitView key="leader" mode="leader" /> : null}
                     {effectiveView === 'mreport' ? <MReportView /> : null}
                     {effectiveView === 'admin' ? (
                         <AdminHubView
@@ -311,14 +319,14 @@ function ShellInner({ t }) {
                 open={calDrawerOpen}
                 onClose={() => setCalDrawerOpen(false)}
                 onOpenTask={openTask}
-                view={effectiveView}
+                view={calendarViewArg}
             />
 
             <QaDrawer
                 open={qaOpen}
                 onClose={closeQa}
                 roleProfile={roleProfile}
-                qaCtx={effectiveView === 'cockpit' ? cockpitQaCtx : null}
+                qaCtx={isCockpitView ? cockpitQaCtx : null}
                 onOpenTask={openTask}
             />
 

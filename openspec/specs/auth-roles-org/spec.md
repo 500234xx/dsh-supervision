@@ -25,23 +25,34 @@ The system SHALL standardize supervision configuration on four freely composable
 - **THEN** both `规则与分类配置` and `组织与权限管理` tabs are accessible and writable
 
 #### Scenario: Leader who is also a platform administrator logs in
-- **WHEN** a user holds `leader` and `platform_admin` roles without explicit `inspector` assignment
-- **THEN** the user lands strictly on `指挥驾驶舱` scoped to `本人下达 ∪ 本人牵头`, sees `系统管理` in the top bar, and has zero access to `全景台账`, task creation/import, or global monthly report management
+- **WHEN** a user holds `leader` and `platform_admin` roles without explicit `inspector` assignment or manual `全景驾驶舱` grant
+- **THEN** the user lands strictly on `领导驾驶舱` scoped to `本人下达 ∪ 本人牵头`, sees `系统管理` in the top bar, and has zero access to `全景台账`, task creation/import, or global monthly report management
 
 #### Scenario: Executor stacks with leader or platform administrator
 - **WHEN** a user holds `executor` alongside `leader` or `platform_admin`
-- **THEN** additive composition preserves access to personal `我的督办` tasks, department monthly report, and work calendar without trapping the user in admin-only mode
+- **THEN** additive composition preserves access to personal `个人工作台` tasks, department monthly report, and work calendar without trapping the user in admin-only mode
 
-### Requirement: Equal Leader Visibility Isolation and Opt-In Company Read-Only View
-All leaders SHALL follow uniform default visibility `本人下达 ∪ 本人牵头` with no `principal` leader privilege and no implicit visibility from department `分管领导` configuration; administrators MAY grant per-user `company_readonly_view` on `sup_members` to allow switching to `全公司总览（只读）` (`view_mode=company`), with all non-participant write flags forced `false`.
+### Requirement: Equal Leader Visibility Isolation and Configurable Modular Dashboards
+Leaders SHALL default to `本人下达 ∪ 本人牵头` visibility without `principal` or department-role privilege. Dashboard tabs (`company_cockpit` `全景驾驶舱`, `leader_cockpit` `领导驾驶舱`, `dept` `部门工作台`, `todo` `个人工作台`) SHALL default from additive roles and be configurable per member in `sup_members.dashboard_views`, enforcing read-only supervision for non-inspectors on `全景驾驶舱`.
 
 #### Scenario: Department lead leader is not selected on a task
 - **WHEN** a leader is configured as `分管领导` of a department but is neither `任务下达领导` nor `牵头领导` of a specific task
-- **THEN** that task is excluded from the leader's default cockpit, ledger, calendar, and Q&A results
+- **THEN** that task is excluded from the leader's default `领导驾驶舱`, ledger, calendar, and Q&A results
 
-#### Scenario: Leader with opt-in company read-only supervision switches view
-- **WHEN** a leader with `sup_members.company_readonly_view=true` switches cockpit mode to `全公司总览（只读）`
-- **THEN** company-wide tasks and metrics load in read-only mode while all write, approval, and directive actions on non-participant tasks are disabled and rejected server-side
+#### Scenario: Leader is granted Panaromic Cockpit in Organization Settings
+- **WHEN** an administrator configures `dashboard_views` to include `company_cockpit` (`全景驾驶舱`) alongside `leader_cockpit` (`领导驾驶舱`) for a leader
+- **THEN** both `领导驾驶舱` and `全景驾驶舱` appear in the top navigation bar; `全景驾驶舱` loads full company-wide tasks and metrics in read-only supervision mode while all write, approval, and directive actions on non-participant tasks are disabled and rejected server-side
+
+### Requirement: Canonical Full-Name Organization Mapping, Duplicate Merge, and Configurable Roster Ordering
+The service SHALL support atomic duplicate-department merge (`POST /api/admin/departments/{id}/merge` with explicit alias registration), atomic duplicate-account merge (`POST /api/admin/members/merge`), and runtime-configurable `sort_no` ordering (`POST /api/admin/org/reorder` and `POST /api/admin/org/import-roster`) with zero hardcoded organization or leader lists.
+
+#### Scenario: Duplicate department is merged into canonical full name
+- **WHEN** an administrator merges a short-name duplicate department into its canonical full-name department
+- **THEN** all tasks, responsible/cooperating branches (deduping collisions cleanly), reports, monthly report tables (rebuilding Univer collab on next open), unfilled `dept_roles`, and member assignments migrate atomically, and the short name is registered as an explicit alias preventing future split creation
+
+#### Scenario: Duplicate test account is merged into canonical roster account
+- **WHEN** an administrator merges a duplicate legacy username into the canonical roster username
+- **THEN** all task leader fields, branch assignments, approval steps, reports, notices, roles, and member records migrate atomically to the canonical username
 
 ### Requirement: Zero-Hardcoded Department Alias Derivation and Runtime Configuration
 The service SHALL derive unambiguous short department names generically via `derive_unambiguous_dept_aliases` without hardcoded unit dictionaries, and SHALL expose `GET/PUT /api/admin/org/dept-aliases` with precedence `sup_settings` database > environment variables (`DSH_SUP_DEPT_ABBREV_MAP` / `DSH_SUP_DEPT_SHORT_MAP`) > runtime derivation.

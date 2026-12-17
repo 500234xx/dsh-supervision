@@ -39,19 +39,19 @@ Clicking `暂存核对` during import SHALL save the batch to `sup_imports`, aut
 - **WHEN** an inspector clicks `作废` on a draft batch in `立项派单` or the import empty state
 - **THEN** the draft is removed cleanly after confirmation without affecting any published tasks
 
-### Requirement: Annual Target Fast-Track and Persistent Flexible Dispatch
-Default enabled categories SHALL focus on `周月会部署任务` (`ZYH`) and `年度目标任务` (`NDMB`) while keeping unlaunched preset categories disabled in `系统管理`; `年度目标任务` items SHALL enter `常态推进` directly (`按季`), and any dispatched `open` report SHALL surface immediately in personal and department due-task lists regardless of quarter-end.
+### Requirement: Annual Target Fast-Track, Custom-Deadline Flexible Dispatch, and Rollback
+Default enabled categories SHALL focus on `周月会部署任务` (`ZYH`) and `年度目标任务` (`NDMB`), with `年度目标任务` entering `常态推进` (`按季`) directly. `发起填报` SHALL require a custom `deadline` (defaulting to current Sunday) and support direct rollback; dispatched reports SHALL enter `全量` immediately and enter `本周` when `period_end <= week_end` or submitted early.
 
 #### Scenario: Inspector imports annual target decomposition tasks
 - **WHEN** an inspector publishes a batch of `年度目标任务`
 - **THEN** the created tasks enter `常态推进` directly with default quarterly frequency and remain eligible for batch dispatch
 
-#### Scenario: Inspector dispatches reporting on annual target tasks mid-quarter
-- **WHEN** an inspector runs `批量发起填报` on active `年度目标任务` items during a non-quarter-end week
-- **THEN** each dispatched responsible branch immediately appears in the executor's `待我处理` and in the department workbench and cockpit `已办 / 应办` lists
+#### Scenario: Inspector dispatches annual target reporting with a next-week deadline
+- **WHEN** an inspector runs `发起填报` on active `年度目标任务` items with a deadline set in the following week
+- **THEN** the dispatched open reports immediately appear under `全量` (`待我处理` and `全量已办/应办`, allowing early submission) while staying out of `本周待我处理` and `本周应办` until the deadline week arrives (or rolling back cleanly via one-click withdraw)
 
-### Requirement: 14-Column Ledger Round-Trip Revision, Side-by-Side Diff, and Rollback
-The inspector panoramic ledger toolbar SHALL converge export, offline revision/scoring diff, batch dispatch, and history rollback into one **`批量处理`** drawer with built-in flexible filtering (keyword, any enabled task category, department, status) and per-task checkboxes directly inside the drawer. All batch mutations (`excel_sync`, `batch_dispatch`, `batch_delete`) SHALL store snapshots in `sup_ledger_revisions` and support one-click lossless rollback.
+### Requirement: 14-Column Ledger Round-Trip Revision, Batch Leaders, and Rollback
+The panoramic ledger SHALL converge export, offline revision diff, batch dispatch (with custom deadline and direct rollback), batch leader assignment (`POST /api/supervision/tasks/batch-leaders`), and history rollback into one `批量处理` drawer with built-in filtering and per-task selection. All batch mutations SHALL save snapshots in `sup_ledger_revisions` for lossless one-click rollback.
 
 #### Scenario: Inspector imports an offline-revised ledger and rolls back a mistake
 - **WHEN** an inspector uploads an edited full-field Excel, confirms the side-by-side Diff preview, and triggers rollback from operation history

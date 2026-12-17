@@ -7,6 +7,7 @@ import {
     todayIsoCn,
 } from '../../lib/status.js';
 import { displayCode, formatHoldSummary } from '../../lib/helpers.js';
+import { ProgressBadge } from '../../shared/ProgressBadge.jsx';
 
 export function LedgerTable({
     rows,
@@ -171,19 +172,7 @@ export function LedgerTable({
                             <div className="sup-status-line">
                                 <StatusDot tone={stMeta.tone} label={stMeta.label} />
                                 {pct != null && row.stage !== 'archived' ? (
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                        <span
-                                            className="sup-mr-mini-track"
-                                            style={{ display: 'block', width: 56 }}
-                                            aria-hidden="true"
-                                        >
-                                            <span
-                                                className="sup-mr-mini-fill"
-                                                style={{ display: 'block', width: `${pct}%` }}
-                                            />
-                                        </span>
-                                        <span className="q-subtle q-mono">{pct}%</span>
-                                    </span>
+                                    <ProgressBadge pct={pct} size="sm" />
                                 ) : null}
                             </div>
                             {holdText ? <div className="q-cell-meta">{holdText}</div> : null}

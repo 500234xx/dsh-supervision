@@ -32,8 +32,32 @@ export function CandidateList({
 
     // 重点强调条目（一是/二是/三是/四是…，is_emphasis !== false）默认展开；其余子项（1. 2. …）默认折叠为仅显内容的缩略框 + 右外侧快捷删除
     const [expandedMap, setExpandedMap] = useState({});
+    const [batchIssueLeaders, setBatchIssueLeaders] = useState([]);
+    const [batchLeadLeaders, setBatchLeadLeaders] = useState([]);
+
+    const syncBranchConfigs = (cand, nextBLeaders) => {
+        if (!cand?.branch_configs || typeof cand.branch_configs !== 'object') {
+            return cand?.branch_configs;
+        }
+        const nextCfg = { ...cand.branch_configs };
+        for (const [k, ldrs] of Object.entries(nextBLeaders || {})) {
+            const arr = Array.isArray(ldrs) ? ldrs.filter(Boolean) : [];
+            if (nextCfg[k] && typeof nextCfg[k] === 'object') {
+                nextCfg[k] = {
+                    ...nextCfg[k],
+                    lead_leaders: arr,
+                    lead_leader: arr[0] || '',
+                };
+            }
+        }
+        return nextCfg;
+    };
 
     useEffect(() => {
+        if (candidates.length === 0) {
+            setBatchIssueLeaders([]);
+            setBatchLeadLeaders([]);
+        }
         setExpandedMap((prev) => {
             const next = {};
             candidates.forEach((c, idx) => {
@@ -155,7 +179,14 @@ export function CandidateList({
         const bLeaders = { ...(cand.branch_leaders || {}) };
         bLeaders[String(did)] = nextLdrs || [];
         const customDepts = { ...(cand._lead_custom_depts || {}), [String(did)]: true };
-        updateAt(idx, { branch_leaders: bLeaders, _lead_custom_depts: customDepts });
+        const patch = {
+            branch_leaders: bLeaders,
+            _lead_custom_depts: customDepts,
+            leader_pair_warning: '',
+        };
+        const syncedCfg = syncBranchConfigs(cand, bLeaders);
+        if (syncedCfg) patch.branch_configs = syncedCfg;
+        updateAt(idx, patch);
     };
 
     const updateCandIssueLeaders = (idx, cand, nextIlsRaw) => {
@@ -174,15 +205,113 @@ export function CandidateList({
                 bLeaders[key] = cur;
             }
         }
-        updateAt(idx, {
+        const patch = {
             issue_leaders: nextIls,
             _issue_custom: true,
             branch_leaders: bLeaders,
+            leader_pair_warning: '',
+        };
+        const syncedCfg = syncBranchConfigs(cand, bLeaders);
+        if (syncedCfg) patch.branch_configs = syncedCfg;
+        updateAt(idx, patch);
+    };
+
+    const applyBatchLeadersToAll = ({ applyIssue = false, applyLead = false }) => {
+        if (!candidates.length) return;
+        const next = candidates.map((cand) => {
+            const nextIls = applyIssue ? [...batchIssueLeaders] : [...(cand.issue_leaders || [])];
+            const ilSet = new Set(nextIls);
+            const bLeaders = { ...(cand.branch_leaders || {}) };
+            const customDepts = { ...(cand._lead_custom_depts || {}) };
+            for (const rawDid of cand.resp_dept_ids || []) {
+                const did = Number(rawDid);
+                const key = String(did);
+                if (applyLead) {
+                    bLeaders[key] = (batchLeadLeaders || []).filter((u) => !ilSet.has(u));
+                    customDepts[key] = true;
+                } else if (applyIssue) {
+                    const cur = (bLeaders[key] || []).filter((u) => !ilSet.has(u));
+                    if (!customDepts[key] && cur.length === 0) {
+                        const defLdr = deptsById[did]?.roles?.leader;
+                        bLeaders[key] = defLdr && !ilSet.has(defLdr) ? [defLdr] : [];
+                    } else {
+                        bLeaders[key] = cur;
+                    }
+                }
+            }
+            const syncedCfg = syncBranchConfigs(cand, bLeaders);
+            return {
+                ...cand,
+                issue_leaders: nextIls,
+                ...(applyIssue ? { _issue_custom: true } : {}),
+                branch_leaders: bLeaders,
+                ...(syncedCfg ? { branch_configs: syncedCfg } : {}),
+                _lead_custom_depts: customDepts,
+                ...(applyLead ? { leader_pair_warning: '' } : {}),
+            };
         });
+        onChange(next);
     };
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="sup-import-candidates">
+            {candidates.length > 1 && (showIssueLeader || showLeadLeader) ? (
+                <div className="sup-section-card" data-testid="sup-cand-batch-leaders">
+                    <div className="q-section-head">
+                        <span className="q-section-title">批量设置领导（一键应用到全部 {candidates.length} 项）</span>
+                    </div>
+                    <div className="sup-kv-grid">
+                        {showIssueLeader ? (
+                            <Field label="批量设置任务下达领导">
+                                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <SerialLeaderPicker
+                                            users={personList}
+                                            value={batchIssueLeaders}
+                                            onChange={setBatchIssueLeaders}
+                                            placeholder="选择后一键应用到全部待入库事项"
+                                            testId="sup-cand-batch-issue-picker"
+                                        />
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={!batchIssueLeaders.length}
+                                        onClick={() => applyBatchLeadersToAll({ applyIssue: true })}
+                                        data-testid="sup-cand-batch-issue-apply"
+                                    >
+                                        应用到全部
+                                    </Button>
+                                </div>
+                            </Field>
+                        ) : null}
+                        {showLeadLeader ? (
+                            <Field label="批量设置分管 / 牵头领导">
+                                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <SerialLeaderPicker
+                                            users={personList}
+                                            value={batchLeadLeaders}
+                                            onChange={setBatchLeadLeaders}
+                                            placeholder="选择后统一写入全部主办支线牵头领导"
+                                            testId="sup-cand-batch-lead-picker"
+                                        />
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={!batchLeadLeaders.length}
+                                        onClick={() => applyBatchLeadersToAll({ applyLead: true })}
+                                        data-testid="sup-cand-batch-lead-apply"
+                                    >
+                                        应用到全部
+                                    </Button>
+                                </div>
+                            </Field>
+                        ) : null}
+                    </div>
+                </div>
+            ) : null}
             {hasSubItems ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span className="q-subtle">

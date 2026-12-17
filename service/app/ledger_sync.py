@@ -138,6 +138,41 @@ def ensure_v25_schema(conn) -> dict[str, set[str]]:
             conn.execute(text("ALTER TABLE sup_mreport_issues ADD COLUMN closed BOOLEAN NOT NULL DEFAULT FALSE"))
             i_cols.add("closed")
         out["sup_mreport_issues"] = i_cols
+    if insp.has_table("sup_reports"):
+        r_cols = {c["name"] for c in insp.get_columns("sup_reports")}
+        if "is_first_report" not in r_cols:
+            conn.execute(
+                text("ALTER TABLE sup_reports ADD COLUMN is_first_report BOOLEAN NOT NULL DEFAULT FALSE")
+            )
+            r_cols.add("is_first_report")
+        out["sup_reports"] = r_cols
+    if insp.has_table("sup_task_depts"):
+        td_cols = {c["name"] for c in insp.get_columns("sup_task_depts")}
+        if "dept_heads" not in td_cols:
+            conn.execute(
+                text("ALTER TABLE sup_task_depts ADD COLUMN dept_heads TEXT NOT NULL DEFAULT '[]'")
+            )
+            td_cols.add("dept_heads")
+        out["sup_task_depts"] = td_cols
+    if insp.has_table("departments"):
+        d_cols = {c["name"] for c in insp.get_columns("departments")}
+        if "head_users" not in d_cols:
+            conn.execute(
+                text("ALTER TABLE departments ADD COLUMN head_users TEXT NOT NULL DEFAULT '[]'")
+            )
+            d_cols.add("head_users")
+        out["departments"] = d_cols
+    if insp.has_table("sup_members"):
+        sm_cols = {c["name"] for c in insp.get_columns("sup_members")}
+        if "sort_no" not in sm_cols:
+            conn.execute(
+                text("ALTER TABLE sup_members ADD COLUMN sort_no INTEGER NOT NULL DEFAULT 1000")
+            )
+            sm_cols.add("sort_no")
+        if "dashboard_views" not in sm_cols:
+            conn.execute(text("ALTER TABLE sup_members ADD COLUMN dashboard_views TEXT"))
+            sm_cols.add("dashboard_views")
+        out["sup_members"] = sm_cols
     if not insp.has_table("sup_ledger_revisions"):
         conn.execute(
             text(
@@ -1654,6 +1689,92 @@ async def sup_ledger_revision_rollback(revision_id: int, request: Request):
                 "skipped_submitted": skipped_submitted,
             }
 
+        # 批量设置领导撤回：还原变更前的任务下达领导与主办支线牵头领导，并同步未审步骤
+        if rev_type == "batch_leaders":
+            from app.categories import get_category_row
+            from app.tasks_flow import (
+                _advance_accept_convergence,
+                _approver_chain_signature,
+                _rebuild_unapproved_chain_steps,
+                _task_issue_leaders,
+            )
+
+            restored_leaders = 0
+            for item in snap.get("tasks") or []:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                tid = int(item["id"])
+                tk = conn.execute(
+                    text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": tid}
+                ).mappings().first()
+                if not tk:
+                    continue
+                cat = get_category_row(conn, tk["category_id"])
+                cat_fields = (cat or {}).get("config", {}).get("fields", {})
+                old_lines = conn.execute(
+                    text("SELECT * FROM sup_task_depts WHERE task_id = :t ORDER BY id"),
+                    {"t": tid},
+                ).mappings().all()
+                old_sig = _approver_chain_signature(
+                    tk["category_id"], _task_issue_leaders(cat_fields, tk), old_lines
+                )
+                conn.execute(
+                    text(
+                        "UPDATE sup_tasks SET issue_leader = :il, issue_leaders = :ils,"
+                        " lead_leader = :ll, lead_eq_issue = :lei WHERE id = :id"
+                    ),
+                    {
+                        "il": item.get("issue_leader"),
+                        "ils": item.get("issue_leaders") or "[]",
+                        "ll": item.get("lead_leader"),
+                        "lei": bool(item.get("lead_eq_issue")),
+                        "id": tid,
+                    },
+                )
+                for br in item.get("branches") or []:
+                    if isinstance(br, dict) and br.get("id"):
+                        conn.execute(
+                            text(
+                                "UPDATE sup_task_depts SET lead_leader = :ll, lead_leaders = :lls"
+                                " WHERE id = :bid AND task_id = :tid"
+                            ),
+                            {
+                                "ll": br.get("lead_leader"),
+                                "lls": br.get("lead_leaders") or "[]",
+                                "bid": int(br["id"]),
+                                "tid": tid,
+                            },
+                        )
+                new_tk = conn.execute(
+                    text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": tid}
+                ).mappings().first()
+                new_lines = conn.execute(
+                    text("SELECT * FROM sup_task_depts WHERE task_id = :t ORDER BY id"),
+                    {"t": tid},
+                ).mappings().all()
+                new_ils = _task_issue_leaders(cat_fields, new_tk)
+                new_sig = _approver_chain_signature(new_tk["category_id"], new_ils, new_lines)
+                if new_sig != old_sig:
+                    _rebuild_unapproved_chain_steps(conn, new_tk, cat_fields, new_lines, new_ils)
+                    _advance_accept_convergence(conn, tid)
+                restored_leaders += 1
+
+            conn.execute(
+                text(
+                    "UPDATE sup_ledger_revisions SET rolled_back_at = :at, rolled_back_by = :u"
+                    " WHERE id = :id"
+                ),
+                {"at": now_iso, "u": actor, "id": revision_id},
+            )
+            return {
+                "ok": True,
+                "revision_id": revision_id,
+                "revision_type": rev_type,
+                "restored_tasks": restored_leaders,
+                "restored_deleted": 0,
+                "reverted_added": 0,
+            }
+
         # 批量软删除撤回：恢复被软删任务并重算聚合状态
         if rev_type == "batch_delete":
             restored_deleted = 0
@@ -1806,19 +1927,32 @@ async def sup_ledger_revision_rollback(revision_id: int, request: Request):
 
 
 async def sup_tasks_batch_dispatch_report(request: Request):
-    """督办专责在全景台账按勾选定向发起填报（为选定在办任务的主办支线生成当前期 open 填报待办）。"""
+    """督办专责在全景台账按勾选定向发起填报（支持自定义填报截止时间 deadline，写入快照支持一键撤回）。"""
     actor, err = _require_inspector(request)
     if err:
         return err
     body = await request.json()
     raw_ids = body.get("task_ids") if isinstance(body, dict) else []
-    task_ids = [int(x) for x in (raw_ids or []) if str(x).isdigit()]
+    if not isinstance(raw_ids, list):
+        return JSONResponse({"error": "task_ids 必须为数组"}, status_code=400)
+    task_ids = list(dict.fromkeys(int(x) for x in raw_ids if str(x).isdigit()))
     if not task_ids:
         return JSONResponse({"error": "请先勾选至少一条需要发起填报的任务"}, status_code=400)
 
     from app.reports import _insert_open_report_row
 
     today_d = today_cn()
+    raw_dl = str((body.get("deadline") or body.get("period_end") or "") if isinstance(body, dict) else "").strip()[:10]
+    custom_deadline = ""
+    if raw_dl:
+        try:
+            datetime.date.fromisoformat(raw_dl)
+            custom_deadline = raw_dl
+        except ValueError:
+            return JSONResponse({"error": "填报截止时间格式非法，请使用 YYYY-MM-DD"}, status_code=400)
+    _, default_week_end = current_natural_period("weekly", today_d)
+    eff_deadline = custom_deadline or default_week_end
+
     dispatched_tasks: set[int] = set()
     dispatched_codes: list[str] = []
     created_report_ids: list[int] = []
@@ -1859,7 +1993,8 @@ async def sup_tasks_batch_dispatch_report(request: Request):
                     skipped_branches += 1
                     continue
                 fq = ln["freq"] if ln.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
-                p_start, p_end = current_natural_period(fq, today_d)
+                p_start = today_d.isoformat()
+                p_end = eff_deadline
                 new_rid = _insert_open_report_row(
                     conn,
                     rep_cols=rep_cols,
@@ -1881,12 +2016,14 @@ async def sup_tasks_batch_dispatch_report(request: Request):
                 "dispatched_tasks": len(dispatched_tasks),
                 "dispatched_branches": dispatched_branches,
                 "skipped_branches": skipped_branches,
+                "deadline": eff_deadline,
                 "task_codes": dispatched_codes,
             }
             snapshot_obj = {
                 "report_ids": created_report_ids,
                 "task_ids": sorted(dispatched_tasks),
                 "task_codes": dispatched_codes,
+                "deadline": eff_deadline,
             }
             revision_id = int(
                 conn.execute(
@@ -1897,7 +2034,7 @@ async def sup_tasks_batch_dispatch_report(request: Request):
                     ),
                     {
                         "rt": "batch_dispatch",
-                        "fn": f"批量发起填报（{len(dispatched_tasks)} 项任务 · {dispatched_branches} 条支线）",
+                        "fn": f"批量发起填报（{len(dispatched_tasks)} 项任务 · 截止 {eff_deadline}）",
                         "sum": json.dumps(summary_obj, ensure_ascii=False),
                         "snap": json.dumps(snapshot_obj, ensure_ascii=False),
                         "cb": actor,
@@ -1913,6 +2050,208 @@ async def sup_tasks_batch_dispatch_report(request: Request):
         "dispatched_tasks": len(dispatched_tasks),
         "dispatched_branches": dispatched_branches,
         "skipped_branches": skipped_branches,
+        "deadline": eff_deadline,
+    }
+
+
+async def sup_tasks_batch_set_leaders(request: Request):
+    """督办专责在全景台账对勾选任务（如周月会部署任务）批量设置「任务下达领导」和/或「牵头领导」，留存快照支持一键撤回。"""
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体必须为合法 JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体必须为 JSON 对象"}, status_code=400)
+
+    raw_ids = body.get("task_ids")
+    if not isinstance(raw_ids, list):
+        return JSONResponse({"error": "task_ids 必须为数组"}, status_code=400)
+    task_ids = list(dict.fromkeys(int(x) for x in raw_ids if str(x).isdigit()))
+    if not task_ids:
+        return JSONResponse({"error": "请先勾选至少一条要设置领导的任务"}, status_code=400)
+
+    from app.categories import get_category_row
+    from app.tasks_flow import (
+        _advance_accept_convergence,
+        _approver_chain_signature,
+        _clean_user_list,
+        _compute_lead_eq_issue,
+        _rebuild_unapproved_chain_steps,
+        _task_issue_leaders,
+        line_leaders,
+    )
+
+    apply_issue = (
+        bool(body["apply_issue"])
+        if "apply_issue" in body
+        else ("issue_leaders" in body and body.get("issue_leaders") is not None)
+    )
+    apply_lead = (
+        bool(body["apply_lead"])
+        if "apply_lead" in body
+        else ("lead_leaders" in body and body.get("lead_leaders") is not None)
+    )
+    if not apply_issue and not apply_lead:
+        return JSONResponse({"error": "请至少选择要批量设置的任务下达领导或牵头领导"}, status_code=400)
+
+    new_issue_list = _clean_user_list(body.get("issue_leaders")) if apply_issue else []
+    new_lead_list = _clean_user_list(body.get("lead_leaders")) if apply_lead else []
+    if apply_issue and not new_issue_list:
+        return JSONResponse({"error": "批量设置任务下达领导时，请至少选择一位领导"}, status_code=400)
+
+    updated_tasks = 0
+    skipped_tasks = 0
+    updated_codes: list[str] = []
+    snapshot_tasks: list[dict] = []
+    revision_id: int | None = None
+
+    with engine.begin() as conn:
+        ensure_v25_schema(conn)
+        now_iso = _now_iso()
+        for tid in task_ids:
+            tk = conn.execute(
+                text(
+                    "SELECT * FROM sup_tasks"
+                    " WHERE id = :i AND COALESCE(soft_deleted, FALSE) = FALSE"
+                ),
+                {"i": tid},
+            ).mappings().first()
+            if not tk:
+                skipped_tasks += 1
+                continue
+            cat = get_category_row(conn, tk["category_id"])
+            cat_fields = (cat or {}).get("config", {}).get("fields", {})
+            lines = conn.execute(
+                text("SELECT * FROM sup_task_depts WHERE task_id = :t ORDER BY id"),
+                {"t": tid},
+            ).mappings().all()
+            if not lines:
+                skipped_tasks += 1
+                continue
+
+            eff_apply_issue = apply_issue and cat_fields.get("issue_leader", True)
+            eff_apply_lead = apply_lead and cat_fields.get("lead_leader", True)
+            if not eff_apply_issue and not eff_apply_lead:
+                skipped_tasks += 1
+                continue
+
+            old_ils = _task_issue_leaders(cat_fields, tk)
+            old_sig = _approver_chain_signature(tk["category_id"], old_ils, lines)
+            snapshot_tasks.append(
+                {
+                    "id": tid,
+                    "code": str(tk["code"]),
+                    "issue_leader": tk.get("issue_leader"),
+                    "issue_leaders": tk.get("issue_leaders") or "[]",
+                    "lead_leader": tk.get("lead_leader"),
+                    "lead_eq_issue": bool(tk.get("lead_eq_issue")),
+                    "branches": [
+                        {
+                            "id": int(ln["id"]),
+                            "lead_leader": ln.get("lead_leader"),
+                            "lead_leaders": ln.get("lead_leaders") or "[]",
+                        }
+                        for ln in lines
+                    ],
+                }
+            )
+
+            final_ils = new_issue_list if eff_apply_issue else old_ils
+            il_set = set(final_ils)
+            updated_lines: list[dict] = []
+            for ln in lines:
+                ln_d = dict(ln)
+                if ln_d.get("kind") == "resp":
+                    if eff_apply_lead:
+                        cand_lls = [u for u in new_lead_list if u not in il_set]
+                        ln_d["lead_leader"] = cand_lls[0] if cand_lls else None
+                        ln_d["lead_leaders"] = json.dumps(cand_lls, ensure_ascii=False)
+                        conn.execute(
+                            text(
+                                "UPDATE sup_task_depts SET lead_leader = :ll, lead_leaders = :lls"
+                                " WHERE id = :id"
+                            ),
+                            {"ll": ln_d["lead_leader"], "lls": ln_d["lead_leaders"], "id": ln_d["id"]},
+                        )
+                    elif eff_apply_issue:
+                        cur_lls = [u for u in line_leaders(ln_d) if u not in il_set]
+                        ln_d["lead_leader"] = cur_lls[0] if cur_lls else None
+                        ln_d["lead_leaders"] = json.dumps(cur_lls, ensure_ascii=False)
+                        conn.execute(
+                            text(
+                                "UPDATE sup_task_depts SET lead_leader = :ll, lead_leaders = :lls"
+                                " WHERE id = :id"
+                            ),
+                            {"ll": ln_d["lead_leader"], "lls": ln_d["lead_leaders"], "id": ln_d["id"]},
+                        )
+                updated_lines.append(ln_d)
+
+            p0_line = next((l for l in updated_lines if l["kind"] == "resp"), updated_lines[0])
+            p0_lls = line_leaders(p0_line) if cat_fields.get("lead_leader", True) else []
+            lei = _compute_lead_eq_issue(cat_fields, final_ils, updated_lines)
+            conn.execute(
+                text(
+                    "UPDATE sup_tasks SET issue_leader = :il, issue_leaders = :ils,"
+                    " lead_leader = :ll, lead_eq_issue = :lei WHERE id = :id"
+                ),
+                {
+                    "il": final_ils[0] if final_ils else None,
+                    "ils": json.dumps(final_ils, ensure_ascii=False),
+                    "ll": p0_lls[0] if p0_lls else None,
+                    "lei": lei,
+                    "id": tid,
+                },
+            )
+            new_sig = _approver_chain_signature(tk["category_id"], final_ils, updated_lines)
+            if new_sig != old_sig:
+                refreshed = conn.execute(
+                    text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": tid}
+                ).mappings().first()
+                _rebuild_unapproved_chain_steps(conn, refreshed, cat_fields, updated_lines, final_ils)
+                _advance_accept_convergence(conn, tid)
+
+            updated_tasks += 1
+            updated_codes.append(str(tk["code"]))
+
+        if snapshot_tasks:
+            summary_obj = {
+                "updated_tasks": updated_tasks,
+                "skipped_tasks": skipped_tasks,
+                "apply_issue": apply_issue,
+                "apply_lead": apply_lead,
+                "task_codes": updated_codes,
+            }
+            snapshot_obj = {
+                "tasks": snapshot_tasks,
+                "task_codes": updated_codes,
+            }
+            revision_id = int(
+                conn.execute(
+                    text(
+                        "INSERT INTO sup_ledger_revisions"
+                        " (revision_type, filename, summary_json, snapshot_json, created_by, created_at)"
+                        " VALUES (:rt, :fn, :sum, :snap, :cb, :at) RETURNING id"
+                    ),
+                    {
+                        "rt": "batch_leaders",
+                        "fn": f"批量设置领导（{updated_tasks} 项任务）",
+                        "sum": json.dumps(summary_obj, ensure_ascii=False),
+                        "snap": json.dumps(snapshot_obj, ensure_ascii=False),
+                        "cb": actor,
+                        "at": now_iso,
+                    },
+                ).scalar()
+            )
+
+    return {
+        "ok": True,
+        "revision_id": revision_id,
+        "updated_tasks": updated_tasks,
+        "skipped_tasks": skipped_tasks,
+        "task_codes": updated_codes,
     }
 
 
@@ -1983,6 +2322,8 @@ def sup_calendar(request: Request):
         cal_mode = "todo"
     elif req_view == "dept":
         cal_mode = "dept"
+    elif req_view in ("leader", "leader_cockpit"):
+        cal_mode = "leader_cockpit"
     elif (
         (req_view == "company" and (has_comp_view or _has_company_readonly_view(name)))
         or readonly_company_mode

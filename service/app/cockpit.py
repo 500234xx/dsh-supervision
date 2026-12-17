@@ -58,12 +58,14 @@ from app.tasks_flow import (
 def _aggregate_by_dept(tasks: list[dict], depts: list[dict]) -> list[dict]:
     """按督办部门中心精准聚合责任部门履约情况（未配归口自动归入「待分配归口」）。"""
     by_tag: dict[str, dict] = {}
-    for d in depts or []:
+    for idx_d, d in enumerate(depts or []):
         dt = str(d.get("dept_tag") or d.get("name") or "").strip() or UNASSIGNED_DEPT_LABEL
+        sn = int(d.get("sort_no")) if d.get("sort_no") is not None else (1000 + idx_d)
         by_tag[dt] = {
             "dept_id": int(d["id"]) if d.get("id") is not None else 0,
             "dept_tag": dt,
             "dept_name": dt,
+            "sort_no": sn,
             "resp_total": 0,
             "resp_done": 0,
             "resp_overdue": 0,
@@ -79,6 +81,7 @@ def _aggregate_by_dept(tasks: list[dict], depts: list[dict]) -> list[dict]:
                 "dept_id": did if dt != UNASSIGNED_DEPT_LABEL else 0,
                 "dept_tag": dt,
                 "dept_name": dt,
+                "sort_no": 999999 if dt == UNASSIGNED_DEPT_LABEL else 50000,
                 "resp_total": 0,
                 "resp_done": 0,
                 "resp_overdue": 0,
@@ -119,8 +122,8 @@ def _aggregate_by_dept(tasks: list[dict], depts: list[dict]) -> list[dict]:
         by_tag.values(),
         key=lambda x: (
             1 if x["dept_tag"] == UNASSIGNED_DEPT_LABEL else 0,
-            -(x["resp_total"] + x["coop_total"]),
-            -x["resp_overdue"],
+            int(x.get("sort_no") if x.get("sort_no") is not None else 50000),
+            int(x.get("dept_id") or 0),
             x["dept_tag"],
         ),
     )
@@ -483,8 +486,12 @@ def build_weekly_tasks(
                     )
 
             acted_this_week = bool(rep_id and rep_id in acted_this_week_rep_ids)
+            open_disp_pe = str((open_dispatched or {}).get("period_end") or "").strip()[:10]
+            open_disp_due_this_week = bool(
+                has_open_dispatched and (not open_disp_pe or open_disp_pe <= we_str)
+            )
             should_include = False
-            if is_all_scope or fq == "weekly" or is_bounced_open or has_open_dispatched:
+            if is_all_scope or fq == "weekly" or is_bounced_open or open_disp_due_this_week:
                 should_include = True
             elif is_flow or sub_this_week or acted_this_week:
                 should_include = True
@@ -1173,6 +1180,7 @@ def _collect_cockpit_slice(
     *,
     force_company_readonly: bool = False,
     force_dept_scope: bool = False,
+    force_leader_scope: bool = False,
 ) -> dict:
     """构建两级驾驶舱一屏六区完整切片：
     - 全盘任务严格以唯一固定 `code` 去重（1 单 = 1 项），included=false 自动排除；
@@ -1202,7 +1210,7 @@ def _collect_cockpit_slice(
     real_names = _real_names_map()
 
     inspectors = _inspectors()
-    has_crv = bool((members_map.get(username) or {}).get("company_readonly_view"))
+    has_crv = _has_company_readonly_view(username)
     is_comp = bool(username in inspectors)
     is_readonly_comp = bool(not is_comp and force_company_readonly and has_crv)
     is_leader_role = _has_leader_role(username)
@@ -1333,6 +1341,9 @@ def _collect_cockpit_slice(
         scope_type = "dept"
         default_leader_filter = "dept"
         lock_depts = my_mgmt_depts
+    elif force_leader_scope:
+        scope_type = "leader"
+        default_leader_filter = "mine"
     elif is_comp or is_readonly_comp:
         scope_type = "company"
         default_leader_filter = "all"
@@ -1394,11 +1405,20 @@ def _collect_cockpit_slice(
             or any(l.get("executor") == username for l in t_lines)
         )
 
-        if scope_type == "leader" and not (is_my_lead or is_my_mgmt_or_exec):
+        if force_leader_scope:
+            if not is_my_lead:
+                continue
+        elif scope_type == "leader" and not (is_my_lead or is_my_mgmt_or_exec):
             continue
 
-        # 跨中心会办场景下：非本单任务下达领导的牵头领导，仅查看本人担任牵头领导的主办支线（及本人直管/经办支线）
-        if scope_type == "leader" and not is_my_issue:
+        # 跨中心会办场景下：非本单任务下达领导的牵头领导，仅查看本人担任牵头领导的主办支线（领导驾驶舱严禁混入部门/执行人任务）
+        if force_leader_scope and not is_my_issue:
+            visible_lines = [
+                l
+                for l in t_lines
+                if str(l.get("kind") or "resp") == "resp" and username in line_leaders(l)
+            ]
+        elif scope_type == "leader" and not is_my_issue:
             visible_lines = [
                 l
                 for l in t_lines
@@ -1860,26 +1880,30 @@ def _collect_cockpit_slice(
         ],
         "can_edit_cat_chart": bool(username in inspectors),
         "can_direct": bool(is_leader_role or is_task_leader),
-        "leaders": [
-            {
-                "username": u,
-                "name": real_names.get(u, u),
-                "dept_ids": sorted(
-                    d["id"]
-                    for d in org["departments"]
-                    if d.get("enabled", True) and (d.get("roles") or {}).get("leader") == u
-                ),
-            }
-            for u in dict.fromkeys(
-                [
-                    u2
-                    for tk in tasks_out
-                    for u2 in (tk.get("effective_leaders") or []) + (tk.get("issue_leaders") or [])
-                    if u2
-                ]
-            )
-            if u
-        ],
+        "leaders": sorted(
+            [
+                {
+                    "username": u,
+                    "name": real_names.get(u, u),
+                    "sort_no": int((members_map.get(u) or {}).get("sort_no") if (members_map.get(u) or {}).get("sort_no") is not None else 1000),
+                    "dept_ids": sorted(
+                        d["id"]
+                        for d in org["departments"]
+                        if d.get("enabled", True) and (d.get("roles") or {}).get("leader") == u
+                    ),
+                }
+                for u in dict.fromkeys(
+                    [
+                        u2
+                        for tk in tasks_out
+                        for u2 in (tk.get("effective_leaders") or []) + (tk.get("issue_leaders") or [])
+                        if u2
+                    ]
+                )
+                if u
+            ],
+            key=lambda x: (int(x.get("sort_no") if x.get("sort_no") is not None else 1000), x["name"]),
+        ),
         "categories": categories,
         "departments": (
             [d for d in enabled_depts if d["id"] in lock_depts]
@@ -1940,14 +1964,16 @@ def sup_cockpit_dataset(request: Request):
         (view_mode == "company" or req_scope == "company")
         and _has_company_readonly_view(name)
     )
+    want_leader_mode = bool(view_mode == "leader" or req_scope == "leader")
     ds = _collect_cockpit_slice(
         name,
         force_company_readonly=want_company_ro,
         force_dept_scope=(req_scope == "dept"),
+        force_leader_scope=want_leader_mode,
     )
 
     tasks = ds["tasks"]
-    if view_mode == "mine" and ds["scope_type"] in ("leader", "company"):
+    if (view_mode in ("mine", "leader") or req_scope == "leader") and ds["scope_type"] in ("leader", "company"):
         tasks = [t for t in tasks if t["is_my_lead"]]
     if req_scope == "dept" and want_dept:
         if not str(want_dept).isdigit():
@@ -2047,7 +2073,7 @@ def sup_cockpit_dataset(request: Request):
         if r["task_id"] in scoped_ids
         and (not (req_scope == "dept" and want_dept) or r["dept_id"] == int(want_dept))
     ]
-    if view_mode == "mine" or (req_scope == "dept" and want_dept):
+    if view_mode in ("mine", "leader") or req_scope == "leader" or (req_scope == "dept" and want_dept):
         tot_r = len(scoped_ledger)
         ot_r = sum(1 for r in scoped_ledger if r["on_time"])
         lt_r = sum(1 for r in scoped_ledger if r["late"])
@@ -2063,7 +2089,7 @@ def sup_cockpit_dataset(request: Request):
     else:
         eff_health = ds["health"]
 
-    scoped_todos = [
+    scoped_all_todos = [
         td
         for td in ds["todos"]
         if (not td.get("task_id") or td.get("task_id") in scoped_ids)
@@ -2073,6 +2099,12 @@ def sup_cockpit_dataset(request: Request):
             or td.get("dept_id") == int(want_dept)
         )
     ]
+    scoped_week_todos = [
+        td
+        for td in scoped_all_todos
+        if td.get("kind") != "report_fill" or td.get("in_week_due", True)
+    ]
+    scoped_todos = scoped_all_todos if time_scope == "all" else scoped_week_todos
     scoped_steps = [td for td in scoped_todos if td.get("step_id")]
     if req_scope == "personal":
         eff_role_mode = "personal"
@@ -2096,7 +2128,7 @@ def sup_cockpit_dataset(request: Request):
         viewer_username=name,
         viewer_role_mode=eff_role_mode,
         time_scope="week",
-        viewer_todos=scoped_todos,
+        viewer_todos=scoped_week_todos,
         acked_tids_week=acked_wk,
     )
     all_due_tasks = build_weekly_tasks(
@@ -2112,13 +2144,17 @@ def sup_cockpit_dataset(request: Request):
         viewer_username=name,
         viewer_role_mode=eff_role_mode,
         time_scope="all",
-        viewer_todos=scoped_todos,
+        viewer_todos=scoped_all_todos,
         acked_tids_week=acked_wk,
     )
     scoped_weekly_tasks = all_due_tasks if time_scope == "all" else week_due_tasks
-    metrics = compute_cockpit_metrics(
-        tasks, scoped_weekly, scoped_todos, eff_health, ds["bounds"], weekly_tasks=scoped_weekly_tasks
+    week_metrics = compute_cockpit_metrics(
+        tasks, scoped_weekly, scoped_week_todos, eff_health, ds["bounds"], weekly_tasks=week_due_tasks
     )
+    all_metrics = compute_cockpit_metrics(
+        tasks, scoped_weekly, scoped_all_todos, eff_health, ds["bounds"], weekly_tasks=all_due_tasks
+    )
+    metrics = all_metrics if time_scope == "all" else week_metrics
     scoped_dept_summary = _aggregate_by_dept(tasks, ds.get("departments") or [])
 
     return {
@@ -2146,6 +2182,10 @@ def sup_cockpit_dataset(request: Request):
         "all_due_tasks": all_due_tasks,
         "report_ledger": scoped_ledger,
         "todos": scoped_todos,
+        "week_todos": scoped_week_todos,
+        "all_todos": scoped_all_todos,
+        "week_metrics": week_metrics,
+        "all_metrics": all_metrics,
         "pending_steps": scoped_steps,
         "health": eff_health,
         "metrics": metrics,
@@ -2175,7 +2215,10 @@ def sup_stats(request: Request):
     ]
     stats_task_ids = {t["id"] for t in tasks}
     stats_todos = [
-        td for td in ds["todos"] if not td.get("task_id") or td.get("task_id") in stats_task_ids
+        td
+        for td in ds["todos"]
+        if (not td.get("task_id") or td.get("task_id") in stats_task_ids)
+        and (td.get("kind") != "report_fill" or td.get("in_week_due", True))
     ]
     wt_list = build_weekly_tasks(
         tasks,
@@ -2257,14 +2300,24 @@ async def sup_cockpit_qa(request: Request):
     ).strip()
     top_role_mode = str((body or {}).get("role_mode") or "").strip()
 
-    ds = _collect_cockpit_slice(name)
+    want_qa_company_ro = bool(
+        (leader_mode == "company" or req_scope == "company")
+        and _has_company_readonly_view(name)
+    )
+    want_qa_leader = bool(leader_mode in ("leader", "mine") or req_scope == "leader")
+    ds = _collect_cockpit_slice(
+        name,
+        force_company_readonly=want_qa_company_ro,
+        force_dept_scope=(req_scope == "dept"),
+        force_leader_scope=want_qa_leader,
+    )
     all_ds_tasks = [
         {**t, "display_code": t.get("display_code") or format_display_code(t)}
         for t in (ds.get("tasks") or [])
     ]
     tasks = all_ds_tasks
     if (ds["scope_type"] == "leader" and leader_mode != "all") or (
-        leader_mode == "mine" and ds["scope_type"] in ("leader", "company")
+        leader_mode in ("mine", "leader") and ds["scope_type"] in ("leader", "company")
     ):
         tasks = [t for t in tasks if t["is_my_lead"]]
     if req_scope == "dept" and want_dept:
@@ -2495,7 +2548,7 @@ async def sup_cockpit_qa(request: Request):
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            f"你是{org_title}督办驾驶舱的「智能问数」决策参谋。请严格依据给定的实时督办台账 JSON（含易读展示编号 display_code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
+            f"你是{org_title}全景驾驶舱的「智能问数」决策参谋。请严格依据给定的实时督办台账 JSON（含易读展示编号 display_code、Ⅰ/Ⅱ/Ⅲ级分类、主办/配合部门及最新进展）与上下文对话历史回答问题：\n"
             "1. 严禁编造任何不在台账中的任务编号或虚假数字；\n"
             "2. 提及具体任务时，必须在正文中优先引用其易读展示编号与任务简称（例如 `[DB-2026-001]`），严禁在回答正文裸露 12 位内部随机串 code；\n"
             "3. 统计口径严守：全盘按唯一任务去重，部门主办与配合分账表述；\n"

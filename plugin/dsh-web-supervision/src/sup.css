@@ -515,6 +515,14 @@
   align-items: start;
 }
 
+.sup-kv-grid > * {
+  min-width: 0;
+}
+
+.sup-kv-grid--status-pct {
+  grid-template-columns: minmax(150px, 0.85fr) minmax(240px, 1.55fr);
+}
+
 .sup-kv__label {
   font-size: var(--q-fs-caption);
   color: var(--q-text-3);
@@ -1527,33 +1535,35 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 10px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: var(--q-r-md);
-  background: var(--q-surface-2);
-  border: 1px solid var(--q-line);
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-line-strong);
 }
 
 .sup-std-vs-prog--compact {
-  padding: 8px 10px;
+  padding: 9px 12px;
   font-size: var(--q-fs-body-sm);
 }
 
 .sup-std-vs-prog__col {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
 .sup-std-vs-prog__col--prog {
-  padding-left: 10px;
-  border-left: 2px solid var(--q-brand);
+  padding: 8px 12px;
+  border-radius: var(--q-r-sm);
+  background: var(--q-brand-subtle);
+  border-left: 3px solid var(--q-brand);
 }
 
 .sup-std-vs-prog__label {
   font-size: var(--q-fs-caption);
   font-weight: 600;
-  color: var(--q-text-3);
+  color: var(--q-text-2);
 }
 
 .sup-std-vs-prog__col--prog .sup-std-vs-prog__label {
@@ -3515,12 +3525,239 @@ body:has([data-testid="sup-panel"] .q-drawer, .q-drawer[data-testid^="sup-"]) .q
   }
 }
 
+/* 15. 醒目任务进展百分比徽章、首次填报标识、高亮填报块与批量撤回列表（纯青衡令牌） */
+.sup-prog-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.sup-prog-badge__lbl {
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-2);
+  font-weight: 500;
+}
+
+.sup-prog-badge__track {
+  display: inline-block;
+  width: 64px;
+  height: 7px;
+  border-radius: var(--q-r-pill);
+  background: var(--q-line-strong);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sup-prog-badge__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--q-r-pill);
+  background: var(--q-brand);
+  transition: width var(--q-dur-2) var(--q-ease);
+}
+
+.sup-prog-badge__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 1px 8px;
+  border-radius: var(--q-r-pill);
+  border: 1px solid var(--q-border-luminous);
+  background: var(--q-brand-subtle);
+  color: var(--q-brand-text);
+  font-size: var(--q-fs-body-sm);
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.sup-prog-badge[data-tone="done"] .sup-prog-badge__pill {
+  background: var(--q-brand);
+  border-color: var(--q-brand);
+  color: var(--q-text-on-brand);
+}
+
+.sup-prog-badge[data-tone="warn"] .sup-prog-badge__pill {
+  background: var(--q-warning-subtle);
+  border-color: var(--q-warning);
+  color: var(--q-warning);
+}
+
+.sup-prog-badge[data-tone="warn"] .sup-prog-badge__fill {
+  background: var(--q-warning);
+}
+
+.sup-prog-badge[data-tone="idle"] .sup-prog-badge__pill {
+  background: var(--q-surface-2);
+  border-color: var(--q-line-strong);
+  color: var(--q-text-2);
+}
+
+.sup-prog-badge--md .sup-prog-badge__track {
+  width: 84px;
+  height: 8px;
+}
+
+.sup-prog-badge--md .sup-prog-badge__pill {
+  min-width: 52px;
+  padding: 2px 10px;
+  font-size: var(--q-fs-body);
+}
+
+.sup-prog-badge--lg {
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sup-prog-badge--lg .sup-prog-badge__track {
+  flex: 1;
+  min-width: 48px;
+  height: 10px;
+}
+
+.sup-prog-badge--lg .sup-prog-badge__pill {
+  min-width: 52px;
+  padding: 3px 10px;
+  font-size: var(--q-fs-body);
+}
+
+.sup-pct-hero {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: var(--q-r-md);
+  background: var(--q-brand-subtle);
+  border: 1px solid var(--q-border-luminous);
+}
+
+.sup-pct-hero__picker {
+  width: 118px;
+  flex-shrink: 0;
+}
+
+.sup-pct-hero__bar {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sup-first-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: var(--q-r-pill);
+  border: 1px solid var(--q-warning);
+  background: var(--q-warning-subtle);
+  color: var(--q-warning);
+  font-size: var(--q-fs-caption);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.sup-first-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--q-r-md);
+  background: var(--q-warning-subtle);
+  border: 1px solid var(--q-warning);
+  border-left: 4px solid var(--q-warning);
+}
+
+.sup-first-banner__title {
+  font-size: var(--q-fs-body-sm);
+  font-weight: 700;
+  color: var(--q-warning);
+}
+
+.sup-first-banner__desc {
+  font-size: var(--q-fs-caption);
+  color: var(--q-text-2);
+  margin-top: 2px;
+  line-height: 1.5;
+}
+
+.sup-filled-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--q-r-md);
+  background: var(--q-bg);
+  border: 1px solid var(--q-border-luminous);
+  border-left: 3px solid var(--q-brand);
+}
+
+.sup-filled-box--standard {
+  border-left-color: var(--q-warning);
+  background: var(--q-surface-1);
+}
+
+.sup-filled-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sup-filled-box__label {
+  font-size: var(--q-fs-caption);
+  font-weight: 700;
+  color: var(--q-brand-text);
+}
+
+.sup-filled-box--standard .sup-filled-box__label {
+  color: var(--q-warning);
+}
+
+.sup-filled-box__body {
+  font-size: var(--q-fs-body);
+  line-height: 1.65;
+  color: var(--q-text-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sup-form-highlight {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--q-r-md);
+  background: var(--q-surface-1);
+  border: 1px solid var(--q-border-luminous);
+}
+
+.sup-dispatch-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sup-view-stage,
   .sup-stagger-item,
   .q-portal-root .q-toast,
   .sup-rank-track > div,
   .sup-mr-mini-fill,
+  .sup-prog-badge__fill,
   .sup-reval-bar,
   .sup-autosave-pill__dot,
   .sup-stage-step[data-state="current"] .sup-stage-step__head svg {

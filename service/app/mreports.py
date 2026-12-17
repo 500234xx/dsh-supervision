@@ -1367,25 +1367,10 @@ def _mr_visible_scope(name: str) -> tuple[bool, set[int]]:
 
 
 def _check_company_readonly_view(conn, username: str) -> bool:
-    """仅从 sup_members.company_readonly_view 读取全公司只读监督视野开关（严禁读取 platform_roles.principal）。"""
-    un = str(username or "").strip()
-    if not un:
-        return False
-    insp = sa.inspect(conn)
-    if not insp.has_table("sup_members"):
-        return False
-    cols = {c["name"] for c in insp.get_columns("sup_members")}
-    if "company_readonly_view" not in cols:
-        return False
-    val = conn.execute(
-        text("SELECT company_readonly_view FROM sup_members WHERE username = :u LIMIT 1"),
-        {"u": un},
-    ).scalar()
-    if val is None or val is False:
-        return False
-    if isinstance(val, (int, float)):
-        return bool(val)
-    return str(val).strip().lower() in ("1", "true", "yes", "t", "on")
+    """统一复用 auth_org._has_company_readonly_view（同源判定 sup_members.dashboard_views / company_readonly_view）。"""
+    from app.auth_org import _has_company_readonly_view
+
+    return _has_company_readonly_view(username, conn=conn)
 
 
 def _get_require_head_signoff(conn) -> bool:

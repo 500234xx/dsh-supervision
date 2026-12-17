@@ -15,6 +15,7 @@ import {
 import { supApi } from '../../../app/api.js';
 import { FREQ_LABELS, resolveBranchStatusMeta, todayIsoCn } from '../../../lib/status.js';
 import { stripStandardPrefix, uName, uSerialNames } from '../../../lib/helpers.js';
+import { ProgressBadge } from '../../../shared/ProgressBadge.jsx';
 
 function BranchCard({
     branch,
@@ -72,21 +73,7 @@ function BranchCard({
                     {branch.flow_report ? <Tag>在途签批中</Tag> : null}
                     <StatusDot tone={stMeta.tone} label={stMeta.label} />
                     {branchPct != null ? (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <span
-                                className="sup-mr-mini-track"
-                                style={{ display: 'block', width: 56 }}
-                                aria-hidden="true"
-                            >
-                                <span
-                                    className="sup-mr-mini-fill"
-                                    style={{ display: 'block', width: `${branchPct}%` }}
-                                />
-                            </span>
-                            <span className="q-mono" style={{ fontWeight: 600, color: 'var(--q-brand-text)' }}>
-                                {branchPct}%
-                            </span>
-                        </span>
+                        <ProgressBadge pct={branchPct} size="md" testId={`sup-branch-pct-${branch.dept_id}`} />
                     ) : null}
                 </div>
             </div>
@@ -126,8 +113,10 @@ function BranchCard({
                     <span className="sup-meta-seg q-mono">时限 {branch.deadline}</span>
                 ) : null}
                 <span className="sup-meta-seg">{FREQ_LABELS[branch.freq] || '按周'}反馈</span>
-                {showHistory && catFields?.dept_head !== false && branch.dept_head ? (
-                    <span className="sup-meta-seg">部门负责人：{uName(branch.dept_head)}</span>
+                {showHistory && catFields?.dept_head !== false && ((branch.dept_heads || []).length > 0 || branch.dept_head) ? (
+                    <span className="sup-meta-seg">
+                        部门负责人：{(branch.dept_heads || []).length > 0 ? uSerialNames(branch.dept_heads) : uName(branch.dept_head)}
+                    </span>
                 ) : null}
             </div>
 
@@ -190,9 +179,10 @@ function BranchCard({
                                 <div key={rp.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--q-line)' }}>
                                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                                         <span className="sup-meta-seg q-mono">{rp.period_start} ~ {rp.period_end}</span>
-                                        <span className="sup-meta-seg">
+                                        <span className="sup-meta-seg" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                             <span>{rp.report_status || '推进中'}</span>
-                                            {rp.progress_pct != null ? <span>· {Math.round(rp.progress_pct)}%</span> : null}
+                                            {rp.progress_pct != null ? <ProgressBadge pct={rp.progress_pct} size="sm" showTrack={false} /> : null}
+                                            {rp.is_first_report ? <span className="sup-first-badge">首次</span> : null}
                                             {rp.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
                                             {rp.no_progress ? <Tag>免推免审</Tag> : null}
                                         </span>
@@ -306,7 +296,7 @@ export function BranchesSection({
                     return (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <StatusDot tone={stMeta.tone} label={stMeta.label} />
-                            {pct != null ? <span className="q-subtle q-mono">{`${pct}%`}</span> : null}
+                            {pct != null ? <ProgressBadge pct={pct} size="sm" showTrack={false} /> : null}
                         </div>
                     );
                 },

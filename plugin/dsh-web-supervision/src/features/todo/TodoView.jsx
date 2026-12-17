@@ -27,6 +27,7 @@ import {
 } from '../../lib/status.js';
 import { FinishDateRangeFilter, matchesArchiveWindow } from '../../shared/FinishDateRangeFilter.jsx';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
+import { ProgressBadge } from '../../shared/ProgressBadge.jsx';
 import { TodoGroup } from './TodoGroup.jsx';
 
 export function TodoView() {
@@ -36,6 +37,8 @@ export function TodoView() {
         cats,
         tasks,
         todos,
+        weekTodos,
+        allTodos,
         deptNames,
         loading,
         refreshTick,
@@ -59,6 +62,8 @@ export function TodoView() {
     const [finishTo, setFinishTo] = useState('');
     const [weekDueTasks, setWeekDueTasks] = useState([]);
     const [allDueTasks, setAllDueTasks] = useState([]);
+    const [personalWeekTodos, setPersonalWeekTodos] = useState(null);
+    const [personalAllTodos, setPersonalAllTodos] = useState(null);
     const [weekBounds, setWeekBounds] = useState(null);
     const [personalTaskIds, setPersonalTaskIds] = useState(() => new Set());
     const [auxLoaded, setAuxLoaded] = useState(false);
@@ -69,11 +74,16 @@ export function TodoView() {
             const res = await supApi('/cockpit/dataset?scope=personal');
             setWeekDueTasks(res?.week_due_tasks || res?.weekly_tasks || []);
             setAllDueTasks(res?.all_due_tasks || res?.weekly_tasks || []);
+            const fbTodos = Array.isArray(res?.todos) ? res.todos : null;
+            setPersonalWeekTodos(Array.isArray(res?.week_todos) ? res.week_todos : fbTodos);
+            setPersonalAllTodos(Array.isArray(res?.all_todos) ? res.all_todos : fbTodos);
             setWeekBounds(res?.bounds || null);
             setPersonalTaskIds(new Set((res?.tasks || []).map((t) => Number(t.id))));
         } catch (err) {
             setWeekDueTasks([]);
             setAllDueTasks([]);
+            setPersonalWeekTodos(null);
+            setPersonalAllTodos(null);
             setPersonalTaskIds(new Set());
             toast?.(err?.message || '加载个人应办数据失败', 'danger');
         } finally {
@@ -99,13 +109,22 @@ export function TodoView() {
         }
     };
 
+    const scopedTodos = useMemo(() => {
+        if (timeScope === 'all') {
+            if (Array.isArray(personalAllTodos)) return personalAllTodos;
+            return allTodos || todos || [];
+        }
+        if (Array.isArray(personalWeekTodos)) return personalWeekTodos;
+        return weekTodos || todos || [];
+    }, [timeScope, personalAllTodos, personalWeekTodos, allTodos, weekTodos, todos]);
+
     const groups = useMemo(() => {
         const decide = [];
         const periodFill = [];
         const planOrOther = [];
         const ack = [];
         const q = kw.trim().toLowerCase();
-        for (const td of todos || []) {
+        for (const td of scopedTodos || []) {
             if (q) {
                 const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) continue;
@@ -121,12 +140,12 @@ export function TodoView() {
             }
         }
         return { decide, periodFill, planOrOther, ack };
-    }, [todos, kw]);
+    }, [scopedTodos, kw]);
 
     // 个人承办与本人待审/参与事项全量台账（与 /cockpit/dataset?scope=personal 及 todos 严格对齐，避免 dept_head 出现应办 > 全部任务）
     const todoTaskIds = useMemo(
-        () => new Set((todos || []).map((td) => Number(td.task_id)).filter(Boolean)),
-        [todos],
+        () => new Set((allTodos || todos || []).map((td) => Number(td.task_id)).filter(Boolean)),
+        [allTodos, todos],
     );
 
     const myLedgerList = useMemo(() => {
@@ -192,8 +211,8 @@ export function TodoView() {
         };
     }, [myLedgerList]);
 
-    const totalTodoTasks = useMemo(() => countUniqueTodoTasks(todos), [todos]);
-    const totalTodos = (todos || []).length;
+    const totalTodoTasks = useMemo(() => countUniqueTodoTasks(scopedTodos), [scopedTodos]);
+    const totalTodos = (scopedTodos || []).length;
 
     useEffect(() => {
         if (loading || tab !== null) return;
@@ -277,13 +296,13 @@ export function TodoView() {
     const execPendingInDue = useMemo(() => {
         const undueIds = new Set(activeDueTasks.filter((wt) => !wt.done).map((wt) => Number(wt.task_id)));
         const hit = new Set();
-        for (const td of todos || []) {
+        for (const td of scopedTodos || []) {
             if (td.task_id != null && undueIds.has(Number(td.task_id))) {
                 hit.add(Number(td.task_id));
             }
         }
         return hit.size;
-    }, [activeDueTasks, todos]);
+    }, [activeDueTasks, scopedTodos]);
 
     const execLedgerPag = usePagination(filteredLedger, {
         defaultPageSize: 15,
@@ -336,12 +355,10 @@ export function TodoView() {
                         ) : null}
                         {!isCoopBranch && b?.freq ? <span className="sup-meta-seg">{FREQ_LABELS[b.freq] || '按周'}反馈</span> : null}
                         {!isCoopBranch && dl ? <span className="sup-meta-seg q-mono">时限 {dl}</span> : null}
-                        <span className="sup-meta-seg">
+                        <span className="sup-meta-seg" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                             <StatusDot tone={stMeta.tone} label={stMeta.label} />
                             {!isCoopBranch && b?.progress_pct != null ? (
-                                <span className="q-mono" style={{ color: 'var(--q-brand-text)', fontWeight: 600 }}>
-                                    {Math.round(b.progress_pct)}%
-                                </span>
+                                <ProgressBadge pct={b.progress_pct} size="sm" />
                             ) : null}
                         </span>
                         {hold && !isArch && !isCoopBranch ? <span className="sup-meta-seg">{hold}</span> : null}
