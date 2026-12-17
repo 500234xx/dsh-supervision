@@ -75,6 +75,9 @@ export function ScoreForm({ action, lines = [], onDone }) {
                     comment: comment.trim(),
                 };
             }
+            if (action.proxy_as_leader) {
+                payload.proxy_as_leader = true;
+            }
             const res = await supApi(`/steps/${action.step_id}`, {
                 method: 'POST',
                 body: payload,

@@ -4,17 +4,11 @@ import { LINE_STATUS_LABELS, ROLE_LABELS } from './status.js';
 
 let _userMap = {};
 
-export const LINK_RELATION_LABELS = {
-    equal: '等于',
-    contains: '包含',
-    contained_by: '被包含',
-};
-
-export const LINK_RELATION_OPTIONS = [
-    { value: 'equal', label: '等于（同项同步）' },
-    { value: 'contains', label: '包含（对方为子任务）' },
-    { value: 'contained_by', label: '被包含（对方为上位任务）' },
-];
+// 统计已过期唯一待办任务数（与 countUniqueTodoTasks 严格同口径）
+export function countUniqueExpiredTodoTasks(todos = []) {
+    const expired = (todos || []).filter((td) => Boolean(td?.is_expired));
+    return countUniqueTodoTasks(expired);
+}
 
 // 统一优先展示人类易读编号 DB-YYYY-NNN，兜底底层不可变 code
 export function displayCode(taskOrItem) {

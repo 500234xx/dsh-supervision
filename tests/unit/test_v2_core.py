@@ -167,9 +167,9 @@ def test_item1_report_ai_draft_rough_note_and_flat_plus_nested_response():
     assert "测了14套ATS开关，核容85%" in captured_prompts[0]
     assert res["ok"] is True
     assert res["progress_note"].startswith("本周已完成14套机房")
-    assert res["progress_pct"] == 85
-    assert res["report_status"] == "推进中"
     assert res["draft"]["progress_note"] == res["progress_note"]
+    assert "progress_pct" not in res["draft"]
+    assert "report_status" not in res["draft"]
 
     # 前端解包契约检查
     parts_jsx = (REPO_ROOT / "plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx").read_text(encoding="utf-8")

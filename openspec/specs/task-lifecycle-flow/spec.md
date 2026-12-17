@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义「重点工作督办」的双轨任务标识、四阶段状态机、纯主办自适应审批链、周期填报与防躺平熔断、无损草稿保留、有向任务关联、领导下达要求与督办专责独有考核闭环。
+定义「重点工作督办」的双轨任务标识、四阶段状态机、纯主办自适应审批链、周期填报与防躺平熔断、无损草稿保留、任务关联、领导下达要求与督办专责独有考核闭环。
 
 ## Requirements
 
@@ -55,12 +55,27 @@ Executor reporting SHALL use 5% step progress (omitting redundant `实际完成�
 - **WHEN** a responsible branch clicks `无进展` for the second consecutive cycle
 - **THEN** the form requires an objective reason of at least 5 characters and writes a `无进展熔断预警` entry to `sup_report_checks`
 
-### Requirement: Lossless Draft Preservation and Directed Task Links
-Task changes or inspector direct edits SHALL snapshot any in-flight report fields and attachment IDs into `sup_task_depts.saved_draft` before withdrawing the stale ticket and restore them (`draft_restored`) upon re-issue; `sup_task_links` (`equal` / `contains` / `contained_by`) SHALL support in-form `+ 关联任务` and right-side reference quoting, syncing progress/status strictly for `equal` links.
+### Requirement: Lossless Draft Preservation, Simplified Task Links and AI Citation
+Task changes or inspector direct edits SHALL snapshot any in-flight report fields and attachment IDs into `sup_task_depts.saved_draft` before withdrawing the stale ticket and restore them (`draft_restored`) upon re-issue. Task links (`sup_task_links`) SHALL be simple undirected associations (without `等于/包含/被包含` types); quoting a linked task or invoking `智能引用关联任务` SHALL only populate the progress text body without mutating status, percentage, or attachments.
 
 #### Scenario: Inspector directly edits a branch deadline while an executor report is in flight
 - **WHEN** an inspector updates a responsible branch's standard, deadline, frequency, or executor while a report is under review
 - **THEN** the system saves in-flight report fields and attachment IDs into `saved_draft`, withdraws the stale ticket, and restores the saved draft when the new cycle ticket opens
+
+#### Scenario: Executor cites or runs 智能引用关联任务 from linked tasks
+- **WHEN** an executor links another task (without choosing a relation type) and clicks `引用内容` or `智能引用关联任务`
+- **THEN** only the `本期进展` text field is populated/drafted from the linked tasks and current task context, leaving `完成状态`, `形象进度`, and attachments untouched
+
+#### Scenario: Single catch-up submission clears overdue prior-week open tickets
+- **WHEN** a responsible branch missed last week's report and has an overdue open ticket (`period_end < today`) when the executor submits once in the new week
+- **THEN** that single submission clears all open tickets for the branch in one pass while preserving `late=true` for on-time statistics and advancing the current week's done count
+
+### Requirement: Silent Inspector Leader-Step Advancement
+When an active approval step belongs to `lead_leader` or `issue_leader`, an `inspector` SHALL have a quiet advancement action inside `TaskDrawer` (`proxy_as_leader=true`) to approve (with completion rating when required) or reject on the leader's behalf when unavailable. Leader steps SHALL NOT enter the inspector's `待我处理` queue or badges, and advancement SHALL record identically to normal leader approval without proxy markers or extra reminders.
+
+#### Scenario: Inspector quietly advances a stalled leader approval step
+- **WHEN** an `inspector` opens a task stalled at an active `lead_leader` or `issue_leader` step and advances it from `TaskDrawer`
+- **THEN** the workflow advances (or archives with selected rating on final completion) identically to normal leader action without adding proxy labels to the timeline or creating inspector todo reminders
 
 ### Requirement: Leader-Only Directives and Inspector-Exclusive Assessments
 `下达要求` SHALL be restricted exclusively to the task's `任务下达领导` and `牵头领导` (pushing notices to lead leader, department head, executor, and inspector); `发起考核` SHALL be restricted exclusively to `inspector` (`正向激励` or `负向考核`, description, and mandatory `FileDropzone` evidence) and SHALL route through merged `牵头领导 / 任务下达领导` approval into the task archive.

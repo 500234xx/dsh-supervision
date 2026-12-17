@@ -124,7 +124,7 @@ export function TodoGroup({
                     return (
                         <div
                             key={key}
-                            className="sup-todo-row sup-stagger-item"
+                            className={`sup-todo-row sup-stagger-item${item.is_expired ? ' sup-todo-row--expired' : ''}`}
                             style={{ '--sup-i': idx }}
                             role="button"
                             tabIndex={0}
@@ -137,6 +137,13 @@ export function TodoGroup({
                             <div style={{ minWidth: 0, flex: 1 }}>
                                 <div className="q-cell-title">{mainTitle}</div>
                                 <div className="q-cell-meta" style={{ marginTop: 4, flexWrap: 'wrap' }}>
+                                    {item.is_expired ? (
+                                        <span className="sup-meta-seg">
+                                            <span className="sup-expired-badge" data-testid={`sup-todo-expired-${item.task_id || idx}`}>
+                                                {item.expired_label || '上周未办 · 已过期'}
+                                            </span>
+                                        </span>
+                                    ) : null}
                                     {item.is_first_report ? (
                                         <span className="sup-meta-seg">
                                             <span className="sup-first-badge" data-testid={`sup-todo-first-${item.task_id || idx}`}>

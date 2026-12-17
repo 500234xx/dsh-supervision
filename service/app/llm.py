@@ -472,15 +472,8 @@ def llm_check_report(payload_text: str) -> dict:
     }
 
 
-LINK_RELATION_LABELS: dict[str, str] = {
-    "equal": "等于",
-    "contains": "包含",
-    "contained_by": "被包含",
-}
-
-
 def llm_similar_tasks(new_text: str, candidates: list[dict]) -> list[dict]:
-    """相似任务智能比对推荐（Fail-Loud）：返回 [{id, code, title, relation, relation_label, reason}]。"""
+    """关联任务智能比对推荐（Fail-Loud）：纯无向关联，返回 [{id, code, title, category_name, reason}]。"""
     if not candidates:
         return []
     cand_lines = "\n".join(
@@ -488,11 +481,8 @@ def llm_similar_tasks(new_text: str, candidates: list[dict]) -> list[dict]:
         for c in candidates
     )
     out = call_gateway_json(
-        "你是任务关联关系比对员。请从候选清单中找出与当前任务实质相同、包含或被包含的关联任务，并明确两者关系：\n"
-        "- equal：实质为同一项任务（等价/同源）；\n"
-        "- contains：当前任务范围更大，包含该候选任务（当前任务是上位总任务，候选是子任务）；\n"
-        "- contained_by：当前任务是该候选任务的细化子任务（当前任务被候选任务包含）。\n"
-        '严格只返回合法 JSON 数组：[{"id":候选id,"relation":"equal|contains|contained_by","reason":"关联理由"}]，无关联项返回 []。',
+        "你是重点工作督办关联任务识别助手。请从候选清单中找出与当前任务存在业务关联、进展可互为参考的相关任务（不区分包含/等于等复杂关系）。\n"
+        '严格只返回合法 JSON 数组：[{"id":候选id,"reason":"简短关联理由"}]，无关联项返回 []。',
         f"当前任务：{new_text}\n候选（id|任务编号|标题|时限）：\n{cand_lines}",
         expect_type=list,
         temperature=0.0,
@@ -508,16 +498,12 @@ def llm_similar_tasks(new_text: str, candidates: list[dict]) -> list[dict]:
             continue
         if cid in by_id:
             c = by_id[cid]
-            raw_rel = str(item.get("relation") or "equal").strip().lower()
-            rel = raw_rel if raw_rel in LINK_RELATION_LABELS else "equal"
             results.append(
                 {
                     "id": cid,
                     "code": c.get("code") or "",
                     "title": c.get("title") or "",
                     "category_name": c.get("category_name") or "",
-                    "relation": rel,
-                    "relation_label": LINK_RELATION_LABELS[rel],
                     "reason": str(item.get("reason") or "内容高度相关").strip(),
                 }
             )

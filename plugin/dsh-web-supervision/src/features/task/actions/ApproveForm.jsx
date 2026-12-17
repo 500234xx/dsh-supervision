@@ -62,6 +62,7 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
                 body: {
                     action: decision,
                     comment: comment.trim(),
+                    ...(action.proxy_as_leader ? { proxy_as_leader: true } : {}),
                 },
             });
             toast?.(decision === 'approve' ? '签批已通过' : '已退回修改');

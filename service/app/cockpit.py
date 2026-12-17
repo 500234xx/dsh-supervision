@@ -171,6 +171,15 @@ def compute_cockpit_metrics(
     non_task_todos = sum(1 for td in (todos or []) if td.get("task_id") is None)
     todo_task_count = len(uniq_todo_tids) + non_task_todos
     todo_item_count = len(todos or [])
+    expired_todo_tids = {
+        int(td["task_id"])
+        for td in (todos or [])
+        if td.get("is_expired") and td.get("task_id") is not None
+    }
+    expired_non_task = sum(
+        1 for td in (todos or []) if td.get("is_expired") and td.get("task_id") is None
+    )
+    expired_todo_tasks = len(expired_todo_tids) + expired_non_task
     return {
         "total": len(tasks),
         "active": len(active_tasks),
@@ -186,6 +195,7 @@ def compute_cockpit_metrics(
         "todo": todo_task_count,
         "todo_task_count": todo_task_count,
         "todo_item_count": todo_item_count,
+        "expired_todo_tasks": expired_todo_tasks,
         "on_time_rate": on_time_nullable,
         "on_time_rate_nullable": on_time_nullable,
     }

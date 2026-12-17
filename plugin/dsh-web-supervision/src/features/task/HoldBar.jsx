@@ -1,8 +1,8 @@
 import React from 'react';
-import { StatusDot, Tag } from '@dsh-web/ui';
+import { Button, StatusDot, Tag } from '@dsh-web/ui';
 import { resolveTaskStatusMeta, todayIsoCn } from '../../lib/status.js';
 
-export function HoldBar({ detail }) {
+export function HoldBar({ detail, proxyActions = [], onOpenProxy = null }) {
     if (!detail) return null;
     const today = todayIsoCn();
     const stMeta = resolveTaskStatusMeta(detail, today);
@@ -26,6 +26,16 @@ export function HoldBar({ detail }) {
                     <span className="q-sep">·</span>
                     <span className="q-muted">{detail.held_label}</span>
                 </>
+            ) : null}
+            {proxyActions.length > 0 && onOpenProxy ? (
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={onOpenProxy}
+                    data-testid="sup-leader-proxy-btn"
+                >
+                    推进
+                </Button>
             ) : null}
             {coopLag.length > 0 && detail.stage !== 'archived' ? (
                 <>

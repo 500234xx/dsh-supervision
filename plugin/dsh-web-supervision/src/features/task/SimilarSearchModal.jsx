@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Combobox, EmptyState, InlineNotice, Modal, SearchInput, TableSkeleton, Tag, useToast } from '@dsh-web/ui';
+import { Button, EmptyState, InlineNotice, Modal, SearchInput, TableSkeleton, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
-import { displayCode, LINK_RELATION_LABELS, LINK_RELATION_OPTIONS } from '../../lib/helpers.js';
+import { displayCode } from '../../lib/helpers.js';
 
 export function SimilarSearchModal({
     open,
@@ -13,7 +13,6 @@ export function SimilarSearchModal({
 }) {
     const toast = useToast();
     const [kw, setKw] = useState('');
-    const [relation, setRelation] = useState('equal');
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
@@ -36,7 +35,6 @@ export function SimilarSearchModal({
 
     useEffect(() => {
         if (open) {
-            setRelation('equal');
             fetchCandidates('');
         }
     }, [open, taskId, deptId]);
@@ -48,7 +46,7 @@ export function SimilarSearchModal({
             const res = await supApi(`/tasks/${taskId}/similar-recommend${qs}`, { method: 'POST', body: {} });
             setAiHits(res.items || []);
         } catch (err) {
-            toast?.(err.message || '智能相似推荐调用失败', 'danger');
+            toast?.(err.message || '智能关联推荐调用失败', 'danger');
         } finally {
             setAiBusy(false);
         }
@@ -67,13 +65,6 @@ export function SimilarSearchModal({
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <Combobox
-                        inline
-                        value={relation}
-                        onChange={(v) => setRelation(v || 'equal')}
-                        options={LINK_RELATION_OPTIONS}
-                        testId="sup-similar-relation"
-                    />
                     <div style={{ flex: 1, minWidth: 200 }}>
                         <SearchInput
                             value={kw}
@@ -98,28 +89,23 @@ export function SimilarSearchModal({
                     ) : (
                         <div className="sup-branch-card">
                             <div className="q-section-title">智能推荐</div>
-                            {aiHits.map((h) => {
-                                const recRel = h.relation && LINK_RELATION_LABELS[h.relation] ? h.relation : relation;
-                                const recLbl = h.relation_label || LINK_RELATION_LABELS[recRel] || '等于';
-                                return (
-                                    <div key={h.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                        <div style={{ minWidth: 0 }}>
-                                            <Tag tone={recRel === 'equal' ? 'brand' : undefined}>{recLbl}</Tag>{' '}
-                                            <span className="q-mono" style={{ marginRight: 8 }}>{displayCode(h)}</span>
-                                            <span>{h.title}</span>
-                                            {h.reason ? <div className="q-subtle">{h.reason}</div> : null}
-                                        </div>
-                                        <Button
-                                            size="sm"
-                                            variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
-                                            disabled={selectedSet.has(h.code)}
-                                            onClick={() => onSelectCode(h.code, h, recRel)}
-                                        >
-                                            {selectedSet.has(h.code) ? '已关联' : `按「${recLbl}」关联`}
-                                        </Button>
+                            {aiHits.map((h) => (
+                                <div key={h.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                    <div style={{ minWidth: 0 }}>
+                                        <span className="q-mono" style={{ marginRight: 8 }}>{displayCode(h)}</span>
+                                        <span>{h.title}</span>
+                                        {h.reason ? <div className="q-subtle">{h.reason}</div> : null}
                                     </div>
-                                );
-                            })}
+                                    <Button
+                                        size="sm"
+                                        variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
+                                        disabled={selectedSet.has(h.code)}
+                                        onClick={() => onSelectCode(h.code, h)}
+                                    >
+                                        {selectedSet.has(h.code) ? '已关联' : '关联'}
+                                    </Button>
+                                </div>
+                            ))}
                         </div>
                     )
                 ) : null}
@@ -150,9 +136,9 @@ export function SimilarSearchModal({
                                         size="sm"
                                         variant={picked ? 'ghost' : 'secondary'}
                                         disabled={picked}
-                                        onClick={() => onSelectCode(it.code, it, relation)}
+                                        onClick={() => onSelectCode(it.code, it)}
                                     >
-                                        {picked ? '已关联' : `设为「${LINK_RELATION_LABELS[relation] || '等于'}」`}
+                                        {picked ? '已关联' : '关联'}
                                     </Button>
                                 </div>
                             );

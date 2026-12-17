@@ -1,4 +1,4 @@
-# dsh-supervision 场景规格总览（2.5.15 现行基线）
+# dsh-supervision 场景规格总览（2.5.17 现行基线）
 
 > **权威活规格已迁入 OpenSpec 标准目录 [`openspec/specs/`](../../openspec/specs/)**（由 `@fission-ai/openspec` 与 `tools/repo-check.py` `R8` 在 GitHub CI 中自动强校验）。本文件作为「重点工作督办」能力域总览索引、总准则摘要与历史修订台账，不再与子域规格重复抄写正文。
 >
@@ -6,7 +6,7 @@
 
 ## 核心定位与三条总准则
 
-1. **纯业务应用双模解耦与底座只读对接**：通过全栈一体包（`tools/toolbox/dsh-web-supervision-2.5.15.tgz`）或 `compose.yml` 叠加挂载至平台底座，仅经 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `${DSH_OPEN_API_URL}` + `Bearer ${DSH_SERVICE_TOKEN}`（单一配置模型档位）消费底座能力，零跨仓侵入、零直连底座 SQL、写操作强制浏览器通道与同源校验且禁止跨网关误重放。
+1. **纯业务应用双模解耦与底座只读对接**：通过全栈一体包（`tools/toolbox/dsh-web-supervision-2.5.17.tgz`）或 `compose.yml` 叠加挂载至平台底座，仅经 `GET /api/idp/directory?app=dsh-web-supervision&authorized_only=1` 与 `${DSH_OPEN_API_URL}` + `Bearer ${DSH_SERVICE_TOKEN}`（单一配置模型档位）消费底座能力，零跨仓侵入、零直连底座 SQL、写操作强制浏览器通道与同源校验且禁止跨网关误重放。
 2. **4 大标准业务角色无冲突叠加、平台管理员边界与纯主办极简闭环**：督办管理员统一并入 `督办专责（inspector）`、部门管理员能力并入 `部门负责人（dept_head）`，收敛为 `督办专责 / 领导 / 部门负责人 / 执行人` 4 大可叠加角色；底座 `platform_admin` 仅保留 `系统管理` 兜底入口不附带全公司业务视野；普通领导默认严格 `本人下达 ∪ 本人牵头`（按人按需可授只读 `company_readonly_view`）；配合部门全量纯只读零流转零关联写权限；工作日历按 `view=cockpit|dept|todo|company` 严格隔离。
 3. **Fail-Loud 零兜底、青衡 2.0 统一质感与底座协同融合**：AI 识文、OCR 与智能问数去噪传全文、失败直报绝不假兜底；直接联编底座 `@dsh-web/ui` 与全仓共享 `Pagination.jsx`；纯月报对接底座 ADR 0010 Univer 多人实时协同（缺服务平滑降级）与自动无审批填写通知，并静默回写台账。
 
@@ -17,7 +17,7 @@
 | 能力域 | 权威规格文件 | 覆盖范围 |
 | --- | --- | --- |
 | 身份、角色与组织安全 | [openspec/specs/auth-roles-org/spec.md](../../openspec/specs/auth-roles-org/spec.md) | 单入口已授权名录与零组织树依赖、`sup_members` 与 4 列 Excel、严格管运分离、`本人下达 ∪ 本人牵头` 视野与 `company_readonly_view`、零硬编码简称派生、写通道与附件下载安全防线 |
-| 任务生命周期与纯主办流转 | [openspec/specs/task-lifecycle-flow/spec.md](../../openspec/specs/task-lifecycle-flow/spec.md) | `code` + `DB-YYYY-NNN` 双轨编号、四阶段状态机与专责独占三级词库、纯主办与只读配合（`_can_manage_links`）、自适应一/两级并行会签、常规完成直归档、无进展防躺平熔断、无损草稿、有向关联、仅领导下达要求与专责独有发起考核 |
+| 任务生命周期与纯主办流转 | [openspec/specs/task-lifecycle-flow/spec.md](../../openspec/specs/task-lifecycle-flow/spec.md) | `code` + `DB-YYYY-NNN` 双轨编号、四阶段状态机与专责独占三级词库、纯主办与只读配合（`_can_manage_links`）、自适应一/两级并行会签与多选负责人或签、首次下达合并填报、常规完成直归档、无进展防躺平熔断、无损草稿、简化无向关联与「智能引用关联任务」、专责无痕推进领导节点、仅领导下达要求与专责独有发起考核 |
 | 识文导入、台账修订与统一导出 | [openspec/specs/ledger-sync-import/spec.md](../../openspec/specs/ledger-sync-import/spec.md) | 默认仅启用周月会与年度目标两类；Fail-Loud AI/OCR 识文与个人资料库选件、弹性年月折算与多领导单部门并行绑定、可续编可作废草稿箱、年度目标直达常态推进、唯一 19 列最全字段导出（年度目标纵向合并单元格无损回导）与全景台账单一「批量处理」（修订/发起填报/软删全量快照一键撤回） |
 | 驾驶舱、日历、助手与分页 | [openspec/specs/cockpit-calendar-qa/spec.md](../../openspec/specs/cockpit-calendar-qa/spec.md) | 统一四角色导航与 4 格总览卡（顶部「本周（默认）\| 全量」切换 + 默认「未归档」筛选）、五面板驾驶舱、四大抽屉统一三层树形一键批处理、隐式子标准与 `view=` 隔离工作日历、自包含「督办助手」与全仓共享 `Pagination` |
 | 纯月报与 Univer 实时协同 | [openspec/specs/mreport-collab/spec.md](../../openspec/specs/mreport-collab/spec.md) | 纯月报范围与复合角色可见边界（发起绝不进入任何角色 `/todos` 待办，由顶栏「月报」直达）、底座 ADR 0010 Univer 协同与平滑降级、纯主办进度计数、静默台账回写、封期只读锁定与打包导出 |
@@ -72,3 +72,4 @@
 | 2026-12-16（v2.5.10 唯一任务闭环口径与连体周期总览卡） | **全角色「待我处理 + 已办/应办」唯一任务闭环与共享连体总览条**：① `待我处理` 主数字与顶栏角标统一按唯一任务数计（多支线在副文细拆），执行人/部门/领导/专责办结本关即刻 `待办 -1`、`已办/应办 +1`，`全量` 纳入历史已归档为已办，严格满足 `已办 + 待我处理 + 推进待交 = 应办`；② 全仓驾驶舱/部门工作台/个人工作台复用共享 `CycleOverviewStrip.jsx`，全栈一体包升至 `dsh-web-supervision-2.5.10.tgz` | 本文件 / CHANGELOG.md / openspec/specs/* / service/app/cockpit.py / plugin/dsh-web-supervision/ / tests/unit/ |
 | 2026-12-17（v2.5.12 月报显式勾选发起与宽幅可拖拽单一协同、款式 ② 总览条、展开三级业务分类、系统管理全量 CRUD 与批量处理内置筛选勾选） | **围绕实机体验聚焦减噪与补齐管理闭环**：① 月报取消读取自动全员建草稿，改为显式发起并勾选参与部门（`POST /mreport/initiate` + `PUT /mreport/participants`），打包导出覆盖全部参与部门；`sup_mreport_ensure_collab` 打开旧协同房必刷新最新 ACL 并支持 404 自愈重建；编辑器默认 `94vw` 宽幅、支持拖动抽屉左边缘与中缝分隔条及折叠 AI 侧栏，有协同服务时收敛为单一在线文档画布；② 共享总览条升级为 **款式 ②**（居中骑缝悬浮胶囊桥 `本周 MM/DD–DD \| 全量`，彻底移除「截至当前」、加深进度条轨、外侧无框指标）；③ 任务详情向所有可见角色直接展开 `一级分类 / 二级分类 / 三级分类`，系统管理「业务分类」重构为默认全部展开的三级树（新增 `PATCH/DELETE /dict/node`），补齐任务类别与部门完整增删改及严格 FK 删除守卫（`DELETE /categories/{id}`、`DELETE /admin/departments/{id}`），清理退休周报/配合模板及重复独立专责配置卡片；④ `BatchProcessDrawer` 内置关键词/全启用类别/部门/归档筛选与逐项勾选列表，全栈一体包升至 `dsh-web-supervision-2.5.12.tgz` | 本文件 / README.md / AGENTS.md / CHANGELOG.md / docs/manual.md / openspec/specs/* / service/app/* / plugin/dsh-web-supervision/* / tests/unit/ |
 | 2026-12-17（v2.5.13~2.5.15 真 Univer 2.0 协同联调、关联任务跨归口修复、重复部门合并与防分裂、填报去实际完成时间及周月会批量设领导） | **实机缺陷清零、组织防分裂治理与高频操作减负**：① 对齐底座 `univer-collab@2.0.0` 真 Univer Docs 实时协同与 `@dsh-web/ui` 嵌入态样式同步（`2.5.13`）；② 修复 `api.js` 业务 `403` 误回退污染路径及 `_allowed_link_depts` 补齐指派执行人支线部门（`2.5.14`）；③ 新增「合并重复部门」原子事务（`POST /api/admin/departments/{id}/merge`：迁移任务/支线去重/填报与变更碰撞避让/融合月报附表并自动重建未改协同文档/补齐空缺岗位/自动登记 `全称→简称` 别名），同步加固成员同步与新增部门别名归一化防再分裂；④ 周期填报移除冗余 `实际完成时间` 字段；⑤ 周月会导入核对列表与全景台账 `BatchProcessDrawer` 双入口支持批量设置 `任务下达领导` / `牵头领导`（`POST /api/supervision/tasks/batch-leaders` 写入 `sup_ledger_revisions` 支持一键撤回），全栈一体包升至 `dsh-web-supervision-2.5.15.tgz` | 本文件 / README.md / AGENTS.md / CHANGELOG.md / service/app/* / plugin/dsh-web-supervision/* / tests/unit/ |
+| 2026-12-17（v2.5.16~2.5.17 扁平形象进度重构、极简关联与智能引用、专责无痕静默推进领导节点及已过期任务角标销账） | **聚焦高频填报质感、卡单救急与跨周欠账清零（Alembic `0036`）**：① 抽离共享扁平 `ProgressPctField` 重构 `完成状态 + 形象进度` 等高对齐布局并消除套盒感；② 全面简化关联任务为无向绑定，右侧参考栏一键「引用内容」仅带入填报文本，`智能润色` 升级为 **`智能引用关联任务`** 综合关联进展与本单要点只草拟正文；③ 为 `督办专责` 在 `TaskDrawer` 状态栏新增低调静默 **`推进`** 入口（仅限在途 `lead_leader`/`issue_leader` 节点，绝不进入专责待办提醒，办理结果与原领导正常推进无异、零代办痕）；④ 新增 `sup_steps.activated_at` 精准判定跨周遗留待审与欠报，在 `CycleOverviewStrip`「待我处理」亮出 **`已过期任务 X 个`** 警示角标、待办内置顶高亮并支持「仅看已过期」筛选及跨周补填 1 次销账，全栈一体包升至 `dsh-web-supervision-2.5.17.tgz` | 本文件 / README.md / AGENTS.md / CHANGELOG.md / openspec/specs/* / service/alembic/0036 / service/app/* / plugin/dsh-web-supervision/* / tests/unit/ |

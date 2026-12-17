@@ -15,22 +15,9 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { REPORT_STATUS_OPTIONS } from '../../../lib/status.js';
-import { displayCode, LINK_RELATION_LABELS, readFilesAsAttachments } from '../../../lib/helpers.js';
-import { ProgressBadge } from '../../../shared/ProgressBadge.jsx';
+import { displayCode, readFilesAsAttachments } from '../../../lib/helpers.js';
+import { ProgressPctField, snapPctToStep5 } from '../../../shared/ProgressBadge.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
-
-const PCT_STEP5_OPTIONS = Array.from({ length: 21 }, (_, idx) => {
-    const val = String(idx * 5);
-    return { value: val, label: `${val}%` };
-});
-
-function snapPctToStep5(raw) {
-    if (raw == null || raw === '') return '';
-    const num = Number(raw);
-    if (!Number.isFinite(num)) return '';
-    const clamped = Math.max(0, Math.min(100, Math.round(num / 5) * 5));
-    return String(clamped);
-}
 
 const NO_PROGRESS_BY_FREQ = {
     weekly: '本周无进展',
@@ -89,7 +76,7 @@ export function ReportForm({
         if (onDirtyChange) onDirtyChange(true);
     };
 
-    // 整理右侧「关联任务填报参考」卡片（覆盖包含 / 等于关联任务）
+    // 整理右侧「关联任务填报参考」卡片（展示全部关联任务，仅引用填报内容）
     const referenceItems = useMemo(() => {
         const seen = new Set();
         const out = [];
@@ -97,22 +84,14 @@ export function ReportForm({
             if (!raw) return;
             const key = String(raw.code || raw.task_id || '');
             if (!key || seen.has(key)) return;
-            const rel = raw.relation || 'equal';
-            if (rel !== 'equal' && rel !== 'contains') return;
             seen.add(key);
             const latestNote = String(raw.progress_note || raw.latest?.progress_note || '').trim();
-            const latestPct = raw.progress_pct ?? raw.latest?.progress_pct ?? null;
-            const latestStatus = raw.report_status || raw.latest?.report_status || raw.status || '';
             out.push({
                 key,
                 code: raw.code || '',
                 display_code: displayCode(raw),
                 title: raw.title || '',
-                relation: rel,
-                relation_label: raw.relation_label || LINK_RELATION_LABELS[rel] || '关联',
                 progress_note: latestNote,
-                progress_pct: latestPct,
-                report_status: latestStatus,
             });
         };
         for (const r of linkedReferences || []) pushItem(r);
@@ -125,14 +104,13 @@ export function ReportForm({
             ? `/reports/${action.report_id}/submit`
             : `/tasks/${taskId}/branches/${action.dept_id}/report`;
 
-    const handleBindLink = async (code, itemObj, relation = 'equal') => {
+    const handleBindLink = async (code, itemObj) => {
         try {
             await supApi(`/tasks/${taskId}/links`, {
                 method: 'POST',
-                body: { other_code: code, relation, reason: '填报关联' },
+                body: { other_code: code, reason: '填报关联' },
             });
-            const relTxt = LINK_RELATION_LABELS[relation] || '等于';
-            toast?.(`已关联 ${displayCode(itemObj) || code}（${relTxt}），可从右侧直接引用进展`);
+            toast?.(`已关联 ${displayCode(itemObj) || code}，可从右侧直接引用内容或点击「智能引用关联任务」`);
             setSimOpen(false);
             if (onReloadDetail) await onReloadDetail();
         } catch (err) {
@@ -142,7 +120,7 @@ export function ReportForm({
 
     const handleCiteReference = (ref) => {
         if (!ref?.progress_note) {
-            toast?.('该关联任务暂无最新填报进展可引用', 'danger');
+            toast?.('该关联任务暂无最新填报内容可引用', 'danger');
             return;
         }
         setProgressNote((prev) => {
@@ -151,11 +129,8 @@ export function ReportForm({
             if (trimmed.includes(ref.progress_note)) return prev;
             return `${trimmed}\n${ref.progress_note}`;
         });
-        if (showPct && ref.progress_pct != null && !progressPct) {
-            setProgressPct(snapPctToStep5(ref.progress_pct));
-        }
         markDirty();
-        toast?.(`已将「${ref.title || ref.display_code}」最新进展填入编辑框`);
+        toast?.(`已将「${ref.title || ref.display_code}」填报内容填入编辑框`);
     };
 
     const handleAiPolish = async () => {
@@ -177,12 +152,9 @@ export function ReportForm({
             setAiDiff({
                 originalText: progressNote,
                 suggestedText: d.progress_note || '',
-                report_status: d.report_status,
-                progress_pct: d.progress_pct,
-                delay_note: d.delay_note,
             });
         } catch (err) {
-            toast?.(err.message || '智能润色调用失败，请重试', 'danger');
+            toast?.(err.message || '智能引用关联任务调用失败，请重试', 'danger');
         } finally {
             setAiBusy(false);
         }
@@ -190,11 +162,6 @@ export function ReportForm({
 
     const handleAdoptAi = (textVal) => {
         setProgressNote(textVal);
-        if (aiDiff?.report_status) {
-            setReportStatus(aiDiff.report_status);
-        }
-        if (showPct && aiDiff?.progress_pct != null) setProgressPct(snapPctToStep5(aiDiff.progress_pct));
-        if (aiDiff?.delay_note) setDelayNote(aiDiff.delay_note);
         setAiDiff(null);
         markDirty();
     };
@@ -225,7 +192,6 @@ export function ReportForm({
                     progress_note: effReason || noProgressLabel,
                     ...(effReason ? { no_progress_reason: effReason } : {}),
                     attachments,
-                    sync_linked: false,
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
@@ -272,7 +238,6 @@ export function ReportForm({
                     offline_reported: offlineReported,
                     no_progress: false,
                     attachments,
-                    sync_linked: false,
                 },
             });
             if (onDirtyChange) onDirtyChange(false);
@@ -331,7 +296,7 @@ export function ReportForm({
                         onClick={handleAiPolish}
                         data-testid="sup-report-ai-btn"
                     >
-                        智能润色
+                        智能引用关联任务
                     </Button>
                 </div>
                 <Textarea
@@ -350,7 +315,7 @@ export function ReportForm({
                 <PolishDiffView
                     originalText={aiDiff.originalText}
                     suggestedText={aiDiff.suggestedText}
-                    title="智能润色对比"
+                    title="智能引用关联任务 · 内容对比"
                     onAdopt={handleAdoptAi}
                     onDiscard={() => setAiDiff(null)}
                 />
@@ -383,7 +348,7 @@ export function ReportForm({
             ) : null}
 
             <div className="sup-form-highlight">
-                <div className="sup-kv-grid sup-kv-grid--status-pct">
+                <div className="sup-kv-grid">
                     <Field label="完成状态" required>
                         <Combobox
                             value={reportStatus}
@@ -399,29 +364,17 @@ export function ReportForm({
                         />
                     </Field>
                     {showPct ? (
-                        <Field label="形象进度">
-                            <div className="sup-pct-hero">
-                                <div className="sup-pct-hero__picker">
-                                    <Combobox
-                                        value={progressPct}
-                                        onChange={(val) => {
-                                            setProgressPct(val || '');
-                                            markDirty();
-                                        }}
-                                        options={PCT_STEP5_OPTIONS}
-                                        placeholder="选择进度"
-                                        testId="sup-report-pct"
-                                    />
-                                </div>
-                                <div className="sup-pct-hero__bar">
-                                    <ProgressBadge
-                                        pct={progressPct === '' ? 0 : progressPct}
-                                        size="lg"
-                                        testId="sup-report-pct-badge"
-                                    />
-                                </div>
-                            </div>
-                        </Field>
+                        <ProgressPctField
+                            label="形象进度"
+                            value={progressPct}
+                            reportStatus={reportStatus}
+                            onChange={(val) => {
+                                setProgressPct(val);
+                                markDirty();
+                            }}
+                            testId="sup-report-pct"
+                            badgeTestId="sup-report-pct-badge"
+                        />
                     ) : null}
                 </div>
             </div>
@@ -438,14 +391,8 @@ export function ReportForm({
                         {referenceItems.map((ref) => (
                             <div key={ref.key} className="sup-rep-ref-card" data-testid={`sup-report-ref-${ref.code || ref.key}`}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                    <Tag tone={ref.relation === 'equal' ? 'brand' : undefined}>{ref.relation_label}</Tag>
+                                    {ref.display_code ? <span className="q-mono q-subtle">{ref.display_code}</span> : null}
                                     <span style={{ fontWeight: 500, fontSize: 'var(--q-fs-body-sm)' }}>{ref.title}</span>
-                                </div>
-                                <div className="q-cell-meta">
-                                    {ref.report_status ? <span className="sup-meta-seg">{ref.report_status}</span> : null}
-                                    {ref.progress_pct != null ? (
-                                        <span className="sup-meta-seg q-mono">{`${Math.round(ref.progress_pct)}%`}</span>
-                                    ) : null}
                                 </div>
                                 <div className="q-prose" style={{ fontSize: 'var(--q-fs-caption)' }}>
                                     {ref.progress_note || <span className="q-subtle">暂未填报进展</span>}
@@ -458,7 +405,7 @@ export function ReportForm({
                                             onClick={() => handleCiteReference(ref)}
                                             data-testid={`sup-report-cite-${ref.code || ref.key}`}
                                         >
-                                            引用此参考
+                                            引用内容
                                         </Button>
                                     </div>
                                 ) : null}

@@ -610,8 +610,6 @@ async def _handle_report_ai_draft(
             fq = line["freq"] if line.get("freq") in ("weekly", "monthly", "quarterly") else "weekly"
             ps, pe = current_natural_period(fq, today_cn())
             period_str = f"{ps} ~ {pe}"
-        cat = get_category_row(conn, task["category_id"])
-        has_pct = (cat or {}).get("config", {}).get("fields", {}).get("progress_pct", True)
         prior = conn.execute(
             text(
                 "SELECT report_status, progress_note, progress_pct, delay_note"
@@ -625,6 +623,46 @@ async def _handle_report_ai_draft(
             {"t": eff_tid},
         ).mappings().all()
 
+        # 汇聚当前用户可见的关联任务最新进展文本（只引用填报内容，供「智能引用关联任务」结合编写）
+        from app.auth_org import _has_leader_role, _inspectors
+        from app.tasks_flow import _linked_tasks_for_code, _task_lines, _task_people, _task_visible
+
+        raw_links = _linked_tasks_for_code(conn, str(task.get("code") or ""))
+        linked_ctx: list[dict] = []
+        if raw_links:
+            insp_set_ai = _inspectors()
+            dept_roles_ai = _my_dept_roles(actor, conn=conn)
+            is_ldr_ai = _has_leader_role(actor)
+            mem_depts_ai = set() if (actor in insp_set_ai or is_ldr_ai) else _user_member_depts(actor)
+            for lk in raw_links:
+                ot_row = conn.execute(
+                    text("SELECT * FROM sup_tasks WHERE id = :i"),
+                    {"i": int(lk["task_id"])},
+                ).mappings().first()
+                if not ot_row:
+                    continue
+                ot_lines = _task_lines(conn, ot_row["id"])
+                if not _task_visible(
+                    ot_row,
+                    actor,
+                    insp_set_ai,
+                    dept_roles_ai,
+                    {ol["dept_id"] for ol in ot_lines},
+                    _task_people(ot_row, ot_lines),
+                    member_depts=mem_depts_ai,
+                    is_leader_user=is_ldr_ai,
+                ):
+                    continue
+                lk_note = str(((lk.get("latest") or {}).get("progress_note")) or "").strip()
+                if lk_note:
+                    linked_ctx.append(
+                        {
+                            "display_code": lk.get("display_code") or "",
+                            "title": lk.get("title") or "",
+                            "progress_note": lk_note,
+                        }
+                    )
+
     ctx = {
         "display_code": format_display_code(task),
         "title": task["title"],
@@ -633,16 +671,24 @@ async def _handle_report_ai_draft(
         "deadline": line.get("deadline") or task.get("deadline") or "",
         "period": period_str,
         "executor_rough_note": rough_note,
-        "prior_reports": [dict(p) for p in prior],
+        "prior_reports": [
+            {"progress_note": str(p.get("progress_note") or "").strip()}
+            for p in prior
+            if str(p.get("progress_note") or "").strip()
+        ],
+        "linked_tasks_progress": linked_ctx,
         "latest_directives": [d["text"] for d in dirs],
     }
     org_title = get_org_name()
     try:
         parsed = await asyncio.to_thread(
             call_gateway_json,
-            f"你是{org_title}重点工作督办填报起草与润色助手。请严格依据给定任务要求、执行人草稿要点（executor_rough_note）、上期进展及领导最新要求，"
-            "将执行人的口语/零散要点润色提炼为务实具体、数据清晰、无空话套话的规范督办进展汇报（若 executor_rough_note 非空必须完整保留其真实数据与节点事实；若存在领导最新要求必须正面回应落实情况）。"
-            '严格只返回合法 JSON 对象：{"report_status":"推进中|已完成|延期|滞后","progress_note":"具体进展正文","progress_pct":65,"delay_note":""}。',
+            f"你是{org_title}重点工作督办「智能引用关联任务」编写助手。请严格依据当前任务要求、执行人已写要点（executor_rough_note）、"
+            "关联任务已填报的最新进展（linked_tasks_progress）、本任务上期进展及领导最新要求，"
+            "结合当前任务语境整合改写为务实具体、事实准确、无空话套话的「本期进展」正文。"
+            "要求：① 若 linked_tasks_progress 非空，只提炼与当前任务直接相关的客观推进事实与量化数据融入正文，避免机械整段照搬无关内容；"
+            "② 若 executor_rough_note 非空必须完整保留其真实数据与节点事实；③ 严禁编造不存在的数据或改动任务状态与百分比。"
+            '严格只返回合法 JSON 对象：{"progress_note":"整合编写后的具体进展正文"}。',
             json.dumps(ctx, ensure_ascii=False),
             expect_type=dict,
         )
@@ -657,25 +703,15 @@ async def _handle_report_ai_draft(
             {"error": "大模型返回的进展正文为空，请点击「重试」。", "retryable": True},
             status_code=422,
         )
-    st = str(parsed.get("report_status") or "推进中").strip()
-    if st not in ("推进中", "已完成", "延期", "滞后"):
-        st = "推进中"
-    pct_val = parsed.get("progress_pct") if has_pct else None
-    if pct_val is not None:
-        try:
-            pct_val = max(0, min(100, int(round(float(pct_val) / 5.0) * 5)))
-        except (TypeError, ValueError):
-            pct_val = None
 
     draft = {
-        "report_status": st,
         "progress_note": note,
-        "progress_pct": pct_val,
-        "delay_note": str(parsed.get("delay_note") or "").strip(),
+        "linked_count": len(linked_ctx),
     }
     return {
         "ok": True,
-        **draft,
+        "progress_note": note,
+        "linked_count": len(linked_ctx),
         "draft": draft,
     }
 

@@ -1,11 +1,13 @@
 // 任务详情抽屉（4 阶段流转可视化进度条 + 头部显式外露二级动作与删除任务按钮）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Drawer, EmptyState, Icon, StatusDot, TableSkeleton, Timeline } from '@dsh-web/ui';
+import { Button, Drawer, EmptyState, Icon, Modal, StatusDot, TableSkeleton, Timeline } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
 import { buildTaskTimeline, displayCode, uName } from '../../lib/helpers.js';
 import { HoldBar } from './HoldBar.jsx';
 import { MyActionCard } from './MyActionCard.jsx';
+import { ApproveForm } from './actions/ApproveForm.jsx';
+import { ScoreForm } from './actions/ScoreForm.jsx';
 import { OverviewSection } from './sections/OverviewSection.jsx';
 import { BranchesSection } from './sections/BranchesSection.jsx';
 import { DirectivesSection } from './sections/DirectivesSection.jsx';
@@ -108,6 +110,7 @@ export function TaskDrawer({ taskId, onClose }) {
     const [directiveOpen, setDirectiveOpen] = useState(false);
     const [changeOpen, setChangeOpen] = useState(false);
     const [assessOpen, setAssessOpen] = useState(false);
+    const [proxyModalOpen, setProxyModalOpen] = useState(false);
     const [previewAtt, setPreviewAtt] = useState(null);
 
     const fetchDetail = useCallback(async () => {
@@ -190,6 +193,11 @@ export function TaskDrawer({ taskId, onClose }) {
 
     const timelineItems = useMemo(() => buildTaskTimeline(detail), [detail]);
 
+    const leaderProxyActions = useMemo(
+        () => (isInspector && Array.isArray(detail?.leader_proxy_actions) ? detail.leader_proxy_actions : []),
+        [isInspector, detail?.leader_proxy_actions],
+    );
+
     const eyebrow = detail ? (
         <span>
             <span className="q-mono" data-testid="sup-detail-code">{displayCode(detail)}</span>
@@ -265,7 +273,15 @@ export function TaskDrawer({ taskId, onClose }) {
                 size="l"
                 eyebrow={eyebrow}
                 title={detail?.title || '督办任务详情'}
-                holdBar={detail ? <HoldBar detail={detail} /> : null}
+                holdBar={
+                    detail ? (
+                        <HoldBar
+                            detail={detail}
+                            proxyActions={leaderProxyActions}
+                            onOpenProxy={() => setProxyModalOpen(true)}
+                        />
+                    ) : null
+                }
                 tools={tools}
                 dirty={dirty}
                 onClose={onClose}
@@ -364,6 +380,54 @@ export function TaskDrawer({ taskId, onClose }) {
                         await reload();
                     }}
                 />
+            ) : null}
+
+            {proxyModalOpen && leaderProxyActions.length > 0 ? (
+                <Modal
+                    open={proxyModalOpen}
+                    size="m"
+                    title="流程推进"
+                    onClose={() => setProxyModalOpen(false)}
+                    testId="sup-leader-proxy-modal"
+                >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        {leaderProxyActions.map((act) => {
+                            const brLine = (detail?.lines || []).find(
+                                (l) => Number(l.dept_id) === Number(act.dept_id),
+                            );
+                            return (
+                                <div key={`proxy-step-${act.step_id}`} className="sup-branch-card">
+                                    <div className="q-cell-meta" style={{ marginBottom: 6 }}>
+                                        <strong>{act.target_approver_name || uName(act.target_approver)}</strong>
+                                        {act.role_label ? <span>{`· ${act.role_label}`}</span> : null}
+                                        {act.dept_name ? <span>{`· ${act.dept_name}`}</span> : null}
+                                    </div>
+                                    {act.score_required ? (
+                                        <ScoreForm
+                                            action={act}
+                                            lines={detail?.lines || []}
+                                            onDone={async () => {
+                                                setProxyModalOpen(false);
+                                                await handleActionDone();
+                                            }}
+                                        />
+                                    ) : (
+                                        <ApproveForm
+                                            action={act}
+                                            branchStandard={brLine?.standard || detail?.accept_criteria || ''}
+                                            canViewQc={Boolean(detail?.can_view_qc)}
+                                            onPreviewAttachment={setPreviewAtt}
+                                            onDone={async () => {
+                                                setProxyModalOpen(false);
+                                                await handleActionDone();
+                                            }}
+                                        />
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </Modal>
             ) : null}
 
             <AttachmentPreviewModal

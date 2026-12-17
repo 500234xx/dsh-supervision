@@ -51,7 +51,6 @@ from app.tasks_flow import (
     _attachments_by_entity,
     _branch_role_pairs,
     _finish_report_approval,
-    _linked_tasks_for_code,
     _save_attachments,
     line_dept_heads,
     _task_issue_leaders,
@@ -613,6 +612,61 @@ NO_PROGRESS_LABELS = {
 }
 
 
+def _clear_sibling_open_reports_on_submit(
+    conn,
+    *,
+    report_id: int,
+    task_id: int,
+    dept_id: int,
+    today_d: datetime.date,
+) -> None:
+    """跨周补填 1 次即销账：提交本次填报时合并结清同支线历史过期欠单及本周期其他 open 单，保留 late=true 供统计。"""
+    _, cur_wk_end = current_natural_period("weekly", today_d)
+    today_iso = today_d.isoformat()
+    rep_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_reports")}
+    if "period_kind" in rep_cols and "period_start" in rep_cols:
+        extra_cur_period = (
+            " OR ("
+            "   period_kind IN ('monthly', 'quarterly')"
+            "   AND period_start IS NOT NULL AND period_start != ''"
+            "   AND period_start <= :td AND period_end >= :td"
+            " )"
+        )
+    else:
+        extra_cur_period = ""
+    siblings = conn.execute(
+        text(
+            "SELECT id, period_end, late FROM sup_reports"
+            " WHERE task_id = :t AND dept_id = :d AND status = 'open' AND id != :rid"
+            f" AND (period_end IS NULL OR period_end = '' OR period_end <= :we{extra_cur_period})"
+        ),
+        {"t": task_id, "d": dept_id, "rid": report_id, "we": cur_wk_end, "td": today_iso},
+    ).mappings().all()
+    if not siblings:
+        return
+    has_late_sib = any(
+        bool(s.get("late"))
+        or (
+            bool(str(s.get("period_end") or "").strip())
+            and str(s.get("period_end") or "").strip()[:10] < today_iso
+        )
+        for s in siblings
+    )
+    if has_late_sib:
+        conn.execute(
+            text("UPDATE sup_reports SET late = true WHERE id = :rid"),
+            {"rid": report_id},
+        )
+    for sib in siblings:
+        conn.execute(
+            text(
+                "UPDATE sup_reports SET status = 'voided', report_status = '已作废'"
+                " WHERE id = :sid AND status = 'open'"
+            ),
+            {"sid": int(sib["id"])},
+        )
+
+
 def _submit_single_report(
     conn,
     *,
@@ -748,6 +802,13 @@ def _submit_single_report(
                         "now": now_iso,
                     },
                 )
+        _clear_sibling_open_reports_on_submit(
+            conn,
+            report_id=int(report_row["id"]),
+            task_id=int(task_row["id"]),
+            dept_id=int(report_row["dept_id"]),
+            today_d=today_cn(),
+        )
         recompute_task_aggregates(conn, task_row["id"])
         return "done", 0, ""
 
@@ -802,6 +863,14 @@ def _submit_single_report(
     )
     if upd.rowcount == 0:
         raise ValueError("该填报单已提交或不在待填报状态")
+
+    _clear_sibling_open_reports_on_submit(
+        conn,
+        report_id=int(report_row["id"]),
+        task_id=int(task_row["id"]),
+        dept_id=int(report_row["dept_id"]),
+        today_d=today_cn(),
+    )
 
     conn.execute(
         text(
@@ -874,7 +943,6 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
     raw_pct = body.get("progress_pct")
     delay = str(body.get("delay_note") or "").strip()
     attachments = body.get("attachments") or []
-    sync_linked = bool(body.get("sync_linked", False))
     offline_reported = bool(body.get("offline_reported", False))
     no_progress = bool(body.get("no_progress", False)) or status in (
         "本周无进展",
@@ -910,7 +978,6 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
             "pct": None,
             "delay": "",
             "attachments": attachments,
-            "sync_linked": sync_linked,
             "offline_reported": False,
             "no_progress": True,
             "completed_date": completed_date,
@@ -942,7 +1009,6 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
         "pct": pct,
         "delay": delay,
         "attachments": attachments,
-        "sync_linked": sync_linked,
         "offline_reported": offline_reported,
         "no_progress": False,
         "completed_date": completed_date,
@@ -950,104 +1016,6 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
         "milestone_updates": raw_ms_updates,
         "has_milestone_updates": has_ms_updates,
     }, None
-
-
-def _sync_linked_reports_in_tx(
-    conn,
-    *,
-    task,
-    dept_id: int,
-    actor: str,
-    status: str,
-    note: str,
-    pct: float | None,
-    delay: str,
-    attachments: list,
-    qc_jobs: list[tuple[int, int, str]],
-    offline_reported: bool = False,
-    no_progress: bool = False,
-    completed_date: str = "",
-    has_completed_date: bool = False,
-) -> list[str]:
-    synced_codes: list[str] = []
-    linked_list = _linked_tasks_for_code(conn, task["code"])
-    td_cols = (
-        {c["name"] for c in sa.inspect(conn).get_columns("sup_task_depts")}
-        if sa.inspect(conn).has_table("sup_task_depts")
-        else set()
-    )
-    for lk in linked_list:
-        if (lk.get("relation") or "equal") != "equal":
-            continue
-        ot = conn.execute(
-            text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": lk["task_id"]}
-        ).mappings().first()
-        if not ot or ot["stage"] != "active":
-            continue
-        oline = conn.execute(
-            text(
-                "SELECT * FROM sup_task_depts"
-                " WHERE task_id = :t AND dept_id = :d AND line_status = 'active'"
-            ),
-            {"t": ot["id"], "d": dept_id},
-        ).mappings().first()
-        if not oline:
-            continue
-        if conn.execute(
-            text(
-                "SELECT 1 FROM sup_reports"
-                " WHERE task_id = :t AND dept_id = :d AND status = 'flow' LIMIT 1"
-            ),
-            {"t": ot["id"], "d": dept_id},
-        ).first():
-            continue
-        orep = conn.execute(
-            text(
-                "SELECT * FROM sup_reports"
-                " WHERE task_id = :t AND dept_id = :d AND status = 'open'"
-                " ORDER BY id DESC LIMIT 1"
-            ),
-            {"t": ot["id"], "d": dept_id},
-        ).mappings().first()
-        if orep:
-            try:
-                _, _, o_qc = _submit_single_report(
-                    conn,
-                    report_row=orep,
-                    task_row=ot,
-                    line_row=oline,
-                    actor=actor,
-                    status=status,
-                    note=note,
-                    pct=pct,
-                    delay=delay,
-                    attachments=attachments,
-                    offline_reported=offline_reported,
-                    no_progress=no_progress,
-                    completed_date=completed_date,
-                    has_completed_date=has_completed_date,
-                )
-                if o_qc:
-                    qc_jobs.append((ot["id"], orep["id"], o_qc))
-                synced_codes.append(ot["code"])
-            except ValueError:
-                pass
-        else:
-            eff_n = note or NO_PROGRESS_LABELS.get(oline.get("freq") or "weekly", "本周无进展") if no_progress else note
-            eff_rs = (oline.get("report_status") or "推进中") if no_progress else status
-            cd_sql = ", completed_date = :comp_d" if ("completed_date" in td_cols and has_completed_date) else ""
-            cd_p = {"comp_d": completed_date or None} if cd_sql else {}
-            conn.execute(
-                text(
-                    "UPDATE sup_task_depts SET progress_note = :n,"
-                    " progress_pct = COALESCE(:p, progress_pct),"
-                    f" report_status = :rs{cd_sql} WHERE id = :lid"
-                ),
-                {"n": eff_n, "p": pct, "rs": eff_rs, "lid": oline["id"], **cd_p},
-            )
-            recompute_task_aggregates(conn, ot["id"])
-            synced_codes.append(ot["code"])
-    return synced_codes
 
 
 _QC_EXECUTOR: ThreadPoolExecutor | None = None
@@ -1098,7 +1066,6 @@ async def sup_report_submit(report_id: int, request: Request):
     pct = parsed["pct"]
     delay = parsed["delay"]
     attachments = parsed["attachments"]
-    sync_linked = parsed["sync_linked"]
     offline_reported = parsed["offline_reported"]
     no_progress = parsed["no_progress"]
     completed_date = parsed["completed_date"]
@@ -1107,7 +1074,6 @@ async def sup_report_submit(report_id: int, request: Request):
     member_depts = _user_member_depts(actor) | _my_dept_roles(actor)
     is_insp = _is_inspector(actor)
     qc_jobs: list[tuple[int, int, str]] = []
-    synced_codes: list[str] = []
 
     with engine.begin() as conn:
         rep = conn.execute(
@@ -1228,24 +1194,6 @@ async def sup_report_submit(report_id: int, request: Request):
         if qc_payload:
             qc_jobs.append((task["id"], rep["id"], qc_payload))
 
-        if sync_linked:
-            synced_codes = _sync_linked_reports_in_tx(
-                conn,
-                task=task,
-                dept_id=rep["dept_id"],
-                actor=actor,
-                status=status,
-                note=note,
-                pct=pct,
-                delay=delay,
-                attachments=attachments,
-                qc_jobs=qc_jobs,
-                offline_reported=offline_reported,
-                no_progress=no_progress,
-                completed_date=completed_date,
-                has_completed_date=has_completed_date,
-            )
-
     if qc_jobs:
         await asyncio.to_thread(_run_qc_jobs_async, qc_jobs)
     return {
@@ -1256,7 +1204,6 @@ async def sup_report_submit(report_id: int, request: Request):
         "no_progress": no_progress,
         "fuse_triggered": fuse_triggered,
         "offline_reported": offline_reported,
-        "synced_codes": synced_codes,
     }
 
 
@@ -1274,7 +1221,6 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
     pct = parsed["pct"]
     delay = parsed["delay"]
     attachments = parsed["attachments"]
-    sync_linked = parsed["sync_linked"]
     offline_reported = parsed["offline_reported"]
     no_progress = parsed["no_progress"]
     completed_date = parsed["completed_date"]
@@ -1284,7 +1230,6 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
     dept_roles_me = _my_dept_roles(actor)
     is_insp = _is_inspector(actor)
     qc_jobs: list[tuple[int, int, str]] = []
-    synced_codes: list[str] = []
 
     with engine.begin() as conn:
         task = conn.execute(
@@ -1434,24 +1379,6 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         if qc_payload:
             qc_jobs.append((task["id"], rep["id"], qc_payload))
 
-        if sync_linked:
-            synced_codes = _sync_linked_reports_in_tx(
-                conn,
-                task=task,
-                dept_id=dept_id,
-                actor=actor,
-                status=status,
-                note=note,
-                pct=pct,
-                delay=delay,
-                attachments=attachments,
-                qc_jobs=qc_jobs,
-                offline_reported=offline_reported,
-                no_progress=no_progress,
-                completed_date=completed_date,
-                has_completed_date=has_completed_date,
-            )
-
     if qc_jobs:
         await asyncio.to_thread(_run_qc_jobs_async, qc_jobs)
     return {
@@ -1462,7 +1389,6 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         "no_progress": no_progress,
         "fuse_triggered": fuse_triggered,
         "offline_reported": offline_reported,
-        "synced_codes": synced_codes,
     }
 
 
@@ -1689,16 +1615,19 @@ def sup_report_detail(report_id: int, request: Request):
             text("SELECT * FROM sup_tasks WHERE id = :i"), {"i": r["task_id"]}
         ).mappings().first()
         lines = _task_lines(conn, r["task_id"]) if task else []
+        inspectors_set = _inspectors()
+        dept_roles_me = _my_dept_roles(name)
+        has_co_ro = _has_company_readonly_view(name, conn=conn)
         if not task or (
             not _task_visible(
                 task,
                 name,
-                _inspectors(),
-                _my_dept_roles(name),
+                inspectors_set,
+                dept_roles_me,
                 {l["dept_id"] for l in lines},
                 _task_people(task, lines),
             )
-            and not _has_company_readonly_view(name, conn=conn)
+            and not has_co_ro
         ):
             return JSONResponse({"error": "填报单不存在"}, status_code=404)
         steps = conn.execute(
@@ -1711,8 +1640,14 @@ def sup_report_detail(report_id: int, request: Request):
         atts = _attachments_by_entity(conn, r["task_id"]).get(("report", report_id), [])
         from app.tasks_flow import _linked_tasks_for_code
 
-        all_links = _linked_tasks_for_code(conn, task["code"])
-        linked_refs = [lk for lk in all_links if lk.get("relation") in ("contains", "equal")]
+        linked_refs = _linked_tasks_for_code(
+            conn,
+            task["code"],
+            viewer=name,
+            inspectors_set=inspectors_set,
+            dept_roles_viewer=dept_roles_me,
+            allow_all=has_co_ro,
+        )
     disp = format_display_code(task)
     return {
         **dict(r),

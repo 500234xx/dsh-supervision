@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, CheckControl, Drawer, SearchInput, Segmented, StatusDot, Tag, useToast } from '@dsh-web/ui';
 import { executeBatchTodos, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { countUniqueTodoTasks, displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
+import { countUniqueExpiredTodoTasks, countUniqueTodoTasks, displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { ROLE_LABELS } from '../../lib/status.js';
 import { ProgressBadge } from '../../shared/ProgressBadge.jsx';
 import { UnifiedTaskTree } from './UnifiedTaskTreeDrawer.jsx';
@@ -44,6 +44,7 @@ export function DueApprovalDrawer({
     } = useSupData();
     const [tab, setTab] = useState(initialTab);
     const [kw, setKw] = useState('');
+    const [onlyExpired, setOnlyExpired] = useState(false);
     const [busyId, setBusyId] = useState(null);
     const [batchBusy, setBatchBusy] = useState(false);
     const [selectedBatchKeys, setSelectedBatchKeys] = useState(() => new Set());
@@ -52,6 +53,7 @@ export function DueApprovalDrawer({
         if (open) {
             setTab(initialTab);
             setKw('');
+            setOnlyExpired(false);
             setSelectedBatchKeys(new Set());
         }
     }, [open, initialTab]);
@@ -62,16 +64,46 @@ export function DueApprovalDrawer({
         return m;
     }, [cats]);
 
+    const qLower = kw.trim().toLowerCase();
+    const expiredTodoCount = useMemo(() => countUniqueExpiredTodoTasks(todos), [todos]);
+    const effectiveOnlyExpired = Boolean(onlyExpired && expiredTodoCount > 0);
+
+    const approvalTreeSections = useMemo(() => {
+        const items = (todos || [])
+            .filter((td) => {
+                if (effectiveOnlyExpired && !td.is_expired) return false;
+                if (!qLower) return true;
+                const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''} ${td.category_name || ''}`.toLowerCase();
+                return hay.includes(qLower);
+            })
+            .map((td) => {
+                const cat = catById.get(Number(td.category_id));
+                const spec = getTodoBatchSpec(td);
+                return {
+                    ...td,
+                    categoryKey: String(td.category_id || cat?.id || td.category_name || 'other'),
+                    categoryCode: td.category_code || cat?.code || '',
+                    categoryName: td.category_name || cat?.name || '综合督办事项',
+                    deptKey: String(td.dept_id || td.dept_name || '0'),
+                    deptName: td.dept_name || '主办归口',
+                    batchSpec: spec,
+                };
+            });
+        return [{ key: 'undone', hideHeader: true, items }];
+    }, [todos, catById, qLower, effectiveOnlyExpired]);
+
+    const visibleApprovalItems = approvalTreeSections[0]?.items || [];
+
     const batchableSpecMap = useMemo(() => {
         const map = new Map();
-        for (const td of todos || []) {
-            const spec = getTodoBatchSpec(td);
+        for (const td of visibleApprovalItems) {
+            const spec = td.batchSpec || getTodoBatchSpec(td);
             if (spec && !map.has(spec.key)) {
                 map.set(spec.key, spec);
             }
         }
         return map;
-    }, [todos]);
+    }, [visibleApprovalItems]);
 
     const allBatchKeys = useMemo(() => [...batchableSpecMap.keys()], [batchableSpecMap]);
 
@@ -153,31 +185,6 @@ export function DueApprovalDrawer({
         }
     };
 
-    const qLower = kw.trim().toLowerCase();
-
-    const approvalTreeSections = useMemo(() => {
-        const items = (todos || [])
-            .filter((td) => {
-                if (!qLower) return true;
-                const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''} ${td.category_name || ''}`.toLowerCase();
-                return hay.includes(qLower);
-            })
-            .map((td) => {
-                const cat = catById.get(Number(td.category_id));
-                const spec = getTodoBatchSpec(td);
-                return {
-                    ...td,
-                    categoryKey: String(td.category_id || cat?.id || td.category_name || 'other'),
-                    categoryCode: td.category_code || cat?.code || '',
-                    categoryName: td.category_name || cat?.name || '综合督办事项',
-                    deptKey: String(td.dept_id || td.dept_name || '0'),
-                    deptName: td.dept_name || '主办归口',
-                    batchSpec: spec,
-                };
-            });
-        return [{ key: 'undone', hideHeader: true, items }];
-    }, [todos, catById, qLower]);
-
     const weeklyTreeSections = useMemo(() => {
         const undone = [];
         const done = [];
@@ -221,7 +228,7 @@ export function DueApprovalDrawer({
         return (
             <div
                 key={`${td.kind}-${td.notice_id || td.step_id || td.report_id || td.directive_id || td.task_id || idx}`}
-                className="sup-todo-row"
+                className={`sup-todo-row${td.is_expired ? ' sup-todo-row--expired' : ''}`}
                 style={{ paddingLeft: 10, paddingRight: 10 }}
                 onClick={() => handleOpenTodoTarget(td)}
             >
@@ -242,6 +249,13 @@ export function DueApprovalDrawer({
                     <div className="q-cell-title">{td.title}</div>
                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
                         {shownCode ? <span className="sup-meta-seg q-mono">{shownCode}</span> : null}
+                        {td.is_expired ? (
+                            <span className="sup-meta-seg">
+                                <span className="sup-expired-badge" data-testid={`sup-due-expired-${td.step_id || td.task_id}`}>
+                                    {td.expired_label || '上周未办 · 已过期'}
+                                </span>
+                            </span>
+                        ) : null}
                         {td.is_first_report ? (
                             <span className="sup-meta-seg">
                                 <span className="sup-first-badge" data-testid={`sup-due-first-${td.step_id || td.task_id}`}>
@@ -423,15 +437,27 @@ export function DueApprovalDrawer({
             testId="sup-due-approval-drawer"
             holdBar={
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', width: '100%' }}>
-                    <Segmented
-                        items={[
-                            { value: 'approvals', label: '待我处理', count: todoTaskCount },
-                            { value: 'cycle', label: `${scopeLabel}应办`, count: weeklyDisplayCount },
-                        ]}
-                        value={tab}
-                        onChange={setTab}
-                        testId="sup-due-drawer-tabs"
-                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <Segmented
+                            items={[
+                                { value: 'approvals', label: '待我处理', count: todoTaskCount },
+                                { value: 'cycle', label: `${scopeLabel}应办`, count: weeklyDisplayCount },
+                            ]}
+                            value={tab}
+                            onChange={setTab}
+                            testId="sup-due-drawer-tabs"
+                        />
+                        {tab === 'approvals' && expiredTodoCount > 0 ? (
+                            <Button
+                                size="sm"
+                                variant={effectiveOnlyExpired ? 'primary' : 'secondary'}
+                                onClick={() => setOnlyExpired((v) => !v)}
+                                data-testid="sup-due-only-expired-btn"
+                            >
+                                {`仅看已过期（${expiredTodoCount}）`}
+                            </Button>
+                        ) : null}
+                    </div>
                     <SearchInput
                         value={kw}
                         onChange={setKw}
@@ -442,7 +468,7 @@ export function DueApprovalDrawer({
                 </div>
             }
             footer={
-                tab === 'approvals' && todos.length > 0 && allBatchKeys.length > 0 ? (
+                tab === 'approvals' && visibleApprovalItems.length > 0 && allBatchKeys.length > 0 ? (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10, flexWrap: 'wrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <Button
@@ -455,7 +481,7 @@ export function DueApprovalDrawer({
                             >
                                 {allSelected
                                     ? '清空已选'
-                                    : allBatchKeys.length < todos.length
+                                    : allBatchKeys.length < visibleApprovalItems.length
                                       ? `全选可批量项（${allBatchKeys.length}）`
                                       : `全选（${allBatchKeys.length}）`}
                             </Button>
@@ -485,7 +511,7 @@ export function DueApprovalDrawer({
             {tab === 'approvals' ? (
                 <UnifiedTaskTree
                     sections={approvalTreeSections}
-                    forceExpandAll={Boolean(qLower)}
+                    forceExpandAll={Boolean(qLower || effectiveOnlyExpired)}
                     selectedBatchKeys={selectedBatchKeys}
                     onToggleBatchKeys={toggleSelectGroupKeys}
                     onQuickBatchHandle={runBatchHandle}

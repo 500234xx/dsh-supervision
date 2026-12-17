@@ -4,6 +4,22 @@
 
 ---
 
+## [2.5.17] - 2026-12-17
+
+### 新增与优化 (Added & Changed)
+- **重构「形象进度」输入控件视觉**：彻底去除嵌套套盒样式，抽离共享 `ProgressPctField` 控件（[ProgressBadge.jsx](plugin/dsh-web-supervision/src/shared/ProgressBadge.jsx)）并在 [ReportForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx) 与 [PlanForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/PlanForm.jsx) 将 `完成状态` 与 `形象进度` 保持等高对齐，百分比徽标醒目置于字段标题右侧，下拉选择器正下方紧贴一条纤细全宽进度条，视觉清爽利落。
+- **极简「关联任务」与升级「智能引用关联任务」**：
+  - 全仓移除「等于 / 包含 / 被包含」三元关系下拉、筛选与标签，统一收敛为纯粹无向「关联任务」，并清理已停用的跨任务静默同步逻辑；
+  - 右侧参考栏按可见权限展示关联任务最新进展，点击「引用内容」仅引用填报文字正文，不改动状态、形象进度与附件；
+  - 「智能润色」更名为 **「智能引用关联任务」**，后端 [ai_assist.py](service/app/ai_assist.py) 自动汇聚本任务要点与全部已关联任务最新进展交给大模型结合编写，采纳时仅更新进展正文。
+- **督办专责无痕静默「推进」领导节点后门**：
+  - 仅在督办专责点进存在在途领导审批步骤（分管/牵头领导或任务下达领导）的任务详情页时，于状态栏提供低调静默的「推进」入口（不进待办、不做角标/红点提醒）；
+  - 后端 [tasks_flow.py](service/app/tasks_flow.py) 支持 `proxy_as_leader=true` 静默按原领导正常推进（通过/退回/销项评定），业务流转轨迹不留代办痕。
+- **「待我处理」已过期任务角标、高亮置顶与补填一次销账**：
+  - 新增 Alembic 迁移 [0036_v2517_step_activated_at.py](service/alembic/versions/0036_v2517_step_activated_at.py) 为 `sup_steps` 精准记录步骤激活时间 `activated_at`；
+  - 周期/年度填报单 `period_end < 今日` 或审批/派单/首次填报于本周一前激活且未处理（不含知晓类提醒）自动标为 `is_expired=true`，在 [CycleOverviewStrip.jsx](plugin/dsh-web-supervision/src/shared/CycleOverviewStrip.jsx)「待我处理」卡亮出 **`已过期任务 X 个`** 警示角标，并在待办列表/抽屉内置顶高亮标清「上周未办 / 上周遗留待审」及支持「仅看已过期」筛选；
+  - 执行人跨周补交填报 1 次自动结清同支线历史过期欠单与本期欠账（保留 `late=true` 统计标记），无需重复填报两遍。
+
 ## [2.5.16] - 2026-12-17
 
 ### 缺陷修复与体验优化 (Fixed & Polished)

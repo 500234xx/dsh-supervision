@@ -15,7 +15,7 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { buildSupDownloadUrl, executeBatchTodos, supApi } from '../../app/api.js';
-import { countUniqueTodoTasks, displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
+import { countUniqueExpiredTodoTasks, countUniqueTodoTasks, displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
 import { CycleOverviewStrip } from '../../shared/CycleOverviewStrip.jsx';
 import {
     daysUntil,
@@ -338,13 +338,22 @@ export function DeptHomeView() {
         });
     }, [scopedWeeklyTasks, cycleSubFilter, catFilter, kw]);
 
+    const [onlyExpiredTodos, setOnlyExpiredTodos] = useState(false);
+
+    const deptExpiredTodoCount = useMemo(
+        () => countUniqueExpiredTodoTasks(deptTodos),
+        [deptTodos],
+    );
+    const effectiveOnlyExpiredTodos = Boolean(onlyExpiredTodos && deptExpiredTodoCount > 0);
+
     const filteredTodos = useMemo(() => {
         const q = kw.trim().toLowerCase();
-        if (!q) return deptTodos;
-        return deptTodos.filter((td) =>
-            `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase().includes(q),
-        );
-    }, [deptTodos, kw]);
+        return deptTodos.filter((td) => {
+            if (effectiveOnlyExpiredTodos && !td.is_expired) return false;
+            if (!q) return true;
+            return `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase().includes(q);
+        });
+    }, [deptTodos, kw, effectiveOnlyExpiredTodos]);
 
     const todoGroups = useMemo(() => {
         const returned = [];
@@ -681,6 +690,7 @@ export function DeptHomeView() {
                 activeKey={effectiveTab}
                 pendingTaskCount={deptTodoTaskCount}
                 pendingItemCount={deptTodos.length}
+                expiredTaskCount={deptExpiredTodoCount}
                 pendingSub={isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 处理审批'}
                 dueDone={cycleStats.done}
                 dueTotal={cycleStats.total}
@@ -715,6 +725,16 @@ export function DeptHomeView() {
                         className="sup-search"
                         data-testid="sup-dept-search"
                     />
+                    {effectiveTab === 'todo' && deptExpiredTodoCount > 0 ? (
+                        <Button
+                            size="sm"
+                            variant={effectiveOnlyExpiredTodos ? 'primary' : 'secondary'}
+                            onClick={() => setOnlyExpiredTodos((v) => !v)}
+                            data-testid="sup-dept-only-expired-btn"
+                        >
+                            {`仅看已过期（${deptExpiredTodoCount}）`}
+                        </Button>
+                    ) : null}
                     {effectiveTab !== 'todo' ? (
                         <Combobox
                             inline
@@ -774,12 +794,13 @@ export function DeptHomeView() {
                             testId="sup-dept-exec-filter"
                         />
                     ) : null}
-                    {(kw || catFilter || execFilter || stageFilter !== 'all' || kindFilter !== 'all' || archiveStatus !== 'unarchived' || finishFrom || finishTo || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
+                    {(kw || effectiveOnlyExpiredTodos || catFilter || execFilter || stageFilter !== 'all' || kindFilter !== 'all' || archiveStatus !== 'unarchived' || finishFrom || finishTo || (effectiveTab === 'cycle' && cycleSubFilter !== 'all')) ? (
                         <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => {
                                 setKw('');
+                                setOnlyExpiredTodos(false);
                                 setCatFilter('');
                                 setExecFilter('');
                                 setStageFilter('all');
@@ -836,7 +857,7 @@ export function DeptHomeView() {
                 filteredTodos.length === 0 ? (
                     <EmptyState
                         icon="checkCircle"
-                        title="本部门待指派与待处理事项已全部清零"
+                        title={kw || effectiveOnlyExpiredTodos ? '未找到匹配的待办事项' : '本部门待指派与待处理事项已全部清零'}
                         desc={`可切换上方「${scopePrefix}已办 / 应办」跟进任务进度或直接代办。`}
                         action={
                             cycleStats.undue > 0 ? (

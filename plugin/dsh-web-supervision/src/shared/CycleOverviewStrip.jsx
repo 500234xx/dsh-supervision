@@ -10,6 +10,7 @@ export function CycleOverviewStrip({
     activeKey = null,
     pendingTaskCount = 0,
     pendingItemCount = 0,
+    expiredTaskCount = 0,
     pendingSub = '',
     dueDone = 0,
     dueTotal = 0,
@@ -38,6 +39,7 @@ export function CycleOverviewStrip({
     const donePct = effTotal > 0 ? (effDone * 100) / effTotal : 0;
     const pendPct = effTotal > 0 ? (effPendingInDue * 100) / effTotal : 0;
 
+    const effExpired = Math.max(0, Number(expiredTaskCount || 0));
     const hasMultiBranchPending = pendingItemCount > pendingTaskCount && pendingTaskCount > 0;
     const resolvedPendingSub = hasMultiBranchPending
         ? `${pendingTaskCount} 个任务（含 ${pendingItemCount} 条支线待办）`
@@ -84,17 +86,28 @@ export function CycleOverviewStrip({
                         className="sup-cycle-slot sup-cycle-slot--pending"
                         data-active={activeKey === 'todo' ? 'true' : 'false'}
                         data-tone={pendingTaskCount > 0 ? 'warn' : 'brand'}
+                        data-expired={effExpired > 0 ? 'true' : undefined}
                         data-testid={testIds.pending || 'sup-kpi-pending'}
                         onClick={onSelectPending}
                     >
                         <div className="sup-cycle-slot__head">
                             <span className="sup-cycle-slot__label">待我处理</span>
-                            <span
-                                className="sup-cycle-pill"
-                                data-tone={pendingTaskCount > 0 ? 'warn' : 'brand'}
-                            >
-                                {pendingTaskCount > 0 ? '已到我这里' : '已清零'}
-                            </span>
+                            {effExpired > 0 ? (
+                                <span
+                                    className="sup-cycle-pill"
+                                    data-tone="danger"
+                                    data-testid={testIds.expired || 'sup-kpi-expired-badge'}
+                                >
+                                    {`已过期任务 ${effExpired} 个`}
+                                </span>
+                            ) : (
+                                <span
+                                    className="sup-cycle-pill"
+                                    data-tone={pendingTaskCount > 0 ? 'warn' : 'brand'}
+                                >
+                                    {pendingTaskCount > 0 ? '已到我这里' : '已清零'}
+                                </span>
+                            )}
                         </div>
                         <div className="sup-cycle-slot__figure">
                             <span

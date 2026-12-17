@@ -526,7 +526,8 @@ def test_v2515_configurable_modular_dashboard_views_and_frontend_contracts():
 
     rep_src = (src_root / "features/task/actions/ReportForm.jsx").read_text(encoding="utf-8")
     assert "实际完成时间" not in rep_src
-    assert "ProgressBadge" in rep_src
+    assert "ProgressPctField" in rep_src
+    assert "sup-pct-field" in (src_root / "shared/ProgressBadge.jsx").read_text(encoding="utf-8")
 
     batch_src = (src_root / "features/ledger/BatchProcessDrawer.jsx").read_text(encoding="utf-8")
     assert "sup-dispatch-deadline" in batch_src

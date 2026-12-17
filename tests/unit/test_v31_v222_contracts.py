@@ -2,7 +2,7 @@
 1. 需求 1：任务下达领导最后周期（完成时限在本周或超期）自动升级推送 + 下达领导 6 类本周已办/应办口径（中间周期两级正常推进不计入）；
 2. 需求 2：多位领导并排无序号展示 + 同层多领导并行会签（全部审过才进下一层，任一人退回作废同层并退回重提）；
 3. 需求 3：任务退回全链路知晓（sup_task_notices → 部门负责人/管理员、牵头领导、督办专责进待我处理，退回人自身不重复推）及单点知晓/批量处理；
-4. 需求 5：有向任务关联关系（equal / contains / contained_by 双向自动互显 + 仅 equal 支持填报自动同步更新）。
+4. 需求 5：简化无向任务关联（双向互显与解绑清理，取消等于/包含/被包含与跨任务自动覆盖）。
 """
 
 import asyncio
@@ -596,38 +596,19 @@ def test_directed_task_links_bidirectional_and_equal_only_sync():
         st.enter_context(patch.object(tasks_flow, "_is_inspector", return_value=True))
         st.enter_context(patch.object(tasks_flow, "_my_dept_roles", return_value=set()))
 
-        # 20 包含 21；20 等于 22
-        r1 = asyncio.run(tasks_flow.sup_link_create(20, _FakeReq({"other_code": "CODECHILD021", "relation": "contains"})))
-        assert r1["ok"] is True and r1["relation"] == "contains" and r1["relation_label"] == "包含"
-        r2 = asyncio.run(tasks_flow.sup_link_create(20, _FakeReq({"other_code": "CODEEQUAL022", "relation": "equal"})))
-        assert r2["ok"] is True and r2["relation"] == "equal"
+        # 20 关联 21 与 22（纯无向关联，不区分包含/等于）
+        r1 = asyncio.run(tasks_flow.sup_link_create(20, _FakeReq({"other_code": "CODECHILD021"})))
+        assert r1["ok"] is True and r1["relation"] == "related" and r1["relation_label"] == "关联"
+        r2 = asyncio.run(tasks_flow.sup_link_create(20, _FakeReq({"other_code": "CODEEQUAL022"})))
+        assert r2["ok"] is True and r2["relation"] == "related"
 
         with eng.connect() as conn:
-            links_20 = {lk["code"]: lk["relation"] for lk in tasks_flow._linked_tasks_for_code(conn, "CODEPARENT20")}
-            links_21 = {lk["code"]: lk["relation"] for lk in tasks_flow._linked_tasks_for_code(conn, "CODECHILD021")}
-            links_22 = {lk["code"]: lk["relation"] for lk in tasks_flow._linked_tasks_for_code(conn, "CODEEQUAL022")}
-            assert links_20 == {"CODECHILD021": "contains", "CODEEQUAL022": "equal"}
-            assert links_21 == {"CODEPARENT20": "contained_by"}
-            assert links_22 == {"CODEPARENT20": "equal"}
-
-        # 在 20 提交填报并勾选 sync_linked：仅 equal 关系的 22 被同步，contains 关系的 21 不被覆盖！
-        with eng.begin() as conn:
-            t20 = conn.execute(text("SELECT * FROM sup_tasks WHERE id = 20")).mappings().first()
-            synced = reports._sync_linked_reports_in_tx(
-                conn,
-                task=t20,
-                dept_id=10,
-                actor="exec_a",
-                status="推进中",
-                note="统一同步进展",
-                pct=60.0,
-                delay="",
-                attachments=[],
-                qc_jobs=[],
-            )
-            assert synced == ["CODEEQUAL022"]
-            assert conn.execute(text("SELECT progress_note FROM sup_reports WHERE id = 2022")).scalar() == "统一同步进展"
-            assert conn.execute(text("SELECT progress_note FROM sup_reports WHERE id = 2021")).scalar() in ("", None)
+            links_20 = {lk["code"] for lk in tasks_flow._linked_tasks_for_code(conn, "CODEPARENT20")}
+            links_21 = {lk["code"] for lk in tasks_flow._linked_tasks_for_code(conn, "CODECHILD021")}
+            links_22 = {lk["code"] for lk in tasks_flow._linked_tasks_for_code(conn, "CODEEQUAL022")}
+            assert links_20 == {"CODECHILD021", "CODEEQUAL022"}
+            assert links_21 == {"CODEPARENT20"}
+            assert links_22 == {"CODEPARENT20"}
 
         # 反向解绑（在 21 上删除与 20 的关系）正常清理
         rd = asyncio.run(tasks_flow.sup_link_delete(21, "CODEPARENT20", _FakeReq({}, method="DELETE")))
@@ -855,21 +836,13 @@ def test_parallel_completion_bounce_and_all_pass_and_return_isolation():
             ]
             assert "issue_leader" in roles_502
 
-        # 5) _sync_plan_similar_links 保留已有手工关联 reason/created_by，并对非法 relation 返回 400
+        # 5) _sync_plan_similar_links 保留已有手工关联 reason/created_by（纯无向关联不再校验旧三元关系枚举）
         with patch.object(tasks_flow, "_require_browser", return_value=("exec_a", None)):
-            bad_res = asyncio.run(
-                tasks_flow.sup_branch_plan(
-                    31,
-                    10,
-                    _FakeReq({"draft": True, "similar_codes": [{"code": "CODECHG00032", "relation": "invalid_rel"}]}),
-                )
-            )
-            assert getattr(bad_res, "status_code", 200) == 400
             ok_res = asyncio.run(
                 tasks_flow.sup_branch_plan(
                     31,
                     10,
-                    _FakeReq({"draft": True, "similar_codes": [{"code": "CODECHG00032", "relation": "contains"}]}),
+                    _FakeReq({"draft": True, "similar_codes": [{"code": "CODECHG00032"}]}),
                 )
             )
             assert ok_res["ok"] is True

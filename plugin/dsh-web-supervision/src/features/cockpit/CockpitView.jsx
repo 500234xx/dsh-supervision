@@ -7,7 +7,7 @@ import {
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
-import { countUniqueTodoTasks, taskMatchesDept, uName } from '../../lib/helpers.js';
+import { countUniqueExpiredTodoTasks, countUniqueTodoTasks, taskMatchesDept, uName } from '../../lib/helpers.js';
 import { isTaskEffectivelyDone, isTaskRespOverdue } from '../../lib/status.js';
 import { CycleOverviewStrip } from '../../shared/CycleOverviewStrip.jsx';
 import { RankingPanel } from './RankingPanel.jsx';
@@ -204,9 +204,11 @@ export function CockpitView({ mode = 'company' }) {
                 .map((td) => Number(td.task_id)),
         ).size;
         const pendingTaskCount = countUniqueTodoTasks(pendingTodos);
+        const expiredTaskCount = countUniqueExpiredTodoTasks(pendingTodos);
         const pendingItemCount = pendingTodos.length;
         return {
             pendingSign: pendingTaskCount,
+            expiredTaskCount,
             pendingItemCount,
             total,
             active,
@@ -437,6 +439,7 @@ export function CockpitView({ mode = 'company' }) {
                 weekEnd={ds?.bounds?.week_end}
                 pendingTaskCount={summary.pendingSign}
                 pendingItemCount={summary.pendingItemCount}
+                expiredTaskCount={summary.expiredTaskCount}
                 pendingSub={summary.pendingSign > 0 ? '按类别与部门一键批量处理' : '当前已全部清零'}
                 dueDone={summary.dueTaskDone}
                 dueTotal={summary.dueTaskTotal}

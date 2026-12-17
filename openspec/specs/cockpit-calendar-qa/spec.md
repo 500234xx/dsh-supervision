@@ -22,7 +22,7 @@
 - **THEN** departments and leaders render strictly in configured `sort_no` roster order rather than arbitrary count ordering, with prominent visual progress percentage indicators across lists, branch cards, and reporting forms
 
 ### Requirement: Five-Panel Cockpit and Deduplicated Four KPIs
-Personal overview views and `部门工作台` SHALL render a Style-2 shared paired card with a centered straddling capsule bridge (`本周 MM/DD–DD | 全量`, without `截至当前`) unifying `待我处理` and `已办 / 应办` (with a clear 3-segment progress bar) alongside frameless standalone `超期任务` and `全部任务` indicators. Paired counts SHALL count unique tasks, guarantee `已办 + 待我处理 + 推进待交 = 应办`, advance immediately on completion, and count archived tasks as done in `全量` mode.
+Personal overview views and `部门工作台` SHALL render a Style-2 shared paired card (`本周 | 全量`) unifying `待我处理` and `已办 / 应办` alongside frameless standalone `超期任务` (`deadline < today`) and `全部任务`. Actionable todos (reporting/approval/assignment/plan, excluding ack notices) past `period_end < today` or `activated_at < week_start` SHALL be flagged expired, display an `已过期任务 X 个` badge on `待我处理`, and pin highlighted to the top of todo lists.
 
 #### Scenario: Category donut matches total task count
 - **WHEN** a workspace contains tasks belonging to a disabled or archived category
@@ -43,6 +43,10 @@ Personal overview views and `部门工作台` SHALL render a Style-2 shared pair
 #### Scenario: Multi-branch task assigned to the same user counts as one unique pending task
 - **WHEN** a user holds two pending responsible branches belonging to the same task
 - **THEN** `待我处理` and top-bar badges display `1` unique task while noting `含 2 条支线待办` in the subtitle and listing both branches inside the drilldown drawer so pending tasks never exceed due tasks
+
+#### Scenario: Unhandled prior-week todos surface expired badge and top highlight
+- **WHEN** a user has 2 actionable tasks (periodic reporting or approvals activated before Monday) still unhandled in the new week
+- **THEN** `待我处理` displays the `已过期任务 2 个` alert badge, retains them in the current week's pending/due denominator alongside this week's items, and pins them highlighted at the top of the todo list with prior-week labels
 
 #### Scenario: Task detail displays business classification directly across L1, L2, and L3
 - **WHEN** any authorized viewer opens `TaskDrawer` for a task with business classifications configured

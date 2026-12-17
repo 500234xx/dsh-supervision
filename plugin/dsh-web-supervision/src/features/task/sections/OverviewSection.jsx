@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { Button, Combobox, IconButton, InlineNotice, StatusDot, Tag, useToast } from '@dsh-web/ui';
+import { Button, IconButton, InlineNotice, StatusDot, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { useSupData } from '../../../app/DataProvider.jsx';
 import {
     displayCode,
-    LINK_RELATION_LABELS,
-    LINK_RELATION_OPTIONS,
     uName,
     uSerialNames,
 } from '../../../lib/helpers.js';
@@ -69,34 +67,16 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
         .map((ln) => ({ line: ln, hint: parseSyncHint(ln.mreport_sync_hint) }))
         .filter(({ hint }) => Boolean(hint?.suggest_done));
 
-    const handleBindLink = async (code, itemObj, relation = 'equal') => {
+    const handleBindLink = async (code, itemObj) => {
         try {
             await supApi(`/tasks/${detail.id}/links`, {
                 method: 'POST',
-                body: { other_code: code, relation, reason: '手工关联' },
+                body: { other_code: code, reason: '手工关联' },
             });
-            const relTxt = LINK_RELATION_LABELS[relation] || '等于';
-            toast?.(`已关联 ${displayCode(itemObj) || code}（${relTxt}）`);
+            toast?.(`已关联 ${displayCode(itemObj) || code}`);
             await onReloadDetail();
         } catch (err) {
             toast?.(err.message || '绑定关联失败', 'danger');
-        }
-    };
-
-    const handleChangeRelation = async (lk, nextRel) => {
-        if (!nextRel || nextRel === (lk.relation || 'equal') || linkBusyCode) return;
-        setLinkBusyCode(lk.code);
-        try {
-            await supApi(`/tasks/${detail.id}/links`, {
-                method: 'POST',
-                body: { other_code: lk.code, relation: nextRel, reason: lk.reason || '调整关联关系' },
-            });
-            toast?.(`已更新为「${LINK_RELATION_LABELS[nextRel] || nextRel}」关系`);
-            await onReloadDetail();
-        } catch (err) {
-            toast?.(err.message || '更新关系失败', 'danger');
-        } finally {
-            setLinkBusyCode('');
         }
     };
 
@@ -219,70 +199,50 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                     </div>
                     {links.length > 0 ? (
                         <div className="sup-flat-list">
-                            {links.map((lk, idx) => {
-                                const rel = lk.relation || 'equal';
-                                const relLabel = lk.relation_label || LINK_RELATION_LABELS[rel] || '等于';
-                                return (
-                                    <div
-                                        key={lk.code}
-                                        className="sup-todo-row sup-stagger-item"
-                                        style={{ '--sup-i': idx }}
-                                        onClick={() => onOpenOtherTask(lk.task_id)}
-                                    >
-                                        <div style={{ minWidth: 0, flex: 1 }}>
-                                            <div className="q-cell-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                                {!canManageLinks ? (
-                                                    <Tag tone={rel === 'equal' ? 'brand' : undefined}>{relLabel}</Tag>
-                                                ) : null}
-                                                <span>{lk.title}</span>
-                                            </div>
-                                            <div className="q-cell-meta">
-                                                <span className="sup-meta-seg q-mono">{displayCode(lk)}</span>
-                                                <span className="sup-meta-seg">
-                                                    <StatusDot
-                                                        tone={lk.stage === 'archived' ? 'done' : 'active'}
-                                                        label={lk.status || '推进中'}
-                                                    />
-                                                </span>
-                                                {lk.latest?.progress_pct != null ? (
-                                                    <span className="sup-meta-seg q-mono">{`${Math.round(lk.latest.progress_pct)}%`}</span>
-                                                ) : null}
-                                                {lk.latest?.progress_note ? (
-                                                    <span className="sup-meta-seg">{lk.latest.progress_note}</span>
-                                                ) : null}
-                                            </div>
+                            {links.map((lk, idx) => (
+                                <div
+                                    key={lk.code}
+                                    className="sup-todo-row sup-stagger-item"
+                                    style={{ '--sup-i': idx }}
+                                    onClick={() => onOpenOtherTask(lk.task_id)}
+                                >
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div className="q-cell-title">{lk.title}</div>
+                                        <div className="q-cell-meta">
+                                            <span className="sup-meta-seg q-mono">{displayCode(lk)}</span>
+                                            <span className="sup-meta-seg">
+                                                <StatusDot
+                                                    tone={lk.stage === 'archived' ? 'done' : 'active'}
+                                                    label={lk.status || '推进中'}
+                                                />
+                                            </span>
+                                            {lk.latest?.progress_pct != null ? (
+                                                <span className="sup-meta-seg q-mono">{`${Math.round(lk.latest.progress_pct)}%`}</span>
+                                            ) : null}
+                                            {lk.latest?.progress_note ? (
+                                                <span className="sup-meta-seg">{lk.latest.progress_note}</span>
+                                            ) : null}
                                         </div>
-                                        {canManageLinks ? (
-                                            <div
-                                                style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
-                                                onClick={(e) => e.stopPropagation()}
-                                            >
-                                                <Combobox
-                                                    inline
-                                                    value={rel}
-                                                    disabled={linkBusyCode === lk.code}
-                                                    onChange={(v) => handleChangeRelation(lk, v)}
-                                                    options={LINK_RELATION_OPTIONS.map((o) => ({
-                                                        value: o.value,
-                                                        label: LINK_RELATION_LABELS[o.value],
-                                                    }))}
-                                                    testId={`sup-link-rel-${lk.code}`}
-                                                />
-                                                <IconButton
-                                                    icon="unlink"
-                                                    label="解除关联"
-                                                    size="sm"
-                                                    disabled={linkBusyCode === lk.code}
-                                                    onClick={() => handleUnlink(lk)}
-                                                />
-                                            </div>
-                                        ) : null}
                                     </div>
-                                );
-                            })}
+                                    {canManageLinks ? (
+                                        <div
+                                            style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <IconButton
+                                                icon="unlink"
+                                                label="解除关联"
+                                                size="sm"
+                                                disabled={linkBusyCode === lk.code}
+                                                onClick={() => handleUnlink(lk)}
+                                            />
+                                        </div>
+                                    ) : null}
+                                </div>
+                            ))}
                         </div>
                     ) : (
-                        <div className="q-subtle">暂无关联任务（支持设置「等于 / 包含 / 被包含」关系）</div>
+                        <div className="q-subtle">暂无关联任务（关联后可在进展填报时快速引用或智能整合对方填报内容）</div>
                     )}
                 </section>
             ) : null}
@@ -292,8 +252,8 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                     open={simOpen}
                     taskId={detail.id}
                     selectedCodes={links.map((l) => l.code)}
-                    onSelectCode={async (cd, itemObj, relation) => {
-                        await handleBindLink(cd, itemObj, relation);
+                    onSelectCode={async (cd, itemObj) => {
+                        await handleBindLink(cd, itemObj);
                         setSimOpen(false);
                     }}
                     onClose={() => setSimOpen(false)}

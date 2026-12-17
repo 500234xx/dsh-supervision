@@ -199,7 +199,7 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
     r_mon = s["admin"].post(f"{SUP}/_cycle", json={"date": monday.isoformat()}, timeout=15).json()
     assert r_mon["generated"] >= 3
 
-    # 执行人提交主办已完成(100%, 勾选 sync_linked=True 同步关联任务) & 协办已完成(100%)
+    # 执行人提交主办已完成(100%) & 协办已完成(100%)（v2.5.17 简化为纯无向关联，提交不再静默覆盖关联任务）
     det_r = s["e_resp"].get(f"{SUP}/tasks/{tid}", timeout=15).json()
     rep_resp = next(r for r in det_r["reports"] if r["dept_id"] == d_resp and r["state"] == "open")
     rep_coop = next(r for r in det_r["reports"] if r["dept_id"] == d_coop and r["state"] == "open")
@@ -208,12 +208,12 @@ def test_full_v2_lifecycle_homogeneous_branches_deferred_merge_and_scoring(env_u
         "report_status": "已完成",
         "progress_note": "已完成全量引擎压测与双机交付",
         "progress_pct": 100,
-        "sync_linked": True,
     }, timeout=15).raise_for_status()
 
-    # 验证关联任务同步自动提交
+    # 验证关联任务详情可读到引用参考，但不会被静默覆盖提交
     det_oth_after = s["e_resp"].get(f"{SUP}/tasks/{other_id}", timeout=15).json()
-    assert any(r["state"] in ("flow", "done") and "双机交付" in (r["progress_note"] or "") for r in det_oth_after["reports"])
+    assert any(lk["code"] == det_r["code"] for lk in (det_oth_after.get("linked_references") or det_oth_after.get("links") or []))
+    assert not any(r["state"] in ("flow", "done") and "双机交付" in (r["progress_note"] or "") for r in det_oth_after["reports"])
 
     s["e_coop"].post(f"{SUP}/reports/{rep_coop['id']}/submit", json={
         "report_status": "已完成",

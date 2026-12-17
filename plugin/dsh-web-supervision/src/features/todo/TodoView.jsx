@@ -14,7 +14,7 @@ import {
 } from '@dsh-web/ui';
 import { executeBatchTodos, supApi } from '../../app/api.js';
 import { useSupData } from '../../app/DataProvider.jsx';
-import { countUniqueTodoTasks, displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
+import { countUniqueExpiredTodoTasks, countUniqueTodoTasks, displayCode, formatHoldSummary, stripStandardPrefix, uName } from '../../lib/helpers.js';
 import { CycleOverviewStrip } from '../../shared/CycleOverviewStrip.jsx';
 import {
     FREQ_LABELS,
@@ -55,6 +55,7 @@ export function TodoView() {
     const [tab, setTab] = useState(null); // 'todo' | 'cycle' | 'risk' | 'ledger'
     const [cycleSubFilter, setCycleSubFilter] = useState('all'); // 'all' | 'undue' | 'done'
     const [kw, setKw] = useState('');
+    const [onlyExpiredTodos, setOnlyExpiredTodos] = useState(false);
     const [ledgerStageFilter, setLedgerStageFilter] = useState('all'); // 'all' | 'confirm_change' | 'active' | 'archived'
     const [ledgerCatFilter, setLedgerCatFilter] = useState('');
     const [archiveStatus, setArchiveStatus] = useState('unarchived'); // 'unarchived' | 'archived' | 'all'
@@ -118,6 +119,11 @@ export function TodoView() {
         return weekTodos || todos || [];
     }, [timeScope, personalAllTodos, personalWeekTodos, allTodos, weekTodos, todos]);
 
+    const totalTodoTasks = useMemo(() => countUniqueTodoTasks(scopedTodos), [scopedTodos]);
+    const expiredTodoTasks = useMemo(() => countUniqueExpiredTodoTasks(scopedTodos), [scopedTodos]);
+    const totalTodos = (scopedTodos || []).length;
+    const effectiveOnlyExpired = Boolean(onlyExpiredTodos && expiredTodoTasks > 0);
+
     const groups = useMemo(() => {
         const decide = [];
         const periodFill = [];
@@ -125,6 +131,7 @@ export function TodoView() {
         const ack = [];
         const q = kw.trim().toLowerCase();
         for (const td of scopedTodos || []) {
+            if (effectiveOnlyExpired && !td.is_expired) continue;
             if (q) {
                 const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) continue;
@@ -140,7 +147,7 @@ export function TodoView() {
             }
         }
         return { decide, periodFill, planOrOther, ack };
-    }, [scopedTodos, kw]);
+    }, [scopedTodos, kw, effectiveOnlyExpired]);
 
     // 个人承办与本人待审/参与事项全量台账（与 /cockpit/dataset?scope=personal 及 todos 严格对齐，避免 dept_head 出现应办 > 全部任务）
     const todoTaskIds = useMemo(
@@ -210,9 +217,6 @@ export function TodoView() {
             archived,
         };
     }, [myLedgerList]);
-
-    const totalTodoTasks = useMemo(() => countUniqueTodoTasks(scopedTodos), [scopedTodos]);
-    const totalTodos = (scopedTodos || []).length;
 
     useEffect(() => {
         if (loading || tab !== null) return;
@@ -444,6 +448,7 @@ export function TodoView() {
                 activeKey={effectiveTab}
                 pendingTaskCount={totalTodoTasks}
                 pendingItemCount={totalTodos}
+                expiredTaskCount={expiredTodoTasks}
                 pendingSub={totalTodoTasks > 0 ? '本周期应报 · 确认标准 · 审批与要求' : '当前待办已全部清零'}
                 dueDone={personalDueStats.done}
                 dueTotal={personalDueStats.total}
@@ -472,7 +477,19 @@ export function TodoView() {
             {effectiveTab === 'todo' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     {totalTodos > 0 ? (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            <div>
+                                {expiredTodoTasks > 0 ? (
+                                    <Button
+                                        size="sm"
+                                        variant={effectiveOnlyExpired ? 'primary' : 'secondary'}
+                                        onClick={() => setOnlyExpiredTodos((v) => !v)}
+                                        data-testid="sup-todo-only-expired-btn"
+                                    >
+                                        {`仅看已过期（${expiredTodoTasks}）`}
+                                    </Button>
+                                ) : null}
+                            </div>
                             <SearchInput
                                 value={kw}
                                 onChange={setKw}
@@ -485,7 +502,7 @@ export function TodoView() {
                     {!hasFilteredTodos ? (
                         <EmptyState
                             icon="checkCircle"
-                            title={kw ? '未找到匹配的待办事项' : '当前待我处理事项已全部清零'}
+                            title={kw || effectiveOnlyExpired ? '未找到匹配的待办事项' : '当前待我处理事项已全部清零'}
                             desc={
                                 myLedgerList.length > 0
                                     ? '如需主动更新进展、申请结项或查阅已归档历史，请切换至「全部任务」。'

@@ -13,22 +13,10 @@ import {
 } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 import { FREQ_OPTIONS, REPORT_STATUS_OPTIONS } from '../../../lib/status.js';
-import { displayCode, LINK_RELATION_LABELS, readFilesAsAttachments } from '../../../lib/helpers.js';
+import { displayCode, readFilesAsAttachments } from '../../../lib/helpers.js';
 import { DatePickerCn } from '../../../shared/ChineseDateInputs.jsx';
-import { ProgressBadge } from '../../../shared/ProgressBadge.jsx';
+import { ProgressPctField, snapPctToStep5 } from '../../../shared/ProgressBadge.jsx';
 import { SimilarSearchModal } from '../SimilarSearchModal.jsx';
-
-const PCT_STEP5_OPTIONS = Array.from({ length: 21 }, (_, idx) => {
-    const val = String(idx * 5);
-    return { value: val, label: `${val}%` };
-});
-
-function snapPctToStep5(raw) {
-    if (raw == null || raw === '') return '';
-    const num = Number(raw);
-    if (!Number.isFinite(num)) return '';
-    return String(Math.max(0, Math.min(100, Math.round(num / 5) * 5)));
-}
 
 export function PlanForm({
     taskId,
@@ -69,7 +57,6 @@ export function PlanForm({
                 out.push({
                     code: l.code,
                     label: displayCode(l),
-                    relation: l.relation || 'equal',
                 });
             }
         }
@@ -84,7 +71,7 @@ export function PlanForm({
     };
 
     const similarPayload = useMemo(
-        () => similarItems.map(({ code, relation }) => ({ code, relation: relation || 'equal' })),
+        () => similarItems.map(({ code }) => ({ code })),
         [similarItems],
     );
 
@@ -246,7 +233,7 @@ export function PlanForm({
             </div>
 
             <div className="sup-form-highlight" data-testid="sup-plan-first-progress-block">
-                <div className="sup-kv-grid sup-kv-grid--status-pct">
+                <div className="sup-kv-grid">
                     <Field label="首次完成状态" required>
                         <Combobox
                             value={reportStatus}
@@ -262,29 +249,17 @@ export function PlanForm({
                         />
                     </Field>
                     {showPct ? (
-                        <Field label="首次形象进度">
-                            <div className="sup-pct-hero">
-                                <div className="sup-pct-hero__picker">
-                                    <Combobox
-                                        value={progressPct}
-                                        onChange={(val) => {
-                                            setProgressPct(val || '');
-                                            markDirty();
-                                        }}
-                                        options={PCT_STEP5_OPTIONS}
-                                        placeholder="选择进度"
-                                        testId="sup-plan-progress-pct"
-                                    />
-                                </div>
-                                <div className="sup-pct-hero__bar">
-                                    <ProgressBadge
-                                        pct={progressPct === '' ? 0 : progressPct}
-                                        size="lg"
-                                        testId="sup-plan-progress-badge"
-                                    />
-                                </div>
-                            </div>
-                        </Field>
+                        <ProgressPctField
+                            label="首次形象进度"
+                            value={progressPct}
+                            reportStatus={reportStatus}
+                            onChange={(val) => {
+                                setProgressPct(val);
+                                markDirty();
+                            }}
+                            testId="sup-plan-progress-pct"
+                            badgeTestId="sup-plan-progress-badge"
+                        />
                     ) : null}
                 </div>
 
@@ -372,7 +347,7 @@ export function PlanForm({
                     <Button size="sm" variant="secondary" icon="link" onClick={() => setSimOpen(true)}>
                         关联任务
                     </Button>
-                    {similarItems.map(({ code, label, relation }) => (
+                    {similarItems.map(({ code, label }) => (
                         <Tag
                             key={code}
                             icon="link"
@@ -381,7 +356,7 @@ export function PlanForm({
                                 markDirty();
                             }}
                         >
-                            {`${LINK_RELATION_LABELS[relation] || '等于'} · ${label}`}
+                            {label}
                         </Tag>
                     ))}
                 </div>
@@ -413,14 +388,11 @@ export function PlanForm({
                     taskId={taskId}
                     deptId={action.dept_id}
                     selectedCodes={similarItems.map((x) => x.code)}
-                    onSelectCode={(cd, itemObj, relation = 'equal') => {
+                    onSelectCode={(cd, itemObj) => {
                         setSimilarItems((prev) => {
                             const nextLabel = (itemObj && displayCode(itemObj)) || cd;
-                            const exists = prev.some((x) => x.code === cd);
-                            if (exists) {
-                                return prev.map((x) => (x.code === cd ? { ...x, relation, label: nextLabel } : x));
-                            }
-                            return [...prev, { code: cd, label: nextLabel, relation }];
+                            if (prev.some((x) => x.code === cd)) return prev;
+                            return [...prev, { code: cd, label: nextLabel }];
                         });
                         markDirty();
                     }}
