@@ -1,10 +1,10 @@
 # dsh-supervision
 
-**重点工作督办（`dsh-web-supervision@2.5.12` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
+**重点工作督办（`dsh-web-supervision@2.5.13` 全栈一体包双模正式版）**——运行于 [dsh-web-intranet](https://github.com/500234xx/dsh-web-intranet)（内网多用户智能体平台底座 V3）之上的独立全栈 GUI **业务应用**。底座负责统一身份（ISC_SSO）、每用户独立隔离容器、开放公共能力与逻辑模型网关（`DSH_OPEN_API_URL` + `DSH_SERVICE_TOKEN`，含 ADR 0010 Univer 多人实时协同 `/api/open/v1/collab/*`）、能力目录挂载、容器安全防线与静态合规审计；督办场景独立承载重点工作全生命周期闭环管控，界面保持纯业务顶栏定位（不显示底座平台品牌徽章）。
 
-> **快速了解当前场景全貌**：推荐优先阅读 [交互式全角色功能演示手册（离线网页）](docs/重点工作督办-全角色功能演示手册.html)、[重点工作督办（v2.5.12）业务场景全景与实际落地详述](docs/scenario-overview.md) 或 [系统功能与操作说明书](docs/manual.md)。
+> **快速了解当前场景全貌**：推荐优先阅读 [交互式全角色功能演示手册（离线网页）](docs/重点工作督办-全角色功能演示手册.html)、[重点工作督办（v2.5.13）业务场景全景与实际落地详述](docs/scenario-overview.md) 或 [系统功能与操作说明书](docs/manual.md)。
 
-## 核心能力与 2.5.12 现行基线
+## 核心能力与 2.5.13 现行基线
 
 | 能力域（对应 `openspec/specs/`） | 现行实现与关键契约 |
 |---|---|
@@ -13,7 +13,7 @@
 | **3. AI 识文导入、批量处理全撤回与唯一最全字段导出**（`ledger-sync-import`） | 默认仅启用 `周月会部署任务` 与 `年度目标任务`（其余 3 类停用可按需开启）；支持本地及「从个人资料库选择」上传 `.doc/.docx/.pdf/.ofd/.txt/.md` 经开放网关 Fail-Loud 解析；支持多领导-单部门并行绑定零告警、弹性年月折算、零硬编码通配拆单与草稿箱；全景台账右侧收敛为唯一 **`批量处理`** 入口（统一 19 列最全字段导出［周月会按时间排、年度目标按分组纵向合并单元格且无损回导、混合自动拆 Sheet］+ 修订回导 Diff + 批量发起填报 + 批量软删，三类操作均写入 `sup_ledger_revisions` 支持一键撤回）；部门工作台保留单一 **`导出台账`** 直下按钮 |
 | **4. 统一 4 格总览、五面板驾驶舱、日历与分页**（`cockpit-calendar-qa`） | `useRoles` 可组合多角色导航（专责：`全景台账 \| 督办驾驶舱`［带待办角标］；领导：`指挥驾驶舱`；部门负责人：`部门工作台 \| 个人工作台`；执行人：`个人工作台`）；三类工作台统一 4 格总览（`待我处理 → 本周/全量已办·应办 → 超期任务 → 全部任务`）并配顶部 **`本周（默认）\| 全量`** 切换与任务表默认 **`未归档`** 筛选；驾驶舱保留丰满 5 面板、统一三层树形抽屉与按 `view=cockpit\|dept\|todo\|company` 严格隔离日历；顶栏全角色「督办助手」与全仓长列表共享 `Pagination.jsx` |
 | **5. 纯月报与底座 Univer 实时协同**（`mreport-collab`） | 收敛为纯月报（纯领导与纯管理员隐藏入口，部门成员与专责由顶栏「月报」直达，**绝不推送 `mreport_fill` 干扰待办**）；一屏左底座 ADR 0010 Univer 多人实时协同画布（`visibility_scope="app_isolated"`，缺服务平滑降级单人画布+双附表，隐藏任务 `code`）右 AI 对照栏（点击任务滑出 `TaskDrawer`）；纯主办进度计数口径统一、静默回写台账留痕（空进展不覆盖）、手动封期锁定只读与全部门 Word `.zip` 导出 |
-| **6. 双模全栈装载、开放网关与青衡合规**（`platform-packaging`） | 支持模式 A 全栈一体包（唯一 `tools/toolbox/dsh-web-supervision-2.5.12.tgz` 通过底座 7 项离线体检）与模式 B `compose.yml` 叠加；模型网关直连 `${DSH_OPEN_API_URL}/llm/v1` + `Bearer ${DSH_SERVICE_TOKEN}` 单一配置档位（禁追加硬编码 `"dsh-default"`）；前端 `api.js` 双前缀探测并对写操作与结构化 JSON 错误立即停止跨网关重放；直接联编底座 `@dsh-web/ui`（`ui-kit-sync`）并通过 `ui-lint` 与 `R1–R8` 严格门禁 |
+| **6. 双模全栈装载、开放网关与青衡合规**（`platform-packaging`） | 支持模式 A 全栈一体包（唯一 `tools/toolbox/dsh-web-supervision-2.5.13.tgz` 通过底座 7 项离线体检）与模式 B `compose.yml` 叠加；模型网关直连 `${DSH_OPEN_API_URL}/llm/v1` + `Bearer ${DSH_SERVICE_TOKEN}` 单一配置档位（禁追加硬编码 `"dsh-default"`）；前端 `api.js` 双前缀探测并对写操作与结构化 JSON 错误立即停止跨网关重放；直接联编底座 `@dsh-web/ui`（`ui-kit-sync`）并通过 `ui-lint` 与 `R1–R8` 严格门禁 |
 
 ## 仓库结构
 
@@ -21,7 +21,7 @@
 - `.agents/skills/` — OpenSpec 编排技能与本仓专属六大链路巡检技能 `supervision-chain-governance`（`R7`）
 - `service/` — 督办后端（FastAPI + 领域模块化 `service/app/` + 独立 Alembic 迁移 `0001..0034`，表前缀 `sup_*`，版本表 `sup_alembic_version`）
 - `plugin/dsh-web-supervision/` — 独立业务应用前端包（`appKind: "business-app"`，直接联编底座 `@dsh-web/ui` 青衡 2.0 组件与 `Univer` 多人协同/版式画布；含实例侧只读代理 `host.js` 与 `lib/client.js` 构建产物）
-- `tools/` — 全栈一体包构建器（`pack_all_in_one.py` → 唯一产物 `tools/toolbox/dsh-web-supervision-2.5.12.tgz`）、验证门禁（`verify.py` / `repo-check.py` `R1–R8` / `ui-lint.mjs`）、演示初始化脚本与手册构建器（`build_manual.py` / `build_quickstart.py`）
+- `tools/` — 全栈一体包构建器（`pack_all_in_one.py` → 唯一产物 `tools/toolbox/dsh-web-supervision-2.5.13.tgz`）、验证门禁（`verify.py` / `repo-check.py` `R1–R8` / `ui-lint.mjs`）、演示初始化脚本与手册构建器（`build_manual.py` / `build_quickstart.py`）
 - `compose.yml` — 开发联调叠加编排片段（可选与底座 `deploy/docker-compose.yml` 组合启动）
 - `.github/` — GitHub 原生迭代闭环（`workflows/ci.yml` 严格快检含 OpenSpec 强校验、`pull_request_template.md` 与 `ISSUE_TEMPLATE/`）
 - `docs/` — 场景权威文档套件（规格总览、五维架构、ADR、`docs/agents/` 协作准则、操作手册与分角色指南，含同源 `.docx`）
@@ -32,7 +32,7 @@
 ```sh
 # 方式 A（生产首选）：构建全栈一体包并在底座 /ops「运营管控 -> 能力目录与上架审批」通过 7 项体检后上传授权
 python3 tools/pack_all_in_one.py
-# 唯一输出 tools/toolbox/dsh-web-supervision-2.5.12.tgz
+# 唯一输出 tools/toolbox/dsh-web-supervision-2.5.13.tgz
 # 底座自动分配独立库 DSH_APP_DB_URL 与 32200~32299 端口拉起 dsh-app-supervision，
 # 经 /services/platform/apps/supervision/* 反代并注入受信 X-DSH-User / X-DSH-Source / X-DSH-Is-Admin
 

@@ -4,6 +4,11 @@
 
 ---
 
+## [2.5.13] - 2026-12-17
+
+### 底座联动升级 (Changed)
+- **联编底座最新 `@dsh-web/ui`（适配底座 `univer-collab@2.0.0` 真 Univer Docs/Sheets 协同画布）**：重新联编前端包并同步 `<DocumentSurface />` 最新实现（协同内嵌自动附加 `&embedded=1` 彻底消除双层状态栏、支持 HTML 附件沙箱预览），并完成 `dsh-web-supervision` 月报「Univer Docs 双人实时协同 → 保存并同步台账（零未匹配行）→ Word 附表无损导出」线上全链路复验。
+
 ## [2.5.12] - 2026-12-17
 
 ### 新增与优化 (Added & Changed)
