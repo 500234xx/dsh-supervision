@@ -604,6 +604,73 @@ assert.ok(caught && caught.status === 503 && caught.message.includes('AI网关�
 const postCalls = calls.filter((c) => c.method === 'POST');
 assert.equal(postCalls.length, 1, 'POST must not replay to second prefix');
 assert.ok(postCalls[0].url.startsWith('/services/platform/apps/supervision/'), 'Should stay on primary gateway');
+
+// Regression (v2.5.14): business JSON 403 on GET must NEVER replay to /services/supervision or poison SUP_BASE
+assert.equal(
+  api.shouldFallbackGateway(403, {{ method: 'GET', isHtml: false, payload: {{ error: '无权检索其他部门任务' }} }}),
+  false,
+  'GET business JSON 403 must not fallback to secondary gateway'
+);
+assert.equal(
+  api.shouldFallbackGateway(404, {{ method: 'GET', isHtml: false, payload: {{ error: '业务服务接口暂未挂载或不可达（HTTP 404），请稍后重试或切换同源应用网关', status_code: 404 }} }}),
+  true,
+  'Hub unmounted 404 JSON must be treated as gateway miss'
+);
+assert.equal(
+  api.shouldFallbackGateway(403, {{ method: 'POST', isHtml: false, payload: {{ error: '业务服务接口暂未挂载或不可达（HTTP 403），请稍后重试或切换同源应用网关', status_code: 403 }} }}),
+  true,
+  'Hub unmounted 403 JSON on POST must be treated as gateway miss'
+);
+assert.ok(
+  api.scoreFallbackCandidate({{ status: 403, isHtml: false, payload: {{ error: '无权检索其他部门任务' }} }})
+    > api.scoreFallbackCandidate({{ status: 403, isHtml: false, payload: {{ error: '业务服务接口暂未挂载或不可达（HTTP 403），请稍后重试或切换同源应用网关' }} }}),
+  'Business 403 must outrank Hub unmounted 403'
+);
+
+const seqCalls = [];
+globalThis.fetch = async (url, init) => {{
+  const reqMethod = (init && init.method) || 'GET';
+  const u = String(url);
+  seqCalls.push({{ url: u, method: reqMethod }});
+  if (u.startsWith('/services/platform/apps/supervision/api/whoami')) {{
+    return new Response(JSON.stringify({{ authenticated: true, username: 'zuxueying' }}), {{
+      status: 200,
+      headers: {{ 'content-type': 'application/json' }},
+    }});
+  }}
+  if (u.startsWith('/services/platform/apps/supervision/api/supervision/tasks/111/link-candidates')) {{
+    return new Response(JSON.stringify({{ error: '无权检索其他部门任务' }}), {{
+      status: 403,
+      headers: {{ 'content-type': 'application/json' }},
+    }});
+  }}
+  if (u.startsWith('/services/platform/apps/supervision/api/supervision/reports/238/submit')) {{
+    return new Response(JSON.stringify({{ ok: true, report_id: 238 }}), {{
+      status: 200,
+      headers: {{ 'content-type': 'application/json' }},
+    }});
+  }}
+  return new Response(JSON.stringify({{ error: '业务服务接口暂未挂载或不可达（HTTP 403），请稍后重试或切换同源应用网关', status_code: 403 }}), {{
+    status: 403,
+    headers: {{ 'content-type': 'application/json' }},
+  }});
+}};
+api.resetSupBaseCache();
+let linkErr = null;
+try {{
+  await api.supApi('/tasks/111/link-candidates?dept_id=6');
+}} catch (err) {{
+  linkErr = err;
+}}
+assert.ok(linkErr && linkErr.status === 403 && linkErr.message.includes('无权检索其他部门任务'), 'Expected business 403 preserved');
+assert.equal(api.SUP_BASE, '/services/platform/apps/supervision', 'Business 403 must never poison SUP_BASE');
+const subRes = await api.supApi('/reports/238/submit', {{ method: 'POST', body: {{ progress_note: 'ok' }} }});
+assert.equal(subRes.ok, true, 'Subsequent POST submit must succeed on primary gateway');
+assert.equal(
+  seqCalls.filter((c) => c.url.startsWith('/services/supervision/')).length,
+  0,
+  'Unmounted /services/supervision gateway must never be called after business 403'
+);
 console.log('API_JS_CONTRACT_PASS');
 """
     proc = subprocess.run(

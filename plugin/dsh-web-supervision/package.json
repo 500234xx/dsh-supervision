@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-supervision",
-  "version": "2.5.13",
+  "version": "2.5.14",
   "type": "module",
   "main": "host.js",
   "files": [
@@ -52,5 +52,5 @@
       ]
     }
   },
-  "description": "重点工作督办 2.5.13：联编底座最新 @dsh-web/ui（Univer Docs 2.0 嵌入式单栏协同与沙箱 HTML 预览）+ 款式 ② 总览条 + 展开三级业务分类与系统管理全量增删改"
+  "description": "重点工作督办 2.5.14：根治业务 403 误回退污染网关导致提交进展报 HTTP 403 缺陷 + 执行人跨简称/全称支线部门关联检索修复"
 }

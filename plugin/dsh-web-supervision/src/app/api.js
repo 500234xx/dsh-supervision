@@ -240,8 +240,26 @@ function buildApiError(status, info = {}) {
     return err;
 }
 
+function isHubUnmountedGatewayPayload(payload) {
+    if (!payload || typeof payload !== 'object') return false;
+    const rawErr = payload.error;
+    const msg = String(
+        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+            payload.detail ||
+            payload.message ||
+            '',
+    );
+    return (
+        msg.includes('暂未挂载') ||
+        msg.includes('未注册') ||
+        msg.includes('未在能力目录上架') ||
+        msg.includes('切换同源应用网关')
+    );
+}
+
 function isSupervisionBusiness403(payload) {
     if (!payload || typeof payload !== 'object') return false;
+    if (isHubUnmountedGatewayPayload(payload)) return false;
     const rawErr = payload.error;
     const code = String(
         (typeof rawErr === 'object' && rawErr?.code) ||
@@ -255,17 +273,13 @@ function isSupervisionBusiness403(payload) {
             payload.detail ||
             payload.message ||
             '',
-    );
-    return (
-        msg.includes('成员准入名单') ||
-        msg.includes('接入组织') ||
-        msg.includes('督办管理员') ||
-        msg.includes('督办专责')
-    );
+    ).trim();
+    return Boolean(msg);
 }
 
 function isGatewayRouteMiss404(payload) {
     if (!payload || typeof payload !== 'object') return true;
+    if (isHubUnmountedGatewayPayload(payload)) return true;
     if (payload.detail === 'Not Found') return true;
     const msg = String(
         (typeof payload.error === 'object'
@@ -275,12 +289,7 @@ function isGatewayRouteMiss404(payload) {
             payload.message ||
             '',
     );
-    return (
-        !msg ||
-        msg.includes('未注册') ||
-        msg.includes('未在能力目录上架') ||
-        msg.toLowerCase() === 'not found'
-    );
+    return !msg || msg.toLowerCase() === 'not found';
 }
 
 export function shouldFallbackGateway(
@@ -292,6 +301,9 @@ export function shouldFallbackGateway(
     const isWrite = upperMethod !== 'GET' && upperMethod !== 'HEAD';
     const hasJsonObj = Boolean(payload && typeof payload === 'object');
 
+    if (hasJsonObj && isHubUnmountedGatewayPayload(payload)) {
+        return true;
+    }
     if (status === 404) {
         return isGatewayRouteMiss404(payload);
     }
@@ -315,6 +327,7 @@ export function scoreFallbackCandidate(entry) {
     if (entry.networkError) return 5;
     const { status, isHtml, payload } = entry;
     const hasJsonObj = Boolean(!isHtml && payload && typeof payload === 'object');
+    if (hasJsonObj && isHubUnmountedGatewayPayload(payload)) return 12;
     if (hasJsonObj && status >= 500) return 85;
     if (!isHtml && status === 403 && isSupervisionBusiness403(payload)) return 75;
     if (hasJsonObj && status >= 400 && status !== 404) return 65;
@@ -566,12 +579,19 @@ async function requestAcrossSupGateways(fullPath, options = {}, { expectBinary =
                 continue;
             }
 
-            setActiveSupBase(base);
-            _resolved = true;
-
             if (!res.ok) {
+                // 严禁在失败响应（尤其回退候选的 403/404）上改写或锁定 SUP_BASE，防止未挂载网关污染整个会话
+                if (
+                    res.status < 500 &&
+                    base === SUP_BASE &&
+                    !isHubUnmountedGatewayPayload(payload)
+                ) {
+                    _resolved = true;
+                }
                 throw buildApiError(res.status, { contentType, rawText, payload });
             }
+            setActiveSupBase(base);
+            _resolved = true;
             return payload !== null ? payload : {};
         } catch (err) {
             if (err?.name === 'AbortError' || options?.signal?.aborted) {

@@ -351,3 +351,40 @@ def test_v2511_frontend_style2_mreport_tree_and_batch_picker_contracts():
     assert "sup-batch-dept-select" in batch_src
     assert "sup-batch-select-all" in batch_src
     assert "sup-batch-task-chk-" in batch_src
+
+
+def test_v2514_executor_link_candidates_allows_assigned_branch_dept():
+    """回归：执行人档案部门名（如全称）与被指派主办支线部门（如简称）不一致时，检索该支线部门关联候选必须返回 200，同时继续拦阻无关第三部门 403。"""
+    eng = _make_v25_engine()
+    with eng.begin() as conn:
+        cat_id = int(conn.execute(text("SELECT id FROM sup_categories WHERE code = 'ZYH' LIMIT 1")).scalar())
+        conn.execute(text("INSERT INTO departments (id, name, enabled) VALUES (301, '调控中心', 1)"))
+        conn.execute(text("INSERT INTO departments (id, name, enabled) VALUES (302, '财务资产部', 1)"))
+        # 用户 chenlu 档案归口在其他部门，但被指派为任务 701 在部门 301（调控中心）的执行人
+        conn.execute(
+            text(
+                "INSERT INTO sup_tasks (id, category_id, seq, seq_no, code, assign_date, title, stage, status)"
+                " VALUES (701, :cid, 1, 1, 'T-701', '2026-12-17', '通信运行方式任务A', 'active', '推进中'),"
+                "        (702, :cid, 2, 2, 'T-702', '2026-12-17', '调控中心同类任务B', 'active', '推进中'),"
+                "        (703, :cid, 3, 3, 'T-703', '2026-12-17', '财务无关任务C', 'active', '推进中')"
+            ),
+            {"cid": cat_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO sup_task_depts (task_id, dept_id, kind, executor, line_status)"
+                " VALUES (701, 301, 'resp', 'chenlu', 'active'),"
+                "        (702, 301, 'resp', 'other_exec', 'active'),"
+                "        (703, 302, 'resp', 'fin_exec', 'active')"
+            )
+        )
+
+    with _patch_env(eng), TestClient(main.app) as client:
+        hdr = _browser_headers("chenlu")
+        r_ok = client.get("/api/supervision/tasks/701/link-candidates?dept_id=301", headers=hdr)
+        assert r_ok.status_code == 200, r_ok.text
+        ids = [item["id"] for item in r_ok.json().get("items") or []]
+        assert 702 in ids and 703 not in ids
+
+        r_deny = client.get("/api/supervision/tasks/701/link-candidates?dept_id=302", headers=hdr)
+        assert r_deny.status_code == 403

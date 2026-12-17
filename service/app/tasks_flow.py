@@ -5141,6 +5141,23 @@ def _allowed_link_depts(username: str) -> set[int]:
     except Exception as exc:
         if "no such table" not in str(exc).lower():
             raise
+    # 兼容成员归口简称/全称切换：若用户已被指派为某主办支线的执行人/负责人/管理员，亦允许在该支线部门内检索关联任务
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT DISTINCT dept_id FROM sup_task_depts"
+                    " WHERE kind = 'resp'"
+                    " AND (executor = :u OR dept_head = :u OR dept_admin = :u)"
+                ),
+                {"u": username},
+            ).all()
+            for r in rows:
+                if r.dept_id is not None:
+                    depts.add(int(r.dept_id))
+    except Exception as exc:
+        if "no such table" not in str(exc).lower():
+            raise
     return depts
 
 

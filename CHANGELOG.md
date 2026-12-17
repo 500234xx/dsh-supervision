@@ -4,6 +4,13 @@
 
 ---
 
+## [2.5.14] - 2026-12-17
+
+### 缺陷修复 (Fixed)
+- **根治点击「关联任务」后提交进展报「业务服务接口暂未挂载或不可达（HTTP 403）」线上故障**：
+  - 修复前端 [api.js](plugin/dsh-web-supervision/src/app/api.js) 两处网关回退缺陷：① 业务后端返回的结构化 JSON `403`（如无权检索他部门）不再误触发跨网关回退至未挂载的 `/services/supervision`；② 识别 JupyterHub 未挂载网关 JSON（`暂未挂载 / 切换同源应用网关`）为路由缺失且**严禁在非 2xx 失败响应上改写/锁定 `SUP_BASE` 与 `_resolved`**，彻底杜绝单次 `403/404` 污染整个会话导致后续所有写接口（如 `提交进展`）误打 JupyterHub 报 `403`；
+  - 修复后端 [tasks_flow.py](service/app/tasks_flow.py) `_allowed_link_depts` 权限范围：当执行人档案部门名（全称）与被指派主办支线部门（简称）不一致时，自动纳入本人作为 `executor / dept_head / dept_admin` 的主办支线部门，使执行人在自己负责的任务中点击「关联任务」正常加载本部门候选（无关第三方部门仍严格返回 `403`）。
+
 ## [2.5.13] - 2026-12-17
 
 ### 底座联动升级 (Changed)
