@@ -913,8 +913,12 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
         )
 
     with _patch_all_engines(eng):
-        # 1) 无需手动建期，GET /mreports 自动就绪月报与周报：
-        #    普通部门主任仅见本部门；全局专责（若本人归属部门 20）见全部门且按 [本部门20 -> 有任务部门10 -> 0任务部门30] 置顶排序
+        # 1) 显式初始化月报与周报期次后再查询：
+        #    普通部门主任仅见本部门；全局专责（若本人归属部门 20）见全部门且按 [有任务部门10 -> 本部门/其余部门] 排序
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-11", actor="insp")
+            mreports.ensure_period_mreports(conn, "weekly", "2026-W48", actor="insp")
+
         with _as_user("head_comm"):
             mr_own = mreports.sup_mreports_list(
                 _FakeReq(query_params={"period_type": "monthly", "period": "2026-11"})

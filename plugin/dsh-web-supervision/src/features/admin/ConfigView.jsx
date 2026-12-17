@@ -15,8 +15,8 @@ export function ConfigView() {
                     <Segmented
                         items={[
                             { value: 'categories', label: '任务类别', testId: 'sup-cfg-tab-categories' },
-                            { value: 'dict', label: '分类词库', testId: 'sup-cfg-tab-dict' },
-                            { value: 'templates', label: '报告模板', testId: 'sup-cfg-tab-templates' },
+                            { value: 'dict', label: '业务分类', testId: 'sup-cfg-tab-dict' },
+                            { value: 'templates', label: '月报模板', testId: 'sup-cfg-tab-templates' },
                         ]}
                         value={tab}
                         onChange={setTab}

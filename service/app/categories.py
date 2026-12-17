@@ -675,6 +675,51 @@ async def sup_update_category(category_id: int, request: Request):
     return {"ok": True, "config": norm_cfg}
 
 
+async def sup_delete_category(category_id: int, request: Request):
+    """督办专责或平台管理员安全删除未被引用的任务类别（已有任务或草稿引用时返回 409 引导停用）。"""
+    _, err = _require_inspector_or_admin(request)
+    if err:
+        return err
+    with engine.begin() as conn:
+        cur = get_category_row(conn, category_id)
+        if not cur:
+            return JSONResponse({"error": "任务类别不存在"}, status_code=404)
+        insp = sa.inspect(conn)
+        task_cnt = int(
+            conn.execute(
+                text("SELECT COUNT(1) FROM sup_tasks WHERE category_id = :i"),
+                {"i": category_id},
+            ).scalar()
+            or 0
+        )
+        if task_cnt > 0:
+            return JSONResponse(
+                {
+                    "error": f"任务类别「{cur['name']}」下仍有 {task_cnt} 项督办任务（含历史归档/软删记录），不可直接删除；请改为关闭启用开关停用。"
+                },
+                status_code=409,
+            )
+        if insp.has_table("sup_imports"):
+            imp_cols = {c["name"] for c in insp.get_columns("sup_imports")}
+            if "category_id" in imp_cols:
+                imp_cnt = int(
+                    conn.execute(
+                        text("SELECT COUNT(1) FROM sup_imports WHERE category_id = :i"),
+                        {"i": category_id},
+                    ).scalar()
+                    or 0
+                )
+                if imp_cnt > 0:
+                    return JSONResponse(
+                        {
+                            "error": f"任务类别「{cur['name']}」仍有 {imp_cnt} 批导入草稿记录引用，请先作废相关草稿或改为停用。"
+                        },
+                        status_code=409,
+                    )
+        conn.execute(text("DELETE FROM sup_categories WHERE id = :i"), {"i": category_id})
+    return {"ok": True, "deleted_id": category_id}
+
+
 # ==================== 一、二、三级分类标准词库接口 ====================
 
 
@@ -831,6 +876,113 @@ async def sup_dict_delete(item_id: int, request: Request):
         if not res.rowcount:
             return JSONResponse({"error": "词条不存在"}, status_code=404)
     return {"ok": True}
+
+
+async def sup_dict_node_update(request: Request):
+    """按层级整节点重命名一级或二级业务分类（事务内同步更新全部子词条）。"""
+    actor, err = _require_inspector_or_admin(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "请求体须为合法 JSON 对象"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体须为 JSON 对象"}, status_code=400)
+    level = str(body.get("level") or "").strip().lower()
+    if level == "l1":
+        old_l1 = str(body.get("old_l1") or "").strip()
+        new_l1 = str(body.get("new_l1") or "").strip()
+        if not old_l1 or not new_l1:
+            return JSONResponse({"error": "原一级分类与新一级分类名称均不能为空"}, status_code=400)
+        if old_l1 == new_l1:
+            return {"ok": True, "updated_count": 0}
+        with engine.begin() as conn:
+            exists = conn.execute(
+                text("SELECT 1 FROM sup_l1_l2_dict WHERE l1_name = :o LIMIT 1"),
+                {"o": old_l1},
+            ).first()
+            if not exists:
+                return JSONResponse({"error": f"一级分类「{old_l1}」不存在"}, status_code=404)
+            try:
+                res = conn.execute(
+                    text(
+                        "UPDATE sup_l1_l2_dict SET l1_name = :n, created_by = :u,"
+                        " updated_at = CURRENT_TIMESTAMP WHERE l1_name = :o"
+                    ),
+                    {"n": new_l1, "u": actor, "o": old_l1},
+                )
+            except IntegrityError:
+                return JSONResponse(
+                    {"error": f"目标一级分类「{new_l1}」下已存在同名子分类，无法直接合并重命名"},
+                    status_code=409,
+                )
+            return {"ok": True, "updated_count": int(res.rowcount or 0)}
+
+    if level == "l2":
+        l1_name = str(body.get("l1_name") or "").strip()
+        old_l2 = str(body.get("old_l2") or "").strip()
+        new_l2 = str(body.get("new_l2") or "").strip()
+        if not l1_name or not old_l2 or not new_l2:
+            return JSONResponse({"error": "一级分类、原二级分类与新二级分类名称均不能为空"}, status_code=400)
+        if old_l2 == new_l2:
+            return {"ok": True, "updated_count": 0}
+        with engine.begin() as conn:
+            cur = conn.execute(
+                text("SELECT 1 FROM sup_l1_l2_dict WHERE l1_name = :l1 AND l2_name = :o LIMIT 1"),
+                {"l1": l1_name, "o": old_l2},
+            ).first()
+            if not cur:
+                return JSONResponse({"error": f"二级分类「{l1_name} / {old_l2}」不存在"}, status_code=404)
+            try:
+                res = conn.execute(
+                    text(
+                        "UPDATE sup_l1_l2_dict SET l2_name = :n, created_by = :u,"
+                        " updated_at = CURRENT_TIMESTAMP WHERE l1_name = :l1 AND l2_name = :o"
+                    ),
+                    {"n": new_l2, "u": actor, "l1": l1_name, "o": old_l2},
+                )
+            except IntegrityError:
+                return JSONResponse(
+                    {"error": f"一级分类「{l1_name}」下已存在冲突的二级分类「{new_l2}」"},
+                    status_code=409,
+                )
+            return {"ok": True, "updated_count": int(res.rowcount or 0)}
+
+    return JSONResponse({"error": "level 须为 l1 或 l2"}, status_code=400)
+
+
+async def sup_dict_node_delete(request: Request):
+    """按层级整节点删除一级或二级业务分类及其下属子词条（兼容 JSON body 与 query params）。"""
+    _, err = _require_inspector_or_admin(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    qp = request.query_params
+    level = str(body.get("level") or qp.get("level") or "").strip().lower()
+    l1_name = str(body.get("l1_name") or qp.get("l1_name") or "").strip()
+    l2_name = str(body.get("l2_name") or qp.get("l2_name") or "").strip()
+    with engine.begin() as conn:
+        if level == "l1" and l1_name:
+            res = conn.execute(
+                text("DELETE FROM sup_l1_l2_dict WHERE l1_name = :l1"),
+                {"l1": l1_name},
+            )
+        elif level == "l2" and l1_name and l2_name:
+            res = conn.execute(
+                text("DELETE FROM sup_l1_l2_dict WHERE l1_name = :l1 AND l2_name = :l2"),
+                {"l1": l1_name, "l2": l2_name},
+            )
+        else:
+            return JSONResponse({"error": "请指定有效的层级（l1/l2）及分类名称"}, status_code=400)
+        if not res.rowcount:
+            return JSONResponse({"error": "目标分类节点不存在"}, status_code=404)
+    return {"ok": True, "deleted_count": int(res.rowcount or 0)}
 
 
 def sup_dict_template(request: Request):

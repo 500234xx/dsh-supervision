@@ -1,4 +1,4 @@
-// v2.5.0 纯月报左右双栏协同编辑器：左侧 Univer 实时协同（未开通时透明降级为双表直编 + Univer 版式预览，统一用「序号」隐藏任务编号）+ 右侧 AI 辅助参考栏（点击任务徽章滑出 TaskDrawer）
+// 纯月报协同编辑器（宽幅可拖拽调宽/调左右栏比例 + 单一在线协同模式，底座无协同服务时自动降级表单）
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Button,
@@ -6,7 +6,6 @@ import {
     Drawer,
     EmptyState,
     InlineNotice,
-    Segmented,
     StatusDot,
     TableSkeleton,
     Textarea,
@@ -17,11 +16,24 @@ import { buildSupDownloadUrl, supApi, supFetchBytes } from '../../app/api.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
 
 const CN_CHAPTER_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八'];
+const STORAGE_KEY_DRAWER_W = 'sup_mr_drawer_w_px';
+const STORAGE_KEY_AI_W = 'sup_mr_ai_w_px';
 
 function formatChapterHeading(secName, idx) {
     const clean = String(secName || '').replace(/^[一二三四五六七八九十\d]+[、.．]\s*/, '');
     const prefix = CN_CHAPTER_NUMS[idx] || String(idx + 1);
     return `${prefix}、${clean}`;
+}
+
+function readStoredPx(key, fallback, min, max) {
+    if (typeof window === 'undefined') return fallback;
+    try {
+        const raw = Number(window.localStorage.getItem(key));
+        if (Number.isFinite(raw) && raw >= min && raw <= max) return raw;
+    } catch {
+        // ignore storage errors
+    }
+    return fallback;
 }
 
 export function canUserEditMReport(me, deptId, _status, isClosed = false) {
@@ -39,9 +51,19 @@ export function canUserEditMReport(me, deptId, _status, isClosed = false) {
     );
 }
 
-export function MReportEditor({ reportId, me, periodClosed = false, onClose, onSavedList, onOpenTask }) {
+export function MReportEditor({
+    reportId,
+    me,
+    periodClosed = false,
+    companyReadonly = false,
+    onClose,
+    onSavedList,
+    onOpenTask,
+}) {
     const toast = useToast();
     const detailSeq = useRef(0);
+    const splitRef = useRef(null);
+    const dragCleanupRef = useRef(null);
 
     const [detail, setDetail] = useState(null);
     const [sections, setSections] = useState({});
@@ -50,7 +72,6 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
     const [loading, setLoading] = useState(true);
     const [dirty, setDirty] = useState(false);
 
-    const [leftMode, setLeftMode] = useState('structured'); // 'collab' | 'structured' | 'preview'
     const [collabInfo, setCollabInfo] = useState({
         checked: false,
         available: false,
@@ -59,13 +80,107 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
     });
     const [previewBytes, setPreviewBytes] = useState(null);
     const [previewBusy, setPreviewBusy] = useState(false);
-    const [previewErr, setPreviewErr] = useState('');
 
     const [saveSyncBusy, setSaveSyncBusy] = useState(false);
     const [saveLibBusy, setSaveLibBusy] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiCards, setAiCards] = useState([]);
     const [unmatchedRows, setUnmatchedRows] = useState([]);
+
+    // 宽幅可拖拽抽屉宽度 + 可拖拽中缝比例 + AI 侧栏折叠开关
+    const [drawerWidth, setDrawerWidth] = useState(() => {
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+        const defW = Math.min(Math.round(vw * 0.94), 1480);
+        return readStoredPx(STORAGE_KEY_DRAWER_W, defW, 720, Math.max(800, vw - 24));
+    });
+    const [aiWidth, setAiWidth] = useState(() => readStoredPx(STORAGE_KEY_AI_W, 370, 260, 560));
+    const [aiCollapsed, setAiCollapsed] = useState(false);
+    const [draggingKind, setDraggingKind] = useState(null); // null | 'drawer' | 'split'
+
+    useEffect(() => () => {
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = null;
+    }, []);
+
+    // 将拖拽后的宽度实时同步至宿主渲染出的 Drawer 容器
+    useEffect(() => {
+        if (!reportId || typeof document === 'undefined') return undefined;
+        const el = document.querySelector('[data-testid="sup-mreport-editor-drawer"]');
+        if (el) {
+            el.style.setProperty('--sup-mr-drawer-w', `${drawerWidth}px`);
+        }
+        return undefined;
+    }, [reportId, drawerWidth, loading]);
+
+    const beginPointerDrag = (kind, onMove, onFinish) => {
+        dragCleanupRef.current?.();
+        setDraggingKind(kind);
+        function cleanup() {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', finish);
+            window.removeEventListener('pointercancel', finish);
+            window.removeEventListener('blur', finish);
+            dragCleanupRef.current = null;
+            setDraggingKind(null);
+        }
+        function finish() {
+            cleanup();
+            onFinish?.();
+        }
+        dragCleanupRef.current = cleanup;
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+        window.addEventListener('blur', finish);
+    };
+
+    const startResizeDrawer = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startW = drawerWidth;
+        const onMove = (ev) => {
+            const vw = window.innerWidth || 1440;
+            const maxW = Math.max(780, vw - 20);
+            const nextW = Math.min(maxW, Math.max(720, Math.round(startW + (startX - ev.clientX))));
+            setDrawerWidth(nextW);
+            const el = document.querySelector('[data-testid="sup-mreport-editor-drawer"]');
+            if (el) el.style.setProperty('--sup-mr-drawer-w', `${nextW}px`);
+        };
+        beginPointerDrag('drawer', onMove, () => {
+            setDrawerWidth((cur) => {
+                try {
+                    window.localStorage.setItem(STORAGE_KEY_DRAWER_W, String(cur));
+                } catch {
+                    // ignore
+                }
+                return cur;
+            });
+        });
+    };
+
+    const startResizeSplit = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startAi = aiWidth;
+        const onMove = (ev) => {
+            const boxW = splitRef.current?.clientWidth || 1100;
+            const maxAi = Math.min(580, Math.max(300, Math.round(boxW * 0.48)));
+            const nextAi = Math.min(maxAi, Math.max(260, Math.round(startAi + (startX - ev.clientX))));
+            setAiWidth(nextAi);
+        };
+        beginPointerDrag('split', onMove, () => {
+            setAiWidth((cur) => {
+                try {
+                    window.localStorage.setItem(STORAGE_KEY_AI_W, String(cur));
+                } catch {
+                    // ignore
+                }
+                return cur;
+            });
+        });
+    };
 
     const loadDetail = useCallback(async () => {
         if (!reportId) return;
@@ -87,20 +202,31 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         }
     }, [reportId, toast]);
 
-    const ensureCollabRoom = useCallback(async (loadedDetail) => {
+    const ensureCollabOrReadonly = useCallback(async (loadedDetail, seqAtStart) => {
         if (!reportId || !loadedDetail) return;
         const closedNow = Boolean(periodClosed || loadedDetail.closed);
         const editableNow = Boolean(
-            loadedDetail.can_edit !== false &&
+            !companyReadonly &&
+                loadedDetail.can_edit !== false &&
                 canUserEditMReport(me, loadedDetail.dept_id, loadedDetail.status, closedNow),
         );
-        const existingCid = String(loadedDetail.collab_id || '').trim();
-        if (!editableNow && !existingCid) {
+        if (!editableNow) {
+            if (seqAtStart !== detailSeq.current) return;
             setCollabInfo({ checked: true, available: false, collabId: '', notice: '' });
+            setPreviewBusy(true);
+            try {
+                const bytes = await supFetchBytes(`/mreports/${reportId}/export`);
+                if (seqAtStart === detailSeq.current) setPreviewBytes(bytes);
+            } catch {
+                if (seqAtStart === detailSeq.current) setPreviewBytes(null);
+            } finally {
+                if (seqAtStart === detailSeq.current) setPreviewBusy(false);
+            }
             return;
         }
         try {
             const res = await supApi(`/mreports/${reportId}/ensure-collab`, { method: 'POST', body: {} });
+            if (seqAtStart !== detailSeq.current) return;
             const avail = Boolean(res?.collab_available && res?.collab_id);
             setCollabInfo({
                 checked: true,
@@ -108,39 +234,44 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                 collabId: String(res?.collab_id || ''),
                 notice: String(res?.notice || ''),
             });
-            if (avail) {
-                setLeftMode('collab');
-            }
-        } catch {
+        } catch (err) {
+            if (seqAtStart !== detailSeq.current) return;
             setCollabInfo({
                 checked: true,
                 available: false,
                 collabId: '',
-                notice: '当前底座暂未启用多人实时协同服务，已自动切换为结构化表单编辑与 Word 版式预览模式。',
+                notice: err?.message
+                    ? `无法连接在线协同服务（${err.message}），已自动切换为结构化表单编辑模式。`
+                    : '当前底座暂未启用在线协同服务，已自动切换为结构化表单编辑模式。',
             });
         }
-    }, [reportId, me, periodClosed]);
+    }, [reportId, me, periodClosed, companyReadonly]);
 
     useEffect(() => {
+        setDetail(null);
         setAiCards([]);
         setUnmatchedRows([]);
         setPreviewBytes(null);
-        setPreviewErr('');
-        setLeftMode('structured');
+        setPreviewBusy(false);
         setCollabInfo({ checked: false, available: false, collabId: '', notice: '' });
         loadDetail();
     }, [loadDetail]);
 
     useEffect(() => {
-        if (detail && !collabInfo.checked) {
-            ensureCollabRoom(detail);
+        if (detail && Number(detail.id) === Number(reportId) && !collabInfo.checked) {
+            ensureCollabOrReadonly(detail, detailSeq.current);
         }
-    }, [detail, collabInfo.checked, ensureCollabRoom]);
+    }, [detail, reportId, collabInfo.checked, ensureCollabOrReadonly]);
 
     const isClosed = Boolean(periodClosed || detail?.closed);
     const canEdit = Boolean(
-        detail && detail.can_edit !== false && canUserEditMReport(me, detail.dept_id, detail.status, isClosed),
+        !companyReadonly &&
+            detail &&
+            detail.can_edit !== false &&
+            canUserEditMReport(me, detail.dept_id, detail.status, isClosed),
     );
+    const isLiveCollab = Boolean(canEdit && collabInfo.available && collabInfo.collabId);
+
     const effMonth = detail?.period || detail?.month || '';
     const effMonthLabel = useMemo(() => {
         const m = /^(\d{4})-(\d{2})$/.exec(String(effMonth || '').trim());
@@ -157,7 +288,6 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         return ['上月工作开展情况', '本月工作计划', '工作提醒', '存在问题及建议'];
     }, [sections]);
 
-    // 从双表提取所有关联督办任务，在右侧 AI 辅助栏默认展示（按「表1-1 / 表2-1」清晰区分附表序号，彻底隐藏任务编号）
     const linkedTableTasks = useMemo(() => {
         const out = [];
         (tables || []).forEach((tb, tbIdx) => {
@@ -197,34 +327,13 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         return m;
     }, [linkedTableTasks]);
 
-    const loadWordPreview = useCallback(async () => {
-        if (!reportId) return;
-        setPreviewBusy(true);
-        setPreviewErr('');
-        try {
-            const bytes = await supFetchBytes(`/mreports/${reportId}/export`);
-            setPreviewBytes(bytes);
-        } catch (err) {
-            setPreviewErr(err.message || '加载 Word 版式预览失败');
-        } finally {
-            setPreviewBusy(false);
-        }
-    }, [reportId]);
-
-    const handleSwitchLeftMode = async (next) => {
-        setLeftMode(next);
-        if (next === 'preview') {
-            await loadWordPreview();
-        }
-    };
-
     const handleSaveAndSync = async () => {
         if (!reportId || isClosed) return;
         setSaveSyncBusy(true);
         setUnmatchedRows([]);
         try {
             let syncSummary = null;
-            if (leftMode === 'collab') {
+            if (isLiveCollab) {
                 syncSummary = await supApi(`/mreports/${reportId}/sync-tasks`, { method: 'POST', body: {} });
             } else {
                 const saveRes = await supApi(`/mreports/${reportId}`, {
@@ -295,7 +404,7 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                     })),
                 );
             }
-            toast?.('已生成与左侧章节对齐的 AI 参考内容，核对后可逐章填入左侧');
+            toast?.('已生成 AI 辅助参考内容');
         } catch (err) {
             toast?.(err.message || 'AI 辅助生成失败，请检查模型配置后重试', 'danger');
         } finally {
@@ -308,33 +417,21 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
             toast?.('当前月报为只读状态，不可填入修改', 'danger');
             return;
         }
-        const nextSections = { ...sections, [secKey]: textVal };
-        setSections(nextSections);
-        if (leftMode === 'collab') {
-            try {
-                const saveRes = await supApi(`/mreports/${reportId}`, {
-                    method: 'PUT',
-                    body: {
-                        sections: nextSections,
-                        tables,
-                        base_version: baseVersion,
-                        sync_tasks: false,
-                    },
-                });
-                setBaseVersion(Number(saveRes?.version || baseVersion + 1));
-                setDirty(false);
-                if (navigator?.clipboard?.writeText) {
-                    navigator.clipboard.writeText(textVal).catch(() => {});
+        if (isLiveCollab) {
+            if (navigator?.clipboard?.writeText) {
+                try {
+                    await navigator.clipboard.writeText(textVal);
+                    toast?.(`已复制「${secKey}」参考内容，可直接粘贴至左侧协同文档`);
+                    return;
+                } catch {
+                    // fall through
                 }
-                toast?.(`已将「${secKey}」保存至月报结构化正文并复制到剪贴板，可直接粘贴到左侧协同文档`);
-            } catch (err) {
-                setDirty(true);
-                toast?.(err.message || `写入「${secKey}」失败`, 'danger');
             }
+            toast?.('请手动选中并复制参考文本后粘贴至左侧协同文档');
             return;
         }
+        setSections((prev) => ({ ...prev, [secKey]: textVal }));
         setDirty(true);
-        if (leftMode === 'preview') setLeftMode('structured');
         toast?.(`已将 AI 参考内容填入「${secKey}」，点击右上角「保存并同步台账」生效`);
     };
 
@@ -352,16 +449,6 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
         );
         setDirty(true);
     };
-
-    const leftModeItems = useMemo(() => {
-        const items = [];
-        if (collabInfo.available && collabInfo.collabId) {
-            items.push({ value: 'collab', label: '多人实时协同' });
-        }
-        items.push({ value: 'structured', label: '结构化表单编辑' });
-        items.push({ value: 'preview', label: 'Word 版式预览' });
-        return items;
-    }, [collabInfo.available, collabInfo.collabId]);
 
     const tools = detail ? (
         <>
@@ -388,18 +475,33 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
             >
                 导出 Word
             </Button>
+            {collabInfo.available && collabInfo.collabId ? (
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="folder"
+                    busy={saveLibBusy}
+                    onClick={handleSaveToLibrary}
+                    data-testid="sup-mr-save-lib-btn"
+                >
+                    另存到资料库
+                </Button>
+            ) : null}
             <Button
                 size="sm"
                 variant="ghost"
-                icon="folder"
-                busy={saveLibBusy}
-                onClick={handleSaveToLibrary}
-                data-testid="sup-mr-save-lib-btn"
+                icon="spark"
+                onClick={() => setAiCollapsed((v) => !v)}
+                data-testid="sup-mr-toggle-ai-btn"
             >
-                另存到资料库
+                {aiCollapsed ? '展开 AI 参考' : '收起 AI 参考'}
             </Button>
         </>
     ) : null;
+
+    const splitGridStyle = aiCollapsed
+        ? { gridTemplateColumns: 'minmax(0, 1fr)' }
+        : { gridTemplateColumns: `minmax(0, 1fr) 10px ${aiWidth}px` };
 
     return (
         <Drawer
@@ -416,26 +518,45 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
             onClose={onClose}
             testId="sup-mreport-editor-drawer"
         >
+            <div
+                className="sup-mr-drawer-resizer"
+                data-dragging={draggingKind === 'drawer' ? 'true' : undefined}
+                title="左右拖动调整月报编辑窗口宽度（双击恢复默认）"
+                onPointerDown={startResizeDrawer}
+                onDoubleClick={() => {
+                    const vw = window.innerWidth || 1440;
+                    const defW = Math.min(Math.round(vw * 0.94), 1480);
+                    setDrawerWidth(defW);
+                    try {
+                        window.localStorage.removeItem(STORAGE_KEY_DRAWER_W);
+                    } catch {
+                        // ignore
+                    }
+                }}
+                data-testid="sup-mr-drawer-resizer"
+            />
+
             {loading && !detail ? (
                 <TableSkeleton rows={6} />
             ) : !detail ? (
                 <EmptyState icon="alert" title="月报加载失败" desc="请关闭后重试。" />
             ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                        <Segmented
-                            items={leftModeItems}
-                            value={leftMode}
-                            onChange={handleSwitchLeftMode}
-                            testId="sup-mr-left-mode"
-                        />
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            {isClosed ? <StatusDot tone="done" label="本期已关闭收集（只读）" /> : null}
+                <div
+                    style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 12,
+                        userSelect: draggingKind ? 'none' : undefined,
+                    }}
+                >
+                    {isClosed ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <StatusDot tone="done" label="本期已关闭收集（只读归档）" />
                         </div>
-                    </div>
+                    ) : null}
 
-                    {collabInfo.checked && !collabInfo.available && collabInfo.notice ? (
-                        <InlineNotice tone="info" title="当前使用结构化表单编辑与 Word 版式预览模式" testId="sup-mr-collab-fallback-notice">
+                    {canEdit && collabInfo.checked && !collabInfo.available && collabInfo.notice ? (
+                        <InlineNotice tone="info" title="已自动切换为结构化表单直编模式" testId="sup-mr-collab-fallback-notice">
                             {collabInfo.notice}
                         </InlineNotice>
                     ) : null}
@@ -446,10 +567,18 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                         </InlineNotice>
                     ) : null}
 
-                    <div className="sup-mr-split" data-testid="sup-mr-split-layout">
+                    <div
+                        ref={splitRef}
+                        className="sup-mr-split"
+                        style={splitGridStyle}
+                        data-testid="sup-mr-split-layout"
+                    >
                         <div className="sup-mr-left-pane" data-testid="sup-mr-left-pane">
-                            {leftMode === 'collab' && collabInfo.available && collabInfo.collabId ? (
-                                <div style={{ height: 'calc(100vh - 220px)', minHeight: 620, border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)', overflow: 'hidden' }}>
+                            {!collabInfo.checked ? (
+                                <TableSkeleton rows={8} />
+                            ) : isLiveCollab ? (
+                                <div className="sup-mr-doc-frame">
+                                    {draggingKind ? <div className="sup-mr-iframe-shield" /> : null}
                                     <DocumentSurface
                                         collabId={collabInfo.collabId}
                                         title={docxFileName}
@@ -457,23 +586,18 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                                         testId="sup-mr-doc-surface"
                                     />
                                 </div>
-                            ) : leftMode === 'preview' ? (
-                                previewBusy ? (
-                                    <TableSkeleton rows={6} />
-                                ) : previewErr ? (
-                                    <InlineNotice tone="warn" title="版式预览加载失败">
-                                        {previewErr}
-                                    </InlineNotice>
-                                ) : previewBytes ? (
-                                    <div style={{ height: 'calc(100vh - 220px)', minHeight: 620, border: '1px solid var(--q-line)', borderRadius: 'var(--q-r-md)', overflow: 'hidden' }}>
-                                        <DocumentSurface
-                                            bytes={previewBytes}
-                                            title={docxFileName}
-                                            readOnly={!canEdit}
-                                            testId="sup-mr-doc-surface"
-                                        />
-                                    </div>
-                                ) : null
+                            ) : !canEdit && previewBusy ? (
+                                <TableSkeleton rows={8} />
+                            ) : !canEdit && previewBytes ? (
+                                <div className="sup-mr-doc-frame">
+                                    {draggingKind ? <div className="sup-mr-iframe-shield" /> : null}
+                                    <DocumentSurface
+                                        bytes={previewBytes}
+                                        title={docxFileName}
+                                        readOnly
+                                        testId="sup-mr-doc-surface"
+                                    />
+                                </div>
                             ) : (
                                 <>
                                     <div className="sup-doc-header">
@@ -572,97 +696,111 @@ export function MReportEditor({ reportId, me, periodClosed = false, onClose, onS
                             )}
                         </div>
 
-                        <aside className="sup-mr-ai-panel" data-testid="sup-mr-ai-panel">
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <span style={{ fontWeight: 600 }}>AI 辅助参考栏</span>
-                                <Button
-                                    size="sm"
-                                    variant="primary"
-                                    icon="spark"
-                                    busy={aiBusy}
-                                    onClick={handleGenerateAiRef}
-                                    data-testid="sup-mr-ai-draft-btn"
-                                >
-                                    {aiCards.length > 0 ? '刷新 AI 参考' : '生成 AI 参考'}
-                                </Button>
-                            </div>
-                            <div className="q-subtle">
-                                与左侧月报章节和两张附表对齐；点击任意任务胶囊可直接滑出任务详情抽屉核对原文与附件。
-                            </div>
+                        {!aiCollapsed ? (
+                            <>
+                                <div
+                                    className="sup-mr-splitter"
+                                    data-dragging={draggingKind === 'split' ? 'true' : undefined}
+                                    title="左右拖动调整文档与 AI 参考栏比例"
+                                    onPointerDown={startResizeSplit}
+                                    data-testid="sup-mr-splitter"
+                                />
 
-                            {aiCards.length > 0 ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                    {aiCards.map((card, cIdx) => (
-                                        <div key={card.target_key || cIdx} className="sup-mr-ai-card" data-testid={`sup-mr-ai-card-${cIdx}`}>
-                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                                <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
-                                                    {card.title || card.target_key}
-                                                </span>
-                                                {canEdit && card.suggested_text ? (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="secondary"
-                                                        onClick={() => handleFillSectionFromAi(card.target_key, card.suggested_text)}
-                                                        data-testid={`sup-mr-ai-fill-${cIdx}`}
-                                                    >
-                                                        核对无误 · 填入左侧
-                                                    </Button>
-                                                ) : null}
-                                            </div>
-                                            <div className="q-prose" style={{ fontSize: 'var(--q-fs-body-sm)', whiteSpace: 'pre-wrap' }}>
-                                                {card.suggested_text || <span className="q-subtle">暂无建议内容</span>}
-                                            </div>
-                                            {(card.related_tasks || []).length > 0 ? (
-                                                <div className="sup-mr-task-pills">
-                                                    {card.related_tasks.map((rt, rti) => {
-                                                        const badge =
-                                                            linkedBadgeByTaskId.get(Number(rt.task_id)) || `#${rti + 1}`;
-                                                        return (
-                                                            <button
-                                                                key={`${rt.task_id}-${rti}`}
-                                                                type="button"
-                                                                className="sup-mr-task-pill"
-                                                                onClick={() => onOpenTask?.(rt.task_id)}
-                                                                title={String(rt.title || '')}
-                                                                data-testid={`sup-mr-ai-task-pill-${rt.task_id}`}
-                                                            >
-                                                                <span className="sup-mr-task-pill__seq q-mono">{badge}</span>
-                                                                <span className="sup-mr-task-pill__title">{String(rt.title || '')}</span>
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            ) : null}
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : null}
-
-                            <div className="sup-mr-ai-card" data-testid="sup-mr-linked-tasks-card">
-                                <div style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
-                                    {`本期关联督办任务（${linkedTableTasks.length} 项）`}
-                                </div>
-                                {linkedTableTasks.length === 0 ? (
-                                    <div className="q-subtle">当前月报暂无关联的主办督办任务。</div>
-                                ) : (
-                                    <div className="sup-mr-task-pills">
-                                        {linkedTableTasks.map((tk) => (
-                                            <button
-                                                key={tk.key}
-                                                type="button"
-                                                className="sup-mr-task-pill"
-                                                onClick={() => onOpenTask?.(tk.task_id)}
-                                                title={`${tk.tableName} · ${tk.title}`}
-                                                data-testid={`sup-mr-task-pill-${tk.task_id}`}
-                                            >
-                                                <span className="sup-mr-task-pill__seq q-mono">{tk.badge}</span>
-                                                <span className="sup-mr-task-pill__title">{tk.title}</span>
-                                            </button>
-                                        ))}
+                                <aside className="sup-mr-ai-panel" data-testid="sup-mr-ai-panel">
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                        <span style={{ fontWeight: 600 }}>AI 辅助参考栏</span>
+                                        <Button
+                                            size="sm"
+                                            variant="primary"
+                                            icon="spark"
+                                            busy={aiBusy}
+                                            onClick={handleGenerateAiRef}
+                                            data-testid="sup-mr-ai-draft-btn"
+                                        >
+                                            {aiCards.length > 0 ? '刷新 AI 参考' : '生成 AI 参考'}
+                                        </Button>
                                     </div>
-                                )}
-                            </div>
-                        </aside>
+                                    <div className="q-subtle">
+                                        {isLiveCollab
+                                            ? '点击「复制参考」可快速粘贴至左侧协同文档；点击任务胶囊可滑出详情核对原文与附件。'
+                                            : '点击「填入左侧」可直接填充对应章节；点击任务胶囊可滑出详情核对原文与附件。'}
+                                    </div>
+
+                                    {aiCards.length > 0 ? (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                            {aiCards.map((card, cIdx) => (
+                                                <div key={card.target_key || cIdx} className="sup-mr-ai-card" data-testid={`sup-mr-ai-card-${cIdx}`}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                                        <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
+                                                            {card.title || card.target_key}
+                                                        </span>
+                                                        {canEdit && card.suggested_text ? (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="secondary"
+                                                                onClick={() => handleFillSectionFromAi(card.target_key, card.suggested_text)}
+                                                                data-testid={`sup-mr-ai-fill-${cIdx}`}
+                                                            >
+                                                                {isLiveCollab ? '复制参考' : '填入左侧'}
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                    <div className="q-prose" style={{ fontSize: 'var(--q-fs-body-sm)', whiteSpace: 'pre-wrap' }}>
+                                                        {card.suggested_text || <span className="q-subtle">暂无建议内容</span>}
+                                                    </div>
+                                                    {(card.related_tasks || []).length > 0 ? (
+                                                        <div className="sup-mr-task-pills">
+                                                            {card.related_tasks.map((rt, rti) => {
+                                                                const badge =
+                                                                    linkedBadgeByTaskId.get(Number(rt.task_id)) || `#${rti + 1}`;
+                                                                return (
+                                                                    <button
+                                                                        key={`${rt.task_id}-${rti}`}
+                                                                        type="button"
+                                                                        className="sup-mr-task-pill"
+                                                                        onClick={() => onOpenTask?.(rt.task_id)}
+                                                                        title={String(rt.title || '')}
+                                                                        data-testid={`sup-mr-ai-task-pill-${rt.task_id}`}
+                                                                    >
+                                                                        <span className="sup-mr-task-pill__seq q-mono">{badge}</span>
+                                                                        <span className="sup-mr-task-pill__title">{String(rt.title || '')}</span>
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : null}
+
+                                    <div className="sup-mr-ai-card" data-testid="sup-mr-linked-tasks-card">
+                                        <div style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
+                                            {`本期关联督办任务（${linkedTableTasks.length} 项）`}
+                                        </div>
+                                        {linkedTableTasks.length === 0 ? (
+                                            <div className="q-subtle">当前月报暂无关联的主办督办任务。</div>
+                                        ) : (
+                                            <div className="sup-mr-task-pills">
+                                                {linkedTableTasks.map((tk) => (
+                                                    <button
+                                                        key={tk.key}
+                                                        type="button"
+                                                        className="sup-mr-task-pill"
+                                                        onClick={() => onOpenTask?.(tk.task_id)}
+                                                        title={`${tk.tableName} · ${tk.title}`}
+                                                        data-testid={`sup-mr-task-pill-${tk.task_id}`}
+                                                    >
+                                                        <span className="sup-mr-task-pill__seq q-mono">{tk.badge}</span>
+                                                        <span className="sup-mr-task-pill__title">{tk.title}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </aside>
+                            </>
+                        ) : null}
                     </div>
                 </div>
             )}

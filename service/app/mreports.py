@@ -785,8 +785,9 @@ def ensure_period_mreports(
     *,
     actor: str = "system",
     template_id: int | None = None,
+    dept_ids: list[int] | set[int] | None = None,
 ) -> int | None:
-    """自动幂等确保指定 (period_type, period_key) 下期次记录与所有启用部门草稿行完整就绪。"""
+    """按需幂等确保指定 (period_type, period_key) 下期次记录与目标启用部门草稿行完整就绪（支持按 dept_ids 仅生成参与部门）。"""
     insp = sa.inspect(conn)
     if not (
         insp.has_table("sup_mreport_issues")
@@ -877,6 +878,9 @@ def ensure_period_mreports(
     depts = conn.execute(
         text(f"SELECT id, name FROM departments WHERE enabled = true {order_sql}")
     ).mappings().all()
+    if dept_ids is not None:
+        allow_dids = {int(x) for x in dept_ids}
+        depts = [d for d in depts if int(d["id"]) in allow_dids]
 
     have_depts = set(
         conn.execute(
@@ -1541,7 +1545,7 @@ def _mr_version_sets(
 
 
 def sup_mreports_list(request: Request):
-    """查询指定周次或月份的各部门报告列表：读取时自动幂等就绪草稿，本人部门与有任务部门智能置顶。"""
+    """查询指定月份已发起的各部门月报列表：不静默自动生成草稿；同时向专责返回各部门候选及主办事项计数供发起/调整勾选。"""
     name, err = _require_user(request)
     if err:
         return err
@@ -1576,7 +1580,6 @@ def sup_mreports_list(request: Request):
         from app.ledger_sync import ensure_v25_schema
 
         ensure_v25_schema(conn)
-        ensure_period_mreports(conn, pt, norm_key, actor="system")
         has_ro_company = _check_company_readonly_view(conn, name)
         readonly_supervision = bool(has_ro_company and scope_q == "company" and not see_all)
         eff_see_all = see_all or (has_ro_company and scope_q == "company")
@@ -1586,6 +1589,7 @@ def sup_mreports_list(request: Request):
         iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
         dept_cols = {c["name"] for c in insp.get_columns("departments")}
         sort_expr = "d.sort_no" if "sort_no" in dept_cols else "m.dept_id"
+        dept_order = "sort_no, id" if "sort_no" in dept_cols else "id"
 
         if "period_type" in iss_cols:
             issue_row = conn.execute(
@@ -1620,34 +1624,77 @@ def sup_mreports_list(request: Request):
         )
         secs_order = tpl_cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
 
-        pt_col = ", i.period_type" if "period_type" in iss_cols else ""
-        sql = (
-            f"SELECT m.*, i.month, i.template_id{pt_col}, d.name AS dept_name, {sort_expr} AS _dept_sort_no"
-            " FROM sup_mreports m"
-            " JOIN sup_mreport_issues i ON i.id = m.issue_id"
-            " JOIN departments d ON d.id = m.dept_id"
-        )
-        where = ["d.enabled = true", "i.month = :m"]
-        params: dict = {"m": norm_key}
-        if "period_type" in iss_cols:
-            where.append("i.period_type = :pt")
-            params["pt"] = pt
-        sql += " WHERE " + " AND ".join(where)
-        sql += f" ORDER BY {sort_expr}, m.dept_id"
-        rows = conn.execute(text(sql), params).mappings().all()
+        rows = []
+        if issue_row:
+            pt_col = ", i.period_type" if "period_type" in iss_cols else ""
+            sql = (
+                f"SELECT m.*, i.month, i.template_id{pt_col}, d.name AS dept_name, {sort_expr} AS _dept_sort_no"
+                " FROM sup_mreports m"
+                " JOIN sup_mreport_issues i ON i.id = m.issue_id"
+                " JOIN departments d ON d.id = m.dept_id"
+            )
+            where = ["d.enabled = true", "i.id = :iid"]
+            params: dict = {"iid": int(issue_row["id"])}
+            sql += " WHERE " + " AND ".join(where)
+            sql += f" ORDER BY {sort_expr}, m.dept_id"
+            rows = conn.execute(text(sql), params).mappings().all()
+
+        initiated = bool(issue_row and (issue_row.get("initiated_at") or len(rows) > 0))
+        existing_by_dept = {int(r["dept_id"]): r for r in rows}
+
+        dept_candidates: list[dict] = []
+        branches_cache: dict[int, list[dict]] = {}
+        if is_insp_or_sup:
+            all_enabled_depts = conn.execute(
+                text(f"SELECT id, name FROM departments WHERE enabled = true ORDER BY {dept_order}")
+            ).mappings().all()
+            for d in all_enabled_depts:
+                did = int(d["id"])
+                brs = get_dept_mreport_branches(
+                    conn,
+                    did,
+                    norm_key,
+                    period_type=pt,
+                    stats_from=eff_sf,
+                    stats_to=eff_st,
+                )
+                branches_cache[did] = brs
+                mr_ex = existing_by_dept.get(did)
+                has_edits = bool(
+                    mr_ex
+                    and (
+                        str(mr_ex.get("status") or "draft") != "draft"
+                        or mr_ex.get("updated_at")
+                        or mr_ex.get("last_synced_at")
+                        or int(mr_ex.get("collab_rev") or 0) > 1
+                    )
+                )
+                dept_candidates.append(
+                    {
+                        "id": did,
+                        "name": str(d["name"]),
+                        "resp_count": sum(1 for b in brs if b["line_kind"] == "resp"),
+                        "participating": did in existing_by_dept,
+                        "has_edits": has_edits,
+                    }
+                )
 
         items = []
         for r in rows:
             if not (eff_see_all or r["dept_id"] in my_depts):
                 continue
-            branches = get_dept_mreport_branches(
-                conn,
-                r["dept_id"],
-                norm_key,
-                period_type=pt,
-                stats_from=eff_sf,
-                stats_to=eff_st,
-            )
+            r_did = int(r["dept_id"])
+            if r_did in branches_cache:
+                branches = branches_cache[r_did]
+            else:
+                branches = get_dept_mreport_branches(
+                    conn,
+                    r_did,
+                    norm_key,
+                    period_type=pt,
+                    stats_from=eff_sf,
+                    stats_to=eff_st,
+                )
             resp_cnt = sum(1 for b in branches if b["line_kind"] == "resp")
             coop_cnt = sum(1 for b in branches if b["line_kind"] == "coop")
             task_cnt = resp_cnt + coop_cnt
@@ -1740,6 +1787,8 @@ def sup_mreports_list(request: Request):
         "period_label": meta["period_label"],
         "doc_title": meta["doc_title"],
         "doc_subtitle": meta["doc_subtitle"],
+        "initiated": initiated,
+        "dept_candidates": dept_candidates,
         **issue_meta_out,
         "countdown_hours": countdown_hours,
         "is_past_deadline": is_past_deadline,

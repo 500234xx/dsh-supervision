@@ -1937,7 +1937,6 @@ def prepare_all_words_zip_items(
 ) -> tuple[list[tuple[str, dict]], dict]:
     """在短事务内准备本期各部门 Word 渲染所需的全部纯内存数据，避免 python-docx 与 ZIP 压缩占用数据库连接。"""
     from app.mreports import (
-        ensure_period_mreports,
         format_period_meta,
         get_dept_mreport_branches,
         normalize_period_type,
@@ -1946,7 +1945,6 @@ def prepare_all_words_zip_items(
 
     pt = normalize_period_type(period_type, norm_key)
     meta = format_period_meta(pt, norm_key)
-    ensure_period_mreports(conn, pt, norm_key, actor="system")
 
     insp = sa.inspect(conn)
     iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}

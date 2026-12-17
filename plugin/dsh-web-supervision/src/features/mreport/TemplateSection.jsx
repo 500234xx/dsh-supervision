@@ -1,8 +1,7 @@
-// 公文报告模板配置：支持公文 Word 母版（.docx）上传规则嗅探与 AI 智能识别章节锚点
+// 月报公文模板配置（纯月报：支持公文 Word 母版 .docx 规则嗅探与 AI 识别、正文章节与主办附表完整增删改）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,
-    Combobox,
     EmptyState,
     Field,
     FileDropzone,
@@ -10,11 +9,11 @@ import {
     IconButton,
     Input,
     Modal,
-    Segmented,
     StatusDot,
     Switch,
     TableSkeleton,
     Tag,
+    useConfirm,
     useToast,
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
@@ -23,25 +22,26 @@ import { EditableListTable } from '../../shared/EditableListTable.jsx';
 
 const CN_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 const MONTHLY_SECTIONS = ['上月工作开展情况', '本月工作计划', '工作提醒', '存在问题及建议'];
-const WEEKLY_SECTIONS = ['本周工作开展情况', '下周工作计划', '工作提醒', '存在问题及建议'];
 
 function formatCnSectionNo(idx) {
     return `${CN_NUMS[idx] || idx + 1}、`;
 }
 
-function defaultTablesFor(periodType) {
+function defaultMonthlyTables() {
     return [
         {
-            name: periodType === 'weekly' ? '重点工作开展情况表' : '年度重点工作开展情况表',
+            name: '附表1 · 年度重点工作开展情况表',
+            table_kind: 'annual',
             role_kind: 'resp',
             layout: 'official_5col',
-            columns: ['Ⅰ级分类', 'Ⅱ级分类', '具体事项', '牵头部门（中心）', '工作进展'],
+            columns: ['Ⅰ级分类', 'Ⅱ级分类', '任务内容', '牵头部门（中心）', '工作进展'],
         },
         {
-            name: '配合重点工作开展情况表',
-            role_kind: 'coop',
+            name: '附表2 · 本月重点督办及在办例会任务进展表',
+            table_kind: 'meeting',
+            role_kind: 'resp',
             layout: 'official_5col',
-            columns: ['Ⅰ级分类', 'Ⅱ级分类', '具体事项', '牵头部门（中心）', '工作进展'],
+            columns: ['Ⅰ级分类', 'Ⅱ级分类', '任务内容', '牵头部门（中心）', '工作进展'],
         },
     ];
 }
@@ -89,7 +89,7 @@ function applyParsedDocxResult(prev, res) {
 
 export function TemplateSection({ canEdit = true }) {
     const toast = useToast();
-    const [periodType, setPeriodType] = useState('monthly'); // 'monthly' | 'weekly'
+    const confirm = useConfirm();
     const [templates, setTemplates] = useState([]);
     const [loading, setLoading] = useState(true);
     const [editing, setEditing] = useState(null);
@@ -101,36 +101,35 @@ export function TemplateSection({ canEdit = true }) {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await supApi(`/mreport/templates?period_type=${encodeURIComponent(periodType)}`);
+            const res = await supApi('/mreport/templates?period_type=monthly');
             setTemplates(res.templates || []);
         } catch (err) {
-            toast?.(err.message || '加载报告模板失败', 'danger');
+            toast?.(err.message || '加载月报模板失败', 'danger');
         } finally {
             setLoading(false);
         }
-    }, [periodType, toast]);
+    }, [toast]);
 
     useEffect(() => {
         load();
     }, [load]);
 
-    const filteredTemplates = useMemo(
+    const monthlyTemplates = useMemo(
         () =>
             (templates || []).filter((tpl) => {
                 const pt = tpl.period_type || tpl.config?.period_type || 'monthly';
-                return pt === periodType;
+                return pt === 'monthly';
             }),
-        [templates, periodType],
+        [templates],
     );
 
     const openCreate = () => {
-        const secs = periodType === 'weekly' ? WEEKLY_SECTIONS : MONTHLY_SECTIONS;
-        const tbs = defaultTablesFor(periodType);
+        const tbs = defaultMonthlyTables();
         setEditing({
             id: null,
-            period_type: periodType,
-            name: periodType === 'weekly' ? '部门周度工作情况汇报模板' : '部门月度工作情况汇报模板',
-            sections: [...secs],
+            period_type: 'monthly',
+            name: '部门月度工作情况汇报模板',
+            sections: [...MONTHLY_SECTIONS],
             tables: tbs.map((t) => ({ ...t, columns: [...(t.columns || [])] })),
             has_docx: false,
             docx_filename: '',
@@ -141,19 +140,21 @@ export function TemplateSection({ canEdit = true }) {
     };
 
     const openEdit = (tpl) => {
-        const pt = tpl.period_type || tpl.config?.period_type || periodType;
-        const fallbackSecs = pt === 'weekly' ? WEEKLY_SECTIONS : MONTHLY_SECTIONS;
-        const secs = tpl.config?.sections || fallbackSecs;
-        const tbs = (tpl.config?.tables || defaultTablesFor(pt)).map((t) => ({
+        const secs = tpl.config?.sections || MONTHLY_SECTIONS;
+        const rawTables = (tpl.config?.tables || defaultMonthlyTables()).filter(
+            (t) => (t?.role_kind || 'resp') !== 'coop',
+        );
+        const tbs = (rawTables.length ? rawTables : defaultMonthlyTables()).map((t, idx) => ({
             name: t.name || '',
-            role_kind: t.role_kind || 'resp',
+            table_kind: t.table_kind || (idx === 0 ? 'annual' : 'meeting'),
+            role_kind: 'resp',
             layout: t.layout || 'official_5col',
             columns: [...(t.columns || [])],
         }));
         const hasDocx = Boolean(tpl.has_docx || tpl.docx_filename);
         setEditing({
             id: tpl.id,
-            period_type: pt,
+            period_type: 'monthly',
             name: tpl.name || '',
             sections: secs.length ? [...secs] : [''],
             tables: tbs,
@@ -260,9 +261,10 @@ export function TemplateSection({ canEdit = true }) {
             toast?.('请至少配置一个正文章节', 'danger');
             return;
         }
-        const tables = editing.tables.map((t) => ({
+        const tables = editing.tables.map((t, idx) => ({
             name: t.name.trim(),
-            role_kind: t.role_kind,
+            table_kind: t.table_kind || (idx === 0 ? 'annual' : 'meeting'),
+            role_kind: 'resp',
             layout: 'official_5col',
             columns: (t.columns || [])
                 .map((c) => String(c || '').trim())
@@ -287,10 +289,10 @@ export function TemplateSection({ canEdit = true }) {
         try {
             const payload = {
                 name: editing.name.trim(),
-                period_type: editing.period_type,
+                period_type: 'monthly',
                 markers: editing.markers || {},
                 config: {
-                    period_type: editing.period_type,
+                    period_type: 'monthly',
                     sections,
                     tables,
                 },
@@ -308,13 +310,13 @@ export function TemplateSection({ canEdit = true }) {
                     method: 'PUT',
                     body: payload,
                 });
-                toast?.('报告模板已更新');
+                toast?.('月报模板已更新');
             } else {
                 await supApi('/mreport/templates', {
                     method: 'POST',
                     body: payload,
                 });
-                toast?.('已新建报告模板');
+                toast?.('已新建月报模板');
             }
             setEditing(null);
             await load();
@@ -343,6 +345,16 @@ export function TemplateSection({ canEdit = true }) {
 
     const handleDelete = async (tpl) => {
         if (rowBusyId) return;
+        if (confirm) {
+            const ok = await confirm({
+                title: `确认删除月报模板「${tpl.name}」？`,
+                body: '若已被历史月报期次引用，系统将自动转为停用保留历史记录；未引用模板将直接删除。',
+                confirmText: '确认删除',
+                cancelText: '取消',
+                tone: 'danger',
+            });
+            if (!ok) return;
+        }
         setRowBusyId(tpl.id);
         try {
             const res = await supApi(`/mreport/templates/${tpl.id}`, { method: 'DELETE' });
@@ -359,35 +371,27 @@ export function TemplateSection({ canEdit = true }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-testid="sup-mreport-templates">
             <div className="sup-subhead">
                 <div className="sup-title-with-help">
-                    <Segmented
-                        items={[
-                            { value: 'monthly', label: '月报模板', testId: 'sup-tpl-monthly' },
-                            { value: 'weekly', label: '周报模板', testId: 'sup-tpl-weekly' },
-                        ]}
-                        value={periodType}
-                        onChange={setPeriodType}
-                        testId="sup-tpl-period-type"
-                    />
-                    <HelpTip text="定义四章公文正文标题、标准五列合并附表及可选公文 Word 母版（挂载 .docx 母版后自动套打原文件页眉页脚与四级公文字体行距）。" />
+                    <div className="q-section-title">月报公文模板配置</div>
+                    <HelpTip text="定义月报四章正文标题、标准五列主办附表及可选公文 Word 母版（挂载 .docx 后保留原文件页眉页脚与公文字体行距）。" />
                 </div>
                 {canEdit ? (
-                    <Button size="sm" variant="primary" icon="plus" onClick={openCreate}>
-                        {`新建${periodType === 'weekly' ? '周报' : '月报'}模板`}
+                    <Button size="sm" variant="primary" icon="plus" onClick={openCreate} data-testid="sup-tpl-create-btn">
+                        新建月报模板
                     </Button>
                 ) : null}
             </div>
 
             {loading ? (
                 <TableSkeleton rows={3} />
-            ) : filteredTemplates.length === 0 ? (
+            ) : monthlyTemplates.length === 0 ? (
                 <EmptyState
                     icon="fileText"
-                    title={`尚未自定义${periodType === 'weekly' ? '周报' : '月报'}模板`}
-                    desc={`系统在自动生成本期${periodType === 'weekly' ? '周报' : '月报'}时默认采用标准公文四章正文与五列合并附表。`}
+                    title="尚未自定义月报模板"
+                    desc="发起部门月报时默认采用内置四章公文与两张主办附表结构，可点击右上角新建自定义模板。"
                 />
             ) : (
                 <div className="sup-flat-list">
-                    {filteredTemplates.map((tpl, idx) => {
+                    {monthlyTemplates.map((tpl, idx) => {
                         const hasDocx = Boolean(tpl.has_docx || tpl.docx_filename);
                         return (
                             <div
@@ -444,11 +448,7 @@ export function TemplateSection({ canEdit = true }) {
                 <Modal
                     open
                     size="l"
-                    title={
-                        editing.id
-                            ? `编辑${editing.period_type === 'weekly' ? '周报' : '月报'}模板`
-                            : `新建${editing.period_type === 'weekly' ? '周报' : '月报'}模板`
-                    }
+                    title={editing.id ? '编辑月报模板' : '新建月报模板'}
                     onClose={() => setEditing(null)}
                     footer={
                         <>
@@ -466,28 +466,16 @@ export function TemplateSection({ canEdit = true }) {
                     }
                 >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                        <div className="sup-kv-grid">
-                            <Field label="模板名称" required>
-                                <Input
-                                    value={editing.name}
-                                    onChange={(e) => setEditing((p) => ({ ...p, name: e.target.value }))}
-                                />
-                            </Field>
-                            <Field label="适用汇报周期">
-                                <Combobox
-                                    value={editing.period_type}
-                                    onChange={(v) => setEditing((p) => ({ ...p, period_type: v }))}
-                                    options={[
-                                        { value: 'monthly', label: '月度工作情况汇报（月报）' },
-                                        { value: 'weekly', label: '周度工作情况汇报（周报）' },
-                                    ]}
-                                />
-                            </Field>
-                        </div>
+                        <Field label="模板名称" required>
+                            <Input
+                                value={editing.name}
+                                onChange={(e) => setEditing((p) => ({ ...p, name: e.target.value }))}
+                            />
+                        </Field>
 
                         <Field
                             label="公文 Word 母版（.docx 可选）"
-                            helpTip="上传单位标准公文 .docx 母版后，导出部门汇报时将原位保留母版页眉、奇偶页页脚页码与公文样式，自动剥离「备注：」填表说明并守护正文竖版至附表横版分节；不上传则使用内置标准公文版式。"
+                            helpTip="上传单位标准公文 .docx 母版后，导出部门汇报时将原位保留母版页眉、奇偶页页脚页码与公文样式；不上传则使用内置标准公文版式。"
                         >
                             <div className="sup-mr-tpl-docx-box" data-testid="sup-tpl-docx-section">
                                 <FileDropzone
@@ -570,32 +558,16 @@ export function TemplateSection({ canEdit = true }) {
                         </Field>
                         {editing.tables.map((tb, idx) => (
                             <div key={idx} className="sup-branch-card">
-                                <div className="sup-kv-grid">
-                                    <Field label={`附表 ${idx + 1} 名称`} required>
-                                        <Input
-                                            value={tb.name}
-                                            onChange={(e) => {
-                                                const next = [...editing.tables];
-                                                next[idx] = { ...next[idx], name: e.target.value };
-                                                setEditing((p) => ({ ...p, tables: next }));
-                                            }}
-                                        />
-                                    </Field>
-                                    <Field label="数据归集角色">
-                                        <Combobox
-                                            value={tb.role_kind}
-                                            onChange={(v) => {
-                                                const next = [...editing.tables];
-                                                next[idx] = { ...next[idx], role_kind: v };
-                                                setEditing((p) => ({ ...p, tables: next }));
-                                            }}
-                                            options={[
-                                                { value: 'resp', label: '本部门主办重点任务' },
-                                                { value: 'coop', label: '本部门配合协同任务' },
-                                            ]}
-                                        />
-                                    </Field>
-                                </div>
+                                <Field label={`附表 ${idx + 1} 名称（本部门主办任务）`} required>
+                                    <Input
+                                        value={tb.name}
+                                        onChange={(e) => {
+                                            const next = [...editing.tables];
+                                            next[idx] = { ...next[idx], name: e.target.value };
+                                            setEditing((p) => ({ ...p, tables: next }));
+                                        }}
+                                    />
+                                </Field>
                                 <Field
                                     label="列头配置"
                                     helpTip="标准公文采用五列合并版式（最多 6 列），前 3 列按业务分类与具体事项自动纵向/横向合并。"

@@ -1,4 +1,4 @@
-// 全仓共享总览指标条（款式 ①：文件夹凸耳「本周 | 全量」连体卡［待我处理 + 已办/应办三段进度条］+ 外侧独立［超期任务 / 全部任务］）
+// 全仓共享总览指标条（款式 ②：居中骑缝悬浮胶囊桥「本周 | 全量」+ 轻描边连体双格 + 外侧无框超期/全部指标）
 import React from 'react';
 import { formatWeekRangeLabel } from '../lib/helpers.js';
 
@@ -28,7 +28,6 @@ export function CycleOverviewStrip({
     const isAll = timeScope === 'all';
     const scopePrefix = isAll ? '全量' : '本周';
     const weekRange = formatWeekRangeLabel(weekStart, weekEnd);
-    const dateAnchor = isAll ? '截至当前' : weekRange;
 
     const effTotal = Math.max(0, Number(dueTotal || 0));
     const effDone = Math.min(effTotal, Math.max(0, Number(dueDone || 0)));
@@ -46,10 +45,10 @@ export function CycleOverviewStrip({
 
     return (
         <div className="sup-overview-strip" data-testid={testIds.strip || 'sup-overview-strip'}>
-            {/* 左侧连体区：顶部文件夹凸耳「本周 | 全量」+ 无缝一体双格「待我处理 | 已办/应办」 */}
+            {/* 左侧连体卡：居中骑缝悬浮胶囊桥「本周 MM/DD–DD | 全量」+ 轻描边双格 */}
             <div className="sup-cycle-group">
                 <div
-                    className="sup-cycle-tabs"
+                    className="sup-cycle-bridge"
                     role="tablist"
                     aria-label="统计周期切换"
                     data-testid={testIds.scope || 'sup-cycle-time-scope'}
@@ -58,27 +57,24 @@ export function CycleOverviewStrip({
                         type="button"
                         role="tab"
                         aria-selected={!isAll}
-                        className="sup-cycle-tab"
+                        className="sup-cycle-bridge__btn"
                         data-active={!isAll ? 'true' : 'false'}
                         data-testid={testIds.scopeWeek || 'sup-cycle-scope-week'}
                         onClick={() => onTimeScopeChange?.('week')}
                     >
-                        <span className="sup-cycle-tab__dot" aria-hidden="true" />
                         <span>本周</span>
-                        {weekRange ? <span className="sup-cycle-tab__meta q-mono">{weekRange}</span> : null}
+                        {weekRange ? <span className="sup-cycle-bridge__meta q-mono">{weekRange}</span> : null}
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={isAll}
-                        className="sup-cycle-tab"
+                        className="sup-cycle-bridge__btn"
                         data-active={isAll ? 'true' : 'false'}
                         data-testid={testIds.scopeAll || 'sup-cycle-scope-all'}
                         onClick={() => onTimeScopeChange?.('all')}
                     >
-                        <span className="sup-cycle-tab__dot" aria-hidden="true" />
                         <span>全量</span>
-                        <span className="sup-cycle-tab__meta">截至当前</span>
                     </button>
                 </div>
 
@@ -136,8 +132,8 @@ export function CycleOverviewStrip({
                             >
                                 {dueLoaded ? `${effDone}/${effTotal}` : '…'}
                             </span>
-                            {dateAnchor ? (
-                                <span className="sup-cycle-slot__unit q-mono">{dateAnchor}</span>
+                            {!isAll && weekRange ? (
+                                <span className="sup-cycle-slot__unit q-mono">{weekRange}</span>
                             ) : null}
                         </div>
                         <div className="sup-cycle-progress">
@@ -186,11 +182,11 @@ export function CycleOverviewStrip({
                 </div>
             </div>
 
-            {/* 右侧独立区：超期任务 + 全部任务（明确落在「本周 | 全量」连体外框之外） */}
+            {/* 右侧无框轻量独立指标区：超期任务 | 全部任务（明确落在周期连体卡之外） */}
             <div className="sup-overview-side">
                 <button
                     type="button"
-                    className="sup-side-card"
+                    className="sup-side-card sup-side-card--warn"
                     data-active={activeKey === 'risk' ? 'true' : 'false'}
                     data-testid={testIds.overdue || 'sup-kpi-overdue'}
                     onClick={onSelectOverdue}

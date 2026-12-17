@@ -139,8 +139,10 @@ def update_collab_acl(
         resp = httpx.put(url, json=body, headers=_service_headers(), timeout=20.0)
     except Exception:
         return {"ok": False, "collab_available": False}
+    if resp.status_code == 404 and "未知的公共能力服务" not in (resp.text or ""):
+        return {"ok": False, "collab_available": True, "room_missing": True, "status": 404}
     if _is_collab_unavailable_resp(resp.status_code, resp.text):
-        return {"ok": False, "collab_available": False}
+        return {"ok": False, "collab_available": False, "status": resp.status_code}
     if resp.status_code >= 400:
         return {"ok": False, "collab_available": True, "status": resp.status_code}
     return {"ok": True, "collab_available": True, **(resp.json() or {})}
@@ -201,11 +203,16 @@ def _build_dept_mreport_acl(
     *,
     org: dict | None = None,
     inspectors: list[str] | set[str] | None = None,
+    extra_editors: list[str] | set[str] | None = None,
 ) -> list[dict[str, str]]:
-    """计算某部门月报协同房间成员白名单（本部门全员 + 部门负责人/管理员 + 督办专责/管理员；纯公司领导不在名单内）。"""
+    """计算某部门月报协同房间成员白名单（本部门全员 + 部门负责人/管理员 + 督办专责 + 显式合法编辑者；纯公司领导不在名单内）。"""
     org_data = org if org is not None else _org_map()
     dept = next((d for d in org_data["departments"] if int(d["id"]) == int(dept_id)), None)
     editors: set[str] = set(inspectors if inspectors is not None else _inspectors())
+    if extra_editors:
+        for u in extra_editors:
+            if u and str(u).strip():
+                editors.add(str(u).strip())
     if dept:
         for m in dept.get("members") or []:
             u = str(m.get("username") if isinstance(m, dict) else m or "").strip()
@@ -403,8 +410,41 @@ def sync_mreport_tables_to_tasks_in_tx(
     return {"synced_count": synced, "unmatched_rows": unmatched, "synced_at": now_iso}
 
 
+def _parse_dept_ids_param(raw) -> list[int] | None:
+    """解析可选的参与部门 ID 列表；None 表示未传（默认全选启用部门）。"""
+    if raw is None:
+        return None
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return None
+        if s.startswith("["):
+            try:
+                parsed = json.loads(s)
+                items = parsed if isinstance(parsed, list) else []
+            except Exception:
+                items = []
+        else:
+            items = [tok.strip() for tok in s.split(",") if tok.strip()]
+    else:
+        return None
+    out: list[int] = []
+    seen: set[int] = set()
+    for x in items:
+        try:
+            v = int(x)
+        except (TypeError, ValueError):
+            continue
+        if v > 0 and v not in seen:
+            seen.add(v)
+            out.append(v)
+    return out
+
+
 async def sup_mreport_initiate(request: Request):
-    """督办专责上传当月公司 Word 母版（可选）发起本期纯月报，幂等生成全部门草稿并尝试初始化底座 Univer 协同房。"""
+    """督办专责勾选参与部门并上传当月公司 Word 母版（可选）发起本期纯月报，仅为所选部门生成草稿并初始化底座 Univer 协同房。"""
     actor, err = _require_inspector(request)
     if err:
         return err
@@ -418,9 +458,14 @@ async def sup_mreport_initiate(request: Request):
     raw_month = ""
     tpl_bytes: bytes | None = None
     tpl_filename = ""
+    selected_dept_ids: list[int] | None = None
+    has_explicit_depts = False
     if "multipart/form-data" in ctype:
         form = await request.form()
         raw_month = str(form.get("month") or form.get("period") or "").strip()
+        if "dept_ids" in form:
+            has_explicit_depts = True
+            selected_dept_ids = _parse_dept_ids_param(form.get("dept_ids")) or []
         up_file = form.get("file")
         if up_file is not None and getattr(up_file, "filename", ""):
             tpl_filename = str(up_file.filename).strip()
@@ -437,9 +482,15 @@ async def sup_mreport_initiate(request: Request):
         if isinstance(body, dict):
             raw_month = str(body.get("month") or body.get("period") or "").strip()
             tpl_filename = str(body.get("template_filename") or "").strip()
+            if "dept_ids" in body and body.get("dept_ids") is not None:
+                has_explicit_depts = True
+                selected_dept_ids = _parse_dept_ids_param(body.get("dept_ids")) or []
             raw_b64 = str(body.get("template_docx_b64") or "").strip()
             if raw_b64:
                 tpl_bytes = base64.b64decode(raw_b64)
+
+    if has_explicit_depts and not selected_dept_ids:
+        return JSONResponse({"error": "请至少勾选一个参与本期月报的部门中心"}, status_code=400)
 
     month_key = raw_month or default_period_key("monthly")
     norm_month, v_err = validate_period_key("monthly", month_key)
@@ -448,11 +499,27 @@ async def sup_mreport_initiate(request: Request):
 
     now_iso = _now_iso()
     org_snap = _org_map()
-    insp_snap = set(_inspectors())
+    insp_snap = set(_inspectors()) | {actor}
     dept_jobs: list[dict] = []
+    preserved_edited_depts: list[str] = []
     with engine.begin() as conn:
         ensure_v25_schema(conn)
-        ensure_period_mreports(conn, "monthly", norm_month, actor=actor)
+        if has_explicit_depts and selected_dept_ids is not None:
+            enabled_ids = {
+                int(x)
+                for x in conn.execute(text("SELECT id FROM departments WHERE enabled = TRUE")).scalars().all()
+            }
+            valid_selected = [d for d in selected_dept_ids if d in enabled_ids]
+            if not valid_selected:
+                return JSONResponse({"error": "所选部门均未启用或不存在，请重新勾选有效部门中心"}, status_code=400)
+            selected_dept_ids = valid_selected
+        ensure_period_mreports(
+            conn,
+            "monthly",
+            norm_month,
+            actor=actor,
+            dept_ids=selected_dept_ids if has_explicit_depts else None,
+        )
         issue = conn.execute(
             text(
                 "SELECT * FROM sup_mreport_issues"
@@ -463,6 +530,33 @@ async def sup_mreport_initiate(request: Request):
         ).mappings().first()
         if not issue:
             return JSONResponse({"error": "初始化当月月报期次失败"}, status_code=500)
+
+        has_inputs_tbl = sa.inspect(conn).has_table("sup_mreport_inputs")
+        if has_explicit_depts and selected_dept_ids is not None:
+            keep_set = set(selected_dept_ids)
+            existing_rows = conn.execute(
+                text(
+                    "SELECT m.id, m.dept_id, m.status, m.updated_at, m.last_synced_at, m.collab_rev, d.name AS dept_name"
+                    " FROM sup_mreports m JOIN departments d ON d.id = m.dept_id"
+                    " WHERE m.issue_id = :iid"
+                ),
+                {"iid": int(issue["id"])},
+            ).mappings().all()
+            for er in existing_rows:
+                if int(er["dept_id"]) in keep_set:
+                    continue
+                is_untouched = (
+                    str(er.get("status") or "draft") == "draft"
+                    and not er.get("updated_at")
+                    and not er.get("last_synced_at")
+                    and int(er.get("collab_rev") or 0) <= 1
+                )
+                if is_untouched:
+                    if has_inputs_tbl:
+                        conn.execute(text("DELETE FROM sup_mreport_inputs WHERE mreport_id = :id"), {"id": int(er["id"])})
+                    conn.execute(text("DELETE FROM sup_mreports WHERE id = :id"), {"id": int(er["id"])})
+                else:
+                    preserved_edited_depts.append(str(er["dept_name"]))
 
         upd_sets = ["closed = FALSE", "closed_at = NULL", "closed_by = NULL", "initiated_by = :ib", "initiated_at = :ia"]
         upd_params: dict[str, Any] = {"ib": actor, "ia": now_iso, "id": int(issue["id"])}
@@ -492,7 +586,13 @@ async def sup_mreport_initiate(request: Request):
             mr_d = dict(mr)
             mr_d["month"] = norm_month
             docx_b = _render_mreport_docx_bytes(conn, mr_d, fresh_issue, mr_d["dept_name"])
-            acl = _build_dept_mreport_acl(conn, int(mr_d["dept_id"]), org=org_snap, inspectors=insp_snap)
+            acl = _build_dept_mreport_acl(
+                conn,
+                int(mr_d["dept_id"]),
+                org=org_snap,
+                inspectors=insp_snap,
+                extra_editors={actor},
+            )
             dept_jobs.append(
                 {
                     "report_id": int(mr_d["id"]),
@@ -509,13 +609,21 @@ async def sup_mreport_initiate(request: Request):
     rooms_created = 0
     for job in dept_jobs:
         if job["existing_collab_id"]:
-            await asyncio.to_thread(
+            r_upd = await asyncio.to_thread(
                 update_collab_acl,
                 job["existing_collab_id"],
                 acl=job["acl"],
                 locked=False,
             )
-            continue
+            if r_upd.get("ok"):
+                continue
+            if not r_upd.get("collab_available"):
+                collab_available = False
+                continue
+            if not r_upd.get("room_missing"):
+                # 非 404 瞬时错误（如 500/429）严禁新建空白房覆盖已有协同内容
+                logger.warning("initiate update_collab_acl transient failure for %s: %s", job["existing_collab_id"], r_upd)
+                continue
         res = await asyncio.to_thread(
             create_collab_room,
             title=job["title"],
@@ -544,7 +652,155 @@ async def sup_mreport_initiate(request: Request):
         "dept_count": len(dept_jobs),
         "rooms_created": rooms_created,
         "collab_available": collab_available,
+        "preserved_edited_depts": preserved_edited_depts,
         "notice": notice,
+    }
+
+
+async def sup_mreport_update_participants(request: Request):
+    """督办专责调整已发起期次的参与部门清单（增量补建新选部门，移除未编辑的取消部门，保护已填写内容）。"""
+    actor, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "请求体须为 JSON 对象"}, status_code=400)
+
+    from app.mreports import default_period_key, ensure_period_mreports, validate_period_key
+
+    raw_month = str(body.get("month") or body.get("period") or "").strip() or default_period_key("monthly")
+    norm_month, v_err = validate_period_key("monthly", raw_month)
+    if v_err or not norm_month:
+        return JSONResponse({"error": v_err or "月份格式须为 YYYY-MM"}, status_code=400)
+
+    selected_dept_ids = _parse_dept_ids_param(body.get("dept_ids"))
+    if not selected_dept_ids:
+        return JSONResponse({"error": "请至少保留一个参与本期月报的部门中心"}, status_code=400)
+    keep_set = set(selected_dept_ids)
+
+    org_snap = _org_map()
+    insp_snap = set(_inspectors()) | {actor}
+    removed_count = 0
+    skipped_edited_depts: list[str] = []
+    added_jobs: list[dict] = []
+
+    with engine.begin() as conn:
+        ensure_v25_schema(conn)
+        enabled_ids = {
+            int(x)
+            for x in conn.execute(text("SELECT id FROM departments WHERE enabled = TRUE")).scalars().all()
+        }
+        valid_selected = [d for d in selected_dept_ids if d in enabled_ids]
+        if not valid_selected:
+            return JSONResponse({"error": "所选部门均未启用或不存在，请至少勾选一个有效部门中心"}, status_code=400)
+        selected_dept_ids = valid_selected
+        keep_set = set(selected_dept_ids)
+
+        issue = conn.execute(
+            text(
+                "SELECT * FROM sup_mreport_issues"
+                " WHERE month = :m AND (period_type = 'monthly' OR period_type IS NULL)"
+                " ORDER BY id DESC LIMIT 1"
+            ),
+            {"m": norm_month},
+        ).mappings().first()
+        if not issue:
+            return JSONResponse({"error": f"{norm_month} 月报尚未发起，请先点击「发起本月月报」"}, status_code=404)
+        if bool(issue.get("closed")):
+            return JSONResponse({"error": "本期月报已关闭收集，请先重新开启收集后再调整参与部门"}, status_code=409)
+
+        has_inputs_tbl = sa.inspect(conn).has_table("sup_mreport_inputs")
+        existing_before = {
+            int(r["dept_id"]): dict(r)
+            for r in conn.execute(
+                text(
+                    "SELECT m.id, m.dept_id, m.status, m.updated_at, m.last_synced_at, m.collab_rev, d.name AS dept_name"
+                    " FROM sup_mreports m JOIN departments d ON d.id = m.dept_id"
+                    " WHERE m.issue_id = :iid"
+                ),
+                {"iid": int(issue["id"])},
+            ).mappings().all()
+        }
+
+        for did, er in existing_before.items():
+            if did in keep_set:
+                continue
+            is_untouched = (
+                str(er.get("status") or "draft") == "draft"
+                and not er.get("updated_at")
+                and not er.get("last_synced_at")
+                and int(er.get("collab_rev") or 0) <= 1
+            )
+            if is_untouched:
+                if has_inputs_tbl:
+                    conn.execute(text("DELETE FROM sup_mreport_inputs WHERE mreport_id = :id"), {"id": int(er["id"])})
+                conn.execute(text("DELETE FROM sup_mreports WHERE id = :id"), {"id": int(er["id"])})
+                removed_count += 1
+            else:
+                skipped_edited_depts.append(str(er["dept_name"]))
+
+        ensure_period_mreports(conn, "monthly", norm_month, actor=actor, dept_ids=selected_dept_ids)
+        fresh_issue = dict(issue)
+        mr_rows = conn.execute(
+            text(
+                "SELECT m.*, d.name AS dept_name"
+                " FROM sup_mreports m JOIN departments d ON d.id = m.dept_id"
+                " WHERE m.issue_id = :iid AND d.enabled = TRUE ORDER BY m.id ASC"
+            ),
+            {"iid": int(issue["id"])},
+        ).mappings().all()
+        total_now = len(mr_rows)
+        for mr in mr_rows:
+            if int(mr["dept_id"]) in existing_before:
+                continue
+            mr_d = dict(mr)
+            mr_d["month"] = norm_month
+            docx_b = _render_mreport_docx_bytes(conn, mr_d, fresh_issue, mr_d["dept_name"])
+            acl = _build_dept_mreport_acl(
+                conn,
+                int(mr_d["dept_id"]),
+                org=org_snap,
+                inspectors=insp_snap,
+                extra_editors={actor},
+            )
+            added_jobs.append(
+                {
+                    "report_id": int(mr_d["id"]),
+                    "title": f"{norm_month} {mr_d['dept_name']}月度工作汇报.docx",
+                    "docx_bytes": docx_b,
+                    "acl": acl,
+                }
+            )
+
+    for job in added_jobs:
+        res = await asyncio.to_thread(
+            create_collab_room,
+            title=job["title"],
+            docx_bytes=job["docx_bytes"],
+            acl=job["acl"],
+            source_ref=f"mreport:{job['report_id']}",
+            owner_username=actor,
+        )
+        if not res.get("collab_available"):
+            break
+        cid = str(res.get("collab_id") or "")
+        if cid:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE sup_mreports SET collab_id = :cid, collab_rev = :rev WHERE id = :id"),
+                    {"cid": cid, "rev": int(res.get("rev") or 1), "id": job["report_id"]},
+                )
+
+    return {
+        "ok": True,
+        "month": norm_month,
+        "added_count": len(added_jobs),
+        "removed_count": removed_count,
+        "skipped_edited_depts": skipped_edited_depts,
+        "dept_count": total_now,
     }
 
 
@@ -686,7 +942,7 @@ async def sup_mreport_close_period(request: Request):
 
 
 async def sup_mreport_ensure_collab(report_id: int, request: Request):
-    """按需为指定部门月报初始化或获取底座 Univer 协同房（严格校验部门编辑权；底座未启协同服务时透明降级）。"""
+    """按需为指定部门月报初始化或获取底座 Univer 协同房（每次打开同步最新授权名单防止越权/漏授权报错，房间缺失时自动重建；底座未启协同服务时透明降级）。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -713,33 +969,72 @@ async def sup_mreport_ensure_collab(report_id: int, request: Request):
         if not _mr_editable(request, mr_d):
             return JSONResponse({"error": "无权操作该部门月报协同房间"}, status_code=403)
         existing_cid = str(mr_d.get("collab_id") or "").strip()
-        if existing_cid:
+        is_closed = bool(mr_d.get("closed"))
+        acl = _build_dept_mreport_acl(
+            conn,
+            int(mr_d["dept_id"]),
+            org=org_snap,
+            inspectors=insp_snap,
+            extra_editors={actor},
+        )
+        issue_stub = {"month": mr_d["month"], "template_docx_b64": mr_d.get("template_docx_b64")}
+        docx_bytes: bytes | None = None
+        title = f"{mr_d['month']} {mr_d['dept_name']}月度工作汇报.docx"
+        if not existing_cid and not is_closed:
+            docx_bytes = _render_mreport_docx_bytes(conn, mr_d, issue_stub, mr_d["dept_name"])
+
+    if existing_cid:
+        r_acl = await asyncio.to_thread(
+            update_collab_acl,
+            existing_cid,
+            acl=acl,
+            locked=is_closed,
+        )
+        if r_acl.get("ok"):
             return {
                 "ok": True,
                 "collab_available": True,
                 "collab_id": existing_cid,
-                "collab_rev": int(mr_d.get("collab_rev") or 1),
-                "locked": bool(mr_d.get("closed")),
+                "collab_rev": int(r_acl.get("rev") or mr_d.get("collab_rev") or 1),
+                "locked": is_closed,
                 "notice": "",
             }
-        if bool(mr_d.get("closed")):
+        if not r_acl.get("collab_available"):
             return {
                 "ok": True,
                 "collab_available": False,
                 "collab_id": "",
                 "collab_rev": 0,
-                "locked": True,
-                "notice": "本期月报已关闭收集并锁定为只读，不再新建在线协同房间",
+                "locked": is_closed,
+                "notice": "当前平台底座多人实时协同服务暂不可用，已自动切换为结构化表单直编模式",
             }
-        issue_stub = {"month": mr_d["month"], "template_docx_b64": mr_d.get("template_docx_b64")}
-        docx_bytes = _render_mreport_docx_bytes(conn, mr_d, issue_stub, mr_d["dept_name"])
-        acl = _build_dept_mreport_acl(conn, int(mr_d["dept_id"]), org=org_snap, inspectors=insp_snap)
-        title = f"{mr_d['month']} {mr_d['dept_name']}月度工作汇报.docx"
+        if not r_acl.get("room_missing") or is_closed:
+            return {
+                "ok": True,
+                "collab_available": False,
+                "collab_id": "",
+                "collab_rev": 0,
+                "locked": is_closed,
+                "notice": f"同步协同文档授权名单失败（HTTP {r_acl.get('status') or '未知'}），已暂用结构化表单模式",
+            }
+        # 底座原协同房间已丢失且本期未封期：自动按当前最新内容自愈重建
+        with engine.connect() as conn:
+            docx_bytes = _render_mreport_docx_bytes(conn, mr_d, issue_stub, mr_d["dept_name"])
+
+    if is_closed:
+        return {
+            "ok": True,
+            "collab_available": False,
+            "collab_id": "",
+            "collab_rev": 0,
+            "locked": True,
+            "notice": "本期月报已关闭收集并锁定为只读，不再新建在线协同房间",
+        }
 
     res = await asyncio.to_thread(
         create_collab_room,
         title=title,
-        docx_bytes=docx_bytes,
+        docx_bytes=docx_bytes or b"",
         acl=acl,
         source_ref=f"mreport:{report_id}",
         owner_username=actor,
@@ -750,14 +1045,12 @@ async def sup_mreport_ensure_collab(report_id: int, request: Request):
                 text("UPDATE sup_mreports SET collab_id = :cid, collab_rev = :rev WHERE id = :id"),
                 {"cid": res["collab_id"], "rev": int(res.get("rev") or 1), "id": report_id},
             )
-        if bool(mr_d.get("closed")):
-            await asyncio.to_thread(update_collab_acl, res["collab_id"], locked=True)
     return {
         "ok": True,
         "collab_available": bool(res.get("collab_available")),
         "collab_id": str(res.get("collab_id") or ""),
         "collab_rev": int(res.get("rev") or 0),
-        "locked": bool(mr_d.get("closed")),
+        "locked": is_closed,
         "notice": str(res.get("notice") or ""),
     }
 

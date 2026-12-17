@@ -51,7 +51,7 @@ Default enabled categories SHALL focus on `周月会部署任务` (`ZYH`) and `�
 - **THEN** each dispatched responsible branch immediately appears in the executor's `待我处理` and in the department workbench and cockpit `已办 / 应办` lists
 
 ### Requirement: 14-Column Ledger Round-Trip Revision, Side-by-Side Diff, and Rollback
-The inspector panoramic ledger toolbar SHALL converge export, offline revision/scoring diff, batch dispatch, and history rollback into one **`批量处理`** drawer; all batch mutations (`excel_sync`, `batch_dispatch`, `batch_delete`) SHALL store snapshots in `sup_ledger_revisions` and support one-click lossless rollback.
+The inspector panoramic ledger toolbar SHALL converge export, offline revision/scoring diff, batch dispatch, and history rollback into one **`批量处理`** drawer with built-in flexible filtering (keyword, any enabled task category, department, status) and per-task checkboxes directly inside the drawer. All batch mutations (`excel_sync`, `batch_dispatch`, `batch_delete`) SHALL store snapshots in `sup_ledger_revisions` and support one-click lossless rollback.
 
 #### Scenario: Inspector imports an offline-revised ledger and rolls back a mistake
 - **WHEN** an inspector uploads an edited full-field Excel, confirms the side-by-side Diff preview, and triggers rollback from operation history
@@ -64,6 +64,10 @@ The inspector panoramic ledger toolbar SHALL converge export, offline revision/s
 #### Scenario: Inspector rolls back a batch delete
 - **WHEN** an inspector batch-deletes selected tasks and triggers rollback in `操作记录与撤回`
 - **THEN** the batch delete uses soft-delete snapshots in `sup_ledger_revisions` and rollback restores every deleted task and its branches losslessly
+
+#### Scenario: Inspector filters and selects tasks directly inside Batch Processing drawer
+- **WHEN** an `inspector` opens `批量处理` without pre-selecting rows in the main ledger, filters by department, keyword, or any enabled task category, and checks specific tasks inside the drawer
+- **THEN** both `导出与修订回导` and `批量发起填报` operate strictly on the drawer-checked tasks (or the drawer-filtered subset when none are checked) without forcing the user to close the drawer or locking out enabled categories
 
 ### Requirement: Single Full-Field Standard Ledger Export with Category Layout
 The system SHALL provide one single full-field Excel export format (including anchor `任务编号`, standard annual column mapping, progress, status, `最终评分`, `考核评语`, and `是否归档`) accessed via `批量处理` for inspectors and a direct `导出台账` button for department workbenches, sorting `周月会部署任务` chronologically and grouping `年度目标任务` with vertical cell merges on `任务名称`, `任务序号`, and `分项指标` (splitting mixed exports into separate sheets).

@@ -25,7 +25,7 @@ function parseSyncHint(raw) {
     return null;
 }
 
-export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOtherTask, onReloadDetail }) {
+export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onReloadDetail }) {
     const toast = useToast();
     const { deptNames } = useSupData();
     const [simOpen, setSimOpen] = useState(false);
@@ -42,7 +42,9 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
     const customFields = (detail.category_config?.custom_fields || [])
         .map((cf) => ({ cf, val: formatExtraVal(cf, detail.extra?.[cf.key]) }))
         .filter((x) => x.val !== '');
-    const cls = [detail.l1_name, detail.l2_name, detail.l3_name].filter(Boolean).join(' / ');
+    const l1Name = String(detail.l1_name || '').trim();
+    const l2Name = String(detail.l2_name || '').trim();
+    const l3Name = String(detail.l3_name || '').trim();
     const links = detail.links || [];
     const respDeptNames = (detail.resp_lines || [])
         .map((l) => l.dept_name || deptNames?.[l.dept_id])
@@ -178,10 +180,22 @@ export function OverviewSection({ detail, isInspector, canManageLinks, onOpenOth
                             <div className="sup-kv__val q-mono">{detail.assign_date}</div>
                         </div>
                     ) : null}
-                    {isInspector && catFields.l1_l2_l3 !== false && cls ? (
-                        <div>
-                            <div className="sup-kv__label">业务分类</div>
-                            <div className="sup-kv__val">{cls}</div>
+                    {catFields.l1_l2_l3 !== false && l1Name ? (
+                        <div data-testid="sup-overview-l1">
+                            <div className="sup-kv__label">一级分类</div>
+                            <div className="sup-kv__val">{l1Name}</div>
+                        </div>
+                    ) : null}
+                    {catFields.l1_l2_l3 !== false && l2Name ? (
+                        <div data-testid="sup-overview-l2">
+                            <div className="sup-kv__label">二级分类</div>
+                            <div className="sup-kv__val">{l2Name}</div>
+                        </div>
+                    ) : null}
+                    {catFields.l1_l2_l3 !== false && l3Name ? (
+                        <div data-testid="sup-overview-l3">
+                            <div className="sup-kv__label">三级分类</div>
+                            <div className="sup-kv__val">{l3Name}</div>
                         </div>
                     ) : null}
                     {customFields.map(({ cf, val }) => (

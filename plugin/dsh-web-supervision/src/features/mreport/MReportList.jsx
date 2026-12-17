@@ -183,8 +183,12 @@ export function MReportList({
                 rowKey="id"
                 loading={Boolean(loading)}
                 onRowClick={(row) => onOpenEditor(row.id)}
-                emptyTitle="本期暂无部门月报"
-                emptyDesc="请切换月份或由督办专责点击右上角「导入本月模板发起」初始化当月月报。"
+                emptyTitle={me?.inspector ? '本期暂无部门月报' : '本部门无需填报本期月报'}
+                emptyDesc={
+                    me?.inspector
+                        ? '请切换月份，或点击右上角「调整参与部门 / 母版」勾选参与部门。'
+                        : '当前月份未将本部门纳入填报范围，可切换其他月份查看历史月报。'
+                }
                 ariaLabel="部门月报列表"
                 testId="sup-mreport-table"
             />

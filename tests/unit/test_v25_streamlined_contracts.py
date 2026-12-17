@@ -1637,7 +1637,11 @@ def test_v253_admin_inspector_separation_and_pagination_contracts():
         assert client.get("/api/admin/members", headers=_browser_headers("moting")).status_code == 200
         assert client.get("/api/supervision/mreports?month=2026-06", headers=_browser_headers("moting")).json()["items"] == []
 
-        # 4. 平台管理员 + 执行人（caowenzhong）无冲突叠加：不被锁在 pureAdmin，正常看到本部门月报与工作日历
+        # 4. 平台管理员 + 执行人（caowenzhong）无冲突叠加：不被锁在 pureAdmin，发起月报后正常看到本部门月报与工作日历
+        with eng.begin() as conn:
+            from app.mreports import ensure_period_mreports
+
+            ensure_period_mreports(conn, "monthly", "2026-06", actor="yikedeng")
         me_exec_adm = client.get("/api/supervision/me", headers=_browser_headers("caowenzhong")).json()
         assert me_exec_adm["platform_admin"] is True
         assert me_exec_adm["is_executor"] is True

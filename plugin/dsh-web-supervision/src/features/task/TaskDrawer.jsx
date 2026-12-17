@@ -297,7 +297,6 @@ export function TaskDrawer({ taskId, onClose }) {
 
                         <OverviewSection
                             detail={detail}
-                            isInspector={isInspector}
                             canManageLinks={canManageLinks}
                             onOpenOtherTask={(id) => openTask(id)}
                             onReloadDetail={handleActionDone}

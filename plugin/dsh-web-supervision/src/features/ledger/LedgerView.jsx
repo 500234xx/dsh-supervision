@@ -511,6 +511,8 @@ export function LedgerView() {
                 open={Boolean(batchDrawerState)}
                 initialTab={batchDrawerState || 'sync'}
                 cats={cats || []}
+                depts={depts || []}
+                deptNames={deptNames || {}}
                 defaultCatId={catFilter !== 'all' ? String(catFilter) : ''}
                 deptId={deptId}
                 kw={kw}

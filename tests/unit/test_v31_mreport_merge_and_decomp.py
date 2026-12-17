@@ -889,7 +889,9 @@ def test_v31_t1_multidept_merge_preview_execute_ledger_sync_and_guards():
         jf_hdr, jf_ck = _browser_headers_and_cookies("zhangxing")
         exec_hdr, exec_ck = _browser_headers_and_cookies("denglingli")
 
-        # 拉取 2026-12 月报列表（幂等初始化各启用部门草稿）
+        # 显式发起 2026-12 月报期次并拉取列表
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-12", actor="yikedeng")
         r_list0 = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-12",
             headers=insp_hdr,
@@ -1167,6 +1169,8 @@ def test_v31_t2_snapshots_merged_stale_and_rollback():
         zh_hdr, zh_ck = _browser_headers_and_cookies("zh_head")
         jf_hdr, jf_ck = _browser_headers_and_cookies("zhangxing")
 
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-12", actor="yikedeng")
         items = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-12",
             headers=insp_hdr,
@@ -1516,7 +1520,9 @@ def test_v31_t3_docx_mother_template_parse_render_and_offline_import():
         assert saved_tpl["docx_filename"] == "template.docx"
         assert not saved_tpl.get("docx_data")
 
-        # 5) 编辑综合管理部月报（含二级标题「（一）」、三级方面标题「1.××方面」及普通正文），导出并核验公文套打版式
+        # 5) 显式初始化期次后编辑综合管理部月报（含二级标题「（一）」、三级方面标题「1.××方面」及普通正文），导出并核验公文套打版式
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-12", actor="yikedeng")
         m_items = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-12",
             headers=insp_hdr,
@@ -2010,7 +2016,9 @@ def test_v31_t5_alembic_0031_source_backfill_frontend_schema_parity_and_isolatio
         assert isinstance(parse_json["sections"], list) and len(parse_json["sections"]) == 4
         assert all(isinstance(s, str) and "[object" not in s for s in parse_json["sections"])
 
-        # 拉取 2026-12 月报，让技术发展部(10)与综合管理部(40)填写并提交 row5_tid 的进展
+        # 显式初始化 2026-12 月报，让技术发展部(10)与综合管理部(40)填写并提交 row5_tid 的进展
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-12", actor="yikedeng")
         mr_list = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-12",
             headers=insp_hdr,

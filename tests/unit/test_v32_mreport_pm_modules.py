@@ -461,6 +461,8 @@ def test_v32_p0_1_mreport_sync_audit_hint_and_coop_note_seeding():
         )
 
     with _patch_v32_env(eng), TestClient(main.app) as client:
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-11", actor="yikedeng")
         # 1) v2.5.0：月报彻底取消配合附表，全部附表均为 role_kind='resp'（配合部门 20 仅配合则无附表行）
         r_list_20 = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-11",
@@ -558,6 +560,8 @@ def test_v32_p0_3_company_readonly_view_and_head_signoff_workflow():
         )
 
     with _patch_v32_env(eng), TestClient(main.app) as client:
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-11", actor="yikedeng")
         # 1) principal 未开 company_readonly_view 时，即使传 scope=company 也绝不可解锁全公司报告
         r_prin = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-11&scope=company",
@@ -696,6 +700,8 @@ def test_v32_p0_4_executor_material_collection_and_ai_draft_integration():
         }
 
     with _patch_v32_env(eng), TestClient(main.app) as client:
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-11", actor="yikedeng")
         rep_10_id = next(
             x["id"]
             for x in client.get(
@@ -869,6 +875,8 @@ def test_v32_p1_1_and_p2_1_period_window_deadline_fulfillment_and_master_docx():
         assert "通信运维中心" in list_data["unsubmitted_urge_text"]
 
         # 2) 构造上一期（2026-10）部门 10 已提交的工作计划，并在本期（2026-11）提交兑现其中第 1 条
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", "2026-10", actor="yikedeng")
         r_oct = client.get(
             "/api/supervision/mreports?period_type=monthly&period=2026-10",
             headers=_browser_headers("huluona"),

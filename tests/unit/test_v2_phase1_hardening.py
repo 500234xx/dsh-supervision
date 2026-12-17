@@ -469,6 +469,8 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
          patch.object(mreports, "_identify", return_value=("lidehui", "browser")), \
          patch.object(mreports, "_is_inspector", return_value=True), \
          patch.object(mreports, "_user_member_depts", return_value={10}):
+        with eng.begin() as conn:
+            mreports.ensure_period_mreports(conn, "monthly", cur_month, actor="lidehui")
         listed = mreports.sup_mreports_list(_FakeReq(query_params={"month": cur_month}))
         mr10 = next(x for x in listed["items"] if x["dept_id"] == 10)
         det1 = mreports.sup_mreport_detail(mr10["id"], _FakeReq())

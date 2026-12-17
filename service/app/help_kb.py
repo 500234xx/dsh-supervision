@@ -60,12 +60,12 @@ HELP_ASSETS_CATALOG: list[dict] = [
     },
     {
         "filename": "mreport_workspace.png",
-        "caption": "纯月报工作台：每月自动就绪或专责传母版发起、纯中文期次切换、各部门直编与一键打包导出 Word",
+        "caption": "纯月报工作台：专责显式勾选参与部门并可选传母版发起、纯中文期次切换、各参与部门直编与一键打包导出 Word",
         "roles": ["dept_head", "inspector"],
     },
     {
         "filename": "mreport_official_header.png",
-        "caption": "月报左右分栏协同工作台：左侧 Univer 在线协同/双表直编 + 右侧 AI 辅助参考栏与任务点击滑出抽屉",
+        "caption": "宽幅可拖拽月报协同工作台：左侧单一 Univer 实时协同画布 + 可拖拽调宽/调栏比例与可折叠右侧 AI 辅助参考栏",
         "roles": ["dept_head", "inspector"],
     },
     {

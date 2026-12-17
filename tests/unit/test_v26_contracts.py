@@ -683,7 +683,8 @@ def test_v26_frontend_ui_contracts():
     assert "sup-cand-issue-" in cand_src
     assert "sup-import-lead-leaders" not in imp_src
     assert "DeptLeaderListPicker" in crt_src
-    assert "isInspector && catFields.l1_l2_l3 !== false" in ov_src
+    assert "catFields.l1_l2_l3 !== false && l1Name" in ov_src
+    assert "一级分类" in ov_src and "二级分类" in ov_src and "三级分类" in ov_src
     assert "主办部门" in ov_src and "配合部门" in ov_src
     assert "sup-section-card" in ov_src
     assert "退回督办专责" in asg_src and "转发其他部门" in asg_src

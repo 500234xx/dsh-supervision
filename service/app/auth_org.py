@@ -1319,6 +1319,146 @@ def admin_update_dept(dept_id: int, request: Request, body: dict):
     return {"ok": True}
 
 
+def admin_delete_dept(dept_id: int, request: Request):
+    """安全删除未被引用的业务归口部门中心（校验全部主表/支线/月报/流转/角色/成员引用，存在引用或外键冲突时返回 409 引导停用）。"""
+    _, err = _require_admin(request)
+    if err:
+        return err
+    from sqlalchemy.exc import IntegrityError
+
+    with engine.begin() as conn:
+        cur = conn.execute(
+            text("SELECT id, name FROM departments WHERE id = :i"),
+            {"i": dept_id},
+        ).mappings().first()
+        if not cur:
+            return JSONResponse({"error": "部门中心不存在"}, status_code=404)
+        dept_name = str(cur["name"] or "")
+        insp = sa.inspect(conn)
+
+        def _table_has_col(tbl: str, col: str) -> bool:
+            if not _cached_has_table(conn, tbl):
+                return False
+            return col in {c["name"] for c in insp.get_columns(tbl)}
+
+        reasons: list[str] = []
+        task_refs = 0
+        if _table_has_col("sup_tasks", "dept_id"):
+            task_refs += int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM sup_tasks WHERE dept_id = :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+        if _table_has_col("sup_task_depts", "dept_id"):
+            task_refs += int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM sup_task_depts WHERE dept_id = :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+        if task_refs > 0:
+            reasons.append(f"{task_refs} 条督办任务记录")
+
+        hist_refs = 0
+        for tbl, col in (
+            ("sup_reports", "dept_id"),
+            ("sup_steps", "dept_id"),
+            ("sup_changes", "dept_id"),
+            ("sup_task_notices", "dept_id"),
+            ("sup_mreport_inputs", "dept_id"),
+        ):
+            if _table_has_col(tbl, col):
+                hist_refs += int(
+                    conn.execute(text(f"SELECT COUNT(1) FROM {tbl} WHERE {col} = :i"), {"i": dept_id}).scalar()
+                    or 0
+                )
+        if _table_has_col("sup_branch_events", "from_dept_id"):
+            hist_refs += int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM sup_branch_events WHERE from_dept_id = :i OR to_dept_id = :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+        if hist_refs > 0:
+            reasons.append(f"{hist_refs} 条历史流转记录")
+
+        if _table_has_col("sup_mreports", "dept_id"):
+            c = int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM sup_mreports WHERE dept_id = :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+            if c > 0:
+                reasons.append(f"{c} 份月报记录")
+
+        if _table_has_col("dept_roles", "dept_id"):
+            c = int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM dept_roles WHERE dept_id = :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+            if c > 0:
+                reasons.append(f"{c} 项部门负责人/分管领导绑定")
+
+        if _table_has_col("departments", "parent_id"):
+            c = int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM departments WHERE parent_id = :i AND id != :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+            if c > 0:
+                reasons.append(f"{c} 个下级部门")
+
+        mem_cnt = 0
+        if _table_has_col("user_departments", "dept_id"):
+            mem_cnt += int(
+                conn.execute(
+                    text("SELECT COUNT(1) FROM user_departments WHERE dept_id = :i"),
+                    {"i": dept_id},
+                ).scalar()
+                or 0
+            )
+        if _table_has_col("sup_members", "dept_tag") and dept_name:
+            mem_cnt = max(
+                mem_cnt,
+                int(
+                    conn.execute(
+                        text("SELECT COUNT(1) FROM sup_members WHERE dept_tag = :n"),
+                        {"n": dept_name},
+                    ).scalar()
+                    or 0
+                ),
+            )
+        if mem_cnt > 0:
+            reasons.append(f"{mem_cnt} 名归口成员")
+
+        if reasons:
+            return JSONResponse(
+                {
+                    "error": f"部门「{dept_name}」仍关联{'、'.join(reasons)}，不可直接删除；请先解除关联或通过开关改为停用。"
+                },
+                status_code=409,
+            )
+        try:
+            conn.execute(text("DELETE FROM departments WHERE id = :i"), {"i": dept_id})
+        except IntegrityError:
+            return JSONResponse(
+                {"error": f"部门「{dept_name}」仍被历史记录引用，不可直接删除；请通过开关改为停用。"},
+                status_code=409,
+            )
+    return {"ok": True, "deleted_id": dept_id}
+
+
 def admin_set_user_dept(username: str, request: Request, body: dict):
     actor, err = _require_admin(request)
     if err:

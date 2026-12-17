@@ -268,17 +268,6 @@ def _run_report_cycle(today: datetime.date) -> dict:
         for tid in all_active_ids:
             recompute_task_aggregates(conn, tid, today=today)
 
-        # 自动幂等确保当月月报与当周周报草稿已就绪
-        if (
-            insp.has_table("sup_mreport_issues")
-            and insp.has_table("sup_mreports")
-            and insp.has_table("departments")
-        ):
-            from app.mreports import default_period_key, ensure_period_mreports
-
-            ensure_period_mreports(conn, "monthly", default_period_key("monthly", today))
-            ensure_period_mreports(conn, "weekly", default_period_key("weekly", today))
-
     return {"generated": created, "marked_late": marked, "date": today.isoformat()}
 
 

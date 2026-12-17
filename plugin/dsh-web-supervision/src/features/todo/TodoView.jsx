@@ -1,4 +1,4 @@
-// 个人工作台（v2.5.10：款式 ① 文件夹凸耳连体总览条［唯一任务闭环］+ 默认未归档）
+// 个人工作台（v2.5.11：款式 ② 居中骑缝悬浮胶囊桥连体总览条［唯一任务闭环］+ 默认未归档）
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Button,

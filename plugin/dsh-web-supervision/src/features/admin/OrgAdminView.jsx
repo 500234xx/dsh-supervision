@@ -21,6 +21,7 @@ import {
     Switch,
     TableSkeleton,
     Tag,
+    useConfirm,
     useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
@@ -50,6 +51,7 @@ function stampAliasRows(rows = []) {
 export function OrgAdminView() {
     const { reload } = useSupData();
     const toast = useToast();
+    const confirm = useConfirm();
 
     const [orgData, setOrgData] = useState(() => _orgAdminCache.orgData);
     const [membersSnap, setMembersSnap] = useState(() => _orgAdminCache.membersSnap);
@@ -67,6 +69,7 @@ export function OrgAdminView() {
 
     const [newDeptOpen, setNewDeptOpen] = useState(false);
     const [newDeptName, setNewDeptName] = useState('');
+    const [editDeptModal, setEditDeptModal] = useState(null); // { id, name }
     const [deptBusy, setDeptBusy] = useState(false);
 
     const [aliasRows, setAliasRows] = useState(() =>
@@ -240,19 +243,6 @@ export function OrgAdminView() {
         }
     };
 
-    const handleSaveInspectors = async (usernames) => {
-        try {
-            await rootApi('/admin/org/inspectors', {
-                method: 'PUT',
-                body: { usernames: usernames || [] },
-            });
-            toast?.('已更新督办专责名单');
-            await refreshBoth();
-        } catch (err) {
-            toast?.(err.message || '保存督办专责失败', 'danger');
-        }
-    };
-
     const handleSaveQcPolicy = async (patch) => {
         try {
             await rootApi('/admin/org/qc-policy', {
@@ -313,6 +303,52 @@ export function OrgAdminView() {
             await refreshBoth();
         } catch (err) {
             toast?.(err.message || '新建部门中心失败', 'danger');
+        } finally {
+            setDeptBusy(false);
+        }
+    };
+
+    const handleRenameDept = async () => {
+        if (!editDeptModal) return;
+        const nm = String(editDeptModal.name || '').trim();
+        if (!nm) {
+            toast?.('部门名称不能为空', 'danger');
+            return;
+        }
+        setDeptBusy(true);
+        try {
+            await rootApi(`/admin/departments/${editDeptModal.id}`, {
+                method: 'PATCH',
+                body: { name: nm },
+            });
+            setEditDeptModal(null);
+            toast?.(`已更名为「${nm}」`);
+            await refreshBoth();
+        } catch (err) {
+            toast?.(err.message || '修改部门名称失败', 'danger');
+        } finally {
+            setDeptBusy(false);
+        }
+    };
+
+    const handleDeleteDept = async (dept) => {
+        if (confirm) {
+            const ok = await confirm({
+                title: `确认删除部门「${dept.name}」？`,
+                body: '仅可删除尚未关联任务支线、月报记录及成员归口的空闲部门；若已有历史关联，请改用启停开关停用。',
+                confirmText: '确认删除',
+                cancelText: '取消',
+                tone: 'danger',
+            });
+            if (!ok) return;
+        }
+        setDeptBusy(true);
+        try {
+            await rootApi(`/admin/departments/${dept.id}`, { method: 'DELETE' });
+            toast?.(`已删除部门「${dept.name}」`);
+            await refreshBoth();
+        } catch (err) {
+            toast?.(err.message || '删除部门失败', 'danger');
         } finally {
             setDeptBusy(false);
         }
@@ -538,21 +574,38 @@ export function OrgAdminView() {
             },
             {
                 key: 'enabled',
-                title: '状态',
+                title: '状态与操作',
                 align: 'center',
-                width: 76,
+                width: 148,
                 render: (row) => (
-                    <div className="sup-cell-center">
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
                         <Switch
                             checked={Boolean(row.enabled)}
+                            disabled={deptBusy}
                             onChange={() => handleToggleDept(row)}
                             label={`启用 ${row.name}`}
+                        />
+                        <IconButton
+                            icon="pencil"
+                            label={`重命名 ${row.name}`}
+                            size="sm"
+                            disabled={deptBusy}
+                            onClick={() => setEditDeptModal({ id: row.id, name: row.name || '' })}
+                            data-testid={`sup-admin-dept-edit-${row.id}`}
+                        />
+                        <IconButton
+                            icon="trash"
+                            label={`删除 ${row.name}`}
+                            size="sm"
+                            disabled={deptBusy}
+                            onClick={() => handleDeleteDept(row)}
+                            data-testid={`sup-admin-dept-del-${row.id}`}
                         />
                     </div>
                 ),
             },
         ],
-        [adminUsers],
+        [adminUsers, deptBusy],
     );
 
     const aliasColumns = useMemo(
@@ -755,7 +808,7 @@ export function OrgAdminView() {
                             items={[
                                 { value: 'all', label: `全部授权人员 (${memberCounts.all})` },
                                 { value: 'configured', label: `已配归口/角色 (${memberCounts.configured})` },
-                                { value: 'unassigned', label: `待分配归口 (${memberCounts.unassigned})` },
+                                { value: 'unassigned', label: `未配部门 (${memberCounts.unassigned})` },
                             ]}
                             value={memberFilter}
                             onChange={setMemberFilter}
@@ -791,26 +844,7 @@ export function OrgAdminView() {
                 />
             </section>
 
-            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 1 }}>
-                <div className="sup-title-with-help">
-                    <div className="sup-panel__title">督办专责配置</div>
-                    <HelpTip text="督办专责已统一包含督办全量业务（全景台账、建单导入、批量处理与回滚、发起考核、月报全局管理、全公司视野）与完整「系统管理」权限；底座平台管理员仅保留系统管理兜底入口，不自动附带督办业务视野。四类角色（督办专责、领导、部门负责人、执行人）支持按人自由叠加。" />
-                </div>
-                <div className="sup-kv-grid">
-                    <Field label="督办专责（可多人，含系统管理权限）">
-                        <PersonPicker
-                            multiple
-                            users={adminUsers}
-                            value={orgData.inspectors || []}
-                            onChange={handleSaveInspectors}
-                            placeholder="指定督办专责"
-                            testId="sup-admin-inspectors"
-                        />
-                    </Field>
-                </div>
-            </section>
-
-            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 2 }} data-testid="sup-admin-qc-policy-panel">
+            <section className="sup-panel sup-stagger-item" style={{ '--sup-i': 1 }} data-testid="sup-admin-qc-policy-panel">
                 <div className="sup-title-with-help">
                     <div className="sup-panel__title">空话套话质量检测模块可见范围配置</div>
                     <HelpTip text="勾选允许查看 AI「质量诊断 · 空话套话」提示块的角色（未勾选角色在任务详情与驾驶舱均隐藏诊断提示）。" />
@@ -1161,7 +1195,7 @@ export function OrgAdminView() {
                 footer={
                     <>
                         <Button variant="ghost" onClick={() => setNewDeptOpen(false)}>取消</Button>
-                        <Button variant="primary" busy={deptBusy} onClick={handleCreateDept}>确认新增</Button>
+                        <Button variant="primary" busy={deptBusy} onClick={handleCreateDept} data-testid="sup-admin-dept-create-save">确认新增</Button>
                     </>
                 }
             >
@@ -1171,9 +1205,33 @@ export function OrgAdminView() {
                             value={newDeptName}
                             onChange={(e) => setNewDeptName(e.target.value)}
                             placeholder="如：技术发展部"
+                            data-testid="sup-admin-dept-create-input"
                         />
                     </Field>
                 </div>
+            </Modal>
+
+            <Modal
+                open={Boolean(editDeptModal)}
+                size="s"
+                title="修改部门中心名称"
+                onClose={() => !deptBusy && setEditDeptModal(null)}
+                testId="sup-admin-dept-rename-modal"
+                footer={
+                    <>
+                        <Button variant="ghost" disabled={deptBusy} onClick={() => setEditDeptModal(null)}>取消</Button>
+                        <Button variant="primary" busy={deptBusy} onClick={handleRenameDept} data-testid="sup-admin-dept-rename-save">保存名称</Button>
+                    </>
+                }
+            >
+                <Field label="部门中心 / 专班名称" required>
+                    <Input
+                        value={editDeptModal?.name || ''}
+                        onChange={(e) => setEditDeptModal((p) => (p ? { ...p, name: e.target.value } : p))}
+                        placeholder="请输入新的部门名称"
+                        data-testid="sup-admin-dept-rename-input"
+                    />
+                </Field>
             </Modal>
         </div>
     );
