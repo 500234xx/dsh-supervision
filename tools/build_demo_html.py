@@ -272,7 +272,7 @@ def build_html() -> str:
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>重点工作督办 · 全角色功能演示手册（v2.5.17）</title>
+<title>重点工作督办 · 全角色功能演示手册（v2.5.18）</title>
 <style>
   :root {{
     --bg: #f4f8f6;
@@ -538,7 +538,7 @@ def build_html() -> str:
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand-title"><span class="brand-dot"></span>重点工作督办 · 全角色功能演示手册（v2.5.17）</div>
+    <div class="brand-title"><span class="brand-dot"></span>重点工作督办 · 全角色功能演示手册（v2.5.18）</div>
     <nav class="nav-links">
       <a href="#workflows">三类业务与交叉联动</a>
       <a href="#roles">四角色实机演练</a>
@@ -706,7 +706,7 @@ def build_html() -> str:
   </section>
 
   <footer>
-    重点工作督办（dsh-web-supervision @ v2.5.17 · 青衡 2.0） · 单文件离线交互式演示手册 · 由 tools/build_demo_html.py 自动同源构建
+    重点工作督办（dsh-web-supervision @ v2.5.18 · 青衡 2.0） · 单文件离线交互式演示手册 · 由 tools/build_demo_html.py 自动同源构建
   </footer>
 </main>
 

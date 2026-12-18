@@ -45,7 +45,6 @@ export function MReportList({
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <span className="q-cell-title">{row.dept_name}</span>
                                 {isMyDept ? <Tag tone="brand">本部门</Tag> : null}
-                                {row.collab_id ? <Tag>在线协同</Tag> : null}
                             </div>
                             <div className="q-cell-meta">
                                 <span className="sup-meta-seg">{pText}</span>
@@ -60,35 +59,30 @@ export function MReportList({
                 priority: 2,
                 width: '28%',
                 render: (row) => {
-                    const respCnt = Number(row.resp_count ?? row.task_count ?? 0) || 0;
-                    if (respCnt === 0) {
-                        return (
-                            <span className="q-subtle q-nowrap" data-testid={`sup-mr-empty-items-${row.id}`}>
-                                本期无主办督办事项
-                            </span>
-                        );
-                    }
                     const totalProg =
-                        Number(row.total_resp_count) ||
-                        Number(row.total_progress_count) ||
-                        respCnt;
+                        Number(row.total_resp_count ?? row.resp_count ?? row.task_count ?? 0) || 0;
                     const filledProg = Number(row.filled_resp_count ?? row.filled_progress_count ?? 0) || 0;
                     const totalSec = Number(row.total_sections_count ?? 4) || 4;
                     const filledSec = Number(row.filled_sections_count ?? 0) || 0;
                     const denom = totalProg + totalSec;
                     const fillPct =
                         denom > 0 ? Math.min(100, Math.round(((filledProg + filledSec) / denom) * 100)) : 0;
-                    const isUntouched = row.status === 'draft' && !row.updated_at && !row.last_synced_at;
 
                     return (
                         <div className="sup-mr-prog-cell">
                             <span className="q-nowrap">
-                                主办 <b className="q-mono">{respCnt}</b> 项
+                                {totalProg > 0 ? (
+                                    <>
+                                        主办 <b className="q-mono">{totalProg}</b> 项
+                                    </>
+                                ) : (
+                                    <span className="q-subtle">本期无主办督办事项</span>
+                                )}
                             </span>
                             <div className="q-cell-meta" data-testid={`sup-mr-fill-meta-${row.id}`}>
-                                {isUntouched && filledProg > 0
-                                    ? `已带入 ${filledProg}/${totalProg} 项台账进展 · 正文 ${filledSec}/${totalSec} 章`
-                                    : `已填 ${filledProg}/${totalProg} 项进展 · 正文 ${filledSec}/${totalSec} 章`}
+                                {totalProg > 0
+                                    ? `已填 ${filledProg}/${totalProg} 项进展 · 正文 ${filledSec}/${totalSec} 章`
+                                    : `正文 ${filledSec}/${totalSec} 章`}
                             </div>
                             <div
                                 className="sup-mr-mini-track"
@@ -112,17 +106,17 @@ export function MReportList({
                     const closedHere = Boolean(periodClosed || row.closed);
                     const meta = closedHere
                         ? MREPORT_STATUS_META.closed
-                        : MREPORT_STATUS_META[row.status] || { label: '编写中', tone: 'active' };
+                        : MREPORT_STATUS_META[row.status] || { label: '未开始', tone: 'idle' };
                     return (
                         <div>
                             <StatusDot tone={meta.tone} label={meta.label} />
                             <div className="q-cell-meta">
-                                {row.last_synced_at ? (
-                                    <span className="sup-meta-seg">{`台账同步于 ${fmtTime(row.last_synced_at)}`}</span>
+                                {(row.status === 'submitted' || row.status === 'merged') && row.submitted_at ? (
+                                    <span className="sup-meta-seg">{`提交于 ${fmtTime(row.submitted_at)}`}</span>
                                 ) : row.updated_at ? (
-                                    <span className="sup-meta-seg">{`${uName(row.updated_by)} 更新于 ${fmtTime(row.updated_at)}`}</span>
+                                    <span className="sup-meta-seg">{`${uName(row.updated_by)} 暂存于 ${fmtTime(row.updated_at)}`}</span>
                                 ) : (
-                                    <span className="sup-meta-seg">尚未编辑</span>
+                                    <span className="sup-meta-seg">尚未填写</span>
                                 )}
                             </div>
                         </div>
@@ -159,7 +153,7 @@ export function MReportList({
                                 onClick={() => onOpenEditor(row.id)}
                                 data-testid={`sup-mr-open-${row.id}`}
                             >
-                                {editable ? '协同编写' : '查阅'}
+                                {editable ? (row.status === 'submitted' ? '查看 / 修订' : '填写月报') : '查阅'}
                             </Button>
                         </div>
                     );

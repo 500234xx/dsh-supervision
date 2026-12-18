@@ -31,7 +31,6 @@ from app.llm import LLMServiceError, call_gateway_json
 from app.task_actions import current_natural_period
 from app.mreports import (
     _can_edit_mreport_status,
-    _default_tpl_for_period_type,
     _mr_editable,
     _mr_guard_stats,
     _mr_stats_sentence,
@@ -767,7 +766,7 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
         insp = sa.inspect(conn)
         iss_cols = {c["name"] for c in insp.get_columns("sup_mreport_issues")}
         extra_iss_cols = "".join(
-            f", i.{c}" for c in ("period_type", "stats_from", "stats_to", "closed") if c in iss_cols
+            f", i.{c}" for c in ("period_type", "stats_from", "stats_to", "closed", "template_docx_b64") if c in iss_cols
         )
         mr = conn.execute(
             text(
@@ -809,7 +808,10 @@ async def sup_mreport_ai_draft(report_id: int, request: Request):
                             tpl_markers = parsed_mk
                     except Exception:
                         tpl_markers = {}
-        sec_names = list(cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"])
+        from app.mreports import _extract_issue_template_spec
+
+        tpl_spec = _extract_issue_template_spec(conn, dict(mr), pt)
+        sec_names = list(tpl_spec["section_order"])
         branches = get_dept_mreport_branches(
             conn,
             mr["dept_id"],

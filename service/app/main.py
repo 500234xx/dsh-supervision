@@ -143,6 +143,7 @@ from app.reports import (
     _seed_hook,
     shutdown_qc_executor,
     sup_attention,
+    sup_attention_ack,
     sup_branch_report_submit,
     sup_report_ai_check,
     sup_report_detail,
@@ -363,6 +364,7 @@ def _register_routes() -> None:
         ("/api/supervision/mreports/{report_id}/export", sup_mreport_export, ["GET"]),
         # 严格定时周期填报、AI 质检与文档/Excel 导入
         ("/api/supervision/attention", sup_attention, ["GET"]),
+        ("/api/supervision/attention/ack", sup_attention_ack, ["POST"]),
         ("/api/supervision/reports", sup_reports, ["GET"]),
         ("/api/supervision/reports/{report_id}", sup_report_detail, ["GET"]),
         ("/api/supervision/reports/{report_id}/submit", sup_report_submit, ["POST"]),

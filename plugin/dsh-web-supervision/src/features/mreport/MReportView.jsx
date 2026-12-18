@@ -160,9 +160,7 @@ export function MReportView() {
                 const preserved = Array.isArray(res?.preserved_edited_depts) ? res.preserved_edited_depts : [];
                 const extraTip = preserved.length > 0 ? `（${preserved.join('、')} 已有填报内容已保留）` : '';
                 toast?.(
-                    res?.collab_available
-                        ? `已发起 ${periodCaption} 月报收集，共开启 ${res.dept_count || selectedDeptList.length} 个部门在线协同${extraTip}`
-                        : `已发起 ${periodCaption} 月报收集（共 ${res.dept_count || selectedDeptList.length} 个部门）${extraTip}`,
+                    `已发起 ${periodCaption} 月报收集（共 ${res.dept_count || selectedDeptList.length} 个部门）${extraTip}`,
                 );
             }
             setInitModalOpen(false);
@@ -298,7 +296,7 @@ export function MReportView() {
 
             {initiated && periodClosed ? (
                 <InlineNotice tone="info" title={`${periodCaption} 月报收集已关闭`} testId="sup-mr-closed-banner">
-                    当前期次已锁定为只读归档，全部参与部门月报可正常查阅、导出 Word 或另存至个人资料库。
+                    当前期次已锁定为只读归档，全部参与部门月报可正常查阅与导出 Word。
                 </InlineNotice>
             ) : null}
 
@@ -312,7 +310,7 @@ export function MReportView() {
                             title={`${periodCaption} 月报尚未发起`}
                             desc={
                                 canManagePeriod
-                                    ? '点击下方按钮勾选本月需要填报的部门中心（可选上传本月公司 Word 母版），发起后对应部门即可在线协同编写并同步台账进展。'
+                                    ? '点击下方按钮勾选本月需要填报的部门中心（可选上传本月公司 Word 母版），发起后对应部门即可在线左右对照填报并一键导出标准公文 Word。'
                                     : '督办专责发起本月月报收集后，您的部门月报将自动出现在此处。'
                             }
                             action={

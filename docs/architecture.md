@@ -107,7 +107,7 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Mount["底座 V3 标准双模业务应用挂载"]
-        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.17.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
+        W1["模式 A 生产首选：全栈一体包 dsh-web-supervision-2.5.18.tgz<br/>底座 /ops 7 项离线兼容性体检 → 自动分配 DSH_APP_DB_URL 与 32200~32299 端口拉起"]
         W2["模式 B 开发叠加 + 单一 DSH_SERVICE_TOKEN 开放网关<br/>compose.yml DSH_SEED_SERVICES 自注册 / /ops 人员级 assigned 授权 / api.js 禁写误回退"]
     end
     subgraph Guard["工程与运行硬保障（verify.py fast --strict + CI）"]

@@ -502,6 +502,7 @@ export function LedgerView() {
                 onOpenTask={openTask}
                 onResumeImport={openImport}
                 onDiscardImport={handleDiscardDraft}
+                onAfterAck={reload}
                 discardBusyId={discardBusyId}
             />
 

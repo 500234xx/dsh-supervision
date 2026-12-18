@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义「重点工作督办」纯月报的模板发起、自动无审批填写通知、底座 ADR 0010 Univer 多人实时协同与平滑降级、右栏 AI 对照与静默台账回写、封期只读锁定及导出契约。
+定义「重点工作督办」纯月报的模板发起、左右一一对应无格式纯文本编辑（左侧完整承接模板正文并留白附表进展、右侧带出 AI 与任务历史最新进展参考且绝不代填）、任务单字段对齐双附表（年度 7 列含完成标准、周月会 5 列纯主办）、专责填写进度计量与禁空提交校验、静默台账回写、封期只读锁定及统一公文版式 Word 导出契约。
 
 ## Requirements
 
@@ -36,27 +36,23 @@ Monthly report periods SHALL require explicit initiation rather than auto-creati
 - **WHEN** an `inspector` unchecks exempt departments in the launch dialog and clicks launch
 - **THEN** only the checked departments receive monthly report drafts, appear in the period list, and are included in all-department `.zip` Word exports
 
-### Requirement: Base ADR 0010 Univer Real-Time Collaboration and Graceful Fallback
-The monthly report editor SHALL open in a wide resizable drawer (draggable left edge, draggable center split, collapsible AI reference panel) and converge to a single left-pane mode: showing ONLY the Univer collaborative document via `/api/open/v1/collab/*` (`visibility_scope="app_isolated"`) when available, and falling back to structured form editing only when collab is unreachable. Opening any existing collab room SHALL refresh its ACL and self-heal if missing.
+### Requirement: Paired Plain-Text Monthly Report Workbench and Aligned Task Tables
+The monthly report editor SHALL open as a 1-to-1 row-aligned left-edit / right-reference workbench (collapsible reference): left preserves all inspector-imported template chapters/body and renders aligned tables (`附表1` 7-col annual with `完成标准`; `附表2` 5-col meeting) with blank `工作进展` inputs stripping paste formatting to plain text; right shows aligned AI drafts and latest task history with plain-text `复制` only (no auto-fill). Export SHALL apply official Word formatting.
 
-#### Scenario: Collab service is temporarily unavailable
-- **WHEN** a department editor opens the monthly report while the base `/api/open/v1/collab/*` service is unreachable
-- **THEN** the UI degrades smoothly to single-user structured form editing without crashing or losing the right-side AI reference panel
+#### Scenario: Department opens a newly initiated monthly report
+- **WHEN** a department member opens a freshly initiated monthly report whose inspector uploaded a `.docx` template
+- **THEN** the left pane displays all template chapters and template body text with every table row's `工作进展` left blank, while the right pane aligns 1-to-1 showing each task's latest historical progress from the ledger with plain-text copy and task-detail inspection
 
-#### Scenario: Newly granted inspector opens an existing department collaborative report
-- **WHEN** an `inspector` opens another department's monthly report that already has a `collab_id`
-- **THEN** `POST /api/supervision/mreports/{id}/ensure-collab` refreshes the room's ACL with current authorized editors before returning `collab_id` so the Univer iframe loads cleanly without authorization errors
+#### Scenario: User pastes formatted text into the monthly report editor
+- **WHEN** a user copies formatted text from Word, a webpage, or the right reference panel and pastes it into a left chapter or table progress input
+- **THEN** all rich formatting is stripped into plain text during editing, and official government Word typography is uniformly applied when exporting `.docx`
 
-#### Scenario: Collab service is active without redundant mode switches
-- **WHEN** the base `/api/open/v1/collab/*` service is available
-- **THEN** the editor renders only the live collaborative document canvas alongside the resizable/collapsible AI reference sidebar with no redundant structured-form or preview tabs
+### Requirement: Fill Progress Metering, Non-Empty Submission and Silent Write-Back
+Inspector lists SHALL meter user-authored progress (`已填 X/N 项进展 · 正文 A/B 章`) excluding untouched template boilerplate or historical prefill, with `N` equal to responsible-branch table rows. Draft saves (`暂存草稿`) SHALL update progress bars live; formal submission (`提交月报`) SHALL reject blank chapters or table rows with HTTP `400`; saving/submitting SHALL silently sync only non-empty progress updates (`mreport_sync`) without overwriting ledger progress with blanks.
 
-### Requirement: Responsible-Branch Metering and Silent Ledger Write-Back
-Monthly report progress statistics and summary prose SHALL count strictly responsible-branch metrics (`filled_resp_count / total_resp_count`), distinguishing auto-imported progress from manual edits; saving department edits SHALL silently sync non-empty progress updates back to the ledger with `mreport_sync` trace and MUST NEVER overwrite existing progress with blank text.
-
-#### Scenario: Department saves a monthly report with an unchanged empty row
-- **WHEN** a department saves monthly report edits where one task row's progress cell is empty while another row has updated text
-- **THEN** only the non-empty row syncs to the supervision ledger with an `mreport_sync` trace and the existing ledger progress on the empty row remains intact
+#### Scenario: Department saves a partial draft and attempts premature submission
+- **WHEN** a department fills 2 of 4 table rows and clicks `暂存草稿`, then clicks `提交月报` while 2 rows remain blank
+- **THEN** `暂存草稿` succeeds and the inspector list immediately reflects `已填 2/4 项进展`, while `提交月报` rejects with HTTP `400` naming the blank chapters/rows until all items are completed, and only the 2 non-empty rows sync to the ledger without overwriting the 2 blank tasks' historical progress
 
 ### Requirement: Period Read-Only Lock and Multi-Format Export
 Inspectors SHALL be able to manually close an active monthly report period into read-only lock, clearing remaining `mreport_fill` notices, and export both merged Excel workbooks and all-department Word `.zip` archives.

@@ -23,9 +23,6 @@ export function PlanForm({
     action,
     catFields,
     initialLinks = [],
-    inlineExecutor = null,
-    inlineDeptHeads = null,
-    hideFirstBanner = false,
     onDone,
     onSubmitted,
     onDirtyChange,
@@ -91,7 +88,7 @@ export function PlanForm({
             const num = Number(progressPct);
             if (Number.isFinite(num)) parsedPct = Math.max(0, Math.min(100, Math.round(num)));
         }
-        const body = {
+        return {
             draft: isDraft,
             standard: standard.trim(),
             deadline,
@@ -105,21 +102,9 @@ export function PlanForm({
             offline_reported: offlineReported,
             attachments,
         };
-        if (inlineExecutor) {
-            body.executor = inlineExecutor;
-        }
-        if (Array.isArray(inlineDeptHeads) && inlineDeptHeads.length > 0) {
-            body.dept_heads = inlineDeptHeads;
-            body.dept_head = inlineDeptHeads[0];
-        }
-        return body;
     };
 
     const handleSaveDraft = async () => {
-        if (inlineExecutor !== null && !inlineExecutor) {
-            toast?.('请先在上方选择具体执行人', 'danger');
-            return;
-        }
         setSaveBusy(true);
         try {
             await supApi(`/tasks/${taskId}/branches/${action.dept_id}/plan`, {
@@ -138,14 +123,6 @@ export function PlanForm({
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (inlineExecutor !== null && !inlineExecutor) {
-            toast?.('请先在上方选择具体执行人', 'danger');
-            return;
-        }
-        if (inlineDeptHeads !== null && catFields?.dept_head !== false && inlineDeptHeads.length === 0) {
-            toast?.('请至少选择一位部门负责人用于审批把关', 'danger');
-            return;
-        }
         if (needStandard && !standard.trim()) {
             toast?.('请填写量化完成标准', 'danger');
             return;
@@ -157,6 +134,17 @@ export function PlanForm({
         if (reportStatus === '延期' && !delayNote.trim()) {
             toast?.('状态选为「延期」时必须填写延期说明与整改节点', 'danger');
             return;
+        }
+        if (showPct) {
+            const pctNum = progressPct === '' ? null : Math.round(Number(progressPct));
+            if (reportStatus === '已完成' && pctNum !== 100) {
+                toast?.('完成状态为「已完成」时，形象进度必须为 100%', 'danger');
+                return;
+            }
+            if (reportStatus !== '已完成' && pctNum === 100) {
+                toast?.('形象进度为 100% 时，完成状态必须选择「已完成」', 'danger');
+                return;
+            }
         }
         setSubmitBusy(true);
         try {
@@ -179,16 +167,14 @@ export function PlanForm({
 
     return (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {!hideFirstBanner ? (
-                <div className="sup-first-banner" data-testid="sup-plan-first-banner">
-                    <div>
-                        <div className="sup-first-banner__title">首次填报 · 含完成标准核定</div>
-                        <div className="sup-first-banner__desc">
-                            本次为任务下达后的首次报送，请明确量化完成标准、完成时限与反馈频率，并同步填报首次工作进展；审批通过后即正式进入常态推进并办结首期填报。
-                        </div>
+            <div className="sup-first-banner" data-testid="sup-plan-first-banner">
+                <div>
+                    <div className="sup-first-banner__title">首次填报 · 含完成标准核定</div>
+                    <div className="sup-first-banner__desc">
+                        本次为任务下达后的首次报送，请明确量化完成标准、完成时限与反馈频率，并同步填报首次工作进展；审批通过后即正式进入常态推进并办结首期填报。
                     </div>
                 </div>
-            ) : null}
+            </div>
 
             <div className="sup-form-highlight">
                 {needStandard ? (
@@ -239,8 +225,12 @@ export function PlanForm({
                             value={reportStatus}
                             onChange={(v) => {
                                 setReportStatus(v);
-                                if (v === '已完成' && showPct && !progressPct) {
-                                    setProgressPct('100');
+                                if (showPct) {
+                                    if (v === '已完成') {
+                                        setProgressPct('100');
+                                    } else if (Number(progressPct) === 100) {
+                                        setProgressPct('');
+                                    }
                                 }
                                 markDirty();
                             }}
@@ -255,6 +245,11 @@ export function PlanForm({
                             reportStatus={reportStatus}
                             onChange={(val) => {
                                 setProgressPct(val);
+                                if (val === '100' && reportStatus !== '已完成') {
+                                    setReportStatus('已完成');
+                                } else if (val !== '100' && reportStatus === '已完成') {
+                                    setReportStatus('推进中');
+                                }
                                 markDirty();
                             }}
                             testId="sup-plan-progress-pct"

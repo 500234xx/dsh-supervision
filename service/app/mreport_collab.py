@@ -403,11 +403,12 @@ def sync_mreport_tables_to_tasks_in_tx(
             recompute_task_aggregates(conn, int(task["id"]), preserve_task_deadline=True)
             synced += 1
 
-    conn.execute(
-        text("UPDATE sup_mreports SET last_synced_at = :at WHERE id = :id"),
-        {"at": now_iso, "id": int(report_id)},
-    )
-    return {"synced_count": synced, "unmatched_rows": unmatched, "synced_at": now_iso}
+    if synced > 0:
+        conn.execute(
+            text("UPDATE sup_mreports SET last_synced_at = :at WHERE id = :id"),
+            {"at": now_iso, "id": int(report_id)},
+        )
+    return {"synced_count": synced, "unmatched_rows": unmatched, "synced_at": now_iso if synced > 0 else ""}
 
 
 def _parse_dept_ids_param(raw) -> list[int] | None:
@@ -574,6 +575,23 @@ async def sup_mreport_initiate(request: Request):
                 text("SELECT * FROM sup_mreport_issues WHERE id = :id"), {"id": int(issue["id"])}
             ).mappings().first()
         )
+        if tpl_bytes is not None:
+            from app.mreports import _extract_issue_template_spec
+
+            tpl_spec = _extract_issue_template_spec(conn, fresh_issue, "monthly")
+            tpl_secs_json = json.dumps(
+                {s: str(tpl_spec["template_section_bodies"].get(s) or "") for s in tpl_spec["section_order"]},
+                ensure_ascii=False,
+            )
+            conn.execute(
+                text(
+                    "UPDATE sup_mreports SET sections = :s"
+                    " WHERE issue_id = :iid AND status = 'draft'"
+                    " AND (updated_at IS NULL OR updated_at = '')"
+                    " AND (last_synced_at IS NULL OR last_synced_at = '')"
+                ),
+                {"s": tpl_secs_json, "iid": int(issue["id"])},
+            )
         mr_rows = conn.execute(
             text(
                 "SELECT m.*, d.name AS dept_name"
@@ -821,7 +839,6 @@ async def sup_mreport_close_period(request: Request):
     closed_flag = bool(body.get("closed", True))
     now_iso = _now_iso()
 
-    collab_targets: list[dict] = []
     with engine.connect() as conn:
         issue_pre = conn.execute(
             text(
@@ -834,46 +851,9 @@ async def sup_mreport_close_period(request: Request):
         if not issue_pre:
             return JSONResponse({"error": f"未找到 {norm_month} 月报期次"}, status_code=404)
         issue_id = int(issue_pre["id"])
-        if closed_flag:
-            pre_mrs = conn.execute(
-                text("SELECT id, dept_id, collab_id, collab_rev, sections, tables FROM sup_mreports WHERE issue_id = :iid"),
-                {"iid": issue_id},
-            ).mappings().all()
-            for r in pre_mrs:
-                cid = str(r.get("collab_id") or "").strip()
-                if cid:
-                    collab_targets.append(dict(r))
 
-    # 封期前先脱离事务从底座 Univer 协同房拉取最新 Word 并解析正文/附表更新
-    pulled_updates: dict[int, tuple[dict, list, int]] = {}
-    if closed_flag and collab_targets:
-        from app.mreport_docx_tpl import normalize_task_match_key, parse_filled_department_docx
-
-        for tgt in collab_targets:
-            cid = str(tgt.get("collab_id") or "").strip()
-            raw_docx, new_rev, avail = await asyncio.to_thread(export_collab_docx, cid)
-            if not (avail and raw_docx):
-                continue
-            secs_cur = _jload_dict(tgt.get("sections"))
-            tabs_cur = _jload_list(tgt.get("tables"))
-            try:
-                parsed = parse_filled_department_docx(raw_docx, list(secs_cur.keys()))
-                upd_secs = (parsed or {}).get("sections") or {}
-                for sk, sv in upd_secs.items():
-                    if sv:
-                        secs_cur[sk] = sv
-                upd_map = (parsed or {}).get("progress_by_col3") or {}
-                if upd_map:
-                    for tb in tabs_cur:
-                        for row in tb.get("rows") or []:
-                            t_key = normalize_task_match_key(str(row.get("col3") or row.get("任务内容") or "").strip())
-                            if t_key and t_key in upd_map and upd_map[t_key]:
-                                row["col5"] = upd_map[t_key]
-                                row["工作进展"] = upd_map[t_key]
-                pulled_updates[int(tgt["id"])] = (secs_cur, tabs_cur, max(int(tgt.get("collab_rev") or 0), new_rev))
-            except Exception as exc:
-                logger.warning("close_period collab docx parse failed for report_id=%s: %s", tgt["id"], exc)
-
+    # v2.5.18：月报已收口为左右对照无格式纯文本工作台，以落库 sup_mreports 为唯一事实源；
+    # 封期时严禁从历史 Univer 协同房反拉旧模板正文覆盖部门已填报/已提交内容。
     collab_ids: list[str] = []
     synced_total = 0
     unmatched_all: list[dict] = []
@@ -903,18 +883,6 @@ async def sup_mreport_close_period(request: Request):
                 collab_ids.append(cid)
             if closed_flag:
                 tabs_for_sync = _jload_list(mr.get("tables"))
-                if rid in pulled_updates:
-                    new_secs, new_tabs, new_rev = pulled_updates[rid]
-                    tabs_for_sync = new_tabs
-                    conn.execute(
-                        text("UPDATE sup_mreports SET sections = :s, tables = :t, collab_rev = :r WHERE id = :id"),
-                        {
-                            "s": json.dumps(new_secs, ensure_ascii=False),
-                            "t": json.dumps(new_tabs, ensure_ascii=False),
-                            "r": new_rev,
-                            "id": rid,
-                        },
-                    )
                 sync_res = sync_mreport_tables_to_tasks_in_tx(
                     conn,
                     report_id=rid,

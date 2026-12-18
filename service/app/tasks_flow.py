@@ -4956,6 +4956,12 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
             return JSONResponse({"error": "形象进度须为 0–100 的数字"}, status_code=400)
     if not is_draft and has_first_report_payload and first_report_status == "延期" and not first_delay_note:
         return JSONResponse({"error": "状态选为「延期」时必须填写延期情况说明"}, status_code=400)
+    if not is_draft and has_first_report_payload:
+        from app.reports import validate_status_pct_pair
+
+        first_progress_pct, sp_err = validate_status_pct_pair(first_report_status, first_progress_pct)
+        if sp_err is not None:
+            return sp_err
     if inline_executor:
         u_err_ex = _validate_in_scope_user(inline_executor, "具体执行人")
         if u_err_ex:
@@ -5083,6 +5089,9 @@ async def sup_branch_plan(task_id: int, dept_id: int, request: Request):
             if first_progress_pct is not None:
                 first_prog_sql += ", progress_pct = :fpp"
                 first_prog_params["fpp"] = first_progress_pct
+            elif first_report_status != "已完成" and float(line.get("progress_pct") or 0.0) >= 100.0:
+                first_prog_sql += ", progress_pct = :fpp"
+                first_prog_params["fpp"] = 0.0
 
         if is_draft:
             eff_dl = deadline if "deadline" in body else (line["deadline"] or "")

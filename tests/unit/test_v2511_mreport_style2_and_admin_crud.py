@@ -322,8 +322,8 @@ def test_v2511_frontend_style2_mreport_tree_and_batch_picker_contracts():
 
     mr_ed_src = (src_root / "features" / "mreport" / "MReportEditor.jsx").read_text(encoding="utf-8")
     assert "sup-mr-drawer-resizer" in mr_ed_src
-    assert "sup-mr-splitter" in mr_ed_src
-    assert "sup-mr-toggle-ai-btn" in mr_ed_src
+    assert "sup-mr-paired-workbench" in mr_ed_src
+    assert "sup-mr-toggle-ref-btn" in mr_ed_src
     assert "Word 版式预览" not in mr_ed_src
     assert "sup-mr-left-mode" not in mr_ed_src
 

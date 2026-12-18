@@ -999,14 +999,16 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             assert "2.本部门承担公司年度重点工作2项，正常推进1项，滞后1项。（详见附表）" in det10["stats"]
             tb0 = det10["tables"][0]
             tb1 = det10["tables"][1]
-            assert tb0["layout"] == "official_5col"
+            assert tb0["layout"] == "annual_7col"
+            assert tb1["layout"] == "meeting_5col"
             assert "任务编号" not in tb0["columns"]
+            assert "完成标准" in tb0["columns"] and "完成标准" in tb1["columns"]
             # v2.5.0：附表 1 承载年度重点工作（2 行），附表 2 承载月度会及临时工作（2 行，序号 1, 2）
             assert [r["group_kind"] for r in tb0["rows"]] == ["annual", "annual"]
             assert [r["col2"] for r in tb0["rows"]] == ["通信网可靠性提升", "通信网可靠性提升"]
             assert [r["group_kind"] for r in tb1["rows"]] == ["meeting", "meeting"]
             assert [r["col2"] for r in tb1["rows"]] == ["1", "2"]
-            assert tb0["rows"][0]["col4"] == "技发部"
+            assert tb0["rows"][0]["col4"] == "技术发展部"
 
             # 在线修订首行 col5 进展并保存，验证导出 Word 实时生效
             tb0["rows"][0]["col5"] = "已完成双平面全量业务割接并通过72小时试运行"
@@ -1043,23 +1045,34 @@ def test_contract5_dual_period_mreport_auto_ready_zero_task_guard_and_5col_docx(
             assert "（2026年11月）" in p_texts
             assert "技术发展部" in p_texts
             assert "附表" in p_texts
-            assert any("年度重点工作开展情况表" in p for p in p_texts)
+            assert any("年度重点工作任务" in p for p in p_texts)
 
             wt = doc10.tables[0]
-            assert len(wt.columns) == 5
-            assert [wt.rows[0].cells[i].text for i in (0, 3, 4)] == [
+            assert len(wt.columns) == 7
+            assert [wt.rows[0].cells[i].text for i in (0, 1, 2, 3, 4, 5, 6)] == [
+                "序号",
                 "工作任务",
+                "分项指标",
+                "工作要求",
+                "完成标准",
                 "牵头部门（中心）",
                 "工作进展",
             ]
             # 验证纵向合并后单元格不重复拼接文本，且不含任何 12 位内部码
-            assert wt.rows[1].cells[0].text == "电网安全保障"
-            assert wt.rows[1].cells[1].text == "通信网可靠性提升"
+            assert wt.rows[1].cells[1].text == "电网安全保障"
+            assert wt.rows[1].cells[2].text == "通信网可靠性提升"
             assert len(doc10.tables) >= 2
             wt2 = doc10.tables[1]
-            assert wt2.rows[1].cells[0].text == "上月月度会及临时工作"
-            assert wt2.rows[1].cells[1].text == "1"
-            assert wt2.rows[2].cells[1].text == "2"
+            assert len(wt2.columns) == 5
+            assert [wt2.rows[0].cells[i].text for i in (0, 1, 2, 3, 4)] == [
+                "序号",
+                "工作任务",
+                "完成标准",
+                "牵头部门（中心）",
+                "工作进展",
+            ]
+            assert wt2.rows[1].cells[0].text == "1"
+            assert wt2.rows[2].cells[0].text == "2"
             all_cell_dump = "\n".join(c.text for tbl in doc10.tables for row in tbl.rows for c in row.cells)
             assert "已完成双平面全量业务割接并通过72小时试运行" in all_cell_dump
             assert "MRANN0000001" not in all_cell_dump

@@ -27,7 +27,7 @@ from app.db import (
 from app.doc_extract import sanitize_filename
 from app.mreport_docx_tpl import normalize_task_match_key
 from app.tasks_flow import get_dept_short_map, shorten_dept_name
-from app.xexport import MASTER_MREPORT_SECTION_TITLES, normalize_master_sections
+from app.xexport import MASTER_MREPORT_SECTION_TITLES, clean_chapter_title, normalize_master_sections
 from app.xlsx_norm import xlsx_max_cols, xlsx_max_empty_streak, xlsx_max_rows
 
 _STATUS_ZH_MAP = {
@@ -71,16 +71,24 @@ def compute_mreport_fill_counts(
     sections: dict,
     tables: list,
     section_order: list[str],
+    *,
+    template_section_bodies: dict[str, str] | None = None,
 ) -> dict:
-    """计算单份周月报的正文章节填写数与主配附表工作进展填写数。"""
+    """计算单份月报的正文章节实际填写数与主办附表工作进展实际填写数（未改动的模板引导文本不虚计为已填）。"""
     order = list(section_order or [])
     secs_map = sections if isinstance(sections, dict) else {}
+    tpl_map = template_section_bodies if isinstance(template_section_bodies, dict) else {}
+    tpl_bare = {clean_chapter_title(k): str(v or "").strip() for k, v in tpl_map.items() if str(v or "").strip()}
     total_secs = len(order)
-    filled_secs = sum(
-        1
-        for sec_name in order
-        if not _is_placeholder_section_text(str(secs_map.get(sec_name) or ""))
-    )
+    filled_secs = 0
+    for sec_name in order:
+        cur_txt = str(secs_map.get(sec_name) or "").strip()
+        if _is_placeholder_section_text(cur_txt):
+            continue
+        raw_tpl = str(tpl_map.get(sec_name) or tpl_bare.get(clean_chapter_title(sec_name)) or "").strip()
+        if raw_tpl and cur_txt == raw_tpl:
+            continue
+        filled_secs += 1
 
     total_resp = 0
     filled_resp = 0

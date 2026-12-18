@@ -273,6 +273,153 @@ def _render_official_5col_table(doc, rows: list[dict]) -> None:
         start = end
 
 
+def _render_annual_7col_table(doc, rows: list[dict]) -> None:
+    """渲染 7 列横版 A4《年度重点工作任务》附表（序号 | 工作任务 | 分项指标 | 工作要求 | 完成标准 | 牵头部门（中心） | 工作进展），
+    相邻相同「工作任务」与「分项指标」自动纵向合并单元格。"""
+    headers = ["序号", "工作任务", "分项指标", "工作要求", "完成标准", "牵头部门（中心）", "工作进展"]
+    col_widths = [Mm(12), Mm(24), Mm(24), Mm(50), Mm(48), Mm(28), Mm(60)]
+    table = doc.add_table(rows=1 + len(rows), cols=7)
+    try:
+        table.style = "Table Grid"
+    except KeyError:
+        pass
+    _ensure_docx_table_borders(table)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    _mark_docx_row_header(table.rows[0])
+    for ci, (h_txt, w) in enumerate(zip(headers, col_widths, strict=True)):
+        table.columns[ci].width = w
+        table.rows[0].cells[ci].width = w
+        _set_cell_content(
+            table.rows[0].cells[ci],
+            h_txt,
+            font_name="宋体",
+            size_pt=11,
+            bold=True,
+            align=WD_ALIGN_PARAGRAPH.CENTER,
+        )
+
+    norm_rows: list[dict] = []
+    for ri, row in enumerate(rows, start=1):
+        _mark_docx_row_no_split(table.rows[ri])
+        seq_s = str(row.get("seq") or row.get("序号") or ri)
+        c1 = str(row.get("col1") if "col1" in row else (row.get("工作任务") or row.get("Ⅰ级分类") or ""))
+        c2 = str(row.get("col2") if "col2" in row else (row.get("分项指标") or row.get("Ⅱ级分类") or ""))
+        c3 = str(row.get("col3") if "col3" in row else (row.get("工作要求") or row.get("任务内容") or ""))
+        std = str(row.get("standard") if "standard" in row else (row.get("完成标准") or ""))
+        c4 = str(row.get("col4") if "col4" in row else (row.get("牵头部门（中心）") or ""))
+        c5 = str(row.get("col5") if "col5" in row else (row.get("工作进展") or ""))
+        norm_rows.append({"col1": c1, "col2": c2})
+        vals = [seq_s, c1, c2, c3, std, c4, c5]
+        aligns = [
+            WD_ALIGN_PARAGRAPH.CENTER,
+            WD_ALIGN_PARAGRAPH.CENTER,
+            WD_ALIGN_PARAGRAPH.CENTER,
+            WD_ALIGN_PARAGRAPH.LEFT,
+            WD_ALIGN_PARAGRAPH.LEFT,
+            WD_ALIGN_PARAGRAPH.CENTER,
+            WD_ALIGN_PARAGRAPH.LEFT,
+        ]
+        rcells = table.rows[ri].cells
+        for ci, (v, w, al) in enumerate(zip(vals, col_widths, aligns, strict=True)):
+            rcells[ci].width = w
+            _set_cell_content(rcells[ci], v, font_name="宋体", size_pt=10.5, align=al)
+
+    total_data = len(norm_rows)
+    start = 0
+    while start < total_data:
+        v1 = norm_rows[start]["col1"].strip()
+        end = start + 1
+        while end < total_data and v1 and norm_rows[end]["col1"].strip() == v1:
+            end += 1
+        if end - start > 1:
+            for r_clear in range(start + 1, end):
+                table.cell(r_clear + 1, 1).text = ""
+            m_cell = table.cell(start + 1, 1).merge(table.cell(end, 1))
+            _set_cell_content(m_cell, norm_rows[start]["col1"], font_name="宋体", size_pt=10.5, align=WD_ALIGN_PARAGRAPH.CENTER)
+        start = end
+
+    start = 0
+    while start < total_data:
+        v1 = norm_rows[start]["col1"].strip()
+        v2 = norm_rows[start]["col2"].strip()
+        end = start + 1
+        while (
+            end < total_data
+            and v1
+            and v2
+            and norm_rows[end]["col1"].strip() == v1
+            and norm_rows[end]["col2"].strip() == v2
+        ):
+            end += 1
+        if end - start > 1:
+            for r_clear in range(start + 1, end):
+                table.cell(r_clear + 1, 2).text = ""
+            m_cell = table.cell(start + 1, 2).merge(table.cell(end, 2))
+            _set_cell_content(m_cell, norm_rows[start]["col2"], font_name="宋体", size_pt=10.5, align=WD_ALIGN_PARAGRAPH.CENTER)
+        start = end
+
+
+def _render_meeting_5col_table(doc, rows: list[dict]) -> None:
+    """渲染 5 列横版 A4《周月会部署任务》附表（序号 | 工作任务 | 完成标准 | 牵头部门（中心） | 工作进展）。"""
+    headers = ["序号", "工作任务", "完成标准", "牵头部门（中心）", "工作进展"]
+    col_widths = [Mm(14), Mm(64), Mm(62), Mm(32), Mm(74)]
+    table = doc.add_table(rows=1 + len(rows), cols=5)
+    try:
+        table.style = "Table Grid"
+    except KeyError:
+        pass
+    _ensure_docx_table_borders(table)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    _mark_docx_row_header(table.rows[0])
+    for ci, (h_txt, w) in enumerate(zip(headers, col_widths, strict=True)):
+        table.columns[ci].width = w
+        table.rows[0].cells[ci].width = w
+        _set_cell_content(
+            table.rows[0].cells[ci],
+            h_txt,
+            font_name="宋体",
+            size_pt=11,
+            bold=True,
+            align=WD_ALIGN_PARAGRAPH.CENTER,
+        )
+
+    for ri, row in enumerate(rows, start=1):
+        _mark_docx_row_no_split(table.rows[ri])
+        seq_s = str(row.get("seq") or row.get("序号") or ri)
+        c3 = str(row.get("col3") if "col3" in row else (row.get("工作任务") or row.get("任务内容") or ""))
+        std = str(row.get("standard") if "standard" in row else (row.get("完成标准") or ""))
+        c4 = str(row.get("col4") if "col4" in row else (row.get("牵头部门（中心）") or ""))
+        c5 = str(row.get("col5") if "col5" in row else (row.get("工作进展") or ""))
+        vals = [seq_s, c3, std, c4, c5]
+        aligns = [
+            WD_ALIGN_PARAGRAPH.CENTER,
+            WD_ALIGN_PARAGRAPH.LEFT,
+            WD_ALIGN_PARAGRAPH.LEFT,
+            WD_ALIGN_PARAGRAPH.CENTER,
+            WD_ALIGN_PARAGRAPH.LEFT,
+        ]
+        rcells = table.rows[ri].cells
+        for ci, (v, w, al) in enumerate(zip(vals, col_widths, aligns, strict=True)):
+            rcells[ci].width = w
+            _set_cell_content(rcells[ci], v, font_name="宋体", size_pt=10.5, align=al)
+
+
+def render_mreport_table_by_layout(doc, tb: dict) -> None:
+    """按附表 layout 统一渲染标准公文 Word 附表（年度 7 列 / 周月会 5 列 / 兼容旧 5 列 / 通用表）。"""
+    rows = tb.get("rows") or []
+    layout = str(tb.get("layout") or "").strip()
+    if layout == "annual_7col":
+        _render_annual_7col_table(doc, rows)
+    elif layout == "meeting_5col":
+        _render_meeting_5col_table(doc, rows)
+    elif layout == "official_5col" or (rows and isinstance(rows[0], dict) and "col1" in rows[0]):
+        _render_official_5col_table(doc, rows)
+    else:
+        _render_generic_table(doc, tb.get("columns") or [], rows)
+
+
 def _render_generic_table(doc, cols: list[str], rows: list[dict]) -> None:
     ncols = max(1, len(cols))
     weights = [
@@ -417,7 +564,6 @@ def export_mreport_docx(
         _add_cn_run(p_att, "附表", "方正黑体_GBK", 16)
 
         for tb_i, tb in enumerate(non_empty_tables):
-            rows = tb.get("rows") or []
             t_name = str(tb.get("name") or ("重点工作开展情况表" if period_type == "weekly" else "年度重点工作开展情况表"))
             p_tn = doc.add_paragraph()
             p_tn.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -426,14 +572,7 @@ def export_mreport_docx(
             p_tn.paragraph_format.space_after = Pt(8)
             _add_cn_run(p_tn, t_name, "方正小标宋_GBK", 22)
 
-            is_official_5col = (
-                tb.get("layout") == "official_5col"
-                or (rows and isinstance(rows[0], dict) and "col1" in rows[0])
-            )
-            if is_official_5col:
-                _render_official_5col_table(doc, rows)
-            else:
-                _render_generic_table(doc, tb.get("columns") or [], rows)
+            render_mreport_table_by_layout(doc, tb)
 
     out = io.BytesIO()
     doc.save(out)

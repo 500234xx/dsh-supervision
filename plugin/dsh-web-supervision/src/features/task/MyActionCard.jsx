@@ -167,10 +167,8 @@ export function MyActionCard({
                     depts={depts}
                     catFields={catFields}
                     personList={personList}
-                    initialLinks={detail.links || []}
                     onDone={finishAndClose}
                     onCloseAfterAction={finishAndClose}
-                    onDirtyChange={onDirtyChange}
                 />
             ) : null}
 

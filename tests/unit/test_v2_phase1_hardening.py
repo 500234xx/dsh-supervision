@@ -474,7 +474,8 @@ def test_d1_b6_b12_b13_cockpit_chart_exclusion_voided_reports_and_mreport_consis
         listed = mreports.sup_mreports_list(_FakeReq(query_params={"month": cur_month}))
         mr10 = next(x for x in listed["items"] if x["dept_id"] == 10)
         det1 = mreports.sup_mreport_detail(mr10["id"], _FakeReq())
-        assert det1["tables"][0]["layout"] == "official_5col"
+        assert det1["tables"][0]["layout"] == "annual_7col"
+        assert det1["tables"][1]["layout"] == "meeting_5col"
         assert "任务编号" not in det1["tables"][0]["columns"]
         assert "工作进展" in det1["tables"][0]["columns"]
         # v2.5.0：双表均为主办（附表1 年度重点工作、附表2 本月重点与例会任务，取消配合附表）

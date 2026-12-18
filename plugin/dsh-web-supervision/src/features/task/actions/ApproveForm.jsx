@@ -21,9 +21,6 @@ function SummaryGroupBlock({ label, tagLabel, items = [], isFirstReport = false 
                             {it.deadline ? <span className="q-mono">· 时限 {it.deadline}</span> : null}
                             {it.freq_label ? <span>· {it.freq_label}反馈</span> : null}
                         </div>
-                        {it.progress_pct != null ? (
-                            <ProgressBadge pct={it.progress_pct} size="md" />
-                        ) : null}
                     </div>
                     {it.standard ? (
                         <div>
@@ -31,12 +28,19 @@ function SummaryGroupBlock({ label, tagLabel, items = [], isFirstReport = false 
                             <div className="sup-filled-box__body">{it.standard}</div>
                         </div>
                     ) : null}
-                    {it.progress_note ? (
-                        <div className="sup-filled-box" style={{ marginTop: 4 }}>
-                            <div className="sup-filled-box__label">
-                                {isFirstReport ? `首次工作进展${it.report_status ? ` · ${it.report_status}` : ''}` : '完结 / 最新进展'}
+                    {it.progress_note || it.progress_pct != null ? (
+                        <div className="sup-filled-box" style={{ marginTop: 4 }} data-testid="sup-approve-group-progress-box">
+                            <div className="sup-filled-box__head">
+                                <span className="sup-filled-box__label">
+                                    {isFirstReport ? `首次工作进展${it.report_status ? ` · ${it.report_status}` : ''}` : '完结 / 最新进展'}
+                                </span>
+                                {it.progress_pct != null ? (
+                                    <ProgressBadge pct={it.progress_pct} size="md" />
+                                ) : null}
                             </div>
-                            <div className="sup-filled-box__body">{it.progress_note}</div>
+                            <div className="sup-filled-box__body">
+                                {it.progress_note || <span className="q-subtle">暂无进展文字说明</span>}
+                            </div>
                         </div>
                     ) : null}
                 </div>
@@ -129,9 +133,6 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
                                 {planSummary.deadline ? <span className="q-mono">时限：{planSummary.deadline}</span> : null}
                                 {planSummary.freq_label ? <span>频率：{planSummary.freq_label}</span> : null}
                             </div>
-                            {planSummary.progress_pct != null ? (
-                                <ProgressBadge pct={planSummary.progress_pct} size="md" />
-                            ) : null}
                         </div>
                         {planSummary.standard ? (
                             <div>
@@ -140,14 +141,19 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
                             </div>
                         ) : null}
                     </div>
-                    {planSummary.progress_note ? (
-                        <div className="sup-filled-box">
+                    {planSummary.progress_note || planSummary.progress_pct != null ? (
+                        <div className="sup-filled-box" data-testid="sup-approve-first-progress-box">
                             <div className="sup-filled-box__head">
                                 <span className="sup-filled-box__label">
                                     {`首次工作进展${planSummary.report_status ? ` · ${planSummary.report_status}` : ''}`}
                                 </span>
+                                {planSummary.progress_pct != null ? (
+                                    <ProgressBadge pct={planSummary.progress_pct} size="md" testId="sup-approve-first-progress-badge" />
+                                ) : null}
                             </div>
-                            <div className="sup-filled-box__body">{planSummary.progress_note}</div>
+                            <div className="sup-filled-box__body">
+                                {planSummary.progress_note || <span className="q-subtle">暂无进展文字说明</span>}
+                            </div>
                         </div>
                     ) : null}
                 </div>

@@ -955,7 +955,7 @@ def test_v25_pure_monthly_report_leader_hidden_collab_and_graceful_fallback():
         r_save = client.put(
             f"/api/supervision/mreports/{mr10_id}",
             headers=_browser_headers("hedong"),
-            json={"sections": det["sections"], "tables": tabs},
+            json={"sections": det["sections"], "tables": tabs, "sync_tasks": True},
         )
         assert r_save.status_code == 200
 

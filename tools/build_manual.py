@@ -97,7 +97,7 @@ def _add_header_footer(doc: Document):
     hdr = sec.header
     hp = hdr.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    _zh_font(hp.add_run("重点工作督办 · 系统功能与操作说明书（v2.5.17）"), size=8.5, color=GREY)
+    _zh_font(hp.add_run("重点工作督办 · 系统功能与操作说明书（v2.5.18）"), size=8.5, color=GREY)
     ftr = sec.footer
     fp = ftr.paragraphs[0]
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -156,7 +156,7 @@ def new_doc() -> Document:
     )
 
     meta_rows = [
-        ["应用包与版本", "dsh-web-supervision @ 2.5.17（青衡 2.0 · 全栈一体包正式版）"],
+        ["应用包与版本", "dsh-web-supervision @ 2.5.18（青衡 2.0 · 全栈一体包正式版）"],
         ["四大标准角色", "督办专责（含完整系统管理）、领导、部门负责人（含部门管理）、执行人；支持任意叠加零冲突"],
         ["三类核心业务", "周月任务（常规闭环直归档）、年度任务（直达推进 + 合并单元格大表打分）、纯月报（顶栏直达不进待办 + 静默回写）"],
         ["配套交付形式", "本 Word 打印版、同目录交互式离线 HTML 功能演示手册、分角色快速上手指南与线上「督办助手」"],

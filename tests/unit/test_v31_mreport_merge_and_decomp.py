@@ -1594,17 +1594,19 @@ def test_v31_t3_docx_mother_template_parse_render_and_offline_import():
         assert "方正楷体_GBK" in sub_fonts
         assert "方正仿宋_GBK" in body_fonts
 
-        # 核验横版五列合并附表完整
+        # 核验横版年度 7 列合并附表完整（序号/工作任务/分项指标/工作要求/完成标准/牵头部门（中心）/工作进展）
         assert len(out_doc.tables) >= 1
         t0 = out_doc.tables[0]
-        assert len(t0.columns) == 5
+        assert len(t0.columns) == 7
         hdr_texts = [c.text.strip() for c in t0.rows[0].cells]
-        assert "工作任务" in hdr_texts[0]
-        assert "牵头部门" in hdr_texts[3]
-        assert "工作进展" in hdr_texts[4]
+        assert "工作任务" in hdr_texts[1]
+        assert "工作要求" in hdr_texts[3]
+        assert "完成标准" in hdr_texts[4]
+        assert "牵头部门" in hdr_texts[5]
+        assert "工作进展" in hdr_texts[6]
         assert any("建成新一代应急通信骨干环网双路由工程" in c.text for r in t0.rows[1:] for c in r.cells)
 
-        # 6) 模拟业务人员线下在 Word 中修改章节正文与第 5 列「工作进展」，回传 POST /mreports/{id}/import-docx
+        # 6) 模拟业务人员线下在 Word 中修改章节正文与第 7 列「工作进展」，回传 POST /mreports/{id}/import-docx
         offline_doc = docx.Document(io.BytesIO(exported_bytes))
         for p in offline_doc.paragraphs:
             if "常态化开展无人值守机房电源巡检" in p.text:
@@ -1612,8 +1614,8 @@ def test_v31_t3_docx_mother_template_parse_render_and_offline_import():
             elif "请各中心于25日前完成应急物资盘点" in p.text:
                 p.text = "线下Word提醒：请于22日17时前报送极寒天气通信保障预案。"
         for row in offline_doc.tables[0].rows[1:]:
-            if "建成新一代应急通信骨干环网双路由工程" in row.cells[2].text:
-                row.cells[4].text = "线下Word回填：已完成全线24芯光缆成端测试95%"
+            if "建成新一代应急通信骨干环网双路由工程" in row.cells[3].text:
+                row.cells[6].text = "线下Word回填：已完成全线24芯光缆成端测试95%"
 
         edited_buf = io.BytesIO()
         offline_doc.save(edited_buf)

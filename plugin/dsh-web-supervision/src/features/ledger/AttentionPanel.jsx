@@ -1,7 +1,12 @@
-import React, { useMemo } from 'react';
-import { Button, Drawer, EmptyState, StatusDot, fmtTime } from '@dsh-web/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Button, CheckControl, Drawer, EmptyState, StatusDot, fmtTime, useToast } from '@dsh-web/ui';
+import { supApi } from '../../app/api.js';
 import { displayCode } from '../../lib/helpers.js';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
+
+function attentionItemKey(item) {
+    return String(item?.ack_key || item?.id || '');
+}
 
 export function AttentionPanel({
     open,
@@ -11,8 +16,56 @@ export function AttentionPanel({
     onOpenTask,
     onResumeImport,
     onDiscardImport,
+    onAfterAck,
     discardBusyId = null,
 }) {
+    const toast = useToast();
+    const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+    const [ackBusy, setAckBusy] = useState(false);
+
+    useEffect(() => {
+        if (!open) setSelectedKeys(new Set());
+    }, [open]);
+
+    const allAckKeys = useMemo(
+        () => attention.map((it) => attentionItemKey(it)).filter(Boolean),
+        [attention],
+    );
+    const validSelectedKeys = useMemo(() => {
+        const allow = new Set(allAckKeys);
+        return [...selectedKeys].filter((k) => allow.has(k));
+    }, [allAckKeys, selectedKeys]);
+
+    const toggleKey = (key, checked) => {
+        if (!key) return;
+        setSelectedKeys((prev) => {
+            const next = new Set(prev);
+            if (checked) next.add(key);
+            else next.delete(key);
+            return next;
+        });
+    };
+
+    const handleAcknowledge = async () => {
+        if (allAckKeys.length === 0) return;
+        setAckBusy(true);
+        try {
+            const payload = validSelectedKeys.length > 0 ? { item_keys: validSelectedKeys } : {};
+            const res = await supApi('/attention/ack', { method: 'POST', body: payload });
+            const cnt = Number(res?.acked_count ?? (validSelectedKeys.length || allAckKeys.length));
+            toast?.(`已确认知晓 ${cnt} 条错派退回与质量诊断`);
+            setSelectedKeys(new Set());
+            if (onAfterAck) await onAfterAck();
+            if (Number(res?.remaining_count ?? 0) === 0 && pendingImports.length === 0) {
+                onClose?.();
+            }
+        } catch (err) {
+            toast?.(err.message || '标记已知晓失败', 'danger');
+        } finally {
+            setAckBusy(false);
+        }
+    };
+
     const groupedAttention = useMemo(() => {
         const map = new Map();
         for (const item of attention) {
@@ -43,6 +96,39 @@ export function AttentionPanel({
             title="需关注事项与质量诊断"
             onClose={onClose}
             testId="sup-attention-drawer"
+            footer={
+                allAckKeys.length > 0 ? (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            {validSelectedKeys.length > 0 ? (
+                                <>
+                                    <span className="q-subtle">{`已勾选 ${validSelectedKeys.length} 条`}</span>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => setSelectedKeys(new Set())}
+                                        data-testid="sup-attention-clear-sel"
+                                    >
+                                        取消勾选
+                                    </Button>
+                                </>
+                            ) : (
+                                <span className="q-subtle">未勾选时点击右侧将全部标记已知晓</span>
+                            )}
+                        </div>
+                        <Button
+                            variant="primary"
+                            busy={ackBusy}
+                            onClick={handleAcknowledge}
+                            data-testid="sup-attention-ack-btn"
+                        >
+                            {validSelectedKeys.length > 0
+                                ? `我已知晓（已选 ${validSelectedKeys.length}）`
+                                : `我已知晓（全部 ${allAckKeys.length}）`}
+                        </Button>
+                    </div>
+                ) : null
+            }
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 {pendingImports.length > 0 ? (
@@ -128,28 +214,42 @@ export function AttentionPanel({
                                         打开任务
                                     </Button>
                                 </div>
-                                {grp.items.map((it) => (
-                                    <div
-                                        key={it.id}
-                                        style={{
-                                            paddingTop: 8,
-                                            borderTop: '1px solid var(--q-line)',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: 6,
-                                        }}
-                                    >
-                                        <div className="q-cell-meta">
-                                            <StatusDot tone="warn" label={it.category || '质量关注'} />
-                                            {it.dept_name ? <span>· {it.dept_name}</span> : null}
-                                            {it.period_end ? <span>· 周期至 {it.period_end}</span> : null}
+                                {grp.items.map((it) => {
+                                    const k = attentionItemKey(it);
+                                    const checked = Boolean(k && selectedKeys.has(k));
+                                    return (
+                                        <div
+                                            key={k || it.id}
+                                            style={{
+                                                paddingTop: 8,
+                                                borderTop: '1px solid var(--q-line)',
+                                                display: 'flex',
+                                                alignItems: 'flex-start',
+                                                gap: 8,
+                                            }}
+                                        >
+                                            <div style={{ paddingTop: 2, flexShrink: 0 }}>
+                                                <CheckControl
+                                                    checked={checked}
+                                                    label={`勾选知晓 ${it.category || '质量关注'}`}
+                                                    testId={`sup-attention-check-${k}`}
+                                                    onChange={(val) => toggleKey(k, val)}
+                                                />
+                                            </div>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
+                                                <div className="q-cell-meta">
+                                                    <StatusDot tone="warn" label={it.category || '质量关注'} />
+                                                    {it.dept_name ? <span>· {it.dept_name}</span> : null}
+                                                    {it.period_end ? <span>· 周期至 {it.period_end}</span> : null}
+                                                </div>
+                                                <div className="q-prose">{it.opinion || it.note}</div>
+                                                {it.progress_note ? (
+                                                    <div className="q-subtle">原填报：{it.progress_note}</div>
+                                                ) : null}
+                                            </div>
                                         </div>
-                                        <div className="q-prose">{it.opinion || it.note}</div>
-                                        {it.progress_note ? (
-                                            <div className="q-subtle">原填报：{it.progress_note}</div>
-                                        ) : null}
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                             ))}
                             <Pagination

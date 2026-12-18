@@ -60,11 +60,11 @@ export const REPORT_STATUS_OPTIONS = ['推进中', '已完成', '延期', '滞�
 export const SCORE_TIERS = ['优秀', '良好', '合格', '未完成'];
 
 export const MREPORT_STATUS_META = {
-    draft: { label: '待编写', tone: 'idle' },
+    draft: { label: '未开始', tone: 'idle' },
     editing: { label: '编写中', tone: 'active' },
     pending_head: { label: '编写中', tone: 'active' },
-    submitted: { label: '已同步', tone: 'done' },
-    merged: { label: '已同步', tone: 'done' },
+    submitted: { label: '已提交', tone: 'done' },
+    merged: { label: '已提交', tone: 'done' },
     rejected: { label: '待修改', tone: 'warn' },
     closed: { label: '已归档', tone: 'done' },
 };

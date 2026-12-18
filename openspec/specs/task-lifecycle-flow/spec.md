@@ -42,21 +42,29 @@ When a regular task branch submits completion (`已完成`) and passes final app
 - **THEN** the task transitions directly to archived state and clears all pending completion actions
 
 ### Requirement: Merged First-Time Standard Confirmation and Initial Progress Report
-On a newly issued weekly/monthly meeting task (`pending_accept`), executor assignment (or manager proxy), completion standard confirmation, and initial progress reporting SHALL merge into one submission and one approval cycle (`部门负责人（多选或签）→ 分管/牵头领导 → 任务下达领导`), prominently badged `首次 · 请重点核定完成标准`; final approval activates the task and completes the first period.
+On newly issued meeting tasks (`pending_accept`), `AssignForm` SHALL assign executor and department heads directly with a compact `首次` badge (no inline merge-fill toggle; managers proxy via Department Workbench). Standard confirmation and initial progress SHALL merge into one submission and approval cycle, with the progress bar inside the `首次工作进展` box.
 
 #### Scenario: Weekly meeting task completes first-time merged submission and approval
-- **WHEN** a department assigns an executor (or proxies directly) and submits completion standard, deadline, frequency, and initial progress/percentage together on a newly issued `周月会部署任务`
-- **THEN** every approver sees a prominent `首次 · 请重点核定完成标准` badge with both standard and initial progress highlighted, and final approval simultaneously confirms the standard, activates the task, and marks the current period reported
+- **WHEN** a department assigns an executor and submits completion standard, deadline, frequency, and initial progress together on a newly issued `周月会部署任务`
+- **THEN** approvers see the progress bar inside the `首次工作进展` box alongside the `首次` badge, and final approval activates the task and completes the first period
 
-### Requirement: Periodic Reporting and Anti-Slacking Circuit Breaker
-Executor reporting SHALL use 5% step progress (omitting redundant `实际完成时间` from the progress form while highlighting progress percentage and filled content visually), `已线下汇报领导` (skipping AI fluff checks while keeping approvals), and in-flight `撤回重填`; first `无进展` SHALL clear without approval, while the 2nd+ consecutive `无进展` or a branch within 3 days of deadline (or overdue) with progress `< 50%` SHALL require a reason (`>= 5` chars) and log an attention warning.
+### Requirement: Periodic Reporting, Status-Progress Consistency and Attention Ack
+Reporting SHALL use 5% step progress (omitting `实际完成时间`), enforce bidirectional consistency (`已完成` ⇔ `100%`) in UI and backend, support `已线下汇报领导` and `撤回重填`, and trigger anti-slacking fuse on 2nd+ `无进展` or near-deadline `< 50%`. Inspectors SHALL select and acknowledge (`我已知晓`, or all when unchecked) items in `需关注事项与质量诊断` (`sup_attention_acks`).
+
+#### Scenario: Executor submits contradictory status and 100% progress
+- **WHEN** an executor selects `推进中` with `100%` progress or selects `已完成` with `< 100%` progress
+- **THEN** the UI automatically syncs `已完成` ⇔ `100%` and backend validation rejects contradictory payloads with HTTP `400`
+
+#### Scenario: Inspector acknowledges quality diagnosis items in AttentionPanel
+- **WHEN** an `inspector` opens `需关注事项与质量诊断` and clicks `我已知晓` with specific items checked (or none checked to acknowledge all)
+- **THEN** the acknowledged items are recorded in `sup_attention_acks` and cleared from the attention strip and drawer without silently resolving pending `branch_returned` re-assignment todos
 
 #### Scenario: Executor submits second consecutive no-progress report
 - **WHEN** a responsible branch clicks `无进展` for the second consecutive cycle
 - **THEN** the form requires an objective reason of at least 5 characters and writes a `无进展熔断预警` entry to `sup_report_checks`
 
 ### Requirement: Lossless Draft Preservation, Simplified Task Links and AI Citation
-Task changes or inspector direct edits SHALL snapshot any in-flight report fields and attachment IDs into `sup_task_depts.saved_draft` before withdrawing the stale ticket and restore them (`draft_restored`) upon re-issue. Task links (`sup_task_links`) SHALL be simple undirected associations (without `等于/包含/被包含` types); quoting a linked task or invoking `智能引用关联任务` SHALL only populate the progress text body without mutating status, percentage, or attachments.
+Changes or inspector direct edits SHALL snapshot in-flight report fields and attachment IDs into `saved_draft` and restore them (`draft_restored`). Task links (`sup_task_links`) SHALL be simple undirected links; `SimilarSearchModal` SHALL support in-place task detail preview without losing active form drafts; quoting or running `智能引用关联任务` SHALL only update progress text.
 
 #### Scenario: Inspector directly edits a branch deadline while an executor report is in flight
 - **WHEN** an inspector updates a responsible branch's standard, deadline, frequency, or executor while a report is under review

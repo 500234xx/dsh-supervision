@@ -226,6 +226,16 @@ export function ReportForm({
             }
             parsedPct = Math.round(pctNum);
         }
+        if (showPct) {
+            if (reportStatus === '已完成' && parsedPct !== 100) {
+                toast?.('完成状态为「已完成」时，形象进度必须为 100%', 'danger');
+                return;
+            }
+            if (reportStatus !== '已完成' && parsedPct === 100) {
+                toast?.('形象进度为 100% 时，完成状态必须选择「已完成」', 'danger');
+                return;
+            }
+        }
         setSubmitBusy(true);
         try {
             await supApi(submitEndpoint, {
@@ -275,12 +285,19 @@ export function ReportForm({
                             variant="ghost"
                             onClick={() => {
                                 setProgressNote(priorReport.progress_note);
-                                if (REPORT_STATUS_OPTIONS.includes(priorReport.report_status)) {
-                                    setReportStatus(priorReport.report_status);
+                                const nextSt = REPORT_STATUS_OPTIONS.includes(priorReport.report_status)
+                                    ? priorReport.report_status
+                                    : reportStatus;
+                                let nextPct =
+                                    showPct && priorReport.progress_pct != null
+                                        ? snapPctToStep5(priorReport.progress_pct)
+                                        : progressPct;
+                                if (showPct) {
+                                    if (nextSt === '已完成') nextPct = '100';
+                                    else if (nextPct === '100') nextPct = '';
                                 }
-                                if (showPct && priorReport.progress_pct != null) {
-                                    setProgressPct(snapPctToStep5(priorReport.progress_pct));
-                                }
+                                setReportStatus(nextSt);
+                                if (showPct) setProgressPct(nextPct);
                                 markDirty();
                             }}
                             data-testid="sup-report-fill-prior"
@@ -354,8 +371,12 @@ export function ReportForm({
                             value={reportStatus}
                             onChange={(v) => {
                                 setReportStatus(v);
-                                if (v === '已完成') {
-                                    if (showPct && !progressPct) setProgressPct('100');
+                                if (showPct) {
+                                    if (v === '已完成') {
+                                        setProgressPct('100');
+                                    } else if (Number(progressPct) === 100) {
+                                        setProgressPct('');
+                                    }
                                 }
                                 markDirty();
                             }}
@@ -370,6 +391,11 @@ export function ReportForm({
                             reportStatus={reportStatus}
                             onChange={(val) => {
                                 setProgressPct(val);
+                                if (val === '100' && reportStatus !== '已完成') {
+                                    setReportStatus('已完成');
+                                } else if (val !== '100' && reportStatus === '已完成') {
+                                    setReportStatus('推进中');
+                                }
                                 markDirty();
                             }}
                             testId="sup-report-pct"

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import calendar as _cal
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -87,6 +88,126 @@ _OFFICIAL_5COL_HEADERS = [
     "牵头部门（中心）",
     "工作进展",
 ]
+_ANNUAL_7COL_HEADERS = [
+    "序号",
+    "工作任务",
+    "分项指标",
+    "工作要求",
+    "完成标准",
+    "牵头部门（中心）",
+    "工作进展",
+]
+_MEETING_5COL_HEADERS = [
+    "序号",
+    "工作任务",
+    "完成标准",
+    "牵头部门（中心）",
+    "工作进展",
+]
+
+_HTML_TAG_STRIP_RE = re.compile(
+    r"<!--[\s\S]*?-->|</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*?)?/?>"
+)
+_CTRL_STRIP_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_ISSUE_TPL_SPEC_CACHE: dict[str, dict] = {}
+
+
+def _strip_plain_text(raw: object) -> str:
+    """剥离粘贴或外部带入的富文本标签与控制字符，保留干净纯文本与换行。"""
+    s = str(raw or "").replace("\r\n", "\n").replace("\r", "\n")
+    s = _HTML_TAG_STRIP_RE.sub("", s)
+    s = _CTRL_STRIP_RE.sub("", s)
+    return s
+
+
+def _lookup_section_val(sec_map: dict, sec_name: str) -> tuple[bool, str]:
+    if not isinstance(sec_map, dict):
+        return False, ""
+    if sec_name in sec_map:
+        return True, str(sec_map.get(sec_name) or "")
+    target_bare = clean_chapter_title(sec_name)
+    if target_bare:
+        for k, v in sec_map.items():
+            if clean_chapter_title(k) == target_bare:
+                return True, str(v or "")
+    return False, ""
+
+
+def _extract_issue_template_spec(conn, issue_or_mr: dict | None, pt: str) -> dict:
+    """提取当期月报有效章节顺序与督办专责导入母版全部章节正文（含第 1 章模板内容，不丢任何模板原文）。"""
+    tpl_id = (issue_or_mr or {}).get("template_id")
+    tpl_rec = _mr_template_record(conn, tpl_id, period_type=pt)
+    cfg = tpl_rec["config"]
+    default_secs = list(cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"])
+    base_bodies = dict((tpl_rec.get("markers") or {}).get("section_bodies") or cfg.get("section_bodies") or {})
+
+    raw_b64 = str((issue_or_mr or {}).get("template_docx_b64") or "").strip()
+    if not raw_b64:
+        raw_b64 = str(tpl_rec.get("docx_data") or "").strip()
+    if raw_b64:
+        digest = hashlib.sha256(raw_b64.encode("ascii", errors="ignore")).hexdigest()
+        cached = _ISSUE_TPL_SPEC_CACHE.get(digest)
+        if cached is not None:
+            return {
+                "section_order": list(cached["section_order"]),
+                "template_section_bodies": dict(cached["template_section_bodies"]),
+                "has_uploaded_template": bool(cached["has_uploaded_template"]),
+            }
+        try:
+            tpl_bytes = _decode_docx_b64(raw_b64)
+            parsed = parse_docx_template_rules(tpl_bytes)
+            raw_secs = parsed.get("sections") or []
+            p_secs: list[str] = []
+            seen_secs: set[str] = set()
+            for s in raw_secs:
+                raw_t = str(s.get("title") if isinstance(s, dict) else s or "").strip()
+                cleaned_t = clean_chapter_title(raw_t) or raw_t
+                if cleaned_t and cleaned_t not in seen_secs:
+                    seen_secs.add(cleaned_t)
+                    p_secs.append(cleaned_t)
+            p_bodies = parsed.get("section_bodies") or {}
+            eff_order = p_secs or default_secs
+            eff_bodies: dict[str, str] = {}
+            for s_name in eff_order:
+                val = str(p_bodies.get(s_name) or "").strip()
+                if not val:
+                    s_bare = clean_chapter_title(s_name)
+                    for bk, bv in p_bodies.items():
+                        if clean_chapter_title(bk) == s_bare and str(bv or "").strip():
+                            val = str(bv).strip()
+                            break
+                eff_bodies[s_name] = _strip_plain_text(val) if val else ""
+            spec = {
+                "section_order": eff_order,
+                "template_section_bodies": eff_bodies,
+                "has_uploaded_template": True,
+            }
+            if len(_ISSUE_TPL_SPEC_CACHE) > 64:
+                _ISSUE_TPL_SPEC_CACHE.clear()
+            _ISSUE_TPL_SPEC_CACHE[digest] = spec
+            return {
+                "section_order": list(spec["section_order"]),
+                "template_section_bodies": dict(spec["template_section_bodies"]),
+                "has_uploaded_template": True,
+            }
+        except Exception:
+            pass
+
+    eff_bodies_fb: dict[str, str] = {}
+    for s_name in default_secs:
+        val = str(base_bodies.get(s_name) or "").strip()
+        if not val:
+            s_bare = clean_chapter_title(s_name)
+            for bk, bv in base_bodies.items():
+                if clean_chapter_title(bk) == s_bare and str(bv or "").strip():
+                    val = str(bv).strip()
+                    break
+        eff_bodies_fb[s_name] = _strip_plain_text(val) if val else ""
+    return {
+        "section_order": default_secs,
+        "template_section_bodies": eff_bodies_fb,
+        "has_uploaded_template": False,
+    }
 
 _MR_DEFAULT_MONTHLY_TEMPLATE = {
     "sections": [
@@ -534,10 +655,12 @@ def get_dept_mreport_branches(
                 "coop_note": coop_note_txt,
                 "resp_dept_label": "、".join(resp_full_list),
                 "resp_short_label": "、".join(resp_short_list),
+                "standard": str(r.get("line_standard") or r.get("accept_criteria") or "").strip(),
                 "deadline": r["line_deadline"] or r.get("deadline") or "",
                 "progress_note": note,
                 "progress_pct": pct,
                 "status_label": st,
+                "latest_submitted_at": str(latest_rep["submitted_at"] or "") if latest_rep else "",
                 "included": bool(r.get("included", True)),
             }
         )
@@ -562,7 +685,6 @@ def _mr_fill_tables(
     branches = get_dept_mreport_branches(
         conn, dept_id, month, period_type=pt, stats_from=stats_from, stats_to=stats_to
     )
-    short_map = get_dept_short_map(conn=conn)
 
     prev_rows_by_code: dict[tuple[str, str], dict] = {}
     prev_rows_by_disp: dict[tuple[str, str], dict] = {}
@@ -618,47 +740,44 @@ def _mr_fill_tables(
                 saved_row.get("col3") or saved_row.get("任务内容") or ""
             ).strip()
             col3 = str(saved_row.get("col3") or "").strip() or b["title"] or saved_title
-            default_col4 = b["resp_short_label"] or shorten_dept_name(dept_name, short_map=short_map)
+            default_col4 = b["resp_dept_label"] or dept_name
             col4 = (
                 str(saved_row.get("col4") or saved_row.get("牵头部门（中心）") or "").strip()
                 or default_col4
             )
-            has_saved_col5_key = bool(
-                saved_row and any(k in saved_row for k in ("col5", "工作进展", "配合进展"))
-            )
-            saved_prog = str(
-                saved_row.get("col5") or saved_row.get("工作进展") or ""
+            saved_prog = _strip_plain_text(
+                saved_row.get("col5") if "col5" in saved_row else (saved_row.get("工作进展") or "")
             ).strip()
-            if preserve_empty_saved and has_saved_col5_key and not saved_prog:
-                col5 = ""
-            else:
-                prog_txt = saved_prog or b["progress_note"]
-                if not saved_prog:
-                    if (
-                        b["progress_pct"] is not None
-                        and prog_txt
-                        and f"{int(b['progress_pct'])}%" not in prog_txt
-                    ):
-                        prog_txt = f"{prog_txt}（{int(b['progress_pct'])}%）"
-                    elif b["progress_pct"] is not None and not prog_txt:
-                        prog_txt = f"形象进度 {int(b['progress_pct'])}%"
-                col5 = prog_txt
+            # 左侧工作进展默认纯空白留给用户填写本期最新，绝不代填历史进展；历史最新统一放右侧 ref_* 参考字段
+            col5 = saved_prog
+            std_txt = str(b.get("standard") or "").strip()
             row_item = {
                 "seq": seq_i,
                 "_code": b["code"],
                 "task_id": b["task_id"],
+                "display_code": b["display_code"],
                 "group_kind": b["group_kind"],
                 "status_label": b["status_label"],
                 "progress_pct": b["progress_pct"],
                 "col1": col1,
                 "col2": col2,
                 "col3": col3,
+                "standard": std_txt,
                 "col4": col4,
                 "col5": col5,
+                "ref_progress_note": str(b.get("progress_note") or "").strip(),
+                "ref_progress_pct": b.get("progress_pct"),
+                "ref_status_label": str(b.get("status_label") or "").strip(),
+                "ref_submitted_at": str(b.get("latest_submitted_at") or "").strip(),
+                "deadline": str(b.get("deadline") or "").strip(),
                 "序号": seq_i,
                 "Ⅰ级分类": col1,
                 "Ⅱ级分类": col2,
+                "工作任务": col1 if table_kind == "annual" else col3,
+                "分项指标": col2 if table_kind == "annual" else "",
+                "工作要求": col3,
                 "任务内容": col3,
+                "完成标准": std_txt,
                 "牵头部门（中心）": col4,
                 "工作进展": col5,
             }
@@ -669,25 +788,25 @@ def _mr_fill_tables(
 
     out.append(
         {
-            "name": "附表1 · 年度重点工作开展情况表",
+            "name": "附表1 · 年度重点工作任务",
             "table_kind": "annual",
             "role_kind": "resp",
             "kind": "resp",
-            "layout": "official_5col",
-            "columns": list(_OFFICIAL_5COL_HEADERS),
-            "group_cols": ["Ⅰ级分类", "Ⅱ级分类"],
+            "layout": "annual_7col",
+            "columns": list(_ANNUAL_7COL_HEADERS),
+            "group_cols": ["工作任务", "分项指标"],
             "rows": _build_rows(annual_items, table_kind="annual"),
         }
     )
     out.append(
         {
-            "name": "附表2 · 本月重点督办及在办例会任务进展表",
+            "name": "附表2 · 周月会部署任务",
             "table_kind": "meeting",
             "role_kind": "resp",
             "kind": "resp",
-            "layout": "official_5col",
-            "columns": list(_OFFICIAL_5COL_HEADERS),
-            "group_cols": ["Ⅰ级分类", "Ⅱ级分类"],
+            "layout": "meeting_5col",
+            "columns": list(_MEETING_5COL_HEADERS),
+            "group_cols": [],
             "rows": _build_rows(meeting_items, table_kind="meeting"),
         }
     )
@@ -872,7 +991,12 @@ def ensure_period_mreports(
 
     tpl_rec = _mr_template_record(conn, eff_tpl_id, period_type=pt)
     cfg = tpl_rec["config"]
-    tpl_sec_bodies = (tpl_rec.get("markers") or {}).get("section_bodies") or cfg.get("section_bodies") or {}
+    tpl_spec = _extract_issue_template_spec(
+        conn,
+        dict(existing_issue) if existing_issue else {"template_id": eff_tpl_id},
+        pt,
+    )
+    tpl_sec_bodies = tpl_spec["template_section_bodies"]
     dept_cols = {c["name"] for c in insp.get_columns("departments")}
     order_sql = "ORDER BY sort_no, id" if "sort_no" in dept_cols else "ORDER BY id"
     depts = conn.execute(
@@ -891,8 +1015,7 @@ def ensure_period_mreports(
         .all()
     )
     mr_cols = {c["name"] for c in insp.get_columns("sup_mreports")}
-    default_secs = _default_tpl_for_period_type(pt)["sections"]
-    secs_list = cfg.get("sections") or default_secs
+    secs_list = tpl_spec["section_order"]
 
     for d in depts:
         if d["id"] in have_depts:
@@ -907,25 +1030,8 @@ def ensure_period_mreports(
             stats_from=iss_sf,
             stats_to=iss_st,
         )
-        sections = {s: "" for s in secs_list}
-        if isinstance(tpl_sec_bodies, dict) and tpl_sec_bodies:
-            for s_idx, s_name in enumerate(secs_list):
-                if s_idx == 0:
-                    continue
-                seed_txt = str(tpl_sec_bodies.get(s_name) or "").strip()
-                if not seed_txt:
-                    s_bare = clean_chapter_title(s_name)
-                    for bk, bv in tpl_sec_bodies.items():
-                        if clean_chapter_title(bk) == s_bare and str(bv or "").strip():
-                            seed_txt = str(bv).strip()
-                            break
-                if seed_txt:
-                    sections[s_name] = seed_txt
-        stats = _mr_stats_sentence(
-            conn, d["id"], norm_key, period_type=pt, stats_from=iss_sf, stats_to=iss_st
-        )
-        if secs_list and stats:
-            sections[secs_list[0]] = stats
+        # 完整承接督办专责导入母版的所有章节及模板内容（含第 1 章），绝不代填统计句或历史进展
+        sections = {s_name: str(tpl_sec_bodies.get(s_name) or "") for s_name in secs_list}
 
         m_ins_cols = ["issue_id", "dept_id", "status"]
         m_params: dict = {"issue_id": issue_id, "dept_id": d["id"], "status": "draft"}
@@ -1427,13 +1533,13 @@ def _can_edit_mreport_status(
     conn, actor: str, mr, *, is_insp_or_sup: bool | None = None
 ) -> tuple[bool, str | None]:
     """校验当前报告状态是否允许 actor 编辑正文/附表：
-    - submitted / merged：一律锁定（409）；
+    - merged：一律锁定（409）；
     - pending_head：仅本部门负责人（head）或督办专责/管理员可调整或签发，综合员/普通成员锁定（409）；
-    - draft / editing / rejected：可编辑。
+    - draft / editing / rejected / submitted（封期前）：可编辑或修订重提。
     """
     st = str(mr.get("status") or "draft")
-    if st in ("submitted", "merged"):
-        return False, "已提交或已合并归档的报告不可直接修改（需专责退回后修改）"
+    if st == "merged":
+        return False, "已合并归档的报告不可直接修改（需专责退回后修改）"
     if st == "pending_head":
         insp_flag = (
             is_insp_or_sup
@@ -1607,7 +1713,11 @@ def sup_mreports_list(request: Request):
         tpl_cfg = _mr_template_cfg(
             conn, issue_row.get("template_id") if issue_row else None, period_type=pt
         )
-        secs_order = tpl_cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
+        tpl_spec = _extract_issue_template_spec(
+            conn, dict(issue_row) if issue_row else None, pt
+        )
+        secs_order = tpl_spec["section_order"]
+        tpl_sec_bodies = tpl_spec["template_section_bodies"]
 
         rows = []
         if issue_row:
@@ -1628,7 +1738,6 @@ def sup_mreports_list(request: Request):
         existing_by_dept = {int(r["dept_id"]): r for r in rows}
 
         dept_candidates: list[dict] = []
-        branches_cache: dict[int, list[dict]] = {}
         if is_insp_or_sup:
             all_enabled_depts = conn.execute(
                 text(f"SELECT id, name FROM departments WHERE enabled = true ORDER BY {dept_order}")
@@ -1643,7 +1752,6 @@ def sup_mreports_list(request: Request):
                     stats_from=eff_sf,
                     stats_to=eff_st,
                 )
-                branches_cache[did] = brs
                 mr_ex = existing_by_dept.get(did)
                 has_edits = bool(
                     mr_ex
@@ -1668,21 +1776,6 @@ def sup_mreports_list(request: Request):
         for r in rows:
             if not (eff_see_all or r["dept_id"] in my_depts):
                 continue
-            r_did = int(r["dept_id"])
-            if r_did in branches_cache:
-                branches = branches_cache[r_did]
-            else:
-                branches = get_dept_mreport_branches(
-                    conn,
-                    r_did,
-                    norm_key,
-                    period_type=pt,
-                    stats_from=eff_sf,
-                    stats_to=eff_st,
-                )
-            resp_cnt = sum(1 for b in branches if b["line_kind"] == "resp")
-            coop_cnt = sum(1 for b in branches if b["line_kind"] == "coop")
-            task_cnt = resp_cnt + coop_cnt
             is_mine = bool(r["dept_id"] in my_depts)
             can_edit_item = bool(
                 not issue_meta_out["closed"]
@@ -1692,9 +1785,18 @@ def sup_mreports_list(request: Request):
                 )[0]
             )
 
-            eff_tables = _jload_list(r.get("tables"))
-            eff_secs = _jload_dict(r.get("sections"))
-            if r["status"] not in ("submitted", "merged"):
+            is_untouched_draft = (
+                str(r.get("status") or "draft") == "draft"
+                and not r.get("updated_at")
+                and not r.get("last_synced_at")
+            )
+            eff_tables = [] if is_untouched_draft else _jload_list(r.get("tables"))
+            eff_secs = (
+                {s: str(tpl_sec_bodies.get(s) or "") for s in secs_order}
+                if is_untouched_draft
+                else _jload_dict(r.get("sections"))
+            )
+            if r["status"] != "merged":
                 eff_tables = _mr_fill_tables(
                     conn,
                     tpl_cfg,
@@ -1703,22 +1805,19 @@ def sup_mreports_list(request: Request):
                     r["dept_name"],
                     prev_tables=eff_tables,
                     period_type=pt,
-                    preserve_empty_saved=(r["status"] != "draft"),
+                    preserve_empty_saved=True,
                     stats_from=eff_sf,
                     stats_to=eff_st,
                 )
-                stats_s = _mr_stats_sentence(
-                    conn,
-                    r["dept_id"],
-                    norm_key,
-                    period_type=pt,
-                    stats_from=eff_sf,
-                    stats_to=eff_st,
-                )
-                eff_secs = _mr_guard_stats(
-                    eff_secs, stats_s, secs_order[0] if secs_order else None
-                )
-            fill_counts = compute_mreport_fill_counts(eff_secs, eff_tables, secs_order)
+            fill_counts = compute_mreport_fill_counts(
+                eff_secs,
+                eff_tables,
+                secs_order,
+                template_section_bodies=(
+                    None if r["status"] in ("submitted", "merged") else tpl_sec_bodies
+                ),
+            )
+            eff_resp_cnt = fill_counts["total_resp_count"]
 
             items.append(
                 {
@@ -1735,9 +1834,9 @@ def sup_mreports_list(request: Request):
                     "updated_by": r.get("updated_by") or "",
                     "updated_at": str(r.get("updated_at") or ""),
                     "reject_reason": r.get("reject_reason") or "",
-                    "resp_count": resp_cnt,
-                    "coop_count": coop_cnt,
-                    "task_count": task_cnt,
+                    "resp_count": eff_resp_cnt,
+                    "coop_count": 0,
+                    "task_count": eff_resp_cnt,
                     **issue_meta_out,
                     **fill_counts,
                 }
@@ -1809,6 +1908,7 @@ def sup_mreport_detail(report_id: int, request: Request):
                 "closed_at",
                 "closed_by",
                 "template_filename",
+                "template_docx_b64",
                 "initiated_by",
                 "initiated_at",
             )
@@ -1850,29 +1950,26 @@ def sup_mreport_detail(report_id: int, request: Request):
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
         meta = format_period_meta(pt, mr["month"])
         cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
-        stored_tables = _jload_list(mr["tables"])
-        if mr["status"] not in ("submitted", "merged"):
-            stored_tables = _mr_fill_tables(
-                conn,
-                cfg,
-                mr["dept_id"],
-                mr["month"],
-                mr["dept_name"],
-                prev_tables=stored_tables,
-                period_type=pt,
-                preserve_empty_saved=(mr["status"] != "draft"),
-                stats_from=iss_sf,
-                stats_to=iss_st,
-            )
-        branches_cnt = len(
-            get_dept_mreport_branches(
-                conn,
-                mr["dept_id"],
-                mr["month"],
-                period_type=pt,
-                stats_from=iss_sf,
-                stats_to=iss_st,
-            )
+        tpl_spec = _extract_issue_template_spec(conn, dict(mr), pt)
+        secs_order = tpl_spec["section_order"]
+        tpl_sec_bodies = tpl_spec["template_section_bodies"]
+        is_untouched_draft = (
+            str(mr.get("status") or "draft") == "draft"
+            and not mr.get("updated_at")
+            and not mr.get("last_synced_at")
+        )
+        stored_tables = [] if is_untouched_draft else _jload_list(mr["tables"])
+        stored_tables = _mr_fill_tables(
+            conn,
+            cfg,
+            mr["dept_id"],
+            mr["month"],
+            mr["dept_name"],
+            prev_tables=stored_tables,
+            period_type=pt,
+            preserve_empty_saved=True,
+            stats_from=iss_sf,
+            stats_to=iss_st,
         )
         stats = _mr_stats_sentence(
             conn,
@@ -1882,12 +1979,23 @@ def sup_mreport_detail(report_id: int, request: Request):
             stats_from=iss_sf,
             stats_to=iss_st,
         )
-        default_secs = _default_tpl_for_period_type(pt)["sections"]
-        secs_order = cfg.get("sections") or default_secs
-        sections = _mr_guard_stats(
-            _jload_dict(mr["sections"]), stats, secs_order[0] if secs_order else None
+        raw_saved_secs = {} if is_untouched_draft else _jload_dict(mr["sections"])
+        sections: dict[str, str] = {}
+        for s_name in secs_order:
+            found_s, val_s = _lookup_section_val(raw_saved_secs, s_name)
+            if found_s:
+                sections[s_name] = _strip_plain_text(val_s)
+            else:
+                sections[s_name] = str(tpl_sec_bodies.get(s_name) or "")
+        fill_counts = compute_mreport_fill_counts(
+            sections,
+            stored_tables,
+            secs_order,
+            template_section_bodies=(
+                None if str(mr.get("status") or "") in ("submitted", "merged") else tpl_sec_bodies
+            ),
         )
-        fill_counts = compute_mreport_fill_counts(sections, stored_tables, secs_order)
+        branches_cnt = fill_counts["total_resp_count"]
         issue_meta = {
             "issue_id": int(mr["issue_id"]),
             "merged_at": str(mr.get("merged_at") or ""),
@@ -1907,8 +2015,9 @@ def sup_mreport_detail(report_id: int, request: Request):
             "collab_rev": int(mr.get("collab_rev") or 0),
             "last_synced_at": str(mr.get("last_synced_at") or ""),
         }
+    mr_out = {k: v for k, v in dict(mr).items() if k != "template_docx_b64"}
     return {
-        **dict(mr),
+        **mr_out,
         "period_type": pt,
         "period": mr["month"],
         "period_label": meta["period_label"],
@@ -1928,6 +2037,7 @@ def sup_mreport_detail(report_id: int, request: Request):
         "sections": sections,
         "tables": stored_tables,
         "section_order": secs_order,
+        "template_section_bodies": tpl_sec_bodies,
         "stats": stats,
         **issue_meta,
         **fill_counts,
@@ -1970,7 +2080,7 @@ def _load_mreport_with_issue(conn, report_id: int):
     iss_cols = {c["name"] for c in sa.inspect(conn).get_columns("sup_mreport_issues")}
     extra_cols = "".join(
         f", i.{c}"
-        for c in ("period_type", "stats_from", "stats_to", "submit_deadline", "closed")
+        for c in ("period_type", "stats_from", "stats_to", "submit_deadline", "closed", "template_docx_b64")
         if c in iss_cols
     )
     return conn.execute(
@@ -1983,7 +2093,7 @@ def _load_mreport_with_issue(conn, report_id: int):
 
 
 async def sup_mreport_save(report_id: int, request: Request):
-    """乐观并发保护协同直编：保存各章节正文与主配分表进展（支持 base_version 冲突检测）。"""
+    """乐观并发保护无格式纯文本直编保存与禁空正式提交（mode=draft 暂存草稿更新完成度 / mode=submit 校验非空并同步台账）。"""
     actor, err = _require_browser(request)
     if err:
         return err
@@ -1992,6 +2102,9 @@ async def sup_mreport_save(report_id: int, request: Request):
     tables = body.get("tables")
     if not isinstance(sections, dict) or not isinstance(tables, list):
         return JSONResponse({"error": "sections 与 tables 格式非法"}, status_code=400)
+    save_mode = str(body.get("mode") or "draft").strip().lower()
+    if save_mode not in ("draft", "submit"):
+        save_mode = "draft"
     now_iso = _now_iso()
     with engine.begin() as conn:
         mr = _load_mreport_with_issue(conn, report_id)
@@ -2009,8 +2122,9 @@ async def sup_mreport_save(report_id: int, request: Request):
             return conflict_resp
 
         pt = normalize_period_type(mr.get("period_type"), mr["month"])
-        cfg = _mr_template_cfg(conn, mr.get("template_id"), period_type=pt)
-        secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
+        tpl_spec = _extract_issue_template_spec(conn, dict(mr), pt)
+        secs_order = tpl_spec["section_order"]
+        tpl_sec_bodies = tpl_spec["template_section_bodies"]
         stats = _mr_stats_sentence(
             conn,
             mr["dept_id"],
@@ -2019,40 +2133,100 @@ async def sup_mreport_save(report_id: int, request: Request):
             stats_from=str(mr.get("stats_from") or ""),
             stats_to=str(mr.get("stats_to") or ""),
         )
-        guarded = _mr_guard_stats(
-            sections, stats, secs_order[0] if secs_order else None
-        )
-        # 同步将行内 col5 / 工作进展互相同步回写，确保预览与导出完全一致
+        # 严格纯文本清洗：不向正文第 1 章强塞自动统计句，完整尊重用户输入与模板结构
+        cleaned_secs: dict[str, str] = {}
+        for k, v in sections.items():
+            cleaned_secs[str(k)] = _strip_plain_text(v)
+        for s_name in secs_order:
+            cleaned_secs.setdefault(s_name, "")
+
+        # 清洗并同步附表纯文本工作进展
         for tb in tables:
             if isinstance(tb, dict):
                 for row in tb.get("rows") or []:
                     if isinstance(row, dict):
-                        c5 = str(row.get("col5") if "col5" in row else row.get("工作进展") or "")
+                        c5 = _strip_plain_text(row.get("col5") if "col5" in row else row.get("工作进展") or "")
                         if "col5" in row or "工作进展" in row:
                             row["col5"] = c5
                             row["工作进展"] = c5
                         if "col3" in row or "任务内容" in row:
-                            c3 = str(row.get("col3") if "col3" in row else row.get("任务内容") or "")
+                            c3 = _strip_plain_text(row.get("col3") if "col3" in row else row.get("任务内容") or "")
                             row["col3"] = c3
                             row["任务内容"] = c3
+
+        if save_mode == "submit":
+            missing_sections: list[str] = []
+            for s_name in secs_order:
+                val = str(cleaned_secs.get(s_name) or "").strip()
+                if not val or "？？" in val or "XXX" in val:
+                    missing_sections.append(s_name)
+            missing_rows: list[dict] = []
+            for tb_idx, tb in enumerate(tables):
+                if not isinstance(tb, dict):
+                    continue
+                rk = tb.get("role_kind") or tb.get("kind")
+                if rk == "coop":
+                    continue
+                for r_idx, row in enumerate(tb.get("rows") or []):
+                    if not isinstance(row, dict):
+                        continue
+                    c5 = str(row.get("col5") if "col5" in row else row.get("工作进展") or "").strip()
+                    if not c5:
+                        missing_rows.append(
+                            {
+                                "table_idx": tb_idx,
+                                "row_idx": r_idx,
+                                "seq": row.get("seq") or (r_idx + 1),
+                                "title": str(row.get("col3") or row.get("任务内容") or "")[:36],
+                            }
+                        )
+            if missing_sections or missing_rows:
+                parts: list[str] = []
+                if missing_sections:
+                    parts.append(f"正文空白章节 {len(missing_sections)} 处（{'、'.join(missing_sections[:3])}）")
+                if missing_rows:
+                    parts.append(f"附表未填工作进展 {len(missing_rows)} 项")
+                return JSONResponse(
+                    {
+                        "error": f"提交月报前不能留空：{'；'.join(parts)}。如暂未写完请先点「暂存草稿」。",
+                        "code": "MREPORT_INCOMPLETE",
+                        "missing_sections": missing_sections,
+                        "missing_rows": missing_rows,
+                    },
+                    status_code=400,
+                )
 
         old_ver = int(mr.get("version") or 1)
         new_ver = old_ver + 1
         ver_sets, ver_params = _mr_version_sets(conn, new_ver, actor, now_iso)
         has_ver_col = "ver" in ver_params
+        old_status = str(mr.get("status") or "draft")
+        if save_mode == "submit":
+            next_status = "submitted"
+            next_status_sql = "'submitted'"
+        elif old_status in ("draft", "submitted", "rejected"):
+            next_status = "editing"
+            next_status_sql = "'editing'"
+        else:
+            next_status = old_status
+            next_status_sql = "status"
         sets = [
             "sections = :s",
             "tables = :t",
             "urged_at = NULL",
-            "status = CASE WHEN status = 'draft' THEN 'editing' ELSE status END",
+            f"status = {next_status_sql}",
             *ver_sets,
         ]
         params: dict = {
-            "s": json.dumps(guarded, ensure_ascii=False),
+            "s": json.dumps(cleaned_secs, ensure_ascii=False),
             "t": json.dumps(tables, ensure_ascii=False),
             "i": report_id,
             **ver_params,
         }
+        if save_mode == "submit":
+            sets.extend(["submitted_by = :sub_by", "submitted_at = :sub_at"])
+            params["sub_by"] = actor
+            params["sub_at"] = now_iso
         where_sql = "WHERE id = :i AND COALESCE(version, 1) = :old_ver" if has_ver_col else "WHERE id = :i"
         if has_ver_col:
             params["old_ver"] = old_ver
@@ -2068,7 +2242,8 @@ async def sup_mreport_save(report_id: int, request: Request):
                 status_code=409,
             )
         sync_summary = None
-        if body.get("sync_tasks", True):
+        should_sync = bool(body.get("sync_tasks", save_mode == "submit"))
+        if should_sync:
             from app.mreport_collab import sync_mreport_tables_to_tasks_in_tx
 
             sync_summary = sync_mreport_tables_to_tasks_in_tx(
@@ -2078,13 +2253,21 @@ async def sup_mreport_save(report_id: int, request: Request):
                 tables=tables,
                 actor=actor,
             )
+        fill_counts = compute_mreport_fill_counts(
+            cleaned_secs,
+            tables,
+            secs_order,
+            template_section_bodies=(None if save_mode == "submit" else tpl_sec_bodies),
+        )
     return {
         "ok": True,
+        "status": next_status,
         "version": new_ver,
         "updated_by": actor,
         "updated_at": now_iso,
-        "sections": guarded,
+        "sections": cleaned_secs,
         "stats": stats,
+        **fill_counts,
         **({"sync_summary": sync_summary} if sync_summary is not None else {}),
     }
 
@@ -2756,44 +2939,41 @@ async def sup_mreport_submit(report_id: int, request: Request):
 
 
 def prepare_single_mreport_docx_data(conn, mr, *, pt: str, meta: dict) -> dict:
-    """在已打开连接内读取渲染单份部门公文 Word 所需的全部纯内存数据（脱离 DB 后再渲染）。"""
+    """在已打开连接内读取渲染单份部门公文 Word 所需的全部纯内存数据（脱离 DB 后再统一按公文格式渲染）。"""
     tpl_rec = _mr_template_record(conn, mr.get("template_id"), period_type=pt)
     cfg = tpl_rec["config"]
-    secs_order = cfg.get("sections") or _default_tpl_for_period_type(pt)["sections"]
-    raw_secs = _jload_dict(mr.get("sections"))
-    tables = _jload_list(mr.get("tables"))
+    tpl_spec = _extract_issue_template_spec(conn, dict(mr), pt)
+    secs_order = tpl_spec["section_order"]
+    tpl_sec_bodies = tpl_spec["template_section_bodies"]
+    is_untouched = (
+        str(mr.get("status") or "draft") == "draft"
+        and not mr.get("updated_at")
+        and not mr.get("last_synced_at")
+    )
+    raw_secs = {} if is_untouched else _jload_dict(mr.get("sections"))
+    tables = [] if is_untouched else _jload_list(mr.get("tables"))
     iss_sf = str(mr.get("stats_from") or "")
     iss_st = str(mr.get("stats_to") or "")
-    if mr["status"] not in ("submitted", "merged"):
-        tables = _mr_fill_tables(
-            conn,
-            cfg,
-            mr["dept_id"],
-            mr["month"],
-            mr["dept_name"],
-            prev_tables=tables,
-            period_type=pt,
-            preserve_empty_saved=(mr["status"] != "draft"),
-            stats_from=iss_sf,
-            stats_to=iss_st,
-        )
-        stats = _mr_stats_sentence(
-            conn,
-            mr["dept_id"],
-            mr["month"],
-            period_type=pt,
-            stats_from=iss_sf,
-            stats_to=iss_st,
-        )
-        raw_secs = _mr_guard_stats(
-            raw_secs, stats, secs_order[0] if secs_order else None
-        )
-    sections = {s: raw_secs.get(s, "") for s in secs_order}
+    tables = _mr_fill_tables(
+        conn,
+        cfg,
+        mr["dept_id"],
+        mr["month"],
+        mr["dept_name"],
+        prev_tables=tables,
+        period_type=pt,
+        preserve_empty_saved=True,
+        stats_from=iss_sf,
+        stats_to=iss_st,
+    )
+    sections = {}
+    for s in secs_order:
+        found_s, val_s = _lookup_section_val(raw_secs, s)
+        sections[s] = _strip_plain_text(val_s if found_s else tpl_sec_bodies.get(s, ""))
     issue_tpl_b64 = str(mr.get("template_docx_b64") or "").strip()
     return {
         "raw_tpl_b64": issue_tpl_b64 or str(tpl_rec.get("docx_data") or "").strip(),
         "markers": None if issue_tpl_b64 else tpl_rec.get("markers"),
-        "collab_id": str(mr.get("collab_id") or "").strip(),
         "doc_title": meta["doc_title"],
         "sections": sections,
         "tables": tables,
@@ -2804,14 +2984,7 @@ def prepare_single_mreport_docx_data(conn, mr, *, pt: str, meta: dict) -> dict:
 
 
 def render_prepared_mreport_docx(prepared: dict) -> bytes:
-    """纯内存执行单份部门公文 Word 渲染（优先拉取底座 ADR 0010 Univer 协同文档实时内容，否则套打当月母版或内置公文生成器）。"""
-    cid = str(prepared.get("collab_id") or "").strip()
-    if cid:
-        from app.mreport_collab import export_collab_docx
-
-        collab_bytes, _rev, avail = export_collab_docx(cid)
-        if avail and collab_bytes:
-            return collab_bytes
+    """纯内存执行单份部门公文 Word 渲染：统一由纯文本数据套用标准公文版式（黑体/楷体/仿宋 30 磅 + 横版 7列/5列附表）。"""
     raw_tpl_b64 = prepared.get("raw_tpl_b64") or ""
     if raw_tpl_b64:
         tpl_bytes = _decode_docx_b64(raw_tpl_b64)

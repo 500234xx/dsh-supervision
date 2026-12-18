@@ -440,65 +440,85 @@ async def sup_report_ai_check(report_id: int, request: Request):
     return {"ok": True, "check": verdict}
 
 
-def sup_attention(request: Request):
-    """督办专责台账顶部「需要关注」质检诊断与错派退转提醒栏。"""
-    _, err = _require_inspector(request)
-    if err:
-        return err
-    org = _org_map()
-    dept_names = {d["id"]: d["name"] for d in org["departments"]}
-    real_names = _real_names_map()
-    with engine.connect() as conn:
-        insp_att = sa.inspect(conn)
-        task_att_cols = {c["name"] for c in insp_att.get_columns("sup_tasks")}
-        sd_filter = " AND COALESCE(t.soft_deleted, FALSE) = FALSE" if "soft_deleted" in task_att_cols else ""
-        rows = conn.execute(
+def _ensure_attention_acks_table(conn) -> None:
+    """幂等确保错派退转与质量诊断知晓表存在（兼容轻量 SQLite 单测）。"""
+    if not sa.inspect(conn).has_table("sup_attention_acks"):
+        conn.execute(
             text(
-                "SELECT c.*, t.title, t.code, t.assign_date AS task_assign_date,"
-                " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq,"
-                " r.dept_id, r.period_end,"
-                " r.report_status, r.progress_note, r.progress_pct, r.submitted_by,"
-                " d.kind AS branch_kind"
-                " FROM sup_report_checks c"
-                " JOIN sup_tasks t ON t.id = c.task_id"
-                " JOIN sup_reports r ON r.id = c.report_id"
-                " LEFT JOIN sup_task_depts d ON d.task_id = r.task_id AND d.dept_id = r.dept_id"
-                f" WHERE c.has_issue AND t.stage != 'archived' AND r.status != 'voided'{sd_filter}"
-                " ORDER BY c.id DESC"
+                "CREATE TABLE IF NOT EXISTS sup_attention_acks ("
+                " item_key TEXT PRIMARY KEY,"
+                " acked_by TEXT NOT NULL DEFAULT '',"
+                " acked_at TEXT NOT NULL DEFAULT ''"
+                ")"
+            )
+        )
+
+
+def _collect_attention_items(
+    conn,
+    *,
+    dept_names: dict[int, str],
+    real_names: dict[str, str],
+    include_acked: bool = False,
+) -> list[dict]:
+    """聚合当前在办任务的错派退转、里程碑滞后与填报质量诊断项，按 sup_attention_acks 过滤已知晓项。"""
+    insp_att = sa.inspect(conn)
+    acked_keys: set[str] = set()
+    if not include_acked and insp_att.has_table("sup_attention_acks"):
+        acked_keys = {
+            str(x)
+            for x in conn.execute(text("SELECT item_key FROM sup_attention_acks")).scalars().all()
+            if x
+        }
+    task_att_cols = {c["name"] for c in insp_att.get_columns("sup_tasks")}
+    sd_filter = " AND COALESCE(t.soft_deleted, FALSE) = FALSE" if "soft_deleted" in task_att_cols else ""
+    rows = conn.execute(
+        text(
+            "SELECT c.*, t.title, t.code, t.assign_date AS task_assign_date,"
+            " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq,"
+            " r.dept_id, r.period_end,"
+            " r.report_status, r.progress_note, r.progress_pct, r.submitted_by,"
+            " d.kind AS branch_kind"
+            " FROM sup_report_checks c"
+            " JOIN sup_tasks t ON t.id = c.task_id"
+            " JOIN sup_reports r ON r.id = c.report_id"
+            " LEFT JOIN sup_task_depts d ON d.task_id = r.task_id AND d.dept_id = r.dept_id"
+            f" WHERE c.has_issue AND t.stage != 'archived' AND r.status != 'voided'{sd_filter}"
+            " ORDER BY c.id DESC"
+        )
+    ).mappings().all()
+    ev_rows = []
+    if insp_att.has_table("sup_branch_events"):
+        ev_rows = conn.execute(
+            text(
+                "SELECT e.*, t.title, t.code, t.assign_date AS task_assign_date,"
+                " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq"
+                " FROM sup_branch_events e"
+                " JOIN sup_tasks t ON t.id = e.task_id"
+                f" WHERE t.stage != 'archived'{sd_filter}"
+                " AND ((e.action = 'return_inspector' AND e.resolved_at IS NULL)"
+                "      OR e.action = 'transfer_dept')"
+                " ORDER BY e.id DESC LIMIT 50"
             )
         ).mappings().all()
-        ev_rows = []
-        if insp_att.has_table("sup_branch_events"):
-            ev_rows = conn.execute(
+    ms_rows = []
+    if insp_att.has_table("sup_task_depts"):
+        td_att_cols = {c["name"] for c in insp_att.get_columns("sup_task_depts")}
+        if "milestones" in td_att_cols:
+            ms_rows = conn.execute(
                 text(
-                    "SELECT e.*, t.title, t.code, t.assign_date AS task_assign_date,"
-                    " t.created_at AS task_created_at, t.seq_no AS task_seq_no, t.seq AS task_seq"
-                    " FROM sup_branch_events e"
-                    " JOIN sup_tasks t ON t.id = e.task_id"
-                    f" WHERE t.stage != 'archived'{sd_filter}"
-                    " AND ((e.action = 'return_inspector' AND e.resolved_at IS NULL)"
-                    "      OR e.action = 'transfer_dept')"
-                    " ORDER BY e.id DESC LIMIT 50"
+                    "SELECT d.id AS line_id, d.task_id, d.dept_id, d.kind AS branch_kind,"
+                    " d.line_status, d.executor, d.milestones,"
+                    " t.title, t.code, t.stage AS task_stage,"
+                    " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
+                    " t.seq_no AS task_seq_no, t.seq AS task_seq"
+                    " FROM sup_task_depts d"
+                    " JOIN sup_tasks t ON t.id = d.task_id"
+                    f" WHERE t.stage != 'archived'{sd_filter} AND d.kind = 'resp'"
+                    " AND d.milestones IS NOT NULL AND d.milestones != '' AND d.milestones != '[]'"
+                    " ORDER BY d.id DESC"
                 )
             ).mappings().all()
-        ms_rows = []
-        if insp_att.has_table("sup_task_depts"):
-            td_att_cols = {c["name"] for c in insp_att.get_columns("sup_task_depts")}
-            if "milestones" in td_att_cols:
-                ms_rows = conn.execute(
-                    text(
-                        "SELECT d.id AS line_id, d.task_id, d.dept_id, d.kind AS branch_kind,"
-                        " d.line_status, d.executor, d.milestones,"
-                        " t.title, t.code, t.stage AS task_stage,"
-                        " t.assign_date AS task_assign_date, t.created_at AS task_created_at,"
-                        " t.seq_no AS task_seq_no, t.seq AS task_seq"
-                        " FROM sup_task_depts d"
-                        " JOIN sup_tasks t ON t.id = d.task_id"
-                        f" WHERE t.stage != 'archived'{sd_filter} AND d.kind = 'resp'"
-                        " AND d.milestones IS NOT NULL AND d.milestones != '' AND d.milestones != '[]'"
-                        " ORDER BY d.id DESC"
-                    )
-                ).mappings().all()
 
     today_att_iso = today_cn().isoformat()
     milestone_items = []
@@ -506,6 +526,10 @@ def sup_attention(request: Request):
         b_st = evaluate_branch_state(mr, task_stage=mr["task_stage"], today_iso=today_att_iso)
         ms_info = summarize_milestones(mr.get("milestones"), today_att_iso, branch_done=b_st["done"])
         if not ms_info["milestone_overdue"]:
+            continue
+        due_sig = ",".join(sorted({str(m.get("due_date") or "") for m in ms_info["overdue_milestones"]}))
+        ack_key = f"ms:{mr['line_id']}:{due_sig}"
+        if ack_key in acked_keys:
             continue
         disp = format_display_code(
             {
@@ -526,6 +550,7 @@ def sup_attention(request: Request):
         milestone_items.append(
             {
                 "id": f"ms-{mr['line_id']}",
+                "ack_key": ack_key,
                 "task_id": mr["task_id"],
                 "code": mr["code"],
                 "display_code": disp,
@@ -543,6 +568,9 @@ def sup_attention(request: Request):
 
     event_items = []
     for ev in ev_rows:
+        ack_key = f"ev:{ev['id']}"
+        if ack_key in acked_keys:
+            continue
         disp = format_display_code(
             {
                 "id": ev["task_id"],
@@ -566,6 +594,7 @@ def sup_attention(request: Request):
         event_items.append(
             {
                 "id": f"ev-{ev['id']}",
+                "ack_key": ack_key,
                 "task_id": ev["task_id"],
                 "code": ev["code"],
                 "display_code": disp,
@@ -581,10 +610,15 @@ def sup_attention(request: Request):
             }
         )
 
-    return {
-        "items": event_items + milestone_items + [
+    check_items = []
+    for r in rows:
+        ack_key = f"chk:{r['id']}"
+        if ack_key in acked_keys:
+            continue
+        check_items.append(
             {
                 **dict(r),
+                "ack_key": ack_key,
                 "display_code": format_display_code(
                     {
                         "id": r["task_id"],
@@ -600,8 +634,68 @@ def sup_attention(request: Request):
                     else (r.get("opinion") or "")
                 ),
             }
-            for r in rows
-        ]
+        )
+
+    return event_items + milestone_items + check_items
+
+
+def sup_attention(request: Request):
+    """督办专责台账顶部「需要关注」质检诊断与错派退转提醒栏。"""
+    _, err = _require_inspector(request)
+    if err:
+        return err
+    org = _org_map()
+    dept_names = {d["id"]: d["name"] for d in org["departments"]}
+    real_names = _real_names_map()
+    with engine.connect() as conn:
+        items = _collect_attention_items(conn, dept_names=dept_names, real_names=real_names)
+    return {"items": items}
+
+
+async def sup_attention_ack(request: Request):
+    """督办专责确认已知晓「错派退回与质量诊断」提醒（传入 item_keys 时仅消除已勾选项；空或未传时全部消除）。"""
+    actor, b_err = _require_browser(request)
+    if b_err:
+        return b_err
+    _, err = _require_inspector(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    raw_keys = (body or {}).get("item_keys")
+    if raw_keys is not None and not isinstance(raw_keys, list):
+        return JSONResponse({"error": "item_keys 须为字符串数组"}, status_code=400)
+    selected_keys = [str(k or "").strip() for k in (raw_keys or []) if str(k or "").strip()]
+
+    org = _org_map()
+    dept_names = {d["id"]: d["name"] for d in org["departments"]}
+    real_names = _real_names_map()
+    now_iso = _now_iso()
+    with engine.begin() as conn:
+        _ensure_attention_acks_table(conn)
+        current_items = _collect_attention_items(conn, dept_names=dept_names, real_names=real_names)
+        current_key_set = {it["ack_key"] for it in current_items if it.get("ack_key")}
+        if selected_keys:
+            keys_to_ack = [k for k in dict.fromkeys(selected_keys) if k in current_key_set]
+        else:
+            keys_to_ack = [it["ack_key"] for it in current_items if it.get("ack_key")]
+        for k in keys_to_ack:
+            conn.execute(
+                text(
+                    "INSERT INTO sup_attention_acks (item_key, acked_by, acked_at)"
+                    " VALUES (:k, :by, :at)"
+                    " ON CONFLICT (item_key) DO NOTHING"
+                ),
+                {"k": k, "by": actor, "at": now_iso},
+            )
+        remaining = max(0, len(current_key_set) - len(set(keys_to_ack)))
+    return {
+        "ok": True,
+        "acked_count": len(keys_to_ack),
+        "acked_keys": keys_to_ack,
+        "remaining_count": remaining,
     }
 
 
@@ -937,6 +1031,25 @@ def _submit_single_report(
     return new_rep_status, actionable, qc_payload
 
 
+def validate_status_pct_pair(status: str, pct: float | None) -> tuple[float | None, JSONResponse | None]:
+    """双向强校验「完成状态」与「形象进度」一致性：已完成 ⇔ 100%。"""
+    if status == "已完成":
+        if pct is None:
+            return 100.0, None
+        if round(pct) != 100:
+            return None, JSONResponse(
+                {"error": "完成状态为「已完成」时，形象进度必须为 100%"},
+                status_code=400,
+            )
+        return 100.0, None
+    if pct is not None and round(pct) >= 100:
+        return None, JSONResponse(
+            {"error": "形象进度为 100% 时，完成状态必须选择「已完成」"},
+            status_code=400,
+        )
+    return pct, None
+
+
 def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]:
     status = str(body.get("report_status") or "").strip()
     note = str(body.get("progress_note") or "").strip()
@@ -1001,6 +1114,9 @@ def _parse_report_payload(body: dict) -> tuple[dict | None, JSONResponse | None]
             return None, JSONResponse({"error": "形象进度须为 0~100 数字"}, status_code=400)
         if not (0 <= pct <= 100):
             return None, JSONResponse({"error": "形象进度须在 0~100 之间"}, status_code=400)
+    pct, sp_err = validate_status_pct_pair(status, pct)
+    if sp_err is not None:
+        return None, sp_err
 
     return {
         "status": status,
@@ -1132,7 +1248,11 @@ async def sup_report_submit(report_id: int, request: Request):
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
         if not no_progress and cat_fields.get("progress_pct", True) and pct is None:
-            pct = 100.0 if status == "已完成" else (line.get("progress_pct") or 0.0)
+            if status == "已完成":
+                pct = 100.0
+            else:
+                prev_pct = float(line.get("progress_pct") or 0.0)
+                pct = 0.0 if prev_pct >= 100.0 else prev_pct
 
         fuse_triggered = False
         fuse_opinion = ""
@@ -1352,7 +1472,11 @@ async def sup_branch_report_submit(task_id: int, dept_id: int, request: Request)
         cat = get_category_row(conn, task["category_id"])
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
         if not no_progress and cat_fields.get("progress_pct", True) and pct is None:
-            pct = 100.0 if status == "已完成" else (line.get("progress_pct") or 0.0)
+            if status == "已完成":
+                pct = 100.0
+            else:
+                prev_pct = float(line.get("progress_pct") or 0.0)
+                pct = 0.0 if prev_pct >= 100.0 else prev_pct
 
         try:
             new_status, step_cnt, qc_payload = _submit_single_report(

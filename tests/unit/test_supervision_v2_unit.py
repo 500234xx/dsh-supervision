@@ -314,7 +314,7 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "2.5.17"
+    assert pkg["version"] == "2.5.18"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "重点工作督办"
     assert pkg["dsh"]["market"]["title"] == "重点工作督办"
@@ -334,7 +334,7 @@ def test_plugin_package_json_business_app_contract():
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
     assert tgz_files[0].name == f"dsh-web-supervision-{pkg['version']}.tgz"
-    assert tgz_files[0].name == "dsh-web-supervision-2.5.17.tgz"
+    assert tgz_files[0].name == "dsh-web-supervision-2.5.18.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():

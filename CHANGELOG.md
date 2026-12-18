@@ -4,6 +4,24 @@
 
 ---
 
+## [2.5.18] - 2026-12-18
+
+### 新增与优化 (Added & Changed)
+- **纯月报升级为左右 1:1 逐行对齐无格式纯文本工作台与 7 列/5 列公文附表导出**：
+  - [MReportEditor.jsx](plugin/dsh-web-supervision/src/features/mreport/MReportEditor.jsx) 退出月报左侧 Univer 富文本 iframe，改为纯文本防格式污染工作台（所有 `<Textarea>` 拦截 `paste` 自动剥离富文本/Word 样式）；忠实还原督办专责上传 `.docx` 母版的全部章节与预设正文（含第一章模板内容，严禁强塞自动统计导语），左侧附表工作进展默认纯空白不代填历史；
+  - 右侧参考栏与左侧逐章逐行 1:1 水平对齐（支持折叠展开），正文章节右侧对照 AI 参考（第一章常驻系统统计概览），附表每行右侧精准对应同一任务的督办台账最新进展、状态百分比与提交时间，仅提供纯文本「复制」与「查看详情」（不设自动代填按钮）；
+  - 后端 [mreports.py](service/app/mreports.py) 与 [xexport.py](service/app/xexport.py) 将主办双附表重构为 **`附表1 · 年度重点工作任务`**（7 列：`序号 / 工作任务 / 分项指标 / 工作要求 / 完成标准 / 牵头部门（中心）/ 工作进展`，含纵向合并单元格）与 **`附表2 · 周月会部署任务`**（5 列：`序号 / 工作任务 / 完成标准 / 牵头部门（中心）/ 工作进展`），一键「导出 Word」直接由纯文本套用标准公文版式；
+  - 准确计量填写完成度（未改动的模板预设正文与历史进展绝不虚计，清退列表页「已带入」字样），提供「暂存草稿」（实时更新专责填写进度条）与「提交月报」（任一章节或附表行留空即标红定位并拒交，完整提交后置 `已提交` 并静默同步台账）。
+- **首次指派极简聚焦与首次审批进度条归位**：
+  - [AssignForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/AssignForm.jsx) 移除橙色首次横幅与「指派给执行人填报 | 指派并合并首次填报」双模式切换，保留紧凑「首次」标识与单一「指定执行人 + 部门负责人 → 确认指派」动线；
+  - [ApproveForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ApproveForm.jsx) 将首次审批的进度徽标从「拟定完成标准」标题栏下移至「首次工作进展」卡片标题栏内，语义直观对齐。
+- **「需关注事项与质量诊断」支持勾选与「我已知晓」（Alembic `0037`）**：
+  - 新增迁移 [0037_v2518_attention_acks.py](service/alembic/versions/0037_v2518_attention_acks.py) 与接口 `POST /api/supervision/attention/ack`；[AttentionPanel.jsx](plugin/dsh-web-supervision/src/features/ledger/AttentionPanel.jsx) 支持逐条勾选或直接点击底部主按钮「我已知晓」（有勾选仅消勾选项、无勾选清空当前全部提醒），且绝不消解待处理的退回重派待办。
+- **「完成状态 ⇔ 形象进度 100%」双向强一致校验**：
+  - 前后端双端强制约束 `已完成 ⇔ 100%`（[ReportForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx)、[PlanForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/PlanForm.jsx) 自动联动与提交拦截；后端 [reports.py](service/app/reports.py) `validate_status_pct_pair` 覆盖周期填报与首次拟定双写入口）。
+- **「关联督办任务」支持点击直接预览任务详情**：
+  - [SimilarSearchModal.jsx](plugin/dsh-web-supervision/src/features/task/SimilarSearchModal.jsx) 在「智能推荐」与候选列表中均支持点击标题或「查看详情」弹出只读任务详情预览弹窗，不打断当前填报草稿。
+
 ## [2.5.17] - 2026-12-17
 
 ### 新增与优化 (Added & Changed)

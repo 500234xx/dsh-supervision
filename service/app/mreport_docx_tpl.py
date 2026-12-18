@@ -19,11 +19,10 @@ from app.xexport import (
     _CN_NUMS,
     _INSTRUCTION_PAREN_RE,
     _add_cn_run,
-    _render_generic_table,
-    _render_official_5col_table,
     apply_exact_30pt_spacing,
     classify_body_line_font,
     clean_chapter_title,
+    render_mreport_table_by_layout,
 )
 
 _ORIG_CALL_GATEWAY_JSON = _llm.call_gateway_json
@@ -1085,14 +1084,7 @@ def ensure_appendix_section(doc, markers: dict) -> None:
 
 
 def _render_table_for_spec(doc, tb: dict, period_type: str) -> None:
-    rows = tb.get("rows") or []
-    is_5col = tb.get("layout") == "official_5col" or (
-        rows and isinstance(rows[0], dict) and "col1" in rows[0]
-    )
-    if is_5col:
-        _render_official_5col_table(doc, rows)
-    else:
-        _render_generic_table(doc, tb.get("columns") or [], rows)
+    render_mreport_table_by_layout(doc, tb)
 
 
 def render_mreport_with_docx_template(
@@ -1300,9 +1292,11 @@ def parse_filled_department_docx(
                 "附表",
                 "年度重点工作开展情况表",
                 "附表1 · 年度重点工作开展情况表",
+                "附表1 · 年度重点工作任务",
                 "重点工作开展情况表",
                 "本月重点督办及在办例会任务进展表",
                 "附表2 · 本月重点督办及在办例会任务进展表",
+                "附表2 · 周月会部署任务",
                 "配合重点工作开展情况表",
             ):
                 break
@@ -1321,14 +1315,18 @@ def parse_filled_department_docx(
         if not any(k in hdr_join for k in ("工作进展", "配合进展", "执行情况", "完成情况", "工作任务", "任务内容")):
             continue
 
-        # 标准五列附表：第 2 列（0-based）为任务内容 col3，第 4 列（0-based）为工作进展 col5
+        # 兼容年度 7 列（工作要求=3, 工作进展=6）、周月会 5 列（工作任务=1, 工作进展=4）与历史 5 列附表
         col3_idx = 2
-        col5_idx = 4
+        col5_idx = len(hdr_cells) - 1
+        found_explicit_title = False
         for ci, h_txt in enumerate(hdr_cells):
             if h_txt in ("任务内容", "工作要求", "具体事项"):
                 col3_idx = ci
+                found_explicit_title = True
             elif h_txt in ("工作进展", "配合进展", "执行情况", "完成情况"):
                 col5_idx = ci
+        if not found_explicit_title and "工作任务" in hdr_cells and "分项指标" not in hdr_cells:
+            col3_idx = hdr_cells.index("工作任务")
 
         for row in table.rows[1:]:
             vals = [c.text.strip() for c in row.cells]

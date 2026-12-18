@@ -1,23 +1,23 @@
-// 纯月报协同编辑器（宽幅可拖拽调宽/调左右栏比例 + 单一在线协同模式，底座无协同服务时自动降级表单）
+// 纯月报左右对照无格式纯文本工作台（v2.5.18：左侧按母版忠实还原正文与 7列/5列附表、纯文本防粘贴污染；右侧逐行1:1对齐 AI 参考与历史进展，仅复制不代填；暂存草稿 + 禁空正式提交 + 一键导出标准公文 Word）
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Button,
-    DocumentSurface,
     Drawer,
     EmptyState,
     InlineNotice,
     StatusDot,
     TableSkeleton,
+    Tag,
     Textarea,
     fmtTime,
     useToast,
 } from '@dsh-web/ui';
-import { buildSupDownloadUrl, supApi, supFetchBytes } from '../../app/api.js';
+import { buildSupDownloadUrl, supApi } from '../../app/api.js';
+import { MREPORT_STATUS_META } from '../../lib/status.js';
 import { formatOfficialPeriodSubtitle } from '../../shared/ChineseDateInputs.jsx';
 
-const CN_CHAPTER_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八'];
+const CN_CHAPTER_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 const STORAGE_KEY_DRAWER_W = 'sup_mr_drawer_w_px';
-const STORAGE_KEY_AI_W = 'sup_mr_ai_w_px';
 
 function formatChapterHeading(secName, idx) {
     const clean = String(secName || '').replace(/^[一二三四五六七八九十\d]+[、.．]\s*/, '');
@@ -34,6 +34,36 @@ function readStoredPx(key, fallback, min, max) {
         // ignore storage errors
     }
     return fallback;
+}
+
+function sanitizePlainText(raw) {
+    return String(raw || '')
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+}
+
+function handlePlainPaste(e, currentVal, onUpdate) {
+    const raw = e.clipboardData?.getData('text/plain');
+    if (typeof raw !== 'string') return;
+    e.preventDefault();
+    const cleaned = sanitizePlainText(raw);
+    const el = e.currentTarget;
+    const base = String(currentVal || '');
+    const start = typeof el?.selectionStart === 'number' ? el.selectionStart : base.length;
+    const end = typeof el?.selectionEnd === 'number' ? el.selectionEnd : base.length;
+    const next = `${base.slice(0, start)}${cleaned}${base.slice(end)}`;
+    onUpdate(next);
+    if (typeof window !== 'undefined' && el) {
+        const pos = start + cleaned.length;
+        window.requestAnimationFrame(() => {
+            try {
+                el.selectionStart = pos;
+                el.selectionEnd = pos;
+            } catch {
+                // ignore
+            }
+        });
+    }
 }
 
 export function canUserEditMReport(me, deptId, _status, isClosed = false) {
@@ -62,7 +92,6 @@ export function MReportEditor({
 }) {
     const toast = useToast();
     const detailSeq = useRef(0);
-    const splitRef = useRef(null);
     const dragCleanupRef = useRef(null);
 
     const [detail, setDetail] = useState(null);
@@ -72,37 +101,27 @@ export function MReportEditor({
     const [loading, setLoading] = useState(true);
     const [dirty, setDirty] = useState(false);
 
-    const [collabInfo, setCollabInfo] = useState({
-        checked: false,
-        available: false,
-        collabId: '',
-        notice: '',
-    });
-    const [previewBytes, setPreviewBytes] = useState(null);
-    const [previewBusy, setPreviewBusy] = useState(false);
-
-    const [saveSyncBusy, setSaveSyncBusy] = useState(false);
-    const [saveLibBusy, setSaveLibBusy] = useState(false);
+    const [draftBusy, setDraftBusy] = useState(false);
+    const [submitBusy, setSubmitBusy] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiCards, setAiCards] = useState([]);
     const [unmatchedRows, setUnmatchedRows] = useState([]);
+    const [missingSections, setMissingSections] = useState([]);
+    const [missingRowKeys, setMissingRowKeys] = useState([]);
+    const [refCollapsed, setRefCollapsed] = useState(false);
+    const [draggingDrawer, setDraggingDrawer] = useState(false);
 
-    // 宽幅可拖拽抽屉宽度 + 可拖拽中缝比例 + AI 侧栏折叠开关
     const [drawerWidth, setDrawerWidth] = useState(() => {
         const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
         const defW = Math.min(Math.round(vw * 0.94), 1480);
-        return readStoredPx(STORAGE_KEY_DRAWER_W, defW, 720, Math.max(800, vw - 24));
+        return readStoredPx(STORAGE_KEY_DRAWER_W, defW, 760, Math.max(820, vw - 20));
     });
-    const [aiWidth, setAiWidth] = useState(() => readStoredPx(STORAGE_KEY_AI_W, 370, 260, 560));
-    const [aiCollapsed, setAiCollapsed] = useState(false);
-    const [draggingKind, setDraggingKind] = useState(null); // null | 'drawer' | 'split'
 
     useEffect(() => () => {
         dragCleanupRef.current?.();
         dragCleanupRef.current = null;
     }, []);
 
-    // 将拖拽后的宽度实时同步至宿主渲染出的 Drawer 容器
     useEffect(() => {
         if (!reportId || typeof document === 'undefined') return undefined;
         const el = document.querySelector('[data-testid="sup-mreport-editor-drawer"]');
@@ -112,42 +131,28 @@ export function MReportEditor({
         return undefined;
     }, [reportId, drawerWidth, loading]);
 
-    const beginPointerDrag = (kind, onMove, onFinish) => {
+    const startResizeDrawer = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
         dragCleanupRef.current?.();
-        setDraggingKind(kind);
-        function cleanup() {
+        setDraggingDrawer(true);
+        const startX = e.clientX;
+        const startW = drawerWidth;
+        const onMove = (ev) => {
+            const vw = window.innerWidth || 1440;
+            const maxW = Math.max(820, vw - 20);
+            const nextW = Math.min(maxW, Math.max(760, Math.round(startW + (startX - ev.clientX))));
+            setDrawerWidth(nextW);
+            const el = document.querySelector('[data-testid="sup-mreport-editor-drawer"]');
+            if (el) el.style.setProperty('--sup-mr-drawer-w', `${nextW}px`);
+        };
+        const finish = () => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', finish);
             window.removeEventListener('pointercancel', finish);
             window.removeEventListener('blur', finish);
             dragCleanupRef.current = null;
-            setDraggingKind(null);
-        }
-        function finish() {
-            cleanup();
-            onFinish?.();
-        }
-        dragCleanupRef.current = cleanup;
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', finish);
-        window.addEventListener('pointercancel', finish);
-        window.addEventListener('blur', finish);
-    };
-
-    const startResizeDrawer = (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        const startX = e.clientX;
-        const startW = drawerWidth;
-        const onMove = (ev) => {
-            const vw = window.innerWidth || 1440;
-            const maxW = Math.max(780, vw - 20);
-            const nextW = Math.min(maxW, Math.max(720, Math.round(startW + (startX - ev.clientX))));
-            setDrawerWidth(nextW);
-            const el = document.querySelector('[data-testid="sup-mreport-editor-drawer"]');
-            if (el) el.style.setProperty('--sup-mr-drawer-w', `${nextW}px`);
-        };
-        beginPointerDrag('drawer', onMove, () => {
+            setDraggingDrawer(false);
             setDrawerWidth((cur) => {
                 try {
                     window.localStorage.setItem(STORAGE_KEY_DRAWER_W, String(cur));
@@ -156,30 +161,18 @@ export function MReportEditor({
                 }
                 return cur;
             });
-        });
-    };
-
-    const startResizeSplit = (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        const startX = e.clientX;
-        const startAi = aiWidth;
-        const onMove = (ev) => {
-            const boxW = splitRef.current?.clientWidth || 1100;
-            const maxAi = Math.min(580, Math.max(300, Math.round(boxW * 0.48)));
-            const nextAi = Math.min(maxAi, Math.max(260, Math.round(startAi + (startX - ev.clientX))));
-            setAiWidth(nextAi);
         };
-        beginPointerDrag('split', onMove, () => {
-            setAiWidth((cur) => {
-                try {
-                    window.localStorage.setItem(STORAGE_KEY_AI_W, String(cur));
-                } catch {
-                    // ignore
-                }
-                return cur;
-            });
-        });
+        dragCleanupRef.current = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', finish);
+            window.removeEventListener('pointercancel', finish);
+            window.removeEventListener('blur', finish);
+            setDraggingDrawer(false);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+        window.addEventListener('blur', finish);
     };
 
     const loadDetail = useCallback(async () => {
@@ -194,6 +187,8 @@ export function MReportEditor({
             setTables(Array.isArray(d.tables) ? d.tables.filter((tb) => (tb?.role_kind || tb?.kind) !== 'coop') : []);
             setBaseVersion(Number(d.version || 1));
             setDirty(false);
+            setMissingSections([]);
+            setMissingRowKeys([]);
         } catch (err) {
             if (seq !== detailSeq.current) return;
             toast?.(err.message || '加载月报详情失败', 'danger');
@@ -202,66 +197,14 @@ export function MReportEditor({
         }
     }, [reportId, toast]);
 
-    const ensureCollabOrReadonly = useCallback(async (loadedDetail, seqAtStart) => {
-        if (!reportId || !loadedDetail) return;
-        const closedNow = Boolean(periodClosed || loadedDetail.closed);
-        const editableNow = Boolean(
-            !companyReadonly &&
-                loadedDetail.can_edit !== false &&
-                canUserEditMReport(me, loadedDetail.dept_id, loadedDetail.status, closedNow),
-        );
-        if (!editableNow) {
-            if (seqAtStart !== detailSeq.current) return;
-            setCollabInfo({ checked: true, available: false, collabId: '', notice: '' });
-            setPreviewBusy(true);
-            try {
-                const bytes = await supFetchBytes(`/mreports/${reportId}/export`);
-                if (seqAtStart === detailSeq.current) setPreviewBytes(bytes);
-            } catch {
-                if (seqAtStart === detailSeq.current) setPreviewBytes(null);
-            } finally {
-                if (seqAtStart === detailSeq.current) setPreviewBusy(false);
-            }
-            return;
-        }
-        try {
-            const res = await supApi(`/mreports/${reportId}/ensure-collab`, { method: 'POST', body: {} });
-            if (seqAtStart !== detailSeq.current) return;
-            const avail = Boolean(res?.collab_available && res?.collab_id);
-            setCollabInfo({
-                checked: true,
-                available: avail,
-                collabId: String(res?.collab_id || ''),
-                notice: String(res?.notice || ''),
-            });
-        } catch (err) {
-            if (seqAtStart !== detailSeq.current) return;
-            setCollabInfo({
-                checked: true,
-                available: false,
-                collabId: '',
-                notice: err?.message
-                    ? `无法连接在线协同服务（${err.message}），已自动切换为结构化表单编辑模式。`
-                    : '当前底座暂未启用在线协同服务，已自动切换为结构化表单编辑模式。',
-            });
-        }
-    }, [reportId, me, periodClosed, companyReadonly]);
-
     useEffect(() => {
         setDetail(null);
         setAiCards([]);
         setUnmatchedRows([]);
-        setPreviewBytes(null);
-        setPreviewBusy(false);
-        setCollabInfo({ checked: false, available: false, collabId: '', notice: '' });
+        setMissingSections([]);
+        setMissingRowKeys([]);
         loadDetail();
     }, [loadDetail]);
-
-    useEffect(() => {
-        if (detail && Number(detail.id) === Number(reportId) && !collabInfo.checked) {
-            ensureCollabOrReadonly(detail, detailSeq.current);
-        }
-    }, [detail, reportId, collabInfo.checked, ensureCollabOrReadonly]);
 
     const isClosed = Boolean(periodClosed || detail?.closed);
     const canEdit = Boolean(
@@ -270,7 +213,6 @@ export function MReportEditor({
             detail.can_edit !== false &&
             canUserEditMReport(me, detail.dept_id, detail.status, isClosed),
     );
-    const isLiveCollab = Boolean(canEdit && collabInfo.available && collabInfo.collabId);
 
     const effMonth = detail?.period || detail?.month || '';
     const effMonthLabel = useMemo(() => {
@@ -278,108 +220,235 @@ export function MReportEditor({
         return m ? `${m[1]}年${Number(m[2])}月` : effMonth;
     }, [effMonth]);
     const docSubtitle = detail?.period_subtitle || formatOfficialPeriodSubtitle('monthly', effMonth);
-    const docxFileName = detail
-        ? `${String(detail.dept_name || '部门').replace(/[<>:"/\\|?*]+/g, '_')}_${effMonth ? `${effMonth}_` : ''}月度工作汇报.docx`
-        : '月度工作汇报.docx';
 
-    const sectionKeys = useMemo(() => {
+    const sectionOrder = useMemo(() => {
+        if (Array.isArray(detail?.section_order) && detail.section_order.length > 0) {
+            return detail.section_order;
+        }
         const keys = Object.keys(sections || {});
         if (keys.length > 0) return keys;
         return ['上月工作开展情况', '本月工作计划', '工作提醒', '存在问题及建议'];
-    }, [sections]);
+    }, [detail?.section_order, sections]);
 
-    const linkedTableTasks = useMemo(() => {
-        const out = [];
-        (tables || []).forEach((tb, tbIdx) => {
-            const tbNo = tbIdx + 1;
-            let rowSeq = 0;
+    const tplBodies = useMemo(
+        () => (detail?.template_section_bodies && typeof detail.template_section_bodies === 'object' ? detail.template_section_bodies : {}),
+        [detail?.template_section_bodies],
+    );
+
+    // 实时计算当前未提交/已提交态的填写完成度（与列表页及后端口径严格一致）
+    const liveProgress = useMemo(() => {
+        const isSub = detail?.status === 'submitted' || detail?.status === 'merged';
+        const totalSecs = sectionOrder.length;
+        let filledSecs = 0;
+        for (const sKey of sectionOrder) {
+            const val = String(sections[sKey] || '').trim();
+            if (!val || val.includes('？？') || val.includes('XXX')) continue;
+            const rawTpl = String(tplBodies[sKey] || '').trim();
+            if (!isSub && rawTpl && val === rawTpl) continue;
+            filledSecs += 1;
+        }
+        let totalRows = 0;
+        let filledRows = 0;
+        for (const tb of tables || []) {
             for (const row of tb.rows || []) {
-                rowSeq += 1;
-                if (row?.task_id) {
-                    const dispSeq = row.seq || rowSeq;
-                    const cleanRefText = (s) =>
-                        String(s || '')
-                            .replace(/!\[[^\]]*\]\(data:image\/[^)]*\)/gi, '')
-                            .replace(/\*\*([^*]*)\*\*/g, '$1')
-                            .replace(/\*\*/g, '')
-                            .replace(/\s+/g, ' ')
-                            .trim();
-                    out.push({
-                        key: `t${tbNo}-${rowSeq}-${row.task_id}`,
-                        badge: `表${tbNo}-${dispSeq}`,
-                        seq: dispSeq,
-                        task_id: Number(row.task_id),
-                        title: cleanRefText(row.col3 || row['任务内容'] || '') || '（未命名事项）',
-                        tableName: tb.name || `附表${tbNo}`,
-                        progress: cleanRefText(row.col5 || row['工作进展'] || ''),
-                    });
+                totalRows += 1;
+                if (String(row.col5 ?? row['工作进展'] ?? '').trim()) {
+                    filledRows += 1;
                 }
             }
-        });
-        return out;
-    }, [tables]);
-
-    const linkedBadgeByTaskId = useMemo(() => {
-        const m = new Map();
-        for (const tk of linkedTableTasks) {
-            if (!m.has(tk.task_id)) m.set(tk.task_id, tk.badge);
         }
-        return m;
-    }, [linkedTableTasks]);
+        const denom = totalRows + totalSecs;
+        const pct = denom > 0 ? Math.min(100, Math.round(((filledRows + filledSecs) / denom) * 100)) : 0;
+        return { totalSecs, filledSecs, totalRows, filledRows, pct };
+    }, [detail?.status, sectionOrder, sections, tables, tplBodies]);
 
-    const handleSaveAndSync = async () => {
-        if (!reportId || isClosed) return;
-        setSaveSyncBusy(true);
+    const aiCardBySection = useMemo(() => {
+        const map = new Map();
+        for (const card of aiCards || []) {
+            const k = String(card?.target_key || card?.title || '').trim();
+            if (k) map.set(k, card);
+        }
+        return map;
+    }, [aiCards]);
+
+    const copyPlainText = useCallback(
+        async (rawText, label = '参考内容') => {
+            const txt = sanitizePlainText(rawText).trim();
+            if (!txt) {
+                toast?.('暂无可复制的纯文本参考内容', 'danger');
+                return;
+            }
+            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                try {
+                    await navigator.clipboard.writeText(txt);
+                    toast?.(`已复制「${label}」（纯文本），可按需粘贴至左侧编辑框`);
+                    return;
+                } catch {
+                    // fallback below
+                }
+            }
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                toast?.(`已复制「${label}」（纯文本），可按需粘贴至左侧编辑框`);
+            } catch {
+                toast?.('浏览器未授权剪贴板复制，请手动选中文本复制', 'danger');
+            }
+        },
+        [toast],
+    );
+
+    const updateSection = (secKey, nextVal) => {
+        setSections((prev) => ({ ...prev, [secKey]: nextVal }));
+        setDirty(true);
+        if (String(nextVal || '').trim()) {
+            setMissingSections((prev) => prev.filter((k) => k !== secKey));
+        }
+    };
+
+    const updateTableCell = (tIdx, rIdx, value) => {
+        setTables((prev) =>
+            prev.map((tb, i) => {
+                if (i !== tIdx) return tb;
+                return {
+                    ...tb,
+                    rows: (tb.rows || []).map((row, j) =>
+                        j === rIdx ? { ...row, col5: value, 工作进展: value } : row,
+                    ),
+                };
+            }),
+        );
+        setDirty(true);
+        if (String(value || '').trim()) {
+            const key = `${tIdx}-${rIdx}`;
+            setMissingRowKeys((prev) => prev.filter((k) => k !== key));
+        }
+    };
+
+    const handleSaveDraft = async () => {
+        if (!reportId || !canEdit) return;
+        setDraftBusy(true);
+        try {
+            const res = await supApi(`/mreports/${reportId}`, {
+                method: 'PUT',
+                body: {
+                    sections,
+                    tables,
+                    base_version: baseVersion,
+                    mode: 'draft',
+                    sync_tasks: false,
+                },
+            });
+            setBaseVersion(Number(res?.version || baseVersion + 1));
+            setDirty(false);
+            setDetail((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          status: res?.status || 'editing',
+                          updated_at: res?.updated_at || prev.updated_at,
+                          updated_by: res?.updated_by || prev.updated_by,
+                          version: Number(res?.version || baseVersion + 1),
+                      }
+                    : prev,
+            );
+            toast?.('草稿已暂存，专责列表已同步更新填写进度');
+            if (onSavedList) await onSavedList();
+        } catch (err) {
+            toast?.(err.message || '暂存草稿失败', 'danger');
+        } finally {
+            setDraftBusy(false);
+        }
+    };
+
+    const handleSubmitReport = async () => {
+        if (!reportId || !canEdit) return;
+        const missSecs = [];
+        for (const sKey of sectionOrder) {
+            const val = String(sections[sKey] || '').trim();
+            if (!val || val.includes('？？') || val.includes('XXX')) {
+                missSecs.push(sKey);
+            }
+        }
+        const missRows = [];
+        (tables || []).forEach((tb, tIdx) => {
+            (tb.rows || []).forEach((row, rIdx) => {
+                if (!String(row.col5 ?? row['工作进展'] ?? '').trim()) {
+                    missRows.push(`${tIdx}-${rIdx}`);
+                }
+            });
+        });
+
+        if (missSecs.length > 0 || missRows.length > 0) {
+            setMissingSections(missSecs);
+            setMissingRowKeys(missRows);
+            const tips = [];
+            if (missSecs.length > 0) tips.push(`正文空白章节 ${missSecs.length} 处`);
+            if (missRows.length > 0) tips.push(`附表空白进展 ${missRows.length} 项`);
+            toast?.(`提交月报前不能留空：${tips.join('、')}，请补齐标红项（暂未写完可先点「暂存草稿」）`, 'danger');
+            if (typeof document !== 'undefined') {
+                const firstSel =
+                    missSecs.length > 0
+                        ? `[data-testid="sup-mr-sec-pair-${sectionOrder.indexOf(missSecs[0])}"]`
+                        : `[data-testid="sup-mr-row-pair-${missRows[0]}"]`;
+                const el = document.querySelector(firstSel);
+                el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+        }
+
+        setSubmitBusy(true);
         setUnmatchedRows([]);
         try {
-            let syncSummary = null;
-            if (isLiveCollab) {
-                syncSummary = await supApi(`/mreports/${reportId}/sync-tasks`, { method: 'POST', body: {} });
-            } else {
-                const saveRes = await supApi(`/mreports/${reportId}`, {
-                    method: 'PUT',
-                    body: {
-                        sections,
-                        tables,
-                        base_version: baseVersion,
-                        sync_tasks: true,
-                    },
-                });
-                setBaseVersion(Number(saveRes?.version || baseVersion + 1));
-                setDirty(false);
-                syncSummary = saveRes?.sync_summary || null;
-            }
+            const res = await supApi(`/mreports/${reportId}`, {
+                method: 'PUT',
+                body: {
+                    sections,
+                    tables,
+                    base_version: baseVersion,
+                    mode: 'submit',
+                    sync_tasks: true,
+                },
+            });
+            setBaseVersion(Number(res?.version || baseVersion + 1));
+            setDirty(false);
+            setMissingSections([]);
+            setMissingRowKeys([]);
+            const syncSummary = res?.sync_summary || null;
             const syncedCnt = Number(syncSummary?.synced_count ?? 0);
             const badRows = Array.isArray(syncSummary?.unmatched_rows) ? syncSummary.unmatched_rows : [];
             setUnmatchedRows(badRows);
             toast?.(
                 syncedCnt > 0
-                    ? `月报已保存，并已同步回写 ${syncedCnt} 条主办任务最新进展至督办台账`
-                    : '月报已保存（附表进展与督办台账一致，无需额外回写）',
+                    ? `月报已提交，并同步更新 ${syncedCnt} 条主办任务台账进展`
+                    : '月报已正式提交（正文与附表填报完整）',
             );
             await loadDetail();
             if (onSavedList) await onSavedList();
         } catch (err) {
-            toast?.(err.message || '保存或同步台账失败', 'danger');
+            const d = err?.data || {};
+            if (Array.isArray(d.missing_sections)) setMissingSections(d.missing_sections);
+            if (Array.isArray(d.missing_rows)) {
+                setMissingRowKeys(d.missing_rows.map((r) => `${r.table_idx}-${r.row_idx}`));
+            }
+            toast?.(err.message || '提交月报失败', 'danger');
         } finally {
-            setSaveSyncBusy(false);
+            setSubmitBusy(false);
         }
     };
 
-    const handleSaveToLibrary = async () => {
+    const handleExportWord = () => {
         if (!reportId) return;
-        setSaveLibBusy(true);
-        try {
-            const res = await supApi(`/mreports/${reportId}/save-to-library`, {
-                method: 'POST',
-                body: { filename: docxFileName, folder_path: '月报归档' },
-            });
-            toast?.(`已另存至个人资料库：${res?.folder_path || '月报归档'}/${res?.filename || docxFileName}`);
-        } catch (err) {
-            toast?.(err.message || '另存至个人资料库失败，可直接点击「导出 Word」下载保存', 'danger');
-        } finally {
-            setSaveLibBusy(false);
+        if (dirty && canEdit) {
+            toast?.('提示：您有未保存的编辑，导出为最近一次保存版本；如需包含最新内容请先点「暂存草稿」');
         }
+        window.open(buildSupDownloadUrl(`/mreports/${reportId}/export`), '_blank', 'noopener');
     };
 
     const handleGenerateAiRef = async () => {
@@ -404,104 +473,68 @@ export function MReportEditor({
                     })),
                 );
             }
-            toast?.('已生成 AI 辅助参考内容');
+            if (refCollapsed) setRefCollapsed(false);
+            toast?.('已生成右侧 AI 正文参考，请逐章对照按需复制');
         } catch (err) {
-            toast?.(err.message || 'AI 辅助生成失败，请检查模型配置后重试', 'danger');
+            toast?.(err.message || 'AI 参考生成失败，请检查模型配置后重试', 'danger');
         } finally {
             setAiBusy(false);
         }
     };
 
-    const handleFillSectionFromAi = async (secKey, textVal) => {
-        if (!canEdit) {
-            toast?.('当前月报为只读状态，不可填入修改', 'danger');
-            return;
-        }
-        if (isLiveCollab) {
-            if (navigator?.clipboard?.writeText) {
-                try {
-                    await navigator.clipboard.writeText(textVal);
-                    toast?.(`已复制「${secKey}」参考内容，可直接粘贴至左侧协同文档`);
-                    return;
-                } catch {
-                    // fall through
-                }
-            }
-            toast?.('请手动选中并复制参考文本后粘贴至左侧协同文档');
-            return;
-        }
-        setSections((prev) => ({ ...prev, [secKey]: textVal }));
-        setDirty(true);
-        toast?.(`已将 AI 参考内容填入「${secKey}」，点击右上角「保存并同步台账」生效`);
-    };
-
-    const updateTableCell = (tIdx, rIdx, value) => {
-        setTables((prev) =>
-            prev.map((tb, i) => {
-                if (i !== tIdx) return tb;
-                return {
-                    ...tb,
-                    rows: (tb.rows || []).map((row, j) =>
-                        j === rIdx ? { ...row, col5: value, 工作进展: value } : row,
-                    ),
-                };
-            }),
-        );
-        setDirty(true);
-    };
+    const statusMeta = isClosed
+        ? MREPORT_STATUS_META.closed
+        : MREPORT_STATUS_META[detail?.status] || { label: '未开始', tone: 'idle' };
 
     const tools = detail ? (
         <>
             {canEdit ? (
-                <Button
-                    size="sm"
-                    variant="primary"
-                    icon="check"
-                    busy={saveSyncBusy}
-                    onClick={handleSaveAndSync}
-                    data-testid="sup-mr-save-sync-btn"
-                >
-                    保存并同步台账
-                </Button>
+                <>
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        busy={draftBusy}
+                        disabled={submitBusy}
+                        onClick={handleSaveDraft}
+                        data-testid="sup-mr-save-draft-btn"
+                    >
+                        暂存草稿
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="primary"
+                        icon="check"
+                        busy={submitBusy}
+                        disabled={draftBusy}
+                        onClick={handleSubmitReport}
+                        data-testid="sup-mr-submit-btn"
+                    >
+                        {detail.status === 'submitted' ? '重新提交' : '提交月报'}
+                    </Button>
+                </>
             ) : null}
             <Button
                 size="sm"
                 variant="secondary"
                 icon="download"
-                onClick={() =>
-                    window.open(buildSupDownloadUrl(`/mreports/${reportId}/export`), '_blank', 'noopener')
-                }
+                onClick={handleExportWord}
                 data-testid="sup-mr-export-btn"
             >
                 导出 Word
             </Button>
-            {collabInfo.available && collabInfo.collabId ? (
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="folder"
-                    busy={saveLibBusy}
-                    onClick={handleSaveToLibrary}
-                    data-testid="sup-mr-save-lib-btn"
-                >
-                    另存到资料库
-                </Button>
-            ) : null}
             <Button
                 size="sm"
                 variant="ghost"
-                icon="spark"
-                onClick={() => setAiCollapsed((v) => !v)}
-                data-testid="sup-mr-toggle-ai-btn"
+                onClick={() => setRefCollapsed((v) => !v)}
+                data-testid="sup-mr-toggle-ref-btn"
             >
-                {aiCollapsed ? '展开 AI 参考' : '收起 AI 参考'}
+                {refCollapsed ? '展开参考栏' : '收起参考栏'}
             </Button>
         </>
     ) : null;
 
-    const splitGridStyle = aiCollapsed
-        ? { gridTemplateColumns: 'minmax(0, 1fr)' }
-        : { gridTemplateColumns: `minmax(0, 1fr) 10px ${aiWidth}px` };
+    const missingSecSet = useMemo(() => new Set(missingSections), [missingSections]);
+    const missingRowSet = useMemo(() => new Set(missingRowKeys), [missingRowKeys]);
 
     return (
         <Drawer
@@ -509,10 +542,10 @@ export function MReportEditor({
             size="l"
             eyebrow={
                 detail
-                    ? `${detail.dept_name} · ${effMonthLabel}${detail.last_synced_at ? ` · 台账同步于 ${fmtTime(detail.last_synced_at)}` : ''}`
+                    ? `${detail.dept_name} · ${effMonthLabel}${detail.updated_at ? ` · 最近保存 ${fmtTime(detail.updated_at)}` : ''}`
                     : '加载中…'
             }
-            title={detail ? `${detail.dept_name}月度工作汇报` : '部门月报协同'}
+            title={detail ? `${detail.dept_name}月度工作汇报` : '部门月报填报'}
             tools={tools}
             dirty={dirty}
             onClose={onClose}
@@ -520,7 +553,7 @@ export function MReportEditor({
         >
             <div
                 className="sup-mr-drawer-resizer"
-                data-dragging={draggingKind === 'drawer' ? 'true' : undefined}
+                data-dragging={draggingDrawer ? 'true' : undefined}
                 title="左右拖动调整月报编辑窗口宽度（双击恢复默认）"
                 onPointerDown={startResizeDrawer}
                 onDoubleClick={() => {
@@ -542,24 +575,36 @@ export function MReportEditor({
                 <EmptyState icon="alert" title="月报加载失败" desc="请关闭后重试。" />
             ) : (
                 <div
-                    style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 12,
-                        userSelect: draggingKind ? 'none' : undefined,
-                    }}
+                    className="sup-mr-workbench"
+                    style={{ userSelect: draggingDrawer ? 'none' : undefined }}
+                    data-ref-collapsed={refCollapsed ? 'true' : undefined}
+                    data-testid="sup-mr-paired-workbench"
                 >
-                    {isClosed ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <StatusDot tone="done" label="本期已关闭收集（只读归档）" />
+                    <div className="sup-mr-status-bar" data-testid="sup-mr-progress-strip">
+                        <div className="sup-mr-status-bar__left">
+                            <StatusDot tone={statusMeta.tone} label={statusMeta.label} />
+                            <span className="q-subtle">{`${detail.dept_name} · ${docSubtitle}`}</span>
+                            {detail.template_filename ? (
+                                <Tag icon="fileText">{`母版：${detail.template_filename}`}</Tag>
+                            ) : null}
                         </div>
-                    ) : null}
-
-                    {canEdit && collabInfo.checked && !collabInfo.available && collabInfo.notice ? (
-                        <InlineNotice tone="info" title="已自动切换为结构化表单直编模式" testId="sup-mr-collab-fallback-notice">
-                            {collabInfo.notice}
-                        </InlineNotice>
-                    ) : null}
+                        <div className="sup-mr-status-bar__right">
+                            <span className="q-mono sup-mr-status-bar__stat">
+                                {`已填 ${liveProgress.filledRows}/${liveProgress.totalRows} 项进展 · 正文 ${liveProgress.filledSecs}/${liveProgress.totalSecs} 章`}
+                            </span>
+                            <div
+                                className="sup-mr-mini-track sup-mr-mini-track--wide"
+                                role="progressbar"
+                                aria-valuenow={liveProgress.pct}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-label="当前月报填写进度"
+                            >
+                                <div className="sup-mr-mini-fill" style={{ width: `${liveProgress.pct}%` }} />
+                            </div>
+                            <span className="q-mono q-subtle">{`${liveProgress.pct}%`}</span>
+                        </div>
+                    </div>
 
                     {unmatchedRows.length > 0 ? (
                         <InlineNotice tone="warn" title={`有 ${unmatchedRows.length} 行附表记录未能自动匹配在库督办任务`}>
@@ -567,241 +612,306 @@ export function MReportEditor({
                         </InlineNotice>
                     ) : null}
 
-                    <div
-                        ref={splitRef}
-                        className="sup-mr-split"
-                        style={splitGridStyle}
-                        data-testid="sup-mr-split-layout"
-                    >
-                        <div className="sup-mr-left-pane" data-testid="sup-mr-left-pane">
-                            {!collabInfo.checked ? (
-                                <TableSkeleton rows={8} />
-                            ) : isLiveCollab ? (
-                                <div className="sup-mr-doc-frame">
-                                    {draggingKind ? <div className="sup-mr-iframe-shield" /> : null}
-                                    <DocumentSurface
-                                        collabId={collabInfo.collabId}
-                                        title={docxFileName}
-                                        readOnly={!canEdit}
-                                        testId="sup-mr-doc-surface"
-                                    />
-                                </div>
-                            ) : !canEdit && previewBusy ? (
-                                <TableSkeleton rows={8} />
-                            ) : !canEdit && previewBytes ? (
-                                <div className="sup-mr-doc-frame">
-                                    {draggingKind ? <div className="sup-mr-iframe-shield" /> : null}
-                                    <DocumentSurface
-                                        bytes={previewBytes}
-                                        title={docxFileName}
-                                        readOnly
-                                        testId="sup-mr-doc-surface"
-                                    />
-                                </div>
-                            ) : (
-                                <>
-                                    <div className="sup-doc-header">
-                                        <h2 className="sup-doc-header__title">月度工作情况汇报</h2>
-                                        <div className="sup-doc-header__sub">{docSubtitle}</div>
-                                        <div className="sup-doc-header__dept">{detail.dept_name}</div>
-                                    </div>
+                    {(missingSections.length > 0 || missingRowKeys.length > 0) ? (
+                        <InlineNotice
+                            tone="warn"
+                            title="提交前请补齐标红空白项"
+                            testId="sup-mr-incomplete-banner"
+                        >
+                            {`尚有 ${missingSections.length} 处正文章节、${missingRowKeys.length} 项附表工作进展未填写。提交月报不允许留空；如暂未写完，请先点右上角「暂存草稿」。`}
+                        </InlineNotice>
+                    ) : null}
 
-                                    {sectionKeys.map((secKey, idx) => (
-                                        <div key={secKey} className="sup-section-card" data-testid={`sup-mr-sec-${idx}`}>
-                                            <div className="q-section-title">{formatChapterHeading(secKey, idx)}</div>
-                                            <Textarea
-                                                rows={4}
-                                                disabled={!canEdit}
-                                                value={sections[secKey] || ''}
-                                                onChange={(e) => {
-                                                    setSections((prev) => ({ ...prev, [secKey]: e.target.value }));
-                                                    setDirty(true);
-                                                }}
-                                                placeholder={`请填写「${secKey}」正文要点，或点击右侧 AI 辅助参考一键填入…`}
-                                                data-testid={`sup-mr-sec-input-${idx}`}
-                                            />
-                                        </div>
-                                    ))}
-
-                                    {(tables || []).map((tb, tIdx) => {
-                                        const rows = Array.isArray(tb.rows) ? tb.rows : [];
-                                        return (
-                                            <div key={tb.name || tIdx} className="sup-official-sheet" data-testid={`sup-mr-table-${tIdx}`}>
-                                                <div className="sup-official-sheet__caption">
-                                                    {/^附表/.test(String(tb.name || '').trim())
-                                                        ? String(tb.name).trim()
-                                                        : `附表 ${tIdx + 1} · ${tb.name || '重点工作开展情况表'}`}
-                                                </div>
-                                                {rows.length === 0 ? (
-                                                    <div className="q-subtle" style={{ textAlign: 'center', padding: '12px 0' }}>
-                                                        本附表当期无主办督办事项
-                                                    </div>
-                                                ) : (
-                                                    <div className="sup-official-table-wrap">
-                                                        <table className="sup-official-table">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th style={{ width: '8%' }}>序号</th>
-                                                                    <th style={{ width: '16%' }}>分类</th>
-                                                                    <th style={{ width: '32%' }}>任务内容</th>
-                                                                    <th style={{ width: '44%' }}>工作进展</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                {rows.map((row, rIdx) => {
-                                                                    const seqDisp = row.seq || rIdx + 1;
-                                                                    const catDisp = [row.col1, row.col2].filter(Boolean).join(' / ') || '重点工作';
-                                                                    const titleText = String(row.col3 || row['任务内容'] || '').trim();
-                                                                    const progVal = String(row.col5 ?? row['工作进展'] ?? '');
-                                                                    return (
-                                                                        <tr key={`${tIdx}-${rIdx}`}>
-                                                                            <td className="sup-official-table__center q-mono">{seqDisp}</td>
-                                                                            <td>{catDisp}</td>
-                                                                            <td>
-                                                                                <div className="sup-official-task-cell">
-                                                                                    <span>{titleText}</span>
-                                                                                    {row.task_id && onOpenTask ? (
-                                                                                        <Button
-                                                                                            size="sm"
-                                                                                            variant="ghost"
-                                                                                            onClick={() => onOpenTask(row.task_id)}
-                                                                                            data-testid={`sup-mr-row-task-${row.task_id}`}
-                                                                                        >
-                                                                                            详情
-                                                                                        </Button>
-                                                                                    ) : null}
-                                                                                </div>
-                                                                            </td>
-                                                                            <td>
-                                                                                <Textarea
-                                                                                    rows={2}
-                                                                                    disabled={!canEdit}
-                                                                                    value={progVal}
-                                                                                    onChange={(e) => updateTableCell(tIdx, rIdx, e.target.value)}
-                                                                                    placeholder="填写本期工作进展（保存时自动静默回写督办台账）…"
-                                                                                    data-testid={`sup-mr-prog-${tIdx}-${rIdx}`}
-                                                                                />
-                                                                            </td>
-                                                                        </tr>
-                                                                    );
-                                                                })}
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </>
-                            )}
+                    {/* 顶部双列语义抬头 */}
+                    <div className="sup-mr-pair-row sup-mr-pair-row--head">
+                        <div className="sup-mr-pair-colhead">
+                            <span className="sup-mr-pair-colhead__title">左侧 · 本期填报区（纯文本录入，导出 Word 自动套用标准公文版式）</span>
                         </div>
+                        {!refCollapsed ? (
+                            <div className="sup-mr-pair-colhead sup-mr-pair-colhead--ref">
+                                <span className="sup-mr-pair-colhead__title">右侧 · 逐项对应参考栏（仅复制不代填）</span>
+                                {canEdit ? (
+                                    <Button
+                                        size="sm"
+                                        variant="primary"
+                                        icon="spark"
+                                        busy={aiBusy}
+                                        onClick={handleGenerateAiRef}
+                                        data-testid="sup-mr-ai-draft-btn"
+                                    >
+                                        {aiCards.length > 0 ? '刷新 AI 参考' : '生成 AI 参考'}
+                                    </Button>
+                                ) : null}
+                            </div>
+                        ) : null}
+                    </div>
 
-                        {!aiCollapsed ? (
-                            <>
-                                <div
-                                    className="sup-mr-splitter"
-                                    data-dragging={draggingKind === 'split' ? 'true' : undefined}
-                                    title="左右拖动调整文档与 AI 参考栏比例"
-                                    onPointerDown={startResizeSplit}
-                                    data-testid="sup-mr-splitter"
-                                />
+                    {/* 一、正文章节逐章左右对齐区 */}
+                    <div className="sup-mr-block-heading">
+                        <span className="sup-mr-block-heading__title">正文部分</span>
+                        <span className="q-subtle">
+                            {`共 ${sectionOrder.length} 章 · 忠实保留母版预设内容，粘贴自动清除富文本格式`}
+                        </span>
+                    </div>
 
-                                <aside className="sup-mr-ai-panel" data-testid="sup-mr-ai-panel">
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                        <span style={{ fontWeight: 600 }}>AI 辅助参考栏</span>
-                                        <Button
-                                            size="sm"
-                                            variant="primary"
-                                            icon="spark"
-                                            busy={aiBusy}
-                                            onClick={handleGenerateAiRef}
-                                            data-testid="sup-mr-ai-draft-btn"
-                                        >
-                                            {aiCards.length > 0 ? '刷新 AI 参考' : '生成 AI 参考'}
-                                        </Button>
+                    {sectionOrder.map((secKey, idx) => {
+                        const isMiss = missingSecSet.has(secKey);
+                        const aiCard = aiCardBySection.get(secKey);
+                        const aiText = String(aiCard?.suggested_text || '').trim();
+                        const showStatsBox = idx === 0 && Boolean(String(detail?.stats || '').trim());
+                        const copySource = aiText || (showStatsBox ? String(detail.stats || '').trim() : '');
+                        return (
+                            <div
+                                key={secKey}
+                                className={`sup-mr-pair-row${isMiss ? ' sup-mr-pair-row--missing' : ''}`}
+                                data-testid={`sup-mr-sec-pair-${idx}`}
+                            >
+                                <div className="sup-mr-pair-left sup-mr-card">
+                                    <div className="sup-mr-card__head">
+                                        <span className="sup-mr-card__title">{formatChapterHeading(secKey, idx)}</span>
+                                        {isMiss ? <Tag tone="warn">待补充</Tag> : null}
                                     </div>
-                                    <div className="q-subtle">
-                                        {isLiveCollab
-                                            ? '点击「复制参考」可快速粘贴至左侧协同文档；点击任务胶囊可滑出详情核对原文与附件。'
-                                            : '点击「填入左侧」可直接填充对应章节；点击任务胶囊可滑出详情核对原文与附件。'}
-                                    </div>
+                                    <Textarea
+                                        rows={5}
+                                        invalid={isMiss}
+                                        disabled={!canEdit}
+                                        value={sections[secKey] || ''}
+                                        onChange={(e) => updateSection(secKey, e.target.value)}
+                                        onPaste={(e) =>
+                                            handlePlainPaste(e, sections[secKey] || '', (v) => updateSection(secKey, v))
+                                        }
+                                        placeholder={`请输入「${secKey}」纯文本内容（粘贴自动清除格式）…`}
+                                        data-testid={`sup-mr-sec-input-${idx}`}
+                                    />
+                                </div>
 
-                                    {aiCards.length > 0 ? (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                            {aiCards.map((card, cIdx) => (
-                                                <div key={card.target_key || cIdx} className="sup-mr-ai-card" data-testid={`sup-mr-ai-card-${cIdx}`}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                                        <span style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
-                                                            {card.title || card.target_key}
-                                                        </span>
-                                                        {canEdit && card.suggested_text ? (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="secondary"
-                                                                onClick={() => handleFillSectionFromAi(card.target_key, card.suggested_text)}
-                                                                data-testid={`sup-mr-ai-fill-${cIdx}`}
-                                                            >
-                                                                {isLiveCollab ? '复制参考' : '填入左侧'}
-                                                            </Button>
-                                                        ) : null}
-                                                    </div>
-                                                    <div className="q-prose" style={{ fontSize: 'var(--q-fs-body-sm)', whiteSpace: 'pre-wrap' }}>
-                                                        {card.suggested_text || <span className="q-subtle">暂无建议内容</span>}
-                                                    </div>
-                                                    {(card.related_tasks || []).length > 0 ? (
-                                                        <div className="sup-mr-task-pills">
-                                                            {card.related_tasks.map((rt, rti) => {
-                                                                const badge =
-                                                                    linkedBadgeByTaskId.get(Number(rt.task_id)) || `#${rti + 1}`;
-                                                                return (
-                                                                    <button
-                                                                        key={`${rt.task_id}-${rti}`}
-                                                                        type="button"
-                                                                        className="sup-mr-task-pill"
-                                                                        onClick={() => onOpenTask?.(rt.task_id)}
-                                                                        title={String(rt.title || '')}
-                                                                        data-testid={`sup-mr-ai-task-pill-${rt.task_id}`}
-                                                                    >
-                                                                        <span className="sup-mr-task-pill__seq q-mono">{badge}</span>
-                                                                        <span className="sup-mr-task-pill__title">{String(rt.title || '')}</span>
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    ) : null}
-                                                </div>
-                                            ))}
+                                {!refCollapsed ? (
+                                    <div className="sup-mr-pair-right sup-mr-ref-card" data-testid={`sup-mr-sec-ref-${idx}`}>
+                                        <div className="sup-mr-ref-card__head">
+                                            <span className="sup-mr-ref-card__title">{`${secKey} · 参考`}</span>
+                                            {copySource ? (
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() => copyPlainText(copySource, secKey)}
+                                                    data-testid={`sup-mr-sec-copy-${idx}`}
+                                                >
+                                                    复制
+                                                </Button>
+                                            ) : null}
                                         </div>
-                                    ) : null}
 
-                                    <div className="sup-mr-ai-card" data-testid="sup-mr-linked-tasks-card">
-                                        <div style={{ fontWeight: 600, fontSize: 'var(--q-fs-body-sm)' }}>
-                                            {`本期关联督办任务（${linkedTableTasks.length} 项）`}
-                                        </div>
-                                        {linkedTableTasks.length === 0 ? (
-                                            <div className="q-subtle">当前月报暂无关联的主办督办任务。</div>
+                                        {showStatsBox && !aiText ? (
+                                            <div className="sup-mr-ref-stats">
+                                                <div className="sup-mr-ref-sublabel">本期台账统计概览</div>
+                                                <div className="sup-mr-ref-text">{detail.stats}</div>
+                                            </div>
+                                        ) : null}
+
+                                        {aiText ? (
+                                            <div className="sup-mr-ref-text">{aiText}</div>
+                                        ) : !showStatsBox ? (
+                                            <div className="q-subtle sup-mr-ref-empty">
+                                                点击上方「生成 AI 参考」获取本章撰写建议，或直接按左侧母版填写。
+                                            </div>
                                         ) : (
+                                            <div className="q-subtle sup-mr-ref-empty">
+                                                点击上方「生成 AI 参考」可结合台账进展生成完整本章参考稿。
+                                            </div>
+                                        )}
+
+                                        {(aiCard?.related_tasks || []).length > 0 ? (
                                             <div className="sup-mr-task-pills">
-                                                {linkedTableTasks.map((tk) => (
+                                                {aiCard.related_tasks.map((rt, rti) => (
                                                     <button
-                                                        key={tk.key}
+                                                        key={`${rt.task_id}-${rti}`}
                                                         type="button"
                                                         className="sup-mr-task-pill"
-                                                        onClick={() => onOpenTask?.(tk.task_id)}
-                                                        title={`${tk.tableName} · ${tk.title}`}
-                                                        data-testid={`sup-mr-task-pill-${tk.task_id}`}
+                                                        onClick={() => onOpenTask?.(rt.task_id)}
+                                                        title={String(rt.title || '')}
+                                                        data-testid={`sup-mr-ai-task-pill-${rt.task_id}`}
                                                     >
-                                                        <span className="sup-mr-task-pill__seq q-mono">{tk.badge}</span>
-                                                        <span className="sup-mr-task-pill__title">{tk.title}</span>
+                                                        <span className="sup-mr-task-pill__seq q-mono">{`#${rti + 1}`}</span>
+                                                        <span className="sup-mr-task-pill__title">{String(rt.title || '')}</span>
                                                     </button>
                                                 ))}
                                             </div>
-                                        )}
+                                        ) : null}
                                     </div>
-                                </aside>
-                            </>
-                        ) : null}
-                    </div>
+                                ) : null}
+                            </div>
+                        );
+                    })}
+
+                    {/* 二、附表 1（年度 7 列）与附表 2（周月会 5 列）逐行左右对齐区 */}
+                    {(tables || []).map((tb, tIdx) => {
+                        const rows = Array.isArray(tb.rows) ? tb.rows : [];
+                        const isAnnual = tb.layout === 'annual_7col' || tb.table_kind === 'annual';
+                        const tbCaption = /^附表/.test(String(tb.name || '').trim())
+                            ? String(tb.name).trim()
+                            : `附表${tIdx + 1} · ${tb.name || '重点工作任务'}`;
+                        const colHint = isAnnual
+                            ? '7 列对应：序号 · 工作任务 · 分项指标 · 工作要求 · 完成标准 · 牵头部门（中心） · 工作进展'
+                            : '5 列对应：序号 · 工作任务 · 完成标准 · 牵头部门（中心） · 工作进展';
+
+                        return (
+                            <div
+                                key={tb.name || tIdx}
+                                className="sup-mr-table-section"
+                                data-testid={`sup-mr-table-${tIdx}`}
+                            >
+                                <div className="sup-mr-block-heading">
+                                    <span className="sup-mr-block-heading__title">{`${tbCaption}（${rows.length} 项）`}</span>
+                                    <span className="q-subtle">{colHint}</span>
+                                </div>
+
+                                {rows.length === 0 ? (
+                                    <div className="sup-mr-empty-table q-subtle">本附表当期无主办督办事项</div>
+                                ) : (
+                                    rows.map((row, rIdx) => {
+                                        const rowKey = `${tIdx}-${rIdx}`;
+                                        const isRowMiss = missingRowSet.has(rowKey);
+                                        const seqDisp = row.seq || rIdx + 1;
+                                        const progVal = String(row.col5 ?? row['工作进展'] ?? '');
+                                        const stdVal = String(row.standard ?? row['完成标准'] ?? '').trim();
+                                        const deptLabel = String(row.col4 || row['牵头部门（中心）'] || detail.dept_name || '').trim();
+                                        const refNote = String(row.ref_progress_note || '').trim();
+                                        const refStatus = String(row.ref_status_label || '').trim();
+                                        const refPct =
+                                            row.ref_progress_pct != null && row.ref_progress_pct !== ''
+                                                ? `${row.ref_progress_pct}%`
+                                                : '';
+
+                                        return (
+                                            <div
+                                                key={rowKey}
+                                                className={`sup-mr-pair-row${isRowMiss ? ' sup-mr-pair-row--missing' : ''}`}
+                                                data-testid={`sup-mr-row-pair-${rowKey}`}
+                                            >
+                                                <div className="sup-mr-pair-left sup-mr-task-card">
+                                                    <div className="sup-mr-task-card__meta">
+                                                        <span className="sup-mr-seq-pill q-mono">{`#${seqDisp}`}</span>
+                                                        {isAnnual ? (
+                                                            <div className="sup-mr-task-crumb">
+                                                                <span className="sup-mr-field-label">工作任务</span>
+                                                                <span className="sup-mr-field-val">
+                                                                    {String(row.col1 || row['工作任务'] || '—')}
+                                                                </span>
+                                                                {String(row.col2 || row['分项指标'] || '').trim() ? (
+                                                                    <>
+                                                                        <span className="q-subtle">›</span>
+                                                                        <span className="sup-mr-field-label">分项指标</span>
+                                                                        <span className="sup-mr-field-val">
+                                                                            {String(row.col2 || row['分项指标'])}
+                                                                        </span>
+                                                                    </>
+                                                                ) : null}
+                                                            </div>
+                                                        ) : null}
+                                                        <div className="sup-mr-task-card__tags">
+                                                            <Tag>{deptLabel}</Tag>
+                                                            {row.deadline ? (
+                                                                <span className="q-subtle q-mono">{`时限 ${row.deadline}`}</span>
+                                                            ) : null}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="sup-mr-task-field-row">
+                                                        <span className="sup-mr-field-label">
+                                                            {isAnnual ? '工作要求' : '工作任务'}
+                                                        </span>
+                                                        <div className="sup-mr-task-title">
+                                                            {String(row.col3 || row['工作要求'] || row['工作任务'] || '—')}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="sup-mr-task-std">
+                                                        <span className="sup-mr-field-label">完成标准</span>
+                                                        <div className="sup-mr-task-std__body">
+                                                            {stdVal || <span className="q-subtle">暂未填报完成标准</span>}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="sup-mr-task-prog">
+                                                        <div className="sup-mr-task-prog__head">
+                                                            <span className="sup-mr-field-label">本期工作进展 *</span>
+                                                            {isRowMiss ? <Tag tone="warn">不能为空</Tag> : null}
+                                                        </div>
+                                                        <Textarea
+                                                            rows={3}
+                                                            invalid={isRowMiss}
+                                                            disabled={!canEdit}
+                                                            value={progVal}
+                                                            onChange={(e) => updateTableCell(tIdx, rIdx, e.target.value)}
+                                                            onPaste={(e) =>
+                                                                handlePlainPaste(e, progVal, (v) => updateTableCell(tIdx, rIdx, v))
+                                                            }
+                                                            placeholder="请填写本期最新工作进展（纯文本，默认留空不代填历史）…"
+                                                            data-testid={`sup-mr-prog-${tIdx}-${rIdx}`}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {!refCollapsed ? (
+                                                    <div
+                                                        className="sup-mr-pair-right sup-mr-ref-card"
+                                                        data-testid={`sup-mr-row-ref-${rowKey}`}
+                                                    >
+                                                        <div className="sup-mr-ref-card__head">
+                                                            <div className="sup-mr-ref-card__badges">
+                                                                <span className="sup-mr-ref-card__title">历史最新进展参考</span>
+                                                                {refStatus || refPct ? (
+                                                                    <Tag tone={refStatus === '已完成' ? 'brand' : undefined}>
+                                                                        {[refStatus, refPct].filter(Boolean).join(' ')}
+                                                                    </Tag>
+                                                                ) : null}
+                                                            </div>
+                                                            <div className="sup-mr-ref-card__actions">
+                                                                {refNote ? (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="ghost"
+                                                                        onClick={() => copyPlainText(refNote, `附表${tIdx + 1}第${seqDisp}项参考`)}
+                                                                        data-testid={`sup-mr-row-copy-${rowKey}`}
+                                                                    >
+                                                                        复制
+                                                                    </Button>
+                                                                ) : null}
+                                                                {row.task_id && onOpenTask ? (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="ghost"
+                                                                        onClick={() => onOpenTask(row.task_id)}
+                                                                        data-testid={`sup-mr-row-task-${row.task_id}`}
+                                                                    >
+                                                                        查看详情
+                                                                    </Button>
+                                                                ) : null}
+                                                            </div>
+                                                        </div>
+
+                                                        {row.ref_submitted_at ? (
+                                                            <div className="q-subtle sup-mr-ref-time">
+                                                                {`最近填报于 ${fmtTime(row.ref_submitted_at)}`}
+                                                            </div>
+                                                        ) : null}
+
+                                                        {refNote ? (
+                                                            <div className="sup-mr-ref-text">{refNote}</div>
+                                                        ) : (
+                                                            <div className="q-subtle sup-mr-ref-empty">
+                                                                督办台账暂无历史填报进展，请结合本部门实际填写。
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        );
+                    })}
                 </div>
             )}
         </Drawer>
