@@ -57,14 +57,6 @@ export function DeptHomeView() {
     const toast = useToast();
     const today = todayIsoCn();
 
-    const isPureDeptAdmin = useMemo(
-        () =>
-            Boolean((me?.dept_admin_of || []).length > 0) &&
-            (me?.dept_head_of || []).length === 0 &&
-            (me?.dept_leader_of || []).length === 0,
-        [me],
-    );
-
     const managedDeptIds = useMemo(() => {
         const ids = new Set([
             ...(me?.dept_head_of || []),
@@ -226,6 +218,12 @@ export function DeptHomeView() {
             return isTaskRespOverdue(t);
         });
     }, [allDeptTasks, activeDeptSet]);
+
+    useEffect(() => {
+        if (!deptAuxLoaded || tab !== null) return;
+        const nextTab = deptTodos.length > 0 ? 'todo' : cycleStats.undue > 0 ? 'cycle' : 'all';
+        setTab(nextTab);
+    }, [deptAuxLoaded, tab, deptTodos.length, cycleStats.undue]);
 
     const effectiveTab = tab || (deptTodos.length > 0 ? 'todo' : cycleStats.undue > 0 ? 'cycle' : 'all');
 
@@ -389,6 +387,16 @@ export function DeptHomeView() {
         }
     };
 
+    const deptTodoKindByTask = useMemo(() => {
+        const map = new Map();
+        for (const td of deptTodos || []) {
+            const tid = Number(td.task_id);
+            if (!tid) continue;
+            if (!map.has(tid)) map.set(tid, new Set());
+            if (td.kind) map.get(tid).add(td.kind);
+        }
+        return map;
+    }, [deptTodos]);
     const deptTaskIdSet = useMemo(() => new Set(allDeptTasks.map((t) => t.id)), [allDeptTasks]);
     const validSelectedIds = useMemo(() => {
         const next = new Set();
@@ -550,31 +558,40 @@ export function DeptHomeView() {
                 width: '24%',
                 render: (row) => {
                     const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
-                    const b = myBrs[0];
-                    if (!b) return <span className="q-muted">—</span>;
-                    const brMeta = resolveBranchStatusMeta(b, row.stage, today);
+                    if (myBrs.length === 0) return <span className="q-muted">—</span>;
                     return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <Tag>{b.kind === 'coop' ? '配合' : '主办'}</Tag>
-                                {b.kind === 'coop' ? (
-                                    <span className="q-subtle">仅展示</span>
-                                ) : (
-                                    <span>{b.executor ? uName(b.executor) : '待指派'}</span>
-                                )}
-                            </div>
-                            {b.kind !== 'coop' ? (
-                                <div className="q-cell-meta">
-                                    <span className="sup-meta-seg">
-                                        <StatusDot tone={brMeta.tone} label={brMeta.label} />
-                                    </span>
-                                    {b.progress_pct != null ? (
-                                        <span className="sup-meta-seg">
-                                            <ProgressBadge pct={b.progress_pct} size="sm" />
-                                        </span>
-                                    ) : null}
-                                </div>
-                            ) : null}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {myBrs.map((b, bIdx) => {
+                                const brMeta = resolveBranchStatusMeta(b, row.stage, today);
+                                const dName = myBrs.length > 1
+                                    ? (depts || []).find((d) => Number(d.id) === Number(b.dept_id))?.name || ''
+                                    : '';
+                                return (
+                                    <div key={`${b.dept_id}-${b.kind}-${bIdx}`} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                            {dName ? <span style={{ fontWeight: 500 }}>{dName}</span> : null}
+                                            <Tag>{b.kind === 'coop' ? '配合' : '主办'}</Tag>
+                                            {b.kind === 'coop' ? (
+                                                <span className="q-subtle">仅展示</span>
+                                            ) : (
+                                                <span>{b.executor ? uName(b.executor) : '待指派'}</span>
+                                            )}
+                                        </div>
+                                        {b.kind !== 'coop' ? (
+                                            <div className="q-cell-meta">
+                                                <span className="sup-meta-seg">
+                                                    <StatusDot tone={brMeta.tone} label={brMeta.label} />
+                                                </span>
+                                                {b.progress_pct != null ? (
+                                                    <span className="sup-meta-seg">
+                                                        <ProgressBadge pct={b.progress_pct} size="sm" />
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
                         </div>
                     );
                 },
@@ -629,33 +646,42 @@ export function DeptHomeView() {
                 alwaysShowActions: true,
                 render: (row) => {
                     const myBrs = (row.branches_summary || []).filter((b) => activeDeptSet.has(Number(b.dept_id)));
-                    const b = myBrs[0];
-                    const needAssign = b?.kind === 'resp' && b?.line_status === 'pending_assign';
-                    const canProxyFill = b?.kind === 'resp' && row.stage === 'active' && b?.line_status === 'active';
+                    const respBrs = myBrs.filter((b) => b.kind === 'resp');
+                    const kinds = deptTodoKindByTask.get(Number(row.id));
+                    const hasApprove = Boolean(kinds && [...kinds].some((k) => k.endsWith('_approve')));
+                    const needAssign = respBrs.some((b) => b.line_status === 'pending_assign');
+                    const isMyExecFill =
+                        Boolean(me?.username) &&
+                        respBrs.some((b) => b.executor === me.username && row.stage === 'active' && b.line_status === 'active');
+                    const canProxyFill = respBrs.some((b) => row.stage === 'active' && b.line_status === 'active');
+                    const ctaLabel = hasApprove
+                        ? '去审批'
+                        : needAssign
+                          ? '去指派'
+                          : isMyExecFill
+                            ? '去填报'
+                            : canProxyFill
+                              ? '代办'
+                              : row.held_info?.is_me
+                                ? '去处理'
+                                : '查看';
+                    const isPrimary = Boolean(hasApprove || needAssign || row.held_info?.is_me);
                     return (
                         <div className="q-actions" onClick={(e) => e.stopPropagation()}>
                             <Button
                                 size="sm"
-                                variant={row.held_info?.is_me ? 'primary' : 'secondary'}
+                                variant={isPrimary ? 'primary' : 'secondary'}
                                 onClick={() => openTask(row.id)}
                                 data-testid={`sup-dept-act-${row.id}`}
                             >
-                                {row.held_info?.is_me
-                                    ? needAssign
-                                        ? '去指派'
-                                        : '去处理'
-                                    : needAssign
-                                      ? '去指派'
-                                      : canProxyFill
-                                        ? '代办'
-                                        : '查看'}
+                                {ctaLabel}
                             </Button>
                         </div>
                     );
                 },
             },
         ],
-        [activeDeptSet, today, openTask, allFilteredSelected, someFilteredSelected, filteredRowIds, validSelectedIds],
+        [activeDeptSet, depts, deptTodoKindByTask, me?.username, today, openTask, allFilteredSelected, someFilteredSelected, filteredRowIds, validSelectedIds],
     );
 
     if (loading && (tasks || []).length === 0 && (todos || []).length === 0) {
@@ -691,7 +717,7 @@ export function DeptHomeView() {
                 pendingTaskCount={deptTodoTaskCount}
                 pendingItemCount={deptTodos.length}
                 expiredTaskCount={deptExpiredTodoCount}
-                pendingSub={isPureDeptAdmin ? '指派执行人 · 最新要求' : '指派执行人 · 处理审批'}
+                pendingSub="指派执行人 · 处理审批 · 最新要求"
                 dueDone={cycleStats.done}
                 dueTotal={cycleStats.total}
                 duePendingInDue={deptPendingInDue}
@@ -716,7 +742,7 @@ export function DeptHomeView() {
                 }}
             />
 
-            <div className="sup-toolbar" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div className="sup-toolbar" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                 <div className="sup-toolbar__filters">
                     <SearchInput
                         value={kw}
@@ -815,31 +841,33 @@ export function DeptHomeView() {
                         </Button>
                     ) : null}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {validSelectedIds.size > 0 ? (
+                {effectiveTab === 'all' || effectiveTab === 'risk' ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        {validSelectedIds.size > 0 ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setSelectedIds(new Set())}
+                                data-testid="sup-dept-clear-sel"
+                            >
+                                {`取消已选（${validSelectedIds.size}）`}
+                            </Button>
+                        ) : null}
                         <Button
                             size="sm"
-                            variant="ghost"
-                            onClick={() => setSelectedIds(new Set())}
-                            data-testid="sup-dept-clear-sel"
+                            variant={validSelectedIds.size > 0 ? 'primary' : 'secondary'}
+                            icon="download"
+                            onClick={handleExportUnified}
+                            data-testid="sup-dept-export-btn"
                         >
-                            {`取消已选（${validSelectedIds.size}）`}
+                            {validSelectedIds.size > 0 ? `导出台账（已选 ${validSelectedIds.size}）` : '导出台账'}
                         </Button>
-                    ) : null}
-                    <Button
-                        size="sm"
-                        variant={validSelectedIds.size > 0 ? 'primary' : 'secondary'}
-                        icon="download"
-                        onClick={handleExportUnified}
-                        data-testid="sup-dept-export-btn"
-                    >
-                        {validSelectedIds.size > 0 ? `导出台账（已选 ${validSelectedIds.size}）` : '导出台账'}
-                    </Button>
-                </div>
+                    </div>
+                ) : null}
             </div>
 
             {effectiveTab === 'all' ? (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div className="sup-secondary-bar" style={{ justifyContent: 'flex-end' }}>
                     <FinishDateRangeFilter
                         archiveStatus={effectiveArchiveStatus}
                         onArchiveStatusChange={setArchiveStatus}
@@ -884,16 +912,14 @@ export function DeptHomeView() {
                             batchLabel="一键全部知晓"
                         />
                         <TodoGroup title="待指派执行人" items={todoGroups.assign} onItemClick={handleTodoClick} />
-                        {!isPureDeptAdmin ? (
-                            <TodoGroup
-                                title="待我审批"
-                                items={todoGroups.approve}
-                                onItemClick={handleTodoClick}
-                                onBatchHandle={handleBatchTodos}
-                                batchBusy={batchBusy}
-                                batchLabel="一键全部通过"
-                            />
-                        ) : null}
+                        <TodoGroup
+                            title="待我审批"
+                            items={todoGroups.approve}
+                            onItemClick={handleTodoClick}
+                            onBatchHandle={handleBatchTodos}
+                            batchBusy={batchBusy}
+                            batchLabel="一键全部通过"
+                        />
                         <TodoGroup title="本期填报与确认" items={todoGroups.fill} onItemClick={handleTodoClick} />
                         <TodoGroup
                             title="知晓与提醒"
@@ -968,7 +994,7 @@ export function DeptHomeView() {
                                                             ? `·${ord.executor_name}`
                                                             : '';
                                                     return (
-                                                        <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'done' : 'warn'}>
+                                                        <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'ok' : 'warn'}>
                                                             {`${ord.order_type}${execSuffix}：${ord.status_label}`}
                                                         </Tag>
                                                     );

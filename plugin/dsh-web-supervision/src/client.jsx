@@ -18,6 +18,8 @@ function ensureSupStyles() {
         el.id = SUP_STYLE_ID;
         el.textContent = SUP_CSS;
         document.head.appendChild(el);
+    } else if (el.textContent !== SUP_CSS) {
+        el.textContent = SUP_CSS;
     }
 }
 
@@ -44,16 +46,31 @@ function SideBadge({ anchorRef, compact }) {
                 setCount(e.detail.count);
             }
         };
+        const onVis = () => {
+            if (alive && typeof document !== 'undefined' && !document.hidden) {
+                poll();
+            }
+        };
         poll();
-        const iv = setInterval(poll, 20000);
+        const iv = setInterval(() => {
+            if (typeof document === 'undefined' || !document.hidden) {
+                poll();
+            }
+        }, 20000);
         if (typeof window !== 'undefined') {
             window.addEventListener('dsh-sup-todos-sync', onSync);
+        }
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', onVis);
         }
         return () => {
             alive = false;
             clearInterval(iv);
             if (typeof window !== 'undefined') {
                 window.removeEventListener('dsh-sup-todos-sync', onSync);
+            }
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', onVis);
             }
         };
     }, []);

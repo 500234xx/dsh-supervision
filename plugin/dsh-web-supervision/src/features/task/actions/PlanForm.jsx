@@ -111,6 +111,7 @@ export function PlanForm({
                 method: 'POST',
                 body: buildBody(true),
             });
+            setAttachments([]);
             if (onDirtyChange) onDirtyChange(false);
             toast?.('已暂存完成标准与首次进展草稿');
             await onDone();
@@ -319,6 +320,24 @@ export function PlanForm({
                 ) : null}
             </div>
 
+            {similarItems.length > 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>已关联任务：</span>
+                    {similarItems.map(({ code, label }) => (
+                        <Tag
+                            key={code}
+                            icon="link"
+                            onRemove={() => {
+                                setSimilarItems((prev) => prev.filter((x) => x.code !== code));
+                                markDirty();
+                            }}
+                        >
+                            {label}
+                        </Tag>
+                    ))}
+                </div>
+            ) : null}
+
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <div
@@ -339,21 +358,9 @@ export function PlanForm({
                         />
                         <span>已线下汇报领导</span>
                     </div>
-                    <Button size="sm" variant="secondary" icon="link" onClick={() => setSimOpen(true)}>
+                    <Button variant="secondary" icon="link" onClick={() => setSimOpen(true)}>
                         关联任务
                     </Button>
-                    {similarItems.map(({ code, label }) => (
-                        <Tag
-                            key={code}
-                            icon="link"
-                            onRemove={() => {
-                                setSimilarItems((prev) => prev.filter((x) => x.code !== code));
-                                markDirty();
-                            }}
-                        >
-                            {label}
-                        </Tag>
-                    ))}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Button

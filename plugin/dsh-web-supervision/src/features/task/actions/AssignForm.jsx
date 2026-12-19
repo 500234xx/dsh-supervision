@@ -185,11 +185,25 @@ export function AssignForm({
                 open={returnOpen}
                 size="s"
                 title="退回督办专责重派"
-                onClose={() => setReturnOpen(false)}
+                onClose={() => {
+                    if (!returnBusy) {
+                        setReturnOpen(false);
+                        setReturnReason('');
+                    }
+                }}
                 testId="sup-return-inspector-modal"
                 footer={
                     <>
-                        <Button variant="ghost" onClick={() => setReturnOpen(false)}>取消</Button>
+                        <Button
+                            variant="ghost"
+                            disabled={returnBusy}
+                            onClick={() => {
+                                setReturnOpen(false);
+                                setReturnReason('');
+                            }}
+                        >
+                            取消
+                        </Button>
                         <Button
                             variant="danger"
                             busy={returnBusy}
@@ -220,11 +234,27 @@ export function AssignForm({
                 open={transferOpen}
                 size="s"
                 title="转发至其他部门"
-                onClose={() => setTransferOpen(false)}
+                onClose={() => {
+                    if (!transferBusy) {
+                        setTransferOpen(false);
+                        setTargetDeptId('');
+                        setTransferNote('');
+                    }
+                }}
                 testId="sup-transfer-dept-modal"
                 footer={
                     <>
-                        <Button variant="ghost" onClick={() => setTransferOpen(false)}>取消</Button>
+                        <Button
+                            variant="ghost"
+                            disabled={transferBusy}
+                            onClick={() => {
+                                setTransferOpen(false);
+                                setTargetDeptId('');
+                                setTransferNote('');
+                            }}
+                        >
+                            取消
+                        </Button>
                         <Button
                             variant="primary"
                             busy={transferBusy}

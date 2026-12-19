@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, CheckControl, Drawer, EmptyState, StatusDot, fmtTime, useToast } from '@dsh-web/ui';
+import { Button, CheckControl, Drawer, EmptyState, StatusDot, useConfirm, useToast } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
 import { displayCode } from '../../lib/helpers.js';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
@@ -12,14 +12,11 @@ export function AttentionPanel({
     open,
     onClose,
     attention = [],
-    pendingImports = [],
     onOpenTask,
-    onResumeImport,
-    onDiscardImport,
     onAfterAck,
-    discardBusyId = null,
 }) {
     const toast = useToast();
+    const confirm = useConfirm();
     const [selectedKeys, setSelectedKeys] = useState(() => new Set());
     const [ackBusy, setAckBusy] = useState(false);
 
@@ -48,6 +45,15 @@ export function AttentionPanel({
 
     const handleAcknowledge = async () => {
         if (allAckKeys.length === 0) return;
+        if (validSelectedKeys.length === 0 && confirm) {
+            const ok = await confirm({
+                title: `确认将全部 ${allAckKeys.length} 条诊断标记为已知晓？`,
+                body: '确认后全部条目将从当前需关注提示条中移除；如需仅确认部分条目，可取消后逐条勾选。',
+                confirmText: '确认全部知晓',
+                cancelText: '返回勾选',
+            });
+            if (!ok) return;
+        }
         setAckBusy(true);
         try {
             const payload = validSelectedKeys.length > 0 ? { item_keys: validSelectedKeys } : {};
@@ -56,7 +62,7 @@ export function AttentionPanel({
             toast?.(`已确认知晓 ${cnt} 条错派退回与质量诊断`);
             setSelectedKeys(new Set());
             if (onAfterAck) await onAfterAck();
-            if (Number(res?.remaining_count ?? 0) === 0 && pendingImports.length === 0) {
+            if (Number(res?.remaining_count ?? 0) === 0) {
                 onClose?.();
             }
         } catch (err) {
@@ -92,9 +98,11 @@ export function AttentionPanel({
     return (
         <Drawer
             open={open}
-            size="s"
+            size="m"
             title="需关注事项与质量诊断"
-            onClose={onClose}
+            onClose={() => {
+                if (!ackBusy) onClose?.();
+            }}
             testId="sup-attention-drawer"
             footer={
                 allAckKeys.length > 0 ? (
@@ -130,54 +138,7 @@ export function AttentionPanel({
                 ) : null
             }
         >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {pendingImports.length > 0 ? (
-                    <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div className="q-section-head">
-                            <span className="q-section-title">待核对导入批次 · {pendingImports.length} 批</span>
-                        </div>
-                        <div className="sup-flat-list">
-                            {pendingImports.map((imp, idx) => (
-                                <div
-                                    key={imp.id}
-                                    className="sup-todo-row sup-stagger-item"
-                                    style={{ cursor: 'default', '--sup-i': idx }}
-                                >
-                                    <div style={{ minWidth: 0 }}>
-                                        <div className="q-cell-title">{imp.filename}</div>
-                                        <div className="q-cell-meta">
-                                            <span className="sup-meta-seg">上传于 {fmtTime(imp.created_at)}</span>
-                                            <span className="sup-meta-seg">{imp.status === 'candidates' ? '已抽取待发布' : '待提取事项'}</span>
-                                        </div>
-                                    </div>
-                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                                        {onDiscardImport ? (
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                busy={discardBusyId === imp.id}
-                                                onClick={() => onDiscardImport(imp.id)}
-                                            >
-                                                作废
-                                            </Button>
-                                        ) : null}
-                                        <Button
-                                            size="sm"
-                                            variant="secondary"
-                                            onClick={() => {
-                                                onClose();
-                                                onResumeImport?.({ importId: imp.id, categoryId: imp.category_id });
-                                            }}
-                                        >
-                                            继续核对
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-                ) : null}
-
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <div className="q-section-head">
                         <span className="q-section-title">错派退转与质量诊断 · {attention.length} 条</span>

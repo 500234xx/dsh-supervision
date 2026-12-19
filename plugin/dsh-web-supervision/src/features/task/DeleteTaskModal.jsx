@@ -33,16 +33,22 @@ export function DeleteTaskModal({ open, detail, onClose, onDeleted }) {
         }
     };
 
+    const handleCloseSafe = () => {
+        if (busy) return;
+        setConfirmInput('');
+        onClose?.();
+    };
+
     return (
         <Modal
             open={open}
             size="s"
             title="删除督办任务"
-            onClose={onClose}
+            onClose={handleCloseSafe}
             testId="sup-delete-modal"
             footer={
                 <>
-                    <Button variant="ghost" onClick={onClose}>取消</Button>
+                    <Button variant="ghost" disabled={busy} onClick={handleCloseSafe}>取消</Button>
                     <Button
                         variant="danger-solid"
                         disabled={!matched}

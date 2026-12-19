@@ -383,7 +383,7 @@ export function ImportDrawer({
             const c = candidates[i] || {};
             if (!String(c.title || '').trim()) {
                 const msg = `事项 #${i + 1} 的任务内容不能为空`;
-                setForceExpandIdx(i);
+                setForceExpandIdx({ idx: i, tick: Date.now() });
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
                 return;
@@ -391,14 +391,14 @@ export function ImportDrawer({
             const { badAll } = extractUnresolvedDepts(c);
             if (badAll.length > 0) {
                 const msg = `事项 #${i + 1} 仍含未识别的未知单位（${badAll.join('、')}），请先在行内改选合法归口部门或移除未知单位后再确认发布`;
-                setForceExpandIdx(i);
+                setForceExpandIdx({ idx: i, tick: Date.now() });
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
                 return;
             }
             if (activeCatCfg.issue_leader !== false && (!Array.isArray(c.issue_leaders) || c.issue_leaders.length === 0)) {
                 const msg = `事项 #${i + 1} 请选择任务下达领导，已为您展开该项`;
-                setForceExpandIdx(i);
+                setForceExpandIdx({ idx: i, tick: Date.now() });
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
                 return;
@@ -408,7 +408,7 @@ export function ImportDrawer({
                 (c.dept_names && c.dept_names.length > 0);
             if (!c.code && !hasResp) {
                 const msg = `事项 #${i + 1} 尚未选择主办归口部门，已为您展开该项，请补齐后再确认发布`;
-                setForceExpandIdx(i);
+                setForceExpandIdx({ idx: i, tick: Date.now() });
                 setConfirmErr(msg);
                 toast?.(msg, 'danger');
                 return;
@@ -516,7 +516,9 @@ export function ImportDrawer({
             size="l"
             title={fromScenarioIntent || inputMode === 'text' ? '纪要智能识文立项' : '导入会议纪要或督办台账'}
             dirty={dirty}
-            onClose={onClose}
+            onClose={() => {
+                if (!anyFooterBusy) onClose?.();
+            }}
             testId="sup-import-drawer"
             footer={
                 importId ? (
@@ -691,7 +693,10 @@ export function ImportDrawer({
                                 <Field label="纪要来源标题">
                                     <Input
                                         value={minutesTitle}
-                                        onChange={(e) => setMinutesTitle(e.target.value)}
+                                        onChange={(e) => {
+                                            setMinutesTitle(e.target.value);
+                                            setDirty(true);
+                                        }}
                                         placeholder="如：公司第 12 周周例会纪要定稿"
                                         data-testid="sup-import-minutes-title"
                                     />
@@ -704,7 +709,10 @@ export function ImportDrawer({
                                     <Textarea
                                         mode="read"
                                         value={minutesText}
-                                        onChange={(e) => setMinutesText(e.target.value)}
+                                        onChange={(e) => {
+                                            setMinutesText(e.target.value);
+                                            setDirty(true);
+                                        }}
                                         placeholder="粘贴会议纪要全文（如：会议强调，一是…二是…）"
                                         data-testid="sup-import-minutes-text"
                                     />
@@ -756,14 +764,16 @@ export function ImportDrawer({
                                 <div style={{ fontWeight: 600 }}>原文内容预览</div>
                                 <div className="q-subtle">尚未识别出候选工作事项，可核查原文或点击右侧重新识别</div>
                             </div>
-                            <Button
-                                variant="primary"
-                                busy={extractBusy}
-                                onClick={() => runAiExtract(importId)}
-                                data-testid="sup-import-ai-extract"
-                            >
-                                重新识别
-                            </Button>
+                            {!extractErr ? (
+                                <Button
+                                    variant="primary"
+                                    busy={extractBusy}
+                                    onClick={() => runAiExtract(importId)}
+                                    data-testid="sup-import-ai-extract"
+                                >
+                                    重新识别
+                                </Button>
+                            ) : null}
                         </div>
                         {previewText ? (
                             <div
@@ -802,6 +812,7 @@ export function ImportDrawer({
                             </InlineNotice>
                         ) : null}
                         <CandidateList
+                            batchKey={importId || 'new'}
                             candidates={candidates}
                             depts={depts}
                             dictItems={effectiveDictItems}

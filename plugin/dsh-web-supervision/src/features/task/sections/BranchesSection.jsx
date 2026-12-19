@@ -113,7 +113,7 @@ function BranchCard({
                     <span className="sup-meta-seg q-mono">时限 {branch.deadline}</span>
                 ) : null}
                 <span className="sup-meta-seg">{FREQ_LABELS[branch.freq] || '按周'}反馈</span>
-                {showHistory && catFields?.dept_head !== false && ((branch.dept_heads || []).length > 0 || branch.dept_head) ? (
+                {catFields?.dept_head !== false && ((branch.dept_heads || []).length > 0 || branch.dept_head) ? (
                     <span className="sup-meta-seg">
                         部门负责人：{(branch.dept_heads || []).length > 0 ? uSerialNames(branch.dept_heads) : uName(branch.dept_head)}
                     </span>
@@ -141,27 +141,37 @@ function BranchCard({
                 </InlineNotice>
             ) : null}
 
-            {history.length > 0 ? (
+            {(history.length > 0 ||
+                (isInspector &&
+                    canViewQc &&
+                    latestRep &&
+                    !latestRep.check?.has_issue &&
+                    !latestRep.offline_reported &&
+                    !latestRep.no_progress)) ? (
                 <div style={{ paddingTop: 2 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setShowHistory((p) => !p)}
-                            data-testid={`sup-branch-history-toggle-${branch.dept_id}`}
-                        >
-                            <span
-                                style={{
-                                    display: 'inline-flex',
-                                    transition: 'transform var(--sup-dur-fast, 160ms) var(--sup-ease-spring, ease)',
-                                    transform: showHistory ? 'rotate(180deg)' : 'none',
-                                }}
-                                aria-hidden="true"
+                        {history.length > 0 ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setShowHistory((p) => !p)}
+                                data-testid={`sup-branch-history-toggle-${branch.dept_id}`}
                             >
-                                <Icon name="chevronDown" size={14} />
-                            </span>
-                            <span>{showHistory ? '收起历史填报' : `查看历次填报（${history.length} 次）`}</span>
-                        </Button>
+                                <span
+                                    style={{
+                                        display: 'inline-flex',
+                                        transition: 'transform var(--sup-dur-fast, 160ms) var(--sup-ease-spring, ease)',
+                                        transform: showHistory ? 'rotate(180deg)' : 'none',
+                                    }}
+                                    aria-hidden="true"
+                                >
+                                    <Icon name="chevronDown" size={14} />
+                                </span>
+                                <span>{showHistory ? '收起历史填报' : `查看历次填报（${history.length} 次）`}</span>
+                            </Button>
+                        ) : (
+                            <span />
+                        )}
                         {isInspector && canViewQc && latestRep && !latestRep.check?.has_issue && !latestRep.offline_reported && !latestRep.no_progress ? (
                             <Button
                                 size="sm"
@@ -173,41 +183,43 @@ function BranchCard({
                             </Button>
                         ) : null}
                     </div>
-                    <CollapseBox open={showHistory} testId={`sup-branch-history-${branch.dept_id}`}>
-                        <div className="sup-flat-list" style={{ marginTop: 8 }}>
-                            {history.map((rp) => (
-                                <div key={rp.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--q-line)' }}>
-                                    <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
-                                        <span className="sup-meta-seg q-mono">{rp.period_start} ~ {rp.period_end}</span>
-                                        <span className="sup-meta-seg" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                            <span>{rp.report_status || '推进中'}</span>
-                                            {rp.progress_pct != null ? <ProgressBadge pct={rp.progress_pct} size="sm" showTrack={false} /> : null}
-                                            {rp.is_first_report ? <span className="sup-first-badge">首次</span> : null}
-                                            {rp.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
-                                            {rp.no_progress ? <Tag>免推免审</Tag> : null}
-                                        </span>
-                                        <span className="sup-meta-seg">{uName(rp.submitted_by)} 提交于 {fmtTime(rp.submitted_at)}</span>
-                                    </div>
-                                    <div className="q-prose" style={{ marginTop: 4 }}>{rp.progress_note}</div>
-                                    {(rp.attachments || []).length > 0 ? (
-                                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                                            {rp.attachments.map((att) => (
-                                                <Button
-                                                    key={att.id}
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    icon="paperclip"
-                                                    onClick={() => onPreviewAttachment(att)}
-                                                >
-                                                    {att.file_name}
-                                                </Button>
-                                            ))}
+                    {history.length > 0 ? (
+                        <CollapseBox open={showHistory} testId={`sup-branch-history-${branch.dept_id}`}>
+                            <div className="sup-flat-list" style={{ marginTop: 8 }}>
+                                {history.map((rp) => (
+                                    <div key={rp.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--q-line)' }}>
+                                        <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                            <span className="sup-meta-seg q-mono">{rp.period_start} ~ {rp.period_end}</span>
+                                            <span className="sup-meta-seg" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                                <span>{rp.report_status || '推进中'}</span>
+                                                {rp.progress_pct != null ? <ProgressBadge pct={rp.progress_pct} size="sm" showTrack={false} /> : null}
+                                                {rp.is_first_report ? <span className="sup-first-badge">首次</span> : null}
+                                                {rp.offline_reported ? <Tag>已线下汇报领导</Tag> : null}
+                                                {rp.no_progress ? <Tag>免推免审</Tag> : null}
+                                            </span>
+                                            <span className="sup-meta-seg">{uName(rp.submitted_by)} 提交于 {fmtTime(rp.submitted_at)}</span>
                                         </div>
-                                    ) : null}
-                                </div>
-                            ))}
-                        </div>
-                    </CollapseBox>
+                                        <div className="q-prose" style={{ marginTop: 4 }}>{rp.progress_note}</div>
+                                        {(rp.attachments || []).length > 0 ? (
+                                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                                                {rp.attachments.map((att) => (
+                                                    <Button
+                                                        key={att.id}
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        icon="paperclip"
+                                                        onClick={() => onPreviewAttachment(att)}
+                                                    >
+                                                        {att.file_name}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                        </CollapseBox>
+                    ) : null}
                 </div>
             ) : null}
         </div>

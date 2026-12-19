@@ -2,11 +2,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as QinghengUi from '@dsh-web/ui';
-import { Button, Icon, IconButton, useToast } from '@dsh-web/ui';
+import { Button, IconButton, useToast } from '@dsh-web/ui';
 import { todayIsoCn } from '../lib/status.js';
 
 const WEEKDAYS_CN = ['一', '二', '三', '四', '五', '六', '日'];
-const DAY_MS = 86400000;
 
 function getPortalTarget() {
     if (typeof document === 'undefined') return null;
@@ -97,74 +96,7 @@ export function normalizeTypedCnDate(raw) {
     return parseIsoDateParts(normalized) ? normalized : null;
 }
 
-export function isoDateToIsoWeek(isoStr = todayIsoCn()) {
-    const parts = parseIsoDateParts(isoStr) || parseIsoDateParts(todayIsoCn()) || { y: 2026, m: 11, d: 30 };
-    const utcMs = Date.UTC(parts.y, parts.m - 1, parts.d);
-    const dow = (new Date(utcMs).getUTCDay() + 6) % 7; // 周一 = 0 .. 周日 = 6
-    const monMs = utcMs - dow * DAY_MS;
-    const thuMs = monMs + 3 * DAY_MS;
-    const isoYear = new Date(thuMs).getUTCFullYear();
-    const jan4Ms = Date.UTC(isoYear, 0, 4);
-    const jan4Dow = (new Date(jan4Ms).getUTCDay() + 6) % 7;
-    const week1MonMs = jan4Ms - jan4Dow * DAY_MS;
-    const weekNo = 1 + Math.round((monMs - week1MonMs) / (7 * DAY_MS));
-    return `${isoYear}-W${String(weekNo).padStart(2, '0')}`;
-}
-
-export function currentIsoWeekCn() {
-    return isoDateToIsoWeek(todayIsoCn());
-}
-
-export function parseIsoWeekRange(weekKey) {
-    const m = /^(\d{4})-W(\d{1,2})$/i.exec(String(weekKey || '').trim());
-    if (!m) return null;
-    const isoYear = Number(m[1]);
-    const weekNo = Number(m[2]);
-    if (weekNo < 1 || weekNo > 53) return null;
-    const jan4Ms = Date.UTC(isoYear, 0, 4);
-    const jan4Dow = (new Date(jan4Ms).getUTCDay() + 6) % 7;
-    const week1MonMs = jan4Ms - jan4Dow * DAY_MS;
-    const monMs = week1MonMs + (weekNo - 1) * 7 * DAY_MS;
-    const sunMs = monMs + 6 * DAY_MS;
-    const mon = new Date(monMs);
-    const sun = new Date(sunMs);
-    const pad2 = (n) => String(n).padStart(2, '0');
-    return {
-        isoYear,
-        weekNo,
-        monM: mon.getUTCMonth() + 1,
-        monD: mon.getUTCDate(),
-        sunM: sun.getUTCMonth() + 1,
-        sunD: sun.getUTCDate(),
-        startIso: `${mon.getUTCFullYear()}-${pad2(mon.getUTCMonth() + 1)}-${pad2(mon.getUTCDate())}`,
-        endIso: `${sun.getUTCFullYear()}-${pad2(sun.getUTCMonth() + 1)}-${pad2(sun.getUTCDate())}`,
-    };
-}
-
-export function stepIsoWeek(weekKey, deltaWeeks) {
-    const r = parseIsoWeekRange(weekKey) || parseIsoWeekRange(currentIsoWeekCn());
-    if (!r) return currentIsoWeekCn();
-    const parts = parseIsoDateParts(r.startIso);
-    const shifted = new Date(Date.UTC(parts.y, parts.m - 1, parts.d) + deltaWeeks * 7 * DAY_MS);
-    const pad2 = (n) => String(n).padStart(2, '0');
-    return isoDateToIsoWeek(
-        `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`,
-    );
-}
-
-export function formatIsoWeekCompact(weekKey) {
-    const r = parseIsoWeekRange(weekKey);
-    if (!r) return String(weekKey || '');
-    const pad2 = (n) => String(n).padStart(2, '0');
-    return `${r.isoYear}年第${r.weekNo}周（${pad2(r.monM)}.${pad2(r.monD)}—${pad2(r.sunM)}.${pad2(r.sunD)}）`;
-}
-
-export function formatOfficialPeriodSubtitle(periodType, periodKey) {
-    if (periodType === 'weekly' || String(periodKey || '').includes('-W')) {
-        const r = parseIsoWeekRange(periodKey);
-        if (!r) return `（${periodKey || ''}）`;
-        return `（${r.isoYear}年第${r.weekNo}周 · ${r.monM}月${r.monD}日—${r.sunM}月${r.sunD}日）`;
-    }
+export function formatOfficialPeriodSubtitle(_periodType, periodKey) {
     const m = /^(\d{4})-(\d{2})$/.exec(String(periodKey || '').trim());
     if (m) {
         return `（${Number(m[1])}年${Number(m[2])}月）`;
@@ -349,6 +281,7 @@ export function DatePickerCn({
                           className="q-pop sup-cn-cal-pop"
                           role="dialog"
                           aria-label="中文日期选择"
+                          onMouseDown={(e) => e.preventDefault()}
                           style={{
                               position: 'fixed',
                               left: Math.max(8, Math.min(anchorRect.left, anchorRect.vw - 276)),
@@ -437,8 +370,6 @@ export function DatePickerCn({
         </div>
     );
 }
-
-export const DateInputCn = DatePickerCn;
 
 export function MonthPickerCn({
     value = '',
@@ -560,117 +491,6 @@ export function MonthPickerCn({
                                   本月
                               </Button>
                           </div>
-                      </div>,
-                      portalTarget,
-                  )
-                : null}
-        </div>
-    );
-}
-
-export function WeekPickerCn({
-    value = '',
-    onChange,
-    disabled = false,
-    className = '',
-    testId,
-    'data-testid': dataTestId,
-}) {
-    const thisWeek = currentIsoWeekCn();
-    const effWeek = parseIsoWeekRange(value) ? value : thisWeek;
-    const [open, setOpen] = useState(false);
-    const wrapRef = useRef(null);
-    const popRef = useRef(null);
-    const anchorRect = useFloatingRect(open, wrapRef, 280);
-
-    useDismissPopover(open, setOpen, wrapRef, popRef);
-
-    const nearbyWeeks = useMemo(() => {
-        const list = [];
-        for (let offset = -6; offset <= 4; offset += 1) {
-            const wk = stepIsoWeek(effWeek, offset);
-            list.push({ value: wk, label: formatIsoWeekCompact(wk) });
-        }
-        return list;
-    }, [effWeek]);
-
-    const effTestId = testId || dataTestId;
-    const portalTarget = getPortalTarget();
-
-    return (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div ref={wrapRef} className={`sup-period-stepper ${className}`.trim()} data-testid={effTestId}>
-                <IconButton
-                    icon="chevronLeft"
-                    size="sm"
-                    label="上一周"
-                    disabled={disabled}
-                    onClick={() => onChange?.(stepIsoWeek(effWeek, -1))}
-                />
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    icon="calendar"
-                    disabled={disabled}
-                    className="sup-period-stepper__trigger"
-                    data-open={open ? 'true' : undefined}
-                    onClick={() => !disabled && setOpen((p) => !p)}
-                >
-                    {formatIsoWeekCompact(effWeek)}
-                </Button>
-                <IconButton
-                    icon="chevronRight"
-                    size="sm"
-                    label="下一周"
-                    disabled={disabled}
-                    onClick={() => onChange?.(stepIsoWeek(effWeek, 1))}
-                />
-            </div>
-
-            {effWeek !== thisWeek ? (
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onChange?.(thisWeek)}>
-                    本周
-                </Button>
-            ) : (
-                <Button size="sm" variant="ghost" disabled onClick={() => onChange?.(thisWeek)}>
-                    本周
-                </Button>
-            )}
-
-            {open && anchorRect && portalTarget
-                ? createPortal(
-                      <div
-                          ref={popRef}
-                          className="q-pop"
-                          role="listbox"
-                          aria-label="选择汇报周次"
-                          style={{
-                              position: 'fixed',
-                              left: Math.max(8, Math.min(anchorRect.left, anchorRect.vw - 280)),
-                              minWidth: 268,
-                              ...(anchorRect.openUp
-                                  ? { bottom: anchorRect.vh - anchorRect.top + 4 }
-                                  : { top: anchorRect.bottom + 4 }),
-                          }}
-                      >
-                          {nearbyWeeks.map((wk) => (
-                              <button
-                                  key={wk.value}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={wk.value === effWeek ? 'true' : 'false'}
-                                  className="q-combo__option"
-                                  onClick={() => {
-                                      onChange?.(wk.value);
-                                      setOpen(false);
-                                  }}
-                              >
-                                  <span>{wk.label}</span>
-                                  {wk.value === thisWeek ? (
-                                      <span className="q-combo__option-sub">本周</span>
-                                  ) : null}
-                              </button>
-                          ))}
                       </div>,
                       portalTarget,
                   )

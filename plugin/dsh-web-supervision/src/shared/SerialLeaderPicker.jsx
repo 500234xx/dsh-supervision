@@ -1,5 +1,5 @@
-// 多位领导并排选择器（并行会签，纯姓名并排展示，无序号与箭头）
-import React from 'react';
+// 多人并排选择器（支持并排展示与一致排序，无序号与箭头）
+import React, { useMemo } from 'react';
 import { IconButton, PersonPicker } from '@dsh-web/ui';
 import { uName } from '../lib/helpers.js';
 
@@ -8,14 +8,35 @@ export function SerialLeaderPicker({
     preferDeptName = '',
     value = [],
     onChange,
-    placeholder = '选择审批领导',
+    placeholder = '选择人员',
+    ariaLabel = '已选人员',
     disabled = false,
     testId,
 }) {
-    const list = Array.isArray(value) ? value.filter(Boolean) : [];
+    const orderedList = useMemo(() => {
+        const raw = Array.isArray(value) ? value.filter(Boolean) : [];
+        if (raw.length <= 1) return raw;
+        const userMap = new Map();
+        for (const u of users || []) {
+            if (u?.username) userMap.set(u.username, u);
+        }
+        const pref = String(preferDeptName || '').trim();
+        return [...raw].sort((a, b) => {
+            const ua = userMap.get(a);
+            const ub = userMap.get(b);
+            if (pref) {
+                const aIn = String(ua?.dept_name || '').trim() === pref ? 0 : 1;
+                const bIn = String(ub?.dept_name || '').trim() === pref ? 0 : 1;
+                if (aIn !== bIn) return aIn - bIn;
+            }
+            const la = ua?.display_name || ua?.real_name || uName(a);
+            const lb = ub?.display_name || ub?.real_name || uName(b);
+            return String(la).localeCompare(String(lb), 'zh-CN');
+        });
+    }, [value, users, preferDeptName]);
 
-    const removeItem = (idx) => {
-        onChange?.(list.filter((_, i) => i !== idx));
+    const removeItem = (uname) => {
+        onChange?.(orderedList.filter((item) => item !== uname));
     };
 
     return (
@@ -24,15 +45,15 @@ export function SerialLeaderPicker({
                 multiple
                 users={users}
                 preferDeptName={preferDeptName}
-                value={list}
+                value={orderedList}
                 onChange={onChange}
                 placeholder={placeholder}
                 disabled={disabled}
                 testId={testId}
             />
-            {list.length > 0 ? (
-                <div className="sup-serial-chain" aria-label="已选审批领导">
-                    {list.map((uname, idx) => (
+            {orderedList.length > 0 ? (
+                <div className="sup-serial-chain" aria-label={ariaLabel}>
+                    {orderedList.map((uname, idx) => (
                         <span
                             key={uname}
                             className="sup-serial-chip sup-stagger-item"
@@ -45,7 +66,7 @@ export function SerialLeaderPicker({
                                     icon="x"
                                     className="sup-serial-chip__btn"
                                     label={`移除 ${uName(uname)}`}
-                                    onClick={() => removeItem(idx)}
+                                    onClick={() => removeItem(uname)}
                                 />
                             ) : null}
                         </span>

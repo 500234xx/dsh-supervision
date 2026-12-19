@@ -32,6 +32,7 @@ export function LedgerView() {
         cats,
         tasks,
         todos,
+        allTodos,
         depts,
         deptNames,
         attention,
@@ -62,10 +63,16 @@ export function LedgerView() {
     const isInspector = Boolean(me?.inspector);
     const canBatch = isInspector;
 
-    const todoTaskIds = useMemo(
-        () => new Set((todos || []).map((td) => td.task_id).filter(Boolean)),
-        [todos],
-    );
+    const todoTaskIds = useMemo(() => {
+        const s = new Set();
+        for (const td of allTodos || []) {
+            if (td?.task_id) s.add(td.task_id);
+        }
+        for (const td of todos || []) {
+            if (td?.task_id) s.add(td.task_id);
+        }
+        return s;
+    }, [allTodos, todos]);
 
     const enabledCats = useMemo(() => (cats || []).filter((c) => c.enabled !== false), [cats]);
 
@@ -171,13 +178,22 @@ export function LedgerView() {
     const filteredRows = useMemo(() => {
         if (statusTab === 'draft') return [];
         return deptScopedTasks.filter((t) => {
+            const fs = resolveFlowStage(t);
+            if (statusTab === 'archived') {
+                if (fs !== 'archived') return false;
+                if (
+                    (finishFrom || finishTo) &&
+                    !matchesArchiveWindow(t, { archiveStatus: 'archived', finishFrom, finishTo })
+                ) {
+                    return false;
+                }
+                return true;
+            }
             if (!matchesArchiveWindow(t, { archiveStatus: effectiveArchiveStatus, finishFrom, finishTo })) {
                 return false;
             }
-            const fs = resolveFlowStage(t);
             if (statusTab === 'confirm_change') return fs === 'confirm_change';
             if (statusTab === 'active') return fs === 'active';
-            if (statusTab === 'archived') return fs === 'archived';
             if (statusTab === 'overdue') return isRiskTask(t);
             return true;
         });
@@ -193,14 +209,14 @@ export function LedgerView() {
         pageSizeOptions: [10, 20, 50],
     });
 
-    const existingIdSet = useMemo(() => new Set((tasks || []).map((t) => t.id)), [tasks]);
+    const filteredRowIdSet = useMemo(() => new Set(filteredRows.map((t) => t.id)), [filteredRows]);
     const validSelectedIds = useMemo(() => {
         const next = new Set();
         for (const id of selectedIds) {
-            if (existingIdSet.has(id)) next.add(id);
+            if (filteredRowIdSet.has(id)) next.add(id);
         }
         return next;
-    }, [existingIdSet, selectedIds]);
+    }, [filteredRowIdSet, selectedIds]);
 
     const selectedSampleCodes = useMemo(() => {
         return (tasks || [])
@@ -286,13 +302,15 @@ export function LedgerView() {
             toast?.('当前筛选结果为空，暂无可导出的任务', 'warn');
             return;
         }
+        const isSubset = filteredRows.length < (tasks || []).length;
         const qs = buildUnifiedExportQueryParams({
             catFilter,
             deptId,
             archiveStatus: effectiveArchiveStatus,
-            filteredRows,
+            filteredRows: isSubset ? filteredRows : [],
             hasActiveFilter: Boolean(
-                kw || deptId || statusTab !== 'all' || finishFrom || finishTo || effectiveArchiveStatus !== 'all',
+                isSubset &&
+                    (kw || deptId || statusTab !== 'all' || finishFrom || finishTo || effectiveArchiveStatus !== 'all'),
             ),
         });
         window.open(buildSupDownloadUrl(`/export/tasks${qs}`), '_blank', 'noopener');
@@ -313,7 +331,14 @@ export function LedgerView() {
             <MetricStrip
                 items={metricItems}
                 activeKey={statusTab}
-                onSelect={(k) => setStatusTab(k || 'all')}
+                onSelect={(k) => {
+                    const nextTab = k || 'all';
+                    setStatusTab(nextTab);
+                    if (nextTab !== 'archived' && nextTab !== 'all') {
+                        setFinishFrom('');
+                        setFinishTo('');
+                    }
+                }}
                 className="sup-metrics-compact"
                 testId="sup-ledger-kpis"
             />
@@ -420,6 +445,7 @@ export function LedgerView() {
                             }
                         }}
                         showArchiveSelect={statusTab === 'all'}
+                        hasExtraFilter={Boolean(statusTab !== 'all' || finishFrom || finishTo)}
                         selectedCount={validSelectedIds.size}
                         canBatch={canBatch}
                         onClearSelection={() => setSelectedIds(new Set())}
@@ -498,12 +524,8 @@ export function LedgerView() {
                 open={attentionOpen}
                 onClose={() => setAttentionOpen(false)}
                 attention={attention}
-                pendingImports={pendingImports}
                 onOpenTask={openTask}
-                onResumeImport={openImport}
-                onDiscardImport={handleDiscardDraft}
                 onAfterAck={reload}
-                discardBusyId={discardBusyId}
             />
 
             <BatchProcessDrawer
@@ -530,11 +552,13 @@ export function LedgerView() {
                 open={batchDeleteOpen}
                 size="s"
                 title="批量删除督办任务"
-                onClose={() => setBatchDeleteOpen(false)}
+                onClose={() => {
+                    if (!batchDeleting) setBatchDeleteOpen(false);
+                }}
                 testId="sup-batch-delete-modal"
                 footer={
                     <>
-                        <Button variant="ghost" onClick={() => setBatchDeleteOpen(false)}>取消</Button>
+                        <Button variant="ghost" disabled={batchDeleting} onClick={() => setBatchDeleteOpen(false)}>取消</Button>
                         <Button
                             variant="danger-solid"
                             busy={batchDeleting}

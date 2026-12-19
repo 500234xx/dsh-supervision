@@ -157,11 +157,24 @@ export function BatchProcessDrawer({
                 const hay = `${t.display_code || ''} ${t.code || ''} ${t.title || ''} ${t.category_name || ''} ${t.l1_name || ''} ${t.l2_name || ''} ${t.l3_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) return false;
             }
-            if (!matchesArchiveWindow(t, { archiveStatus: scopeArchive, finishFrom: scopeFinishFrom, finishTo: scopeFinishTo })) return false;
             const fs = resolveFlowStage(t);
+            if (scopeStatusTab === 'archived') {
+                if (fs !== 'archived') return false;
+                if (
+                    (scopeFinishFrom || scopeFinishTo) &&
+                    !matchesArchiveWindow(t, {
+                        archiveStatus: 'archived',
+                        finishFrom: scopeFinishFrom,
+                        finishTo: scopeFinishTo,
+                    })
+                ) {
+                    return false;
+                }
+                return true;
+            }
+            if (!matchesArchiveWindow(t, { archiveStatus: scopeArchive, finishFrom: scopeFinishFrom, finishTo: scopeFinishTo })) return false;
             if (scopeStatusTab === 'confirm_change') return fs === 'confirm_change';
             if (scopeStatusTab === 'active') return fs === 'active';
-            if (scopeStatusTab === 'archived') return fs === 'archived';
             if (scopeStatusTab === 'overdue') {
                 return !isTaskEffectivelyDone(t) && (isTaskRespOverdue(t) || t.status === '延期' || t.status === '滞后');
             }
@@ -322,8 +335,10 @@ export function BatchProcessDrawer({
             if (isPartialScope) fd.append('partial_mode', '1');
             const res = await supApi('/ledger/import-revision/preview', { method: 'POST', body: fd });
             setPreview(res);
+            // 候选软删默认不勾选，避免误删未导出的任务；需软删时由用户主动勾选确认
+            setExcludedDeleteCodes(new Set((res.deleted || []).map((d) => d.code).filter(Boolean)));
             toast?.(
-                `对照解析完成：新增 ${res.summary?.added || 0}、修改 ${res.summary?.modified || 0}、候选软删 ${res.summary?.deleted || 0}`,
+                `对照解析完成：新增 ${res.summary?.added || 0}、修改 ${res.summary?.modified || 0}、候选软删 ${res.summary?.deleted || 0}（默认保留，可按需勾选）`,
             );
         } catch (err) {
             const msg = err.message || '解析修订台账失败';
@@ -521,6 +536,25 @@ export function BatchProcessDrawer({
             (showArchiveFilter && (scopeArchive !== 'unarchived' || scopeStatusTab !== 'all' || scopeFinishFrom || scopeFinishTo)),
     );
 
+    const skippedNonActivePicked = tab === 'dispatch' ? Math.max(0, pickedCount - dispatchTargetTasks.length) : 0;
+    const inheritedFilterDesc = useMemo(() => {
+        if (!showArchiveFilter) return '';
+        const parts = [];
+        const tabLabels = {
+            confirm_change: '标准确认/变更',
+            active: '常态推进',
+            archived: '销项归档',
+            overdue: '超期任务',
+        };
+        if (scopeStatusTab && scopeStatusTab !== 'all' && tabLabels[scopeStatusTab]) {
+            parts.push(`阶段：${tabLabels[scopeStatusTab]}`);
+        }
+        if (scopeFinishFrom || scopeFinishTo) {
+            parts.push(`完成日期：${scopeFinishFrom || '不限'} ~ ${scopeFinishTo || '不限'}`);
+        }
+        return parts.join(' · ');
+    }, [showArchiveFilter, scopeStatusTab, scopeFinishFrom, scopeFinishTo]);
+
     const renderFilterAndPicker = (modeLabel) => (
         <div className="sup-batch-picker-box" data-testid={`sup-batch-picker-${tab}`}>
             <div className="sup-toolbar" style={{ gap: 8 }}>
@@ -548,7 +582,7 @@ export function BatchProcessDrawer({
                         value={scopeDeptId}
                         onChange={(v) => setScopeDeptId(v || '')}
                         options={deptOptions}
-                        placeholder="全部主办部门"
+                        placeholder="全部承办部门"
                         testId="sup-batch-dept-select"
                     />
                     {showArchiveFilter ? (
@@ -572,6 +606,21 @@ export function BatchProcessDrawer({
                 </div>
             </div>
 
+            {inheritedFilterDesc ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Tag
+                        tone="brand"
+                        onRemove={() => {
+                            setScopeStatusTab('all');
+                            setScopeFinishFrom('');
+                            setScopeFinishTo('');
+                        }}
+                    >
+                        {`已继承台账条件 · ${inheritedFilterDesc}`}
+                    </Tag>
+                </div>
+            ) : null}
+
             <div className="sup-batch-picker-bar">
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <CheckControl
@@ -590,6 +639,9 @@ export function BatchProcessDrawer({
                                     ? `已勾选 ${effectiveTabPickedCount} 项在办`
                                     : `已勾选 ${pickedCount} 项`}
                             </Tag>
+                            {skippedNonActivePicked > 0 ? (
+                                <Tag tone="warn">{`已跳过 ${skippedNonActivePicked} 项非常态推进`}</Tag>
+                            ) : null}
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -662,12 +714,16 @@ export function BatchProcessDrawer({
         </div>
     );
 
+    const anyDrawerBusy = applyBusy || dispatchBusy || leadersBusy || previewBusy;
+
     return (
         <Drawer
             open={open}
             size="l"
             title="批量处理"
-            onClose={onClose}
+            onClose={() => {
+                if (!anyDrawerBusy) onClose?.();
+            }}
             testId="sup-batch-process-drawer"
             holdBar={
                 <Segmented
@@ -702,6 +758,49 @@ export function BatchProcessDrawer({
                                 确认应用修订
                             </Button>
                         </div>
+                    </div>
+                ) : tab === 'dispatch' ? (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10 }}>
+                        <span className="q-subtle">
+                            {dispatchTargetTasks.length > 0
+                                ? `将向 ${dispatchTargetTasks.length} 项常态推进任务发起填报（截止 ${dispatchDeadline || '未设'}）`
+                                : '当前无满足条件的常态推进任务'}
+                        </span>
+                        <Button
+                            variant="primary"
+                            icon="send"
+                            busy={dispatchBusy}
+                            disabled={dispatchTargetTasks.length === 0 || !dispatchDeadline}
+                            onClick={handleBatchDispatch}
+                            data-testid="sup-batch-dispatch-confirm"
+                        >
+                            {pickedCount > 0
+                                ? `向已选任务发起填报（${dispatchTargetTasks.length} 项）`
+                                : `确认发起填报（${dispatchTargetTasks.length} 项）`}
+                        </Button>
+                    </div>
+                ) : tab === 'leaders' ? (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 10 }}>
+                        <span className="q-subtle">
+                            {leadersTargetTasks.length > 0
+                                ? `范围：${pickedCount > 0 ? '已勾选' : '当前筛选'} ${leadersTargetTasks.length} 项任务`
+                                : '当前筛选范围内暂无任务'}
+                        </span>
+                        <Button
+                            variant="primary"
+                            icon="users"
+                            busy={leadersBusy}
+                            disabled={
+                                leadersTargetTasks.length === 0 ||
+                                (!batchIssueLeaders.length && !batchLeadLeaders.length)
+                            }
+                            onClick={handleBatchSetLeaders}
+                            data-testid="sup-batch-leaders-confirm"
+                        >
+                            {pickedCount > 0
+                                ? `批量应用到已选（${leadersTargetTasks.length} 项）`
+                                : `批量应用到当前筛选（${leadersTargetTasks.length} 项）`}
+                        </Button>
                     </div>
                 ) : null
             }
@@ -822,7 +921,7 @@ export function BatchProcessDrawer({
                             {(preview.deleted || []).length > 0 ? (
                                 <div className="sup-section-card">
                                     <div className="q-section-title">
-                                        {`候选软删任务（取消勾选可保留，当前将软删 ${effectiveDeleteCount} 项）`}
+                                        {`候选软删任务（默认保留，按需勾选软删；当前将软删 ${effectiveDeleteCount} 项）`}
                                     </div>
                                     <div className="sup-flat-list">
                                         {preview.deleted.map((d) => {
@@ -859,22 +958,9 @@ export function BatchProcessDrawer({
                     <div className="sup-section-card">
                         <div className="q-section-head">
                             <span className="q-section-title">批量发起填报待办</span>
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                icon="send"
-                                busy={dispatchBusy}
-                                disabled={dispatchTargetTasks.length === 0 || !dispatchDeadline}
-                                onClick={handleBatchDispatch}
-                                data-testid="sup-batch-dispatch-confirm"
-                            >
-                                {pickedCount > 0
-                                    ? `向已选任务发起填报（${dispatchTargetTasks.length} 项）`
-                                    : `确认发起填报（${dispatchTargetTasks.length} 项）`}
-                            </Button>
                         </div>
                         <div className="q-subtle" style={{ marginBottom: 12 }}>
-                            按任务类别（如年度目标任务）、主办部门或关键词筛选并勾选处于「常态推进」的任务，设置截止时间后向主办部门发起填报单；发错或改期时可随时在下方一键撤回。
+                            按任务类别（如年度目标任务）、主办部门或关键词筛选并勾选处于「常态推进」的任务，设置截止时间后点击底部按钮发起填报单；发错或改期时可随时在下方一键撤回。
                         </div>
                         <div className="sup-form-highlight" style={{ marginBottom: 12 }}>
                             <Field
@@ -946,25 +1032,9 @@ export function BatchProcessDrawer({
                     <div className="sup-section-card" data-testid="sup-batch-leaders-panel">
                         <div className="q-section-head">
                             <span className="q-section-title">批量设置任务领导</span>
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                icon="users"
-                                busy={leadersBusy}
-                                disabled={
-                                    leadersTargetTasks.length === 0 ||
-                                    (!batchIssueLeaders.length && !batchLeadLeaders.length)
-                                }
-                                onClick={handleBatchSetLeaders}
-                                data-testid="sup-batch-leaders-confirm"
-                            >
-                                {pickedCount > 0
-                                    ? `批量应用到已选（${leadersTargetTasks.length} 项）`
-                                    : `批量应用到当前筛选（${leadersTargetTasks.length} 项）`}
-                            </Button>
                         </div>
                         <div className="q-subtle" style={{ marginBottom: 12 }}>
-                            适合周月会部署任务等批量立项场景：筛选并勾选目标任务后，一键统一指定「任务下达领导」或「分管 / 牵头领导」（留空项保持原配置不变），自动留存快照支持一键撤回。
+                            适合周月会部署任务等批量立项场景：筛选并勾选目标任务后，在下方选择「任务下达领导」或「分管 / 牵头领导」（留空项保持原配置不变），点击底部按钮统一应用并自动留存快照。
                         </div>
                         <div className="sup-kv-grid" style={{ marginBottom: 14 }}>
                             <Field label="批量设置任务下达领导（可选）">

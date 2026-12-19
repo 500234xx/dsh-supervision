@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, CountBadge, StatusDot, Tag } from '@dsh-web/ui';
+import { Button, CountBadge, StatusDot, Tag, useConfirm } from '@dsh-web/ui';
 import { ROLE_LABELS } from '../../lib/status.js';
 import { displayCode, getTodoBatchSpec, uName } from '../../lib/helpers.js';
 import { Pagination, usePagination } from '../../shared/Pagination.jsx';
@@ -75,6 +75,7 @@ export function TodoGroup({
     batchBusy = false,
     batchLabel,
 }) {
+    const confirm = useConfirm();
     const batchSpecs = useMemo(() => {
         if (!onBatchHandle || !items || items.length < 2) return [];
         const seen = new Set();
@@ -92,13 +93,29 @@ export function TodoGroup({
     const groupPag = usePagination(items || [], {
         defaultPageSize: 10,
         pageSizeOptions: [10, 20, 50],
+        resetKey: `${title}:${(items || []).length}`,
     });
+
+    const handleBatchClick = async () => {
+        if (!onBatchHandle || !batchSpecs.length) return;
+        const stepCount = batchSpecs.filter((s) => s.kind === 'step').length;
+        if (stepCount > 0 && confirm) {
+            const ok = await confirm({
+                title: `确认一键处理「${title}」？`,
+                body: `将批量审批通过当前分组内 ${stepCount} 项待审节点（审批意见默认「同意」）。`,
+                confirmText: `确认通过（${batchSpecs.length}）`,
+                cancelText: '取消',
+            });
+            if (!ok) return;
+        }
+        onBatchHandle(batchSpecs, title);
+    };
 
     if (!items || items.length === 0) return null;
 
     return (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div className="q-section-head">
+            <div className="q-section-head" style={{ marginBottom: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span className="q-section-title">{title}</span>
                     <CountBadge count={items.length} />
@@ -108,7 +125,7 @@ export function TodoGroup({
                         size="sm"
                         variant="secondary"
                         busy={batchBusy}
-                        onClick={() => onBatchHandle(batchSpecs, title)}
+                        onClick={handleBatchClick}
                         data-testid={`sup-todo-group-batch-${title}`}
                     >
                         {batchLabel ? `${batchLabel}（${batchSpecs.length}）` : `一键处理全部（${batchSpecs.length}）`}
@@ -170,6 +187,16 @@ export function TodoGroup({
                                         </span>
                                     ) : null}
                                 </div>
+                                {item.kind === 'accept_approve' && item.branch_standard ? (
+                                    <div className="q-subtle" style={{ marginTop: 4 }}>
+                                        {`拟定标准：${item.branch_standard.length > 84 ? `${item.branch_standard.slice(0, 84)}…` : item.branch_standard}`}
+                                    </div>
+                                ) : null}
+                                {(item.kind === 'report_approve' || item.kind === 'completion_approve') && item.progress_note ? (
+                                    <div className="q-subtle" style={{ marginTop: 4 }}>
+                                        {`填报进展：${item.progress_note.length > 84 ? `${item.progress_note.slice(0, 84)}…` : item.progress_note}`}
+                                    </div>
+                                ) : null}
                                 {item.kind === 'directive' && item.text ? (
                                     <div className="q-subtle" style={{ marginTop: 4 }}>
                                         最新要求：{item.text}

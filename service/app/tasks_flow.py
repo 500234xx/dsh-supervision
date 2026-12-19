@@ -3337,6 +3337,22 @@ def _normalize_branch_specs(
                 fq = default_freq
             raw_sh = obj.get("supervisor_head") if "supervisor_head" in obj else None
             raw_ex = obj.get("executor") if "executor" in obj else None
+            has_dh_key = "dept_heads" in obj or "dept_head" in obj
+            if "dept_heads" in obj:
+                dhs = _clean_user_list(obj.get("dept_heads"))
+                dh_first = dhs[0] if dhs else None
+            elif "dept_head" in obj:
+                dh_single = str(obj.get("dept_head") or "").strip() or None
+                dhs = [dh_single] if dh_single else []
+                dh_first = dh_single
+            else:
+                org_heads = _clean_user_list(
+                    roles.get("heads") or ([roles.get("head")] if roles.get("head") else [])
+                )
+                dhs = org_heads
+                dh_first = org_heads[0] if org_heads else None
+            has_std = "standard" in obj
+            has_dl = "deadline" in obj
             has_cd = "completed_date" in obj and obj.get("completed_date") is not None
             cd_val = str(obj.get("completed_date") or "").strip() if has_cd else None
             if cd_val and not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", cd_val) and _safe_date(cd_val)):
@@ -3352,11 +3368,15 @@ def _normalize_branch_specs(
                     "dept_id": did,
                     "dept_admin": str(obj.get("dept_admin") or roles.get("admin") or "").strip() or None,
                     "supervisor_head": None if raw_sh is None else str(raw_sh).strip(),
-                    "dept_head": str(obj.get("dept_head") or roles.get("head") or "").strip() or None,
+                    "dept_head": dh_first,
+                    "dept_heads": dhs,
+                    "_has_dept_heads": has_dh_key,
                     "lead_leaders": lls,
                     "executor": None if raw_ex is None else str(raw_ex).strip(),
                     "standard": str(obj.get("standard") or "").strip(),
+                    "_has_standard": has_std,
                     "deadline": str(obj.get("deadline") or "").strip(),
+                    "_has_deadline": has_dl,
                     "freq": fq,
                     **({"completed_date": cd_val, "_has_completed_date": True} if has_cd else {}),
                     **({"milestones": ms_val, "_has_milestones": True} if has_ms else {}),
@@ -3375,16 +3395,23 @@ def _normalize_branch_specs(
             seen.add(did)
             roles = depts_by_id[did].get("roles") or {}
             dept_ldr = str(roles.get("leader") or "").strip()
+            org_heads = _clean_user_list(
+                roles.get("heads") or ([roles.get("head")] if roles.get("head") else [])
+            )
             specs.append(
                 {
                     "dept_id": did,
                     "dept_admin": roles.get("admin") or None,
                     "supervisor_head": None,
-                    "dept_head": roles.get("head") or None,
+                    "dept_head": org_heads[0] if org_heads else None,
+                    "dept_heads": org_heads,
+                    "_has_dept_heads": False,
                     "lead_leaders": [dept_ldr] if (dept_ldr and dept_ldr not in il_set) else [],
                     "executor": None,
                     "standard": "",
+                    "_has_standard": False,
                     "deadline": "",
+                    "_has_deadline": False,
                     "freq": default_freq,
                 }
             )
@@ -4063,6 +4090,15 @@ def create_or_update_task_record(
                 "status": "active",
                 "line_status": init_line_status,
             }
+            if "dept_heads" in td_cols:
+                ins_td_cols.append("dept_heads")
+                if kind == "resp":
+                    ins_dhs = _clean_user_list(
+                        sp.get("dept_heads") if "dept_heads" in sp else ([sp["dept_head"]] if sp.get("dept_head") else [])
+                    )
+                    ins_td_params["dept_heads"] = json.dumps(ins_dhs, ensure_ascii=False)
+                else:
+                    ins_td_params["dept_heads"] = "[]"
             if "completed_date" in td_cols:
                 ins_td_cols.append("completed_date")
                 ins_td_params["completed_date"] = br_cd
@@ -4731,6 +4767,7 @@ async def sup_branch_transfer_dept(task_id: int, dept_id: int, request: Request)
         allowed = (
             is_insp
             or actor in (line.get("dept_head"), line.get("dept_admin"))
+            or actor in line_dept_heads(line, include_org_heads=True, conn=conn)
             or dept_id in dept_roles_me
         )
         if not allowed:
@@ -4740,7 +4777,10 @@ async def sup_branch_transfer_dept(task_id: int, dept_id: int, request: Request)
         cat_fields = (cat or {}).get("config", {}).get("fields", {})
         t_roles = target_dept.get("roles") or {}
         t_admin = t_roles.get("admin") or None
-        t_head = t_roles.get("head") or None
+        t_heads = _clean_user_list(
+            t_roles.get("heads") or ([t_roles.get("head")] if t_roles.get("head") else [])
+        )
+        t_head = t_heads[0] if t_heads else None
         t_lls = (
             []
             if line["kind"] == "coop"
@@ -4766,24 +4806,29 @@ async def sup_branch_transfer_dept(task_id: int, dept_id: int, request: Request)
                 {"id": line["id"]},
             )
         else:
+            td_cols_tr = _ensure_v32_ledger_cols(conn)
+            dhs_sql = ", dept_heads = :dhs" if "dept_heads" in td_cols_tr else ""
+            tr_params = {
+                "td": target_dept_id,
+                "da": t_admin,
+                "dh": t_head,
+                "ll": t_lls[0] if t_lls else None,
+                "lls": json.dumps(t_lls, ensure_ascii=False),
+                "id": line["id"],
+            }
+            if "dept_heads" in td_cols_tr:
+                tr_params["dhs"] = json.dumps(t_heads, ensure_ascii=False)
             conn.execute(
                 text(
                     "UPDATE sup_task_depts SET"
                     " dept_id = :td, dept_admin = :da, supervisor_head = NULL,"
-                    " dept_head = :dh, lead_leader = :ll, lead_leaders = :lls,"
+                    f" dept_head = :dh{dhs_sql}, lead_leader = :ll, lead_leaders = :lls,"
                     " executor = NULL, standard = '', accept_criteria = '',"
                     " acked_at = NULL, acked_by = NULL,"
                     " line_status = 'pending_assign'"
                     " WHERE id = :id"
                 ),
-                {
-                    "td": target_dept_id,
-                    "da": t_admin,
-                    "dh": t_head,
-                    "ll": t_lls[0] if t_lls else None,
-                    "lls": json.dumps(t_lls, ensure_ascii=False),
-                    "id": line["id"],
-                },
+                tr_params,
             )
 
         _ensure_branch_events_table(conn)
@@ -6130,7 +6175,15 @@ def _sync_task_branches_on_edit(
             lls_json = json.dumps(eff_lls, ensure_ascii=False)
             ll_first = eff_lls[0] if eff_lls else None
             eff_da = cur["dept_admin"] if preserve_roles_when_omitted else sp.get("dept_admin")
-            eff_dh = cur["dept_head"] if preserve_roles_when_omitted else sp.get("dept_head")
+            dh_explicit = bool(not preserve_roles_when_omitted and sp.get("_has_dept_heads"))
+            if dh_explicit:
+                eff_dhs = _clean_user_list(
+                    sp.get("dept_heads") if "dept_heads" in sp else ([sp["dept_head"]] if sp.get("dept_head") else [])
+                )
+                eff_dh = eff_dhs[0] if eff_dhs else None
+            else:
+                eff_dhs = line_dept_heads(cur, include_org_heads=False)
+                eff_dh = cur["dept_head"] if preserve_roles_when_omitted else sp.get("dept_head")
             raw_ex = None if preserve_roles_when_omitted else sp.get("executor")
             if raw_ex is None:
                 new_exec = cur["executor"]
@@ -6141,13 +6194,15 @@ def _sync_task_branches_on_edit(
             if kind == "coop":
                 # v2.5.0：配合支线仅保留只读信息，不触发指派/知晓流转
                 new_ls = "archived" if task["stage"] == "archived" else "readonly"
+                td_cols_coop = _ensure_v32_ledger_cols(conn)
+                coop_dhs_sql = ", dept_heads = '[]'" if "dept_heads" in td_cols_coop else ""
                 conn.execute(
                     text(
                         "UPDATE sup_task_depts SET"
                         " kind = 'coop',"
                         " dept_admin = COALESCE(:da, dept_admin),"
                         " supervisor_head = NULL,"
-                        " dept_head = COALESCE(:dh, dept_head),"
+                        f" dept_head = COALESCE(:dh, dept_head){coop_dhs_sql},"
                         " lead_leader = NULL,"
                         " lead_leaders = '[]',"
                         " executor = :ex,"
@@ -6186,25 +6241,31 @@ def _sync_task_branches_on_edit(
                 td_cols_edit = _ensure_v32_ledger_cols(conn)
                 cd_sql = ""
                 cd_params: dict = {}
+                if "dept_heads" in td_cols_edit and dh_explicit:
+                    cd_sql += ", dept_heads = :dhs"
+                    cd_params["dhs"] = json.dumps(eff_dhs, ensure_ascii=False)
                 if "completed_date" in td_cols_edit and sp.get("_has_completed_date"):
                     cd_sql += ", completed_date = :comp_d"
                     cd_params["comp_d"] = sp.get("completed_date") or None
                 if "milestones" in td_cols_edit and sp.get("_has_milestones"):
                     cd_sql += ", milestones = :ms_json"
                     cd_params["ms_json"] = json.dumps(sp.get("milestones") or [], ensure_ascii=False)
+                dh_sql = "dept_head = :dh" if dh_explicit else "dept_head = COALESCE(:dh, dept_head)"
+                std_exp = 1 if (not preserve_roles_when_omitted and sp.get("_has_standard")) else 0
+                dl_exp = 1 if (not preserve_roles_when_omitted and sp.get("_has_deadline")) else 0
                 conn.execute(
                     text(
                         "UPDATE sup_task_depts SET"
                         " kind = :k,"
                         " dept_admin = COALESCE(:da, dept_admin),"
                         " supervisor_head = CASE WHEN :sh_clear = 1 THEN NULL ELSE COALESCE(:sh, supervisor_head) END,"
-                        " dept_head = COALESCE(:dh, dept_head),"
+                        f" {dh_sql},"
                         " lead_leader = :ll,"
                         " lead_leaders = :lls,"
                         " executor = :ex,"
-                        " standard = CASE WHEN :std <> '' THEN :std ELSE standard END,"
-                        " accept_criteria = CASE WHEN :std <> '' THEN :std ELSE accept_criteria END,"
-                        " deadline = CASE WHEN :dl <> '' THEN :dl ELSE deadline END,"
+                        " standard = CASE WHEN :std_exp = 1 THEN :std WHEN :std <> '' THEN :std ELSE standard END,"
+                        " accept_criteria = CASE WHEN :std_exp = 1 THEN :std WHEN :std <> '' THEN :std ELSE accept_criteria END,"
+                        " deadline = CASE WHEN :dl_exp = 1 THEN :dl WHEN :dl <> '' THEN :dl ELSE deadline END,"
                         " freq = COALESCE(NULLIF(:fq, ''), freq),"
                         " feedback_freq = COALESCE(NULLIF(:fq, ''), feedback_freq),"
                         f" line_status = :ls{cd_sql}"
@@ -6219,7 +6280,9 @@ def _sync_task_branches_on_edit(
                         "ll": ll_first,
                         "lls": lls_json,
                         "ex": new_exec,
+                        "std_exp": std_exp,
                         "std": sp.get("standard") or "",
+                        "dl_exp": dl_exp,
                         "dl": sp.get("deadline") or "",
                         "fq": "" if preserve_roles_when_omitted else (sp.get("freq") or ""),
                         "ls": new_ls,
@@ -6260,6 +6323,13 @@ def _sync_task_branches_on_edit(
                 cd_col_sql = ""
                 cd_val_sql = ""
                 cd_ins_params: dict = {}
+                if "dept_heads" in td_cols_ins:
+                    ins_dhs = _clean_user_list(
+                        sp.get("dept_heads") if "dept_heads" in sp else ([sp["dept_head"]] if sp.get("dept_head") else [])
+                    )
+                    cd_col_sql += ", dept_heads"
+                    cd_val_sql += ", :dhs"
+                    cd_ins_params["dhs"] = json.dumps(ins_dhs, ensure_ascii=False)
                 if "completed_date" in td_cols_ins and sp.get("_has_completed_date"):
                     cd_col_sql += ", completed_date"
                     cd_val_sql += ", :comp_d"
@@ -6448,6 +6518,7 @@ async def sup_update_task(task_id: int, request: Request):
                     "dept_admin": l["dept_admin"],
                     "supervisor_head": l.get("supervisor_head"),
                     "dept_head": l["dept_head"],
+                    "dept_heads": line_dept_heads(l, include_org_heads=False),
                     "lead_leaders": line_leaders(l),
                     "executor": l["executor"],
                     "standard": l.get("standard") or "",
@@ -6468,6 +6539,7 @@ async def sup_update_task(task_id: int, request: Request):
                     "dept_admin": l["dept_admin"],
                     "supervisor_head": l.get("supervisor_head"),
                     "dept_head": l["dept_head"],
+                    "dept_heads": line_dept_heads(l, include_org_heads=False),
                     "lead_leaders": line_leaders(l),
                     "executor": l["executor"],
                     "standard": l.get("standard") or "",
@@ -6952,8 +7024,8 @@ def _insert_directive_targets(
                 ordered_targets.append((u, "lead_leader"))
 
     for l in lines:
-        if l.get("dept_head"):
-            ordered_targets.append((l["dept_head"], "dept_head"))
+        for hu in line_dept_heads(l, include_org_heads=(l.get("kind") == "resp"), conn=conn):
+            ordered_targets.append((hu, "dept_head"))
         if l.get("dept_admin"):
             ordered_targets.append((l["dept_admin"], "dept_admin"))
         exec_u = l.get("executor")

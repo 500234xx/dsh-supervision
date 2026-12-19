@@ -182,8 +182,22 @@ export function SuggestInput({
                 setActiveIdx(-1);
             }
         };
+        const onKey = (ev) => {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation?.();
+                setOpen(false);
+                setShowAll(false);
+                setActiveIdx(-1);
+            }
+        };
         document.addEventListener('mousedown', onDown);
-        return () => document.removeEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey, true);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('keydown', onKey, true);
+        };
     }, [open]);
 
     const commitOption = (optVal) => {
@@ -409,6 +423,8 @@ export function NumberStepper({
                         if (String(clamped) !== strVal) {
                             onChange?.(String(clamped));
                         }
+                    } else {
+                        onChange?.('');
                     }
                 }}
             />

@@ -314,7 +314,7 @@ def test_plugin_package_json_business_app_contract():
     pkg_path = REPO_ROOT / "plugin" / "dsh-web-supervision" / "package.json"
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     assert pkg["name"] == "dsh-web-supervision"
-    assert pkg["version"] == "2.5.18"
+    assert pkg["version"] == "2.5.19"
     assert pkg["dsh"]["appKind"] == "business-app"
     assert pkg["dsh"]["title"] == "重点工作督办"
     assert pkg["dsh"]["market"]["title"] == "重点工作督办"
@@ -334,7 +334,7 @@ def test_plugin_package_json_business_app_contract():
     tgz_files = sorted((REPO_ROOT / "tools" / "toolbox").glob("dsh-web-supervision-*.tgz"))
     assert len(tgz_files) == 1
     assert tgz_files[0].name == f"dsh-web-supervision-{pkg['version']}.tgz"
-    assert tgz_files[0].name == "dsh-web-supervision-2.5.18.tgz"
+    assert tgz_files[0].name == "dsh-web-supervision-2.5.19.tgz"
 
 
 def test_fastapi_v2_routes_registered_without_retired_mcp():
@@ -541,7 +541,6 @@ assert.equal(mod.normalizeTypedCnDate('非法文本'), null);
     edit_src = (src_root / "features" / "task" / "InspectorEditDrawer.jsx").read_text(encoding="utf-8")
     date_src = (src_root / "shared" / "ChineseDateInputs.jsx").read_text(encoding="utf-8")
     qa_src = (src_root / "features" / "cockpit" / "QaDrawer.jsx").read_text(encoding="utf-8")
-    tlist_src = (src_root / "features" / "create-import" / "TaskListDrawer.jsx").read_text(encoding="utf-8")
     cal_src = (src_root / "features" / "cockpit" / "TrendCalendarPanel.jsx").read_text(encoding="utf-8")
     panel_src = (src_root / "app" / "Panel.jsx").read_text(encoding="utf-8")
     sup_css = (src_root / "sup.css").read_text(encoding="utf-8")
@@ -560,8 +559,8 @@ assert.equal(mod.normalizeTypedCnDate('非法文本'), null);
     assert "sup-date-picker__error" in date_src and ".sup-date-picker__error" in sup_css
     assert "--q-radius-xs" not in sup_css
     assert "未找到匹配的常见问题，可直接输入问题向督办助手提问" in qa_src
-    assert 'role="button"' in tlist_src and "tabIndex={0}" in tlist_src
-    assert "onKeyDown=" in tlist_src and "e.stopPropagation()" in tlist_src
+    assert not (src_root / "features" / "create-import" / "TaskListDrawer.jsx").exists()
+    assert "TaskListDrawer" not in panel_src
     assert "Date.UTC(yy, mm - 1, 1)).getUTCDay()" in cal_src
     assert "成员与权限" not in panel_src and "在「组织与权限」中配置" in panel_src
     assert manual_md.startswith("# 重点工作督办 · 系统功能与操作说明书")

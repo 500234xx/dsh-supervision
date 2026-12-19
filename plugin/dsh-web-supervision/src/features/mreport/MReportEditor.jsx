@@ -85,7 +85,6 @@ export function MReportEditor({
     reportId,
     me,
     periodClosed = false,
-    companyReadonly = false,
     onClose,
     onSavedList,
     onOpenTask,
@@ -100,6 +99,7 @@ export function MReportEditor({
     const [baseVersion, setBaseVersion] = useState(1);
     const [loading, setLoading] = useState(true);
     const [dirty, setDirty] = useState(false);
+    const [conflictErr, setConflictErr] = useState('');
 
     const [draftBusy, setDraftBusy] = useState(false);
     const [submitBusy, setSubmitBusy] = useState(false);
@@ -137,7 +137,11 @@ export function MReportEditor({
         dragCleanupRef.current?.();
         setDraggingDrawer(true);
         const startX = e.clientX;
-        const startW = drawerWidth;
+        const drawerEl =
+            typeof document !== 'undefined'
+                ? document.querySelector('[data-testid="sup-mreport-editor-drawer"]')
+                : null;
+        const startW = drawerEl ? Math.round(drawerEl.getBoundingClientRect().width) : drawerWidth;
         const onMove = (ev) => {
             const vw = window.innerWidth || 1440;
             const maxW = Math.max(820, vw - 20);
@@ -187,6 +191,7 @@ export function MReportEditor({
             setTables(Array.isArray(d.tables) ? d.tables.filter((tb) => (tb?.role_kind || tb?.kind) !== 'coop') : []);
             setBaseVersion(Number(d.version || 1));
             setDirty(false);
+            setConflictErr('');
             setMissingSections([]);
             setMissingRowKeys([]);
         } catch (err) {
@@ -208,8 +213,7 @@ export function MReportEditor({
 
     const isClosed = Boolean(periodClosed || detail?.closed);
     const canEdit = Boolean(
-        !companyReadonly &&
-            detail &&
+        detail &&
             detail.can_edit !== false &&
             canUserEditMReport(me, detail.dept_id, detail.status, isClosed),
     );
@@ -359,8 +363,12 @@ export function MReportEditor({
                     : prev,
             );
             toast?.('草稿已暂存，专责列表已同步更新填写进度');
+            setConflictErr('');
             if (onSavedList) await onSavedList();
         } catch (err) {
+            if (err?.status === 409) {
+                setConflictErr(err.message || '该月报已被同事更新，请先重新加载最新版后再保存');
+            }
             toast?.(err.message || '暂存草稿失败', 'danger');
         } finally {
             setDraftBusy(false);
@@ -432,7 +440,10 @@ export function MReportEditor({
             await loadDetail();
             if (onSavedList) await onSavedList();
         } catch (err) {
-            const d = err?.data || {};
+            if (err?.status === 409) {
+                setConflictErr(err.message || '该月报已被同事更新，请先重新加载最新版后再提交');
+            }
+            const d = err?.payload || err?.data || {};
             if (Array.isArray(d.missing_sections)) setMissingSections(d.missing_sections);
             if (Array.isArray(d.missing_rows)) {
                 setMissingRowKeys(d.missing_rows.map((r) => `${r.table_idx}-${r.row_idx}`));
@@ -453,12 +464,14 @@ export function MReportEditor({
 
     const handleGenerateAiRef = async () => {
         if (!reportId) return;
+        const seq = detailSeq.current;
         setAiBusy(true);
         try {
             const res = await supApi(`/mreports/${reportId}/ai-draft`, {
                 method: 'POST',
                 body: { preview_only: true },
             });
+            if (seq !== detailSeq.current) return;
             const cards = Array.isArray(res?.aligned_cards) ? res.aligned_cards : [];
             if (cards.length > 0) {
                 setAiCards(cards);
@@ -476,9 +489,10 @@ export function MReportEditor({
             if (refCollapsed) setRefCollapsed(false);
             toast?.('已生成右侧 AI 正文参考，请逐章对照按需复制');
         } catch (err) {
+            if (seq !== detailSeq.current) return;
             toast?.(err.message || 'AI 参考生成失败，请检查模型配置后重试', 'danger');
         } finally {
-            setAiBusy(false);
+            if (seq === detailSeq.current) setAiBusy(false);
         }
     };
 
@@ -548,7 +562,9 @@ export function MReportEditor({
             title={detail ? `${detail.dept_name}月度工作汇报` : '部门月报填报'}
             tools={tools}
             dirty={dirty}
-            onClose={onClose}
+            onClose={() => {
+                if (!draftBusy && !submitBusy) onClose?.();
+            }}
             testId="sup-mreport-editor-drawer"
         >
             <div
@@ -583,7 +599,7 @@ export function MReportEditor({
                     <div className="sup-mr-status-bar" data-testid="sup-mr-progress-strip">
                         <div className="sup-mr-status-bar__left">
                             <StatusDot tone={statusMeta.tone} label={statusMeta.label} />
-                            <span className="q-subtle">{`${detail.dept_name} · ${docSubtitle}`}</span>
+                            <span className="q-subtle">{docSubtitle}</span>
                             {detail.template_filename ? (
                                 <Tag icon="fileText">{`母版：${detail.template_filename}`}</Tag>
                             ) : null}
@@ -605,6 +621,21 @@ export function MReportEditor({
                             <span className="q-mono q-subtle">{`${liveProgress.pct}%`}</span>
                         </div>
                     </div>
+
+                    {conflictErr ? (
+                        <InlineNotice
+                            tone="danger"
+                            title="检测到多人协同版本冲突"
+                            action={
+                                <Button size="sm" variant="secondary" onClick={loadDetail}>
+                                    重新加载最新版
+                                </Button>
+                            }
+                            testId="sup-mr-conflict-banner"
+                        >
+                            {conflictErr}
+                        </InlineNotice>
+                    ) : null}
 
                     {unmatchedRows.length > 0 ? (
                         <InlineNotice tone="warn" title={`有 ${unmatchedRows.length} 行附表记录未能自动匹配在库督办任务`}>
@@ -633,7 +664,7 @@ export function MReportEditor({
                                 {canEdit ? (
                                     <Button
                                         size="sm"
-                                        variant="primary"
+                                        variant="secondary"
                                         icon="spark"
                                         busy={aiBusy}
                                         onClick={handleGenerateAiRef}

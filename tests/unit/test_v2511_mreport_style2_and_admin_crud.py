@@ -343,7 +343,7 @@ def test_v2511_frontend_style2_mreport_tree_and_batch_picker_contracts():
     assert "sup-cat-edit-" in cat_src and "sup-cat-del-" in cat_src
 
     org_src = (src_root / "features" / "admin" / "OrgAdminView.jsx").read_text(encoding="utf-8")
-    assert "sup-admin-dept-edit-" in org_src and "sup-admin-dept-del-" in org_src
+    assert "sup-admin-dept-edit-" in org_src and "sup-admin-dept-more-" in org_src
     assert "sup-admin-inspectors" not in org_src
 
     batch_src = (src_root / "features" / "ledger" / "BatchProcessDrawer.jsx").read_text(encoding="utf-8")

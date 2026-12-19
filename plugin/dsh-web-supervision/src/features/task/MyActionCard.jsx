@@ -20,6 +20,7 @@ const ACTION_TITLES = {
     approve_completion: '销项归档审批',
     score_completion: '销项评定',
     approve_change: '签批任务变更',
+    approve_assess: '签批专项考核',
     ack_directive: '签收领导最新要求',
     ack_return_notice: '退回知晓',
 };
@@ -65,6 +66,8 @@ export function MyActionCard({
     depts = [],
     personList,
     onDone,
+    onRefreshDetailQuiet,
+    onAfterAlreadyReloaded,
     onCloseAfterAction,
     onOpenEdit,
     onDirtyChange,
@@ -81,19 +84,38 @@ export function MyActionCard({
     const activeBranch = (detail.lines || []).find((l) => Number(l.dept_id) === Number(cur.dept_id)) || null;
     const activeSyncHint = parseMreportSyncHint(activeBranch?.mreport_sync_hint || cur.mreport_sync_hint);
     const finishAndClose = () => (onCloseAfterAction ? onCloseAfterAction(cur.dept_id) : onDone());
+    const finishAfterAck = () => (onAfterAlreadyReloaded ? onAfterAlreadyReloaded() : finishAndClose());
 
     return (
         <div className="sup-action-card" data-testid="sup-my-action-card">
             {actions.length > 1 ? (
-                <Tabs
-                    size="sm"
-                    value={String(idx)}
-                    onChange={setActiveIdx}
-                    items={actions.map((a, i) => ({
-                        value: String(i),
-                        label: `${a.is_proxy ? '代办 · ' : ''}${ACTION_TITLES[a.kind] || '待处理'}${a.dept_name ? ` · ${a.dept_name}` : ''}`,
-                    }))}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <Tabs
+                        size="sm"
+                        value={String(idx)}
+                        onChange={setActiveIdx}
+                        items={actions.map((a, i) => ({
+                            value: String(i),
+                            label: `${a.is_proxy ? '代办 · ' : ''}${ACTION_TITLES[a.kind] || '待处理'}${a.dept_name ? ` · ${a.dept_name}` : ''}`,
+                        }))}
+                    />
+                    {(cur.is_first_report || cur.is_proxy || cur.dept_name || cur.branch_kind) ? (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <div>
+                                {cur.is_first_report ? (
+                                    <span className="sup-first-badge" data-testid="sup-action-first-badge">
+                                        {cur.kind === 'approve_accept' ? '首次 · 请重点核定完成标准' : '首次'}
+                                    </span>
+                                ) : null}
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                {cur.is_proxy ? <Tag>部门代办</Tag> : null}
+                                {cur.dept_name ? <Tag>{cur.dept_name}</Tag> : null}
+                                {cur.branch_kind === 'resp' ? <Tag>主办</Tag> : cur.branch_kind === 'coop' ? <Tag>配合</Tag> : null}
+                            </div>
+                        </div>
+                    ) : null}
+                </div>
             ) : (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -199,7 +221,7 @@ export function MyActionCard({
                             .find((l) => Number(l.dept_id) === Number(cur.dept_id))?.prior || null
                     }
                     onDone={finishAndClose}
-                    onReloadDetail={onDone}
+                    onReloadDetail={onRefreshDetailQuiet || onDone}
                     onDirtyChange={onDirtyChange}
                 />
             ) : null}
@@ -239,11 +261,11 @@ export function MyActionCard({
             ) : null}
 
             {cur.kind === 'ack_directive' ? (
-                <AckForm key={`ack-${cur.directive_id}`} action={cur} onDone={finishAndClose} />
+                <AckForm key={`ack-${cur.directive_id}`} action={cur} onDone={finishAfterAck} />
             ) : null}
 
             {cur.kind === 'ack_return_notice' ? (
-                <ReturnNoticeAckForm key={`notice-${cur.notice_id}`} action={cur} onDone={finishAndClose} />
+                <ReturnNoticeAckForm key={`notice-${cur.notice_id}`} action={cur} onDone={finishAfterAck} />
             ) : null}
         </div>
     );

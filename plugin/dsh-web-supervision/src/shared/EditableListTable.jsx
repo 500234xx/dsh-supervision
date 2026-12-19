@@ -1,5 +1,5 @@
 // 结构化可排序条目表：替代逗号/顿号/换行裸文本框的多条目配置组件
-import React from 'react';
+import React, { useRef } from 'react';
 import { Button, IconButton, Input } from '@dsh-web/ui';
 
 export function EditableListTable({
@@ -15,6 +15,14 @@ export function EditableListTable({
     testId,
 }) {
     const list = Array.isArray(items) ? items : [];
+    const keySeqRef = useRef(0);
+    const rowKeysRef = useRef([]);
+    while (rowKeysRef.current.length < list.length) {
+        rowKeysRef.current.push(`elr-${++keySeqRef.current}`);
+    }
+    if (rowKeysRef.current.length > list.length) {
+        rowKeysRef.current = rowKeysRef.current.slice(0, list.length);
+    }
 
     const updateAt = (idx, val) => {
         const next = [...list];
@@ -29,16 +37,23 @@ export function EditableListTable({
         const tmp = next[idx];
         next[idx] = next[target];
         next[target] = tmp;
+        const rk = [...rowKeysRef.current];
+        const tmpK = rk[idx];
+        rk[idx] = rk[target];
+        rk[target] = tmpK;
+        rowKeysRef.current = rk;
         onChange(next);
     };
 
     const removeAt = (idx) => {
         if (list.length <= minItems) return;
+        rowKeysRef.current = rowKeysRef.current.filter((_, i) => i !== idx);
         onChange(list.filter((_, i) => i !== idx));
     };
 
     const addItem = () => {
         if (maxItems > 0 && list.length >= maxItems) return;
+        rowKeysRef.current = [...rowKeysRef.current, `elr-${++keySeqRef.current}`];
         onChange([...list, '']);
     };
 
@@ -62,7 +77,7 @@ export function EditableListTable({
                     ) : (
                         list.map((val, idx) => (
                             <tr
-                                key={idx}
+                                key={rowKeysRef.current[idx] || idx}
                                 className="q-row sup-stagger-item"
                                 style={{ '--sup-i': idx }}
                             >

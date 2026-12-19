@@ -55,14 +55,13 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
     const hasLeadLeaders = (detail.lead_leaders || []).length > 0;
     const hasIssueLeaders = (detail.issue_leaders || []).length > 0;
 
-    const firstActionDeptId = (detail.my_actions || [])[0]?.dept_id;
-    const firstActionBranch =
-        firstActionDeptId != null
-            ? (detail.lines || []).find((l) => Number(l.dept_id) === Number(firstActionDeptId))
-            : null;
-    const myActionAlreadyShowsHint = Boolean(
-        parseSyncHint(firstActionBranch?.mreport_sync_hint || (detail.my_actions || [])[0]?.mreport_sync_hint)?.suggest_done,
-    );
+    const myActionAlreadyShowsHint = (detail.my_actions || []).some((act) => {
+        const br =
+            act?.dept_id != null
+                ? (detail.lines || []).find((l) => Number(l.dept_id) === Number(act.dept_id))
+                : null;
+        return Boolean(parseSyncHint(br?.mreport_sync_hint || act?.mreport_sync_hint)?.suggest_done);
+    });
     const mismatchHintLines = (detail.lines || [])
         .map((ln) => ({ line: ln, hint: parseSyncHint(ln.mreport_sync_hint) }))
         .filter(({ hint }) => Boolean(hint?.suggest_done));
@@ -220,7 +219,18 @@ export function OverviewSection({ detail, canManageLinks, onOpenOtherTask, onRel
                                                 <span className="sup-meta-seg q-mono">{`${Math.round(lk.latest.progress_pct)}%`}</span>
                                             ) : null}
                                             {lk.latest?.progress_note ? (
-                                                <span className="sup-meta-seg">{lk.latest.progress_note}</span>
+                                                <span
+                                                    className="sup-meta-seg"
+                                                    style={{
+                                                        maxWidth: 320,
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap',
+                                                    }}
+                                                    title={lk.latest.progress_note}
+                                                >
+                                                    {lk.latest.progress_note}
+                                                </span>
                                             ) : null}
                                         </div>
                                     </div>

@@ -16,11 +16,13 @@ export function SimilarSearchModal({
     const { me } = useSupData();
     const toast = useToast();
     const previewSeqRef = useRef(0);
+    const fetchSeqRef = useRef(0);
     const [kw, setKw] = useState('');
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiHits, setAiHits] = useState(null);
+    const [bindingCode, setBindingCode] = useState('');
     const [previewMeta, setPreviewMeta] = useState(null);
     const [previewDetail, setPreviewDetail] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
@@ -46,25 +48,40 @@ export function SimilarSearchModal({
     };
 
     const fetchCandidates = async (q = '') => {
+        const seq = ++fetchSeqRef.current;
         setLoading(true);
         try {
             const params = new URLSearchParams();
             if (q) params.set('q', q);
             if (deptId) params.set('dept_id', String(deptId));
             const res = await supApi(`/tasks/${taskId}/link-candidates?${params.toString()}`);
+            if (seq !== fetchSeqRef.current) return;
             setItems(res.items || []);
         } catch (err) {
+            if (seq !== fetchSeqRef.current) return;
             toast?.(err.message || '加载候选列表失败', 'danger');
         } finally {
-            setLoading(false);
+            if (seq === fetchSeqRef.current) setLoading(false);
+        }
+    };
+
+    const handleSelectSafe = async (code, obj) => {
+        if (!code || bindingCode) return;
+        setBindingCode(code);
+        try {
+            await onSelectCode?.(code, obj);
+        } finally {
+            setBindingCode('');
         }
     };
 
     useEffect(() => {
-        if (open) {
-            fetchCandidates('');
-        }
-    }, [open, taskId, deptId]);
+        if (!open) return undefined;
+        const timer = setTimeout(() => {
+            fetchCandidates(kw);
+        }, kw ? 220 : 0);
+        return () => clearTimeout(timer);
+    }, [open, taskId, deptId, kw]);
 
     const handleAiRecommend = async () => {
         setAiBusy(true);
@@ -97,10 +114,7 @@ export function SimilarSearchModal({
                     <div style={{ flex: 1, minWidth: 200 }}>
                         <SearchInput
                             value={kw}
-                            onChange={(v) => {
-                                setKw(v);
-                                fetchCandidates(v);
-                            }}
+                            onChange={setKw}
                             placeholder="搜索任务内容或分类…"
                             className="sup-search sup-search--full"
                         />
@@ -146,8 +160,9 @@ export function SimilarSearchModal({
                                         <Button
                                             size="sm"
                                             variant={selectedSet.has(h.code) ? 'ghost' : 'primary'}
-                                            disabled={selectedSet.has(h.code)}
-                                            onClick={() => onSelectCode(h.code, h)}
+                                            busy={bindingCode === h.code}
+                                            disabled={selectedSet.has(h.code) || Boolean(bindingCode)}
+                                            onClick={() => handleSelectSafe(h.code, h)}
                                         >
                                             {selectedSet.has(h.code) ? '已关联' : '关联'}
                                         </Button>
@@ -199,8 +214,9 @@ export function SimilarSearchModal({
                                         <Button
                                             size="sm"
                                             variant={picked ? 'ghost' : 'secondary'}
-                                            disabled={picked}
-                                            onClick={() => onSelectCode(it.code, it)}
+                                            busy={bindingCode === it.code}
+                                            disabled={picked || Boolean(bindingCode)}
+                                            onClick={() => handleSelectSafe(it.code, it)}
                                         >
                                             {picked ? '已关联' : '关联'}
                                         </Button>
@@ -236,9 +252,10 @@ export function SimilarSearchModal({
                     {previewMeta?.code ? (
                         <Button
                             variant="primary"
-                            disabled={previewPicked}
-                            onClick={() => {
-                                onSelectCode(previewMeta.code, previewDetail || previewMeta);
+                            busy={bindingCode === previewMeta.code}
+                            disabled={previewPicked || Boolean(bindingCode)}
+                            onClick={async () => {
+                                await handleSelectSafe(previewMeta.code, previewDetail || previewMeta);
                                 setPreviewMeta(null);
                                 setPreviewDetail(null);
                             }}

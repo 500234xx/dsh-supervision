@@ -1,6 +1,6 @@
 // 督办应用主壳（QinghengRoot 主题根 + 吸顶千人千面单主场顶栏 + 全局抽屉调度）
 import React, { useState } from 'react';
-import { Button, EmptyState, QinghengRoot, Segmented, TableSkeleton, Tag } from '@dsh-web/ui';
+import { Button, EmptyState, InlineNotice, QinghengRoot, Segmented, TableSkeleton, Tag } from '@dsh-web/ui';
 import { sanitizeErrorMessage } from './api.js';
 import { DataProvider, useSupData } from './DataProvider.jsx';
 import { useRoles } from './useRoles.js';
@@ -11,12 +11,10 @@ import { DeptHomeView } from '../features/dept/DeptHomeView.jsx';
 import { CockpitView } from '../features/cockpit/CockpitView.jsx';
 import { WorkCalendarDrawer } from '../features/cockpit/TrendCalendarPanel.jsx';
 import { MReportView } from '../features/mreport/MReportView.jsx';
-import { MReportEditor } from '../features/mreport/MReportEditor.jsx';
 import { AdminHubView } from '../features/admin/AdminHubView.jsx';
 import { TaskDrawer } from '../features/task/TaskDrawer.jsx';
 import { CreateDrawer } from '../features/create-import/CreateDrawer.jsx';
 import { ImportDrawer } from '../features/create-import/ImportDrawer.jsx';
-import { TaskListDrawer } from '../features/create-import/TaskListDrawer.jsx';
 import { QaDrawer } from '../features/cockpit/QaDrawer.jsx';
 
 const SUBVIEW_TITLES = {
@@ -52,10 +50,6 @@ function ShellInner({ t }) {
         importState,
         openImport,
         closeImport,
-        taskListModal,
-        closeTaskList,
-        activeMReportId,
-        closeMReportEditor,
         qaOpen,
         openQa,
         closeQa,
@@ -152,33 +146,31 @@ function ShellInner({ t }) {
           ? '重点工作督办'
           : PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
 
-    // 督办专责的个人待办统一收口至驾驶舱首格，顶栏页签角标严格按唯一任务数计
+    // 督办专责的个人待办统一收口至全景驾驶舱首格，普通角色有个人工作台时标在个人工作台页签
     const todoTaskCount = countUniqueTodoTasks(todos);
-    const hasCompanyTab = roleProfile.patrolViews.some((x) => x.value === 'company_cockpit');
+    const hasTodoTab = roleProfile.patrolViews.some((x) => x.value === 'todo');
     const patrolItems = roleProfile.patrolViews.map((it) => {
-        const isPrimaryCockpitTab =
-            (it.value === 'company_cockpit' && roleProfile.homeView !== 'company_cockpit') ||
-            (!hasCompanyTab && it.value === 'leader_cockpit' && roleProfile.homeView !== 'leader_cockpit');
-        if (isPrimaryCockpitTab && todoTaskCount > 0) {
+        if (todoTaskCount <= 0) return it;
+        if (roleProfile.isInspector && roleProfile.homeView === 'ledger' && it.value === 'company_cockpit') {
+            return { ...it, count: todoTaskCount };
+        }
+        if (!roleProfile.isInspector && hasTodoTab && it.value === 'todo' && roleProfile.homeView !== 'todo') {
             return { ...it, count: todoTaskCount };
         }
         return it;
     });
     const isCockpitView = effectiveView === 'company_cockpit' || effectiveView === 'leader_cockpit';
-    const showTopbarCalendar = Boolean(
-        !subView &&
-            effectiveView !== 'admin' &&
-            (!isCockpitView && (!roleProfile.hasCockpit || effectiveView === 'dept' || effectiveView === 'todo')),
-    );
+    const showTopbarCalendar = Boolean(!subView && effectiveView !== 'admin' && !isCockpitView);
     const showCompanyReadonlyBadge = Boolean(
         !roleProfile.isInspector && effectiveView === 'company_cockpit' && canCompanyReadonlyView,
     );
     const calendarViewArg =
-        effectiveView === 'company_cockpit'
+        effectiveView === 'company_cockpit' || effectiveView === 'ledger'
             ? 'company'
             : effectiveView === 'leader_cockpit'
-              ? 'leader'
+              ? 'cockpit'
               : effectiveView;
+    const backTargetLabel = PATROL_TITLES[activeMainView] || roleProfile.homeTitle;
 
     return (
         <div
@@ -196,7 +188,7 @@ function ShellInner({ t }) {
                             onClick={() => setSubView(null)}
                             data-testid="sup-back-home"
                         >
-                            {`返回${roleProfile.homeTitle}`}
+                            {`返回${backTargetLabel}`}
                         </Button>
                     ) : null}
 
@@ -298,6 +290,21 @@ function ShellInner({ t }) {
             </header>
 
             <main className={`sup-body ${isCockpitView ? 'sup-body--full' : ''}`.trim()}>
+                {loadError && me ? (
+                    <div style={{ marginBottom: 12 }}>
+                        <InlineNotice
+                            tone="danger"
+                            title="部分数据刷新失败"
+                            action={
+                                <Button size="sm" variant="secondary" onClick={reload}>
+                                    重新加载
+                                </Button>
+                            }
+                        >
+                            {sanitizeErrorMessage(loadError, '请点击重试刷新最新督办数据')}
+                        </InlineNotice>
+                    </div>
+                ) : null}
                 <div key={effectiveView} className="sup-view-stage">
                     {effectiveView === 'ledger' ? <LedgerView /> : null}
                     {effectiveView === 'dept' ? <DeptHomeView /> : null}
@@ -330,16 +337,6 @@ function ShellInner({ t }) {
                 onOpenTask={openTask}
             />
 
-            {activeMReportId ? (
-                <MReportEditor
-                    reportId={activeMReportId}
-                    me={me}
-                    onClose={closeMReportEditor}
-                    onSavedList={reload}
-                    onOpenTask={openTask}
-                />
-            ) : null}
-
             {activeTaskId ? (
                 <TaskDrawer key={activeTaskId} taskId={activeTaskId} onClose={closeTask} />
             ) : null}
@@ -358,6 +355,7 @@ function ShellInner({ t }) {
 
             {importState ? (
                 <ImportDrawer
+                    key={importState.importId || importState.initialMinutesTitle || 'new'}
                     open={Boolean(importState)}
                     initialImportId={importState.importId}
                     initialCategoryId={importState.categoryId}
@@ -365,14 +363,6 @@ function ShellInner({ t }) {
                     initialMinutesTitle={importState.initialMinutesTitle}
                     fromScenarioIntent={Boolean(importState.fromScenarioIntent)}
                     onClose={closeImport}
-                />
-            ) : null}
-
-            {taskListModal ? (
-                <TaskListDrawer
-                    modal={taskListModal}
-                    onClose={closeTaskList}
-                    onOpenTask={openTask}
                 />
             ) : null}
         </div>

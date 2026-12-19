@@ -25,9 +25,9 @@ export function DeptLeaderListPicker({
 
     const deptsById = useMemo(() => {
         const m = {};
-        for (const d of enabledDepts) m[Number(d.id)] = d;
+        for (const d of depts || []) m[Number(d.id)] = d;
         return m;
-    }, [enabledDepts]);
+    }, [depts]);
 
     const selectedSet = useMemo(() => new Set((selectedIds || []).map(Number)), [selectedIds]);
     const excludeSet = useMemo(() => new Set((excludeIds || []).map(Number)), [excludeIds]);
@@ -98,6 +98,7 @@ export function DeptLeaderListPicker({
                                 <div className="sup-dept-leader-row__dept">
                                     <Tag>{kindLabel}</Tag>
                                     <span style={{ fontWeight: 600 }}>{deptName}</span>
+                                    {dept?.enabled === false ? <Tag tone="warn">已停用</Tag> : null}
                                 </div>
                                 {showLeader ? (
                                     <div className="sup-dept-leader-row__ldr">

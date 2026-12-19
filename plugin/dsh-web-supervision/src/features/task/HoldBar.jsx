@@ -7,7 +7,6 @@ export function HoldBar({ detail, proxyActions = [], onOpenProxy = null }) {
     const today = todayIsoCn();
     const stMeta = resolveTaskStatusMeta(detail, today);
     const hi = detail.held_info || {};
-    const coopLag = detail.coop_lag_depts || [];
 
     return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 'var(--q-fs-body-sm)' }}>
@@ -31,24 +30,12 @@ export function HoldBar({ detail, proxyActions = [], onOpenProxy = null }) {
                 <Button
                     size="sm"
                     variant="ghost"
+                    title="领导不便操作时，由督办专责代为按正常流程推进"
                     onClick={onOpenProxy}
                     data-testid="sup-leader-proxy-btn"
                 >
                     推进
                 </Button>
-            ) : null}
-            {coopLag.length > 0 && detail.stage !== 'archived' ? (
-                <>
-                    <span className="q-sep">·</span>
-                    <StatusDot
-                        tone="warn"
-                        label={
-                            coopLag.length > 2
-                                ? `配合滞后：${coopLag.slice(0, 2).join('、')}等${coopLag.length}个部门`
-                                : `配合滞后：${coopLag.join('、')}`
-                        }
-                    />
-                </>
             ) : null}
         </div>
     );

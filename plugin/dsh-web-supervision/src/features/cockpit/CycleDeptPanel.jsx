@@ -1,11 +1,12 @@
 // 驾驶舱高频面板：本周各部门应办 / 已办 / 未办实时督导榜（按任务维度统计 · 琥珀橘色降噪）
 import React, { useMemo } from 'react';
-import { Button, EmptyState, StatusDot, Tag } from '@dsh-web/ui';
+import { Button, EmptyState, Tag } from '@dsh-web/ui';
 
 export function CycleDeptPanel({
     weeklyTasks = [],
     timeScope = 'week',
     depts = [],
+    scopeDeptId = null,
     onInspectDeptCycle,
 }) {
     const scopeLabel = timeScope === 'all' ? '全量' : '本周';
@@ -32,9 +33,14 @@ export function CycleDeptPanel({
 
         for (const wt of weeklyTasks || []) {
             const byDept = new Map();
+            let hasGlobalUndue = false;
             for (const ord of wt.orders || []) {
                 const did = Number(ord.dept_id || 0);
-                if (did === 0) continue;
+                if (did === 0) {
+                    if (!ord.done) hasGlobalUndue = true;
+                    continue;
+                }
+                if (scopeDeptId != null && did !== Number(scopeDeptId)) continue;
                 if (!byDept.has(did)) {
                     byDept.set(did, { name: ord.dept_name, allDone: true });
                 }
@@ -45,7 +51,13 @@ export function CycleDeptPanel({
             if (byDept.size === 0) {
                 for (const didRaw of wt.resp_dept_ids || []) {
                     const did = Number(didRaw);
+                    if (scopeDeptId != null && did !== Number(scopeDeptId)) continue;
                     byDept.set(did, { name: null, allDone: Boolean(wt.done) });
+                }
+            }
+            if (hasGlobalUndue) {
+                for (const st of byDept.values()) {
+                    st.allDone = false;
                 }
             }
             for (const [did, st] of byDept.entries()) {
@@ -69,7 +81,7 @@ export function CycleDeptPanel({
                     a.sortNo - b.sortNo ||
                     Number(a.deptId) - Number(b.deptId),
             );
-    }, [weeklyTasks, depts]);
+    }, [weeklyTasks, depts, scopeDeptId]);
 
     const summary = useMemo(() => {
         const total = (weeklyTasks || []).length;
@@ -91,8 +103,14 @@ export function CycleDeptPanel({
 
             <div className="q-cell-meta" style={{ justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <StatusDot tone="done" label={`已办 ${summary.done}`} />
-                    <StatusDot tone={summary.undue > 0 ? 'warn' : 'done'} label={`未办 ${summary.undue}`} />
+                    <span className="sup-legend-item">
+                        <span className="sup-legend-swatch sup-legend-swatch--done" />
+                        {`已办 ${summary.done}`}
+                    </span>
+                    <span className="sup-legend-item">
+                        <span className="sup-legend-swatch sup-legend-swatch--overdue" />
+                        {`未办 ${summary.undue}`}
+                    </span>
                 </div>
                 <span className="q-subtle">
                     {summary.total > 0 && summary.deptSum > summary.total

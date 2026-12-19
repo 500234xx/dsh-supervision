@@ -165,6 +165,12 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const removeRespDept = (did) => {
         setDirty(true);
         setRespIds((prev) => prev.filter((x) => x !== did));
+        setBranchConfigs((prev) => {
+            if (!Object.prototype.hasOwnProperty.call(prev, did)) return prev;
+            const next = { ...prev };
+            delete next[did];
+            return next;
+        });
     };
 
     const addCoopDept = (did) => {
@@ -177,6 +183,12 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
     const removeCoopDept = (did) => {
         setDirty(true);
         setCoopIds((prev) => prev.filter((x) => x !== did));
+        setBranchConfigs((prev) => {
+            if (!Object.prototype.hasOwnProperty.call(prev, did)) return prev;
+            const next = { ...prev };
+            delete next[did];
+            return next;
+        });
     };
 
     const handleSubmit = async (e) => {
@@ -291,7 +303,9 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
             size="l"
             title="新建督办任务"
             dirty={dirty}
-            onClose={onClose}
+            onClose={() => {
+                if (!busy) onClose?.();
+            }}
             tools={
                 onSwitchImport ? (
                     <Button
@@ -326,6 +340,18 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                             value={categoryId}
                             onChange={(v) => {
                                 setCategoryId(v);
+                                setExtra({});
+                                const nextCat = enabledCats.find((c) => String(c.id) === String(v));
+                                const nextFreq = nextCat?.config?.default_freq || 'weekly';
+                                setBranchConfigs((prev) => {
+                                    const next = { ...prev };
+                                    for (const [k, cfg] of Object.entries(next)) {
+                                        if (cfg && !cfg.freq_custom) {
+                                            next[k] = { ...cfg, freq: nextFreq };
+                                        }
+                                    }
+                                    return next;
+                                });
                                 setDirty(true);
                             }}
                             options={enabledCats.map((c) => ({ value: String(c.id), label: c.name }))}
@@ -465,7 +491,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                             <span className="q-subtle">
-                                如已明确具体执行人或支线完成标准，可展开预填（留空默认由各部门负责人/管理员指派）
+                                如已明确具体执行人或支线完成标准，可展开预填（留空默认由各部门负责人指派）
                             </span>
                             <Button
                                 size="sm"
@@ -504,7 +530,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                         preferDeptName={dName}
                                                         value={cfg.executor || ''}
                                                         onChange={(v) => updateBranchCfg(did, { executor: v })}
-                                                        placeholder="留空由部门负责人/管理员指派"
+                                                        placeholder="留空由部门负责人指派"
                                                         testId={`sup-create-exec-${did}`}
                                                     />
                                                 </Field>
@@ -518,7 +544,7 @@ export function CreateDrawer({ open, initialCategoryId, onClose, onSwitchImport 
                                                 <Field label="反馈频率">
                                                     <Combobox
                                                         value={cfg.freq || defaultFreq}
-                                                        onChange={(v) => updateBranchCfg(did, { freq: v })}
+                                                        onChange={(v) => updateBranchCfg(did, { freq: v, freq_custom: true })}
                                                         options={FREQ_OPTIONS}
                                                     />
                                                 </Field>

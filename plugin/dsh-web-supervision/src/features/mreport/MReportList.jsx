@@ -14,7 +14,6 @@ export function MReportList({
     periodClosed = false,
     me,
     loading,
-    companyReadonly = false,
     onOpenEditor,
 }) {
     const myDeptSet = useMemo(
@@ -114,7 +113,11 @@ export function MReportList({
                                 {(row.status === 'submitted' || row.status === 'merged') && row.submitted_at ? (
                                     <span className="sup-meta-seg">{`提交于 ${fmtTime(row.submitted_at)}`}</span>
                                 ) : row.updated_at ? (
-                                    <span className="sup-meta-seg">{`${uName(row.updated_by)} 暂存于 ${fmtTime(row.updated_at)}`}</span>
+                                    <span className="sup-meta-seg">
+                                        {row.updated_by
+                                            ? `${uName(row.updated_by)} 暂存于 ${fmtTime(row.updated_at)}`
+                                            : `暂存于 ${fmtTime(row.updated_at)}`}
+                                    </span>
                                 ) : (
                                     <span className="sup-meta-seg">尚未填写</span>
                                 )}
@@ -132,7 +135,6 @@ export function MReportList({
                     const closedHere = Boolean(periodClosed || row.closed);
                     const editable =
                         !closedHere &&
-                        !companyReadonly &&
                         row.can_edit !== false &&
                         canUserEditMReport(me, row.dept_id, row.status, closedHere);
                     return (
@@ -160,7 +162,7 @@ export function MReportList({
                 },
             },
         ],
-        [companyReadonly, me, myDeptSet, onOpenEditor, periodClosed, periodKey],
+        [me, myDeptSet, onOpenEditor, periodClosed, periodKey],
     );
 
     const mreportPag = usePagination(items, {

@@ -11,9 +11,10 @@ import {
     useToast,
 } from '@dsh-web/ui';
 import { supApi } from '../../app/api.js';
-import { displayCode } from '../../lib/helpers.js';
+import { displayCode, stripStandardPrefix } from '../../lib/helpers.js';
 import {
     daysUntil,
+    isBranchEffectivelyDone,
     isTaskEffectivelyDone,
     isTaskRespOverdue,
     resolveTaskStatusMeta,
@@ -29,8 +30,9 @@ export function CockpitDrillDrawer({
     tasks = [],
     cats = [],
     initialStatusTab = 'all',
-    defaultArchiveStatus = 'unarchived',
+    defaultArchiveStatus = 'all',
     focusDeptId = null,
+    focusExecutor = null,
     me,
     onClose,
     onOpenTask,
@@ -78,13 +80,35 @@ export function CockpitDrillDrawer({
         const undone = [];
         const done = [];
         for (const t of tasks || []) {
-            if (initialStatusTab === 'overdue' && (isTaskEffectivelyDone(t) || !isTaskRespOverdue(t))) {
+            const respBrs = t.resp_branches || [];
+            const matchedBrs = respBrs.filter((b) => {
+                if (focusDeptId != null && Number(b.dept_id) !== Number(focusDeptId)) return false;
+                if (focusExecutor != null && (b.executor || '__unassigned__') !== focusExecutor) return false;
+                return true;
+            });
+            const focusBr =
+                matchedBrs[0] ||
+                (focusDeptId != null
+                    ? respBrs.find((b) => Number(b.dept_id) === Number(focusDeptId))
+                    : null) ||
+                respBrs[0] ||
+                null;
+            const scopedDone =
+                (focusDeptId != null || focusExecutor != null) && matchedBrs.length > 0
+                    ? isTaskEffectivelyDone(t) || matchedBrs.every((b) => isBranchEffectivelyDone(b))
+                    : isTaskEffectivelyDone(t);
+            const scopedOverdue =
+                (focusDeptId != null || focusExecutor != null) && matchedBrs.length > 0
+                    ? !scopedDone && matchedBrs.some((b) => !isBranchEffectivelyDone(b) && b.overdue)
+                    : !scopedDone && isTaskRespOverdue(t);
+
+            if (initialStatusTab === 'overdue' && !scopedOverdue) {
                 continue;
             }
-            if (initialStatusTab === 'done' && !isTaskEffectivelyDone(t)) {
+            if (initialStatusTab === 'done' && !scopedDone) {
                 continue;
             }
-            if (initialStatusTab === 'normal' && (isTaskEffectivelyDone(t) || isTaskRespOverdue(t))) {
+            if (initialStatusTab === 'normal' && (scopedDone || scopedOverdue)) {
                 continue;
             }
             if (!matchesArchiveWindow(t, { archiveStatus, finishFrom, finishTo })) {
@@ -95,31 +119,40 @@ export function CockpitDrillDrawer({
                 if (!hay.includes(qLower)) continue;
             }
             const cat = catById.get(Number(t.category_id));
-            const focusBr =
-                (focusDeptId != null
-                    ? (t.resp_branches || []).find((b) => Number(b.dept_id) === Number(focusDeptId))
-                    : null) ||
-                t.resp_branches?.[0] ||
-                null;
-            const deptName = focusBr?.dept_name || t.resp_dept_label || '主办归口';
-            const deptKey = String(focusBr?.dept_id || deptName);
+            const deptName =
+                focusDeptId != null
+                    ? focusBr?.dept_name || t.resp_dept_label || '主办归口'
+                    : t.resp_dept_label || focusBr?.dept_name || '主办归口';
+            const deptKey =
+                focusDeptId != null
+                    ? String(focusBr?.dept_id || deptName)
+                    : String(
+                          (respBrs.length > 1 ? respBrs.map((b) => b.dept_id).join('-') : focusBr?.dept_id) ||
+                              deptName,
+                      );
             const item = {
                 ...t,
                 _focusBr: focusBr,
+                _scopedDone: scopedDone,
                 categoryKey: String(t.category_id || cat?.id || t.category_name || 'other'),
                 categoryCode: t.category_code || cat?.code || '',
                 categoryName: t.category_name || cat?.name || '综合督办事项',
                 deptKey,
                 deptName,
             };
-            if (isTaskEffectivelyDone(t)) done.push(item);
+            if (scopedDone) done.push(item);
             else undone.push(item);
         }
         return [
             { key: 'undone', label: '未办（推进中）', items: undone },
             { key: 'done', label: '已办（已归档）', items: done },
         ];
-    }, [tasks, cats, catById, initialStatusTab, archiveStatus, finishFrom, finishTo, qLower, focusDeptId]);
+    }, [tasks, catById, initialStatusTab, archiveStatus, finishFrom, finishTo, qLower, focusDeptId, focusExecutor]);
+
+    const visibleCount = useMemo(
+        () => treeSections.reduce((acc, s) => acc + (s.items?.length || 0), 0),
+        [treeSections],
+    );
 
     const submitDirective = async () => {
         if (!cmdTask || !cmdText.trim()) return;
@@ -186,7 +219,7 @@ export function CockpitDrillDrawer({
                         <div className="sup-std-vs-prog__col">
                             <div className="sup-std-vs-prog__label">完成标准</div>
                             <div className="sup-std-vs-prog__body">
-                                {focusBr?.standard || <span className="q-subtle">待确认完成标准</span>}
+                                {focusBr?.standard ? stripStandardPrefix(focusBr.standard) : <span className="q-subtle">待确认完成标准</span>}
                             </div>
                         </div>
                         <div className="sup-std-vs-prog__col sup-std-vs-prog__col--prog">
@@ -235,7 +268,11 @@ export function CockpitDrillDrawer({
             <Drawer
                 open={open}
                 size="l"
-                eyebrow={subtitle || `共命中 ${(tasks || []).length} 项督办事项`}
+                eyebrow={
+                    visibleCount !== (tasks || []).length
+                        ? `当前展示 ${visibleCount} / 共 ${(tasks || []).length} 项${subtitle ? ` · ${subtitle}` : ''}`
+                        : subtitle || `共命中 ${(tasks || []).length} 项督办事项`
+                }
                 title={title}
                 onClose={onClose}
                 testId="sup-ck-drill-drawer"
@@ -275,10 +312,10 @@ export function CockpitDrillDrawer({
                 open={Boolean(cmdTask)}
                 size="s"
                 title={cmdTask ? `下达督办要求 · ${displayCode(cmdTask)}` : '下达督办要求'}
-                onClose={() => setCmdTask(null)}
+                onClose={() => !cmdBusy && setCmdTask(null)}
                 footer={
                     <>
-                        <Button variant="ghost" onClick={() => setCmdTask(null)}>取消</Button>
+                        <Button variant="ghost" disabled={cmdBusy} onClick={() => setCmdTask(null)}>取消</Button>
                         <Button
                             variant="primary"
                             busy={cmdBusy}

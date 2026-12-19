@@ -9,8 +9,6 @@ export const FLOW_STAGE_LABELS = {
 
 export const LINE_STATUS_LABELS = {
     pending_assign: '待指派执行人',
-    pending_ack: '待配合知晓',
-    coop_acked: '已知晓',
     pending_plan: '待确认完成标准',
     pending_accept: '完成标准审核中',
     branch_approved: '待汇总终审',
@@ -24,6 +22,8 @@ export const LINE_STATUS_LABELS = {
 export function resolveFlowStage(task) {
     if (!task) return 'active';
     const raw = String(task.flow_stage || '').trim();
+    if (raw === 'plan_change') return 'confirm_change';
+    if (raw === 'closing') return 'archived';
     if (raw && FLOW_STAGE_LABELS[raw]) return raw;
     if (isTaskEffectivelyDone(task) || task.stage === 'archived' || task.has_completion_step) {
         return 'archived';
@@ -36,7 +36,7 @@ export function resolveFlowStage(task) {
 
 export const ROLE_LABELS = {
     executor: '具体执行人',
-    dept_admin: '部门管理员',
+    dept_admin: '部门负责人',
     supervisor_head: '任务监管主任',
     dept_head: '部门负责人',
     lead_leader: '牵头领导',

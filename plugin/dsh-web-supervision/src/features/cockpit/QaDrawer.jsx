@@ -8,7 +8,7 @@ import { displayCode } from '../../lib/helpers.js';
 const GUIDE_PRESET_QUESTIONS = [
     '填报提交错了怎么撤回重填？',
     '怎么承接任务并确认完成标准？',
-    '月报怎么协同编辑并导出 Word？',
+    '月报怎么左右对照填写并导出 Word？',
     '如何导出台账线下修订、打分并回导或一键撤回？',
 ];
 
@@ -193,6 +193,82 @@ export function renderQaMarkdown(
     let listType = null;
     let listStart = 1;
     let listItems = [];
+    let tableRows = [];
+
+    const parseTableRow = (ln) =>
+        ln
+            .replace(/^\|/, '')
+            .replace(/\|$/, '')
+            .split('|')
+            .map((c) => c.trim());
+
+    const isSepRow = (ln) => /^\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$/.test(ln);
+
+    const flushTable = (keySuffix) => {
+        if (!tableRows.length) return;
+        const rows = tableRows;
+        tableRows = [];
+        if (rows.length >= 2 && isSepRow(rows[1])) {
+            const headerCells = parseTableRow(rows[0]);
+            const bodyRows = rows.slice(2).map(parseTableRow);
+            blocks.push(
+                <div key={`tbl-${keySuffix}`} style={{ overflowX: 'auto', margin: '4px 0' }}>
+                    <table
+                        style={{
+                            width: '100%',
+                            borderCollapse: 'collapse',
+                            fontSize: 'var(--q-fs-caption)',
+                            border: '1px solid var(--q-line)',
+                        }}
+                    >
+                        <thead>
+                            <tr style={{ background: 'var(--q-surface-1)' }}>
+                                {headerCells.map((hc, ci) => (
+                                    <th
+                                        key={ci}
+                                        style={{
+                                            textAlign: 'left',
+                                            padding: '6px 8px',
+                                            borderBottom: '1px solid var(--q-line)',
+                                            fontWeight: 600,
+                                        }}
+                                    >
+                                        {renderInlineMarkdown(hc, `th-${keySuffix}-${ci}`, codeMap, onOpenTask)}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {bodyRows.map((br, ri) => (
+                                <tr key={ri}>
+                                    {headerCells.map((_, ci) => (
+                                        <td
+                                            key={ci}
+                                            style={{
+                                                padding: '6px 8px',
+                                                borderBottom: '1px solid var(--q-line)',
+                                                verticalAlign: 'top',
+                                            }}
+                                        >
+                                            {renderInlineMarkdown(br[ci] || '', `td-${keySuffix}-${ri}-${ci}`, codeMap, onOpenTask)}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>,
+            );
+            return;
+        }
+        rows.forEach((raw, rIdx) => {
+            blocks.push(
+                <div key={`pt-${keySuffix}-${rIdx}`}>
+                    {renderRichSegment(raw, `pt-${keySuffix}-${rIdx}`, codeMap, onOpenTask, onPreviewImage)}
+                </div>,
+            );
+        });
+    };
 
     const flushList = (keySuffix) => {
         if (!listItems.length) return;
@@ -225,8 +301,15 @@ export function renderQaMarkdown(
         const trimmed = rawLine.trim();
         if (!trimmed) {
             flushList(idx);
+            flushTable(idx);
             return;
         }
+        if (trimmed.includes('|') && (trimmed.startsWith('|') || trimmed.endsWith('|'))) {
+            flushList(idx);
+            tableRows.push(trimmed);
+            return;
+        }
+        flushTable(idx);
         const soloImg = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)$/);
         if (soloImg) {
             flushList(idx);
@@ -278,6 +361,7 @@ export function renderQaMarkdown(
         );
     });
     flushList('end');
+    flushTable('end');
     return blocks;
 }
 
@@ -318,8 +402,8 @@ export function QaDrawer({
         if (userPickedMode && ['cards', 'guide', 'ledger'].includes(userPickedMode)) {
             return userPickedMode;
         }
-        return 'cards';
-    }, [canQa, userPickedMode]);
+        return qaCtx ? 'ledger' : 'cards';
+    }, [canQa, userPickedMode, qaCtx]);
 
     const selectedCardId = userCardId || defaultRoleCard;
 
@@ -337,10 +421,10 @@ export function QaDrawer({
     }, []);
 
     useEffect(() => {
-        if (open && !helpDocs && !docsLoading) {
+        if (open && !helpDocs && !docsLoading && !docsErr) {
             loadHelpDocs();
         }
-    }, [open, helpDocs, docsLoading, loadHelpDocs]);
+    }, [open, helpDocs, docsLoading, docsErr, loadHelpDocs]);
 
     const codeToTaskId = useMemo(() => {
         const map = new Map();
@@ -566,7 +650,7 @@ export function QaDrawer({
                                 onChange={(e) => setCurrentQuestion(e.target.value)}
                                 placeholder={
                                     activeMode === 'ledger'
-                                        ? '输入台账问数问题，如：数字平台架构中心主办任务进展如何？'
+                                        ? '输入台账问数问题，如：哪些部门有超期任务？'
                                         : '输入操作疑问，如：填报提交错了怎么撤回重填？'
                                 }
                                 style={{ flex: 1, minWidth: 0 }}
@@ -933,15 +1017,19 @@ export function QaDrawer({
                                                             <span className="q-subtle">关联事项：</span>
                                                             {turn.related_tasks.map((t) => {
                                                                 const shown = displayCode(t);
+                                                                const rawTitle = String(t.title || '');
+                                                                const shortTitle =
+                                                                    rawTitle.length > 14 ? `${rawTitle.slice(0, 14)}…` : rawTitle;
                                                                 return (
                                                                     <Button
                                                                         key={t.code || t.id}
                                                                         size="sm"
                                                                         variant="secondary"
+                                                                        title={`${shown} · ${rawTitle}`}
                                                                         data-testid={`sup-ck-qa-cite-${t.code}`}
                                                                         onClick={() => handleJumpTask(t.id)}
                                                                     >
-                                                                        {shown} · {(t.title || '').slice(0, 14)}
+                                                                        {`${shown} · ${shortTitle}`}
                                                                     </Button>
                                                                 );
                                                             })}

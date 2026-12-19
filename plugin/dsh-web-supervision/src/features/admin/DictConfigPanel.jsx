@@ -120,6 +120,11 @@ export function DictConfigPanel() {
                     setBusy(false);
                     return;
                 }
+                if (modalState.lockL2 && !l3) {
+                    toast?.('请输入要新增的三级分类名称', 'danger');
+                    setBusy(false);
+                    return;
+                }
                 await supApi('/dict', {
                     method: 'POST',
                     body: {
@@ -460,6 +465,7 @@ export function DictConfigPanel() {
                 page={treePag.page}
                 pageSize={treePag.pageSize}
                 pageSizeOptions={treePag.pageSizeOptions}
+                unit="个一级分类"
                 onPageChange={treePag.setPage}
                 onPageSizeChange={treePag.setPageSize}
                 testId="sup-dict-pagination"
@@ -525,7 +531,7 @@ export function DictConfigPanel() {
                                 data-testid="sup-dict-modal-l2"
                             />
                         </Field>
-                        <Field label="三级分类（可选）">
+                        <Field label={modalState.lockL2 ? '三级分类' : '三级分类（可选）'} required={Boolean(modalState.lockL2)}>
                             <Input
                                 value={modalState.l3}
                                 onChange={(e) => setModalState((p) => ({ ...p, l3: e.target.value }))}

@@ -1,23 +1,10 @@
-import React, { useState } from 'react';
-import { Button, fmtTime, useToast } from '@dsh-web/ui';
-import { supApi } from '../../../app/api.js';
+import React from 'react';
+import { Button, fmtTime } from '@dsh-web/ui';
+import { useSupData } from '../../../app/DataProvider.jsx';
 
 export function AckForm({ action, onDone }) {
-    const toast = useToast();
-    const [busy, setBusy] = useState(false);
-
-    const handleAck = async () => {
-        setBusy(true);
-        try {
-            await supApi(`/directives/${action.directive_id}/ack`, { method: 'POST', body: {} });
-            toast?.('已确认知晓最新要求');
-            await onDone();
-        } catch (err) {
-            toast?.(err.message || '操作失败', 'danger');
-        } finally {
-            setBusy(false);
-        }
-    };
+    const { ackingDirectiveId, ackDirective } = useSupData();
+    const busy = ackingDirectiveId === action.directive_id;
 
     return (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
@@ -28,7 +15,13 @@ export function AckForm({ action, onDone }) {
                     {action.directive_created_at ? ` · ${fmtTime(action.directive_created_at)}` : ''}
                 </div>
             </div>
-            <Button variant="primary" icon="check" busy={busy} onClick={handleAck} data-testid="sup-ack-submit">
+            <Button
+                variant="primary"
+                icon="check"
+                busy={busy}
+                onClick={() => ackDirective(action.directive_id, { onAfter: onDone })}
+                data-testid="sup-ack-submit"
+            >
                 确认知晓
             </Button>
         </div>

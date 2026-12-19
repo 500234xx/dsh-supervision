@@ -60,7 +60,7 @@ export function ReportForm({
     const [progressNote, setProgressNote] = useState(action.prefill_note || '');
     const [progressPct, setProgressPct] = useState(() => snapPctToStep5(action.prefill_pct));
     const [delayNote, setDelayNote] = useState(action.prefill_delay_note || '');
-    const [offlineReported, setOfflineReported] = useState(false);
+    const [offlineReported, setOfflineReported] = useState(Boolean(action.prefill_offline_reported));
     const [attachments, setAttachments] = useState([]);
     const [fuseTriggered, setFuseTriggered] = useState(false);
     const [noProgressReason, setNoProgressReason] = useState('');
@@ -268,8 +268,11 @@ export function ReportForm({
 
     const editorBody = (
         <div className="sup-form-highlight" style={{ minWidth: 0 }}>
-            <Field label="本期进展" required>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                <label className="q-label" style={{ margin: 0 }}>
+                    本期进展<span style={{ color: 'var(--q-danger)', marginLeft: 3 }}>*</span>
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <Button
                         size="sm"
                         variant="ghost"
@@ -316,17 +319,17 @@ export function ReportForm({
                         智能引用关联任务
                     </Button>
                 </div>
-                <Textarea
-                    rows={4}
-                    value={progressNote}
-                    onChange={(e) => {
-                        setProgressNote(e.target.value);
-                        markDirty();
-                    }}
-                    placeholder="填写本期关键进展、数据及成果…"
-                    data-testid="sup-report-note"
-                />
-            </Field>
+            </div>
+            <Textarea
+                rows={4}
+                value={progressNote}
+                onChange={(e) => {
+                    setProgressNote(e.target.value);
+                    markDirty();
+                }}
+                placeholder="填写本期关键进展、数据及成果…"
+                data-testid="sup-report-note"
+            />
 
             {aiDiff ? (
                 <PolishDiffView

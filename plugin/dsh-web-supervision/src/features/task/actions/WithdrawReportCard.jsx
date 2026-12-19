@@ -1,14 +1,24 @@
 // 在途填报签批流转提示与一键「撤回重填」卡片
 import React, { useState } from 'react';
-import { Button, fmtTime, StatusDot, useToast } from '@dsh-web/ui';
+import { Button, fmtTime, StatusDot, useConfirm, useToast } from '@dsh-web/ui';
 import { supApi } from '../../../app/api.js';
 
 export function WithdrawReportCard({ action, onDone }) {
     const toast = useToast();
+    const confirm = useConfirm();
     const [busy, setBusy] = useState(false);
 
     const handleWithdraw = async () => {
         if (!action?.report_id) return;
+        if (confirm) {
+            const ok = await confirm({
+                title: '确认撤回当前在途填报？',
+                body: '撤回后本轮审批将暂停，原填报内容会自动保留供您修改后重新提交。',
+                confirmText: '确认撤回重填',
+                cancelText: '取消',
+            });
+            if (!ok) return;
+        }
         setBusy(true);
         try {
             await supApi(`/reports/${action.report_id}/withdraw`, {

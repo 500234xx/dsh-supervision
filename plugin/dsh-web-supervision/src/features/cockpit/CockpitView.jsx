@@ -4,6 +4,8 @@ import {
     Button,
     EmptyState,
     TableSkeleton,
+    useHostTheme,
+    useToast,
 } from '@dsh-web/ui';
 import { useSupData } from '../../app/DataProvider.jsx';
 import { supApi } from '../../app/api.js';
@@ -27,6 +29,8 @@ export function CockpitView({ mode = 'company' }) {
         openTask,
         setCockpitQaCtx,
     } = useSupData();
+    const toast = useToast();
+    const hostTheme = useHostTheme();
     const isCompanyMode = mode === 'company';
     const isCompanyReadonlyActive = Boolean(isCompanyMode && !me?.inspector);
     const cacheKey = `${me?.username || '__anon__'}:${mode}`;
@@ -40,7 +44,7 @@ export function CockpitView({ mode = 'company' }) {
     const [rankDim, setRankDim] = useState('dept'); // 'dept' | 'leader'
     const [drillLeader, setDrillLeader] = useState(null);
     const [drillDeptId, setDrillDeptId] = useState(null);
-    const [dueDrawerState, setDueDrawerState] = useState(null); // null | 'approvals' | 'cycle'
+    const [dueDrawerState, setDueDrawerState] = useState(null); // null | { tab, filterDeptId?, filterDeptName?, filterCycleMode? }
     const [drillDrawer, setDrillDrawer] = useState(null);
 
     const loadDataset = useCallback(async ({ silent = false } = {}) => {
@@ -53,11 +57,15 @@ export function CockpitView({ mode = 'company' }) {
             _cockpitCache.set(cacheKey, data);
             setDs(data);
         } catch (e) {
-            setErr(e.message || '加载驾驶舱数据失败');
+            const msg = e.message || '加载驾驶舱数据失败';
+            setErr(msg);
+            if (_cockpitCache.has(cacheKey)) {
+                toast?.(msg, 'danger');
+            }
         } finally {
             setLoading(false);
         }
-    }, [cacheKey, mode]);
+    }, [cacheKey, mode, toast]);
 
     useEffect(() => {
         if (_cockpitCache.has(cacheKey)) {
@@ -81,6 +89,7 @@ export function CockpitView({ mode = 'company' }) {
             roleMode,
             scope: drillDeptId ? 'dept' : isCompanyReadonlyActive ? 'company' : ds?.scope_type,
             deptId: effectiveScopeDeptId,
+            filter: drillLeader ? { lead_leader: drillLeader } : undefined,
         });
         return () => setCockpitQaCtx(null);
     }, [
@@ -89,6 +98,7 @@ export function CockpitView({ mode = 'company' }) {
         isCompanyReadonlyActive,
         roleMode,
         drillDeptId,
+        drillLeader,
         ds?.scope_type,
         effectiveScopeDeptId,
     ]);
@@ -185,10 +195,13 @@ export function CockpitView({ mode = 'company' }) {
                     ? ds.todos
                     : [];
         return raw.filter((td) => {
+            if (effectiveScopeDeptId != null && td.dept_id && Number(td.dept_id) !== Number(effectiveScopeDeptId)) {
+                return false;
+            }
             if (td.task_id != null) return scopedTaskIds.has(Number(td.task_id));
             return true;
         });
-    }, [ds?.all_todos, ds?.week_todos, ds?.todos, timeScope, scopedTaskIds]);
+    }, [ds?.all_todos, ds?.week_todos, ds?.todos, timeScope, scopedTaskIds, effectiveScopeDeptId]);
 
     const summary = useMemo(() => {
         const total = baseScopedTasks.length;
@@ -239,22 +252,27 @@ export function CockpitView({ mode = 'company' }) {
         });
     }, [ds?.bounds?.weeks_12, baseScopedTasks]);
 
-    const chartTheme = useMemo(() => {
-        if (typeof document === 'undefined') return 'light';
-        const dt =
-            document.documentElement.getAttribute('data-theme') ||
-            document.body?.getAttribute('data-theme') ||
-            '';
-        return dt === 'dark' || document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    }, [ds]);
+    const chartTheme = hostTheme === 'dark' ? 'dark' : 'light';
 
     const openDrill = (payload) => {
+        const list = Array.isArray(payload.tasks) ? payload.tasks : [];
         setDrillDrawer({
             initialStatusTab: 'all',
+            defaultArchiveStatus: 'all',
             focusDeptId: null,
+            focusExecutor: null,
             ...payload,
+            taskIds: new Set(list.map((t) => Number(t.id))),
         });
     };
+
+    const liveDrillTasks = useMemo(() => {
+        if (!drillDrawer) return [];
+        if (drillDrawer.taskIds instanceof Set) {
+            return baseScopedTasks.filter((t) => drillDrawer.taskIds.has(Number(t.id)));
+        }
+        return drillDrawer.tasks || [];
+    }, [drillDrawer, baseScopedTasks]);
 
     const scopePrefix = timeScope === 'all' ? '全量' : '本周';
 
@@ -304,6 +322,8 @@ export function CockpitView({ mode = 'company' }) {
                 subtitle: `分管/牵头事项共 ${matched.length} 项`,
                 tasks: matched,
                 initialStatusTab: segStatus,
+                defaultArchiveStatus:
+                    segStatus === 'done' ? 'archived' : segStatus === 'all' ? 'all' : 'unarchived',
             });
             return;
         }
@@ -321,7 +341,10 @@ export function CockpitView({ mode = 'company' }) {
                 subtitle: `${drilledDeptName ? `${drilledDeptName} · ` : ''}承接事项共 ${matched.length} 项`,
                 tasks: matched,
                 initialStatusTab: segStatus,
+                defaultArchiveStatus:
+                    segStatus === 'done' ? 'archived' : segStatus === 'all' ? 'all' : 'unarchived',
                 focusDeptId: effectiveScopeDeptId,
+                focusExecutor: row.key,
             });
             return;
         }
@@ -332,27 +355,19 @@ export function CockpitView({ mode = 'company' }) {
             subtitle: `部门中心主办事项共 ${matched.length} 项`,
             tasks: matched,
             initialStatusTab: segStatus,
+            defaultArchiveStatus:
+                segStatus === 'done' ? 'archived' : segStatus === 'all' ? 'all' : 'unarchived',
             focusDeptId: Number(row.key) > 0 ? Number(row.key) : null,
         });
     };
 
     const handleInspectDeptCycle = (deptRow, filterMode = 'all') => {
         if (!deptRow) return;
-        const targetIds =
-            filterMode === 'undue'
-                ? deptRow.undueTaskIds
-                : filterMode === 'done'
-                  ? new Set([...deptRow.taskIds].filter((id) => !deptRow.undueTaskIds.has(id)))
-                  : deptRow.taskIds;
-        const matched = baseScopedTasks.filter((tk) => targetIds.has(tk.id));
-        const modeLabel =
-            filterMode === 'undue' ? `${scopePrefix}未办` : filterMode === 'done' ? `${scopePrefix}已办` : `${scopePrefix}应办`;
-        openDrill({
-            title: `${deptRow.deptName} · ${modeLabel}`,
-            subtitle: `${modeLabel}事项共 ${matched.length} 项`,
-            tasks: matched,
-            defaultArchiveStatus: 'all',
-            focusDeptId: Number(deptRow.deptId) > 0 ? Number(deptRow.deptId) : null,
+        setDueDrawerState({
+            tab: 'cycle',
+            filterDeptId: Number(deptRow.deptId) > 0 ? Number(deptRow.deptId) : null,
+            filterDeptName: deptRow.deptName || '',
+            filterCycleMode: filterMode,
         });
     };
 
@@ -366,6 +381,7 @@ export function CockpitView({ mode = 'company' }) {
                 title: '其他类别 · 督办事项',
                 subtitle: `该类别当前视野共 ${matched.length} 项任务`,
                 tasks: matched,
+                defaultArchiveStatus: 'all',
             });
             return;
         }
@@ -375,6 +391,7 @@ export function CockpitView({ mode = 'company' }) {
             title: `${catObj?.name || '所选类别'} · 督办事项`,
             subtitle: `该类别当前视野共 ${matched.length} 项任务`,
             tasks: matched,
+            defaultArchiveStatus: 'all',
         });
     };
 
@@ -387,6 +404,7 @@ export function CockpitView({ mode = 'company' }) {
             title: `${wk.week} 到期事项`,
             subtitle: `${wk.start} 至 ${wk.end} 应到期任务共 ${matched.length} 项`,
             tasks: matched,
+            defaultArchiveStatus: 'all',
         });
     };
 
@@ -399,7 +417,7 @@ export function CockpitView({ mode = 'company' }) {
                 icon="alert"
                 title="驾驶舱加载失败"
                 desc={err}
-                action={<Button size="sm" onClick={loadDataset}>重试</Button>}
+                action={<Button size="sm" onClick={() => loadDataset()}>重试</Button>}
             />
         );
     }
@@ -408,27 +426,57 @@ export function CockpitView({ mode = 'company' }) {
         <div className="sup-cockpit" data-testid={`sup-view-body-${isCompanyMode ? 'company-cockpit' : 'leader-cockpit'}`}>
             {drillDeptId != null || drillLeader != null ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon="arrowLeft"
+                            onClick={() => {
+                                if (drillDeptId != null) setDrillDeptId(null);
+                                else setDrillLeader(null);
+                            }}
+                            data-testid={drillDeptId != null ? 'sup-ck-drill-back' : 'sup-ck-leader-drill-back'}
+                        >
+                            {drillDeptId != null && drillLeader != null
+                                ? `返回 ${drilledLeaderName}`
+                                : '返回全局排行'}
+                        </Button>
+                        <span className="q-subtle">{isCompanyMode ? '全公司' : '我牵头/下达'}</span>
+                        {drillLeader != null ? (
+                            <>
+                                <span className="q-sep">/</span>
+                                {drillDeptId != null ? (
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => setDrillDeptId(null)}
+                                    >
+                                        {drilledLeaderName}
+                                    </Button>
+                                ) : (
+                                    <span style={{ fontWeight: 600 }}>{drilledLeaderName}</span>
+                                )}
+                            </>
+                        ) : null}
                         {drillDeptId != null ? (
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                icon="arrowLeft"
-                                onClick={() => setDrillDeptId(null)}
-                            >
-                                {`返回上级排行 · 当前下钻：${drilledDeptName}`}
-                            </Button>
-                        ) : drillLeader != null ? (
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                icon="arrowLeft"
-                                onClick={() => setDrillLeader(null)}
-                            >
-                                {`返回领导排行 · 当前下钻：${drilledLeaderName}`}
-                            </Button>
+                            <>
+                                <span className="q-sep">/</span>
+                                <span style={{ fontWeight: 600 }}>{drilledDeptName}</span>
+                            </>
                         ) : null}
                     </div>
+                    {drillDeptId != null && drillLeader != null ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                                setDrillLeader(null);
+                                setDrillDeptId(null);
+                            }}
+                        >
+                            重置全部下钻
+                        </Button>
+                    ) : null}
                 </div>
             ) : null}
 
@@ -449,8 +497,8 @@ export function CockpitView({ mode = 'company' }) {
                 overdueSub="主办超期未完结"
                 totalCount={summary.total}
                 totalSub={`在办 ${summary.active} · 已归档 ${summary.archived}`}
-                onSelectPending={() => setDueDrawerState('approvals')}
-                onSelectDue={() => setDueDrawerState('cycle')}
+                onSelectPending={() => setDueDrawerState({ tab: 'approvals' })}
+                onSelectDue={() => setDueDrawerState({ tab: 'cycle' })}
                 onSelectOverdue={() =>
                     openDrill({
                         title: '超期任务',
@@ -465,7 +513,7 @@ export function CockpitView({ mode = 'company' }) {
                         title: '全部任务',
                         subtitle: `当前视野共 ${summary.total} 项任务`,
                         tasks: baseScopedTasks,
-                        defaultArchiveStatus: 'unarchived',
+                        defaultArchiveStatus: 'all',
                     })
                 }
                 testIds={{
@@ -486,7 +534,7 @@ export function CockpitView({ mode = 'company' }) {
                     depts={ds?.departments || []}
                     leaders={ds?.leaders || []}
                     today={ds?.bounds?.today || ''}
-                    canSwitchDim={Boolean((ds?.scope_type === 'company' || isCompanyReadonlyActive) && hasMultipleLeaders)}
+                    canSwitchDim={Boolean(hasMultipleLeaders)}
                     rankDim={rankDim}
                     onRankDimChange={(v) => {
                         setRankDim(v);
@@ -495,17 +543,8 @@ export function CockpitView({ mode = 'company' }) {
                     }}
                     drillLeader={drillLeader}
                     drilledLeaderName={drilledLeaderName}
-                    onExitLeaderDrill={
-                        drillLeader != null
-                            ? () => {
-                                  setDrillLeader(null);
-                                  setDrillDeptId(null);
-                              }
-                            : null
-                    }
                     scopeDeptId={effectiveScopeDeptId}
                     drilledDeptName={drilledDeptName}
-                    onExitDrill={drillDeptId != null ? () => setDrillDeptId(null) : null}
                     restrictToDepts={ds?.scope_type === 'dept'}
                     onDrillLeader={(u) => {
                         setDrillLeader(u);
@@ -519,6 +558,7 @@ export function CockpitView({ mode = 'company' }) {
                     weeklyTasks={matchedDueTasks}
                     timeScope={timeScope}
                     depts={ds?.departments || []}
+                    scopeDeptId={effectiveScopeDeptId}
                     onInspectDeptCycle={handleInspectDeptCycle}
                 />
             </div>
@@ -539,37 +579,42 @@ export function CockpitView({ mode = 'company' }) {
 
                 <CalendarPanel
                     scopeCompany={isCompanyMode}
-                    view={isCompanyMode ? 'company' : 'leader'}
+                    view={isCompanyMode ? 'company' : 'cockpit'}
+                    deptId={effectiveScopeDeptId}
+                    refreshTick={refreshTick}
                     onOpenTask={openTask}
                 />
             </div>
 
             <DueApprovalDrawer
                 open={Boolean(dueDrawerState)}
-                initialTab={dueDrawerState || 'approvals'}
+                initialTab={dueDrawerState?.tab || 'approvals'}
+                filterDeptId={dueDrawerState?.filterDeptId ?? null}
+                filterDeptName={dueDrawerState?.filterDeptName || ''}
+                filterCycleMode={dueDrawerState?.filterCycleMode || 'all'}
                 timeScope={timeScope}
                 todos={pendingTodos}
                 weeklyTasks={matchedDueTasks}
                 cats={ds?.categories || []}
                 onClose={() => setDueDrawerState(null)}
                 onOpenTask={openTask}
-                onRefresh={loadDataset}
             />
 
             <CockpitDrillDrawer
                 open={Boolean(drillDrawer)}
                 title={drillDrawer?.title || '督办事项明细'}
                 subtitle={drillDrawer?.subtitle || ''}
-                tasks={drillDrawer?.tasks || []}
+                tasks={liveDrillTasks}
                 cats={ds?.categories || []}
                 initialStatusTab={drillDrawer?.initialStatusTab || 'all'}
-                defaultArchiveStatus={drillDrawer?.defaultArchiveStatus || (drillDrawer?.initialStatusTab === 'done' ? 'archived' : 'unarchived')}
+                defaultArchiveStatus={drillDrawer?.defaultArchiveStatus || (drillDrawer?.initialStatusTab === 'done' ? 'archived' : 'all')}
                 focusDeptId={drillDrawer?.focusDeptId ?? null}
+                focusExecutor={drillDrawer?.focusExecutor ?? null}
                 me={me}
                 onClose={() => setDrillDrawer(null)}
                 onOpenTask={openTask}
                 onDirectiveSent={async () => {
-                    await Promise.all([loadDataset(), reload()]);
+                    await reload();
                 }}
             />
         </div>

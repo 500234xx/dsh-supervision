@@ -21,6 +21,7 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
     const [fileBytes, setFileBytes] = useState(null);
     const [loading, setLoading] = useState(false);
     const [loadErr, setLoadErr] = useState('');
+    const [imgErr, setImgErr] = useState(false);
     const [downloadHref, setDownloadHref] = useState('');
     const [inlineHref, setInlineHref] = useState('');
     const [reloadTick, setReloadTick] = useState(0);
@@ -33,6 +34,7 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
     useEffect(() => {
         setFileBytes(null);
         setLoadErr('');
+        setImgErr(false);
         setDownloadHref('');
         setInlineHref('');
         if (!attachment || !attachment.url) return undefined;
@@ -115,15 +117,35 @@ export function AttachmentPreviewModal({ attachment, onClose }) {
             }
         >
             {isImage ? (
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
-                    {inlineHref ? (
-                        <img
-                            src={inlineHref}
-                            alt={attachment.file_name}
-                            style={{ maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain', borderRadius: 'var(--q-r-md)' }}
-                        />
-                    ) : null}
-                </div>
+                imgErr ? (
+                    <EmptyState
+                        icon="alert"
+                        title="图片预览加载失败"
+                        desc="未能直接渲染该图片附件，可尝试重新加载或点击右下角下载到本地查看。"
+                        action={
+                            <Button
+                                size="sm"
+                                onClick={() => {
+                                    setImgErr(false);
+                                    setReloadTick((n) => n + 1);
+                                }}
+                            >
+                                重试
+                            </Button>
+                        }
+                    />
+                ) : (
+                    <div style={{ display: 'flex', justifyContent: 'center' }}>
+                        {inlineHref ? (
+                            <img
+                                src={inlineHref}
+                                alt={attachment.file_name}
+                                onError={() => setImgErr(true)}
+                                style={{ maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain', borderRadius: 'var(--q-r-md)' }}
+                            />
+                        ) : null}
+                    </div>
+                )
             ) : loading ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
                     <div className="q-subtle" style={{ textAlign: 'center' }}>

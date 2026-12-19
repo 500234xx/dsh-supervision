@@ -276,14 +276,6 @@ export function TemplateSection({ canEdit = true }) {
                 toast?.(`请填写附表 ${i + 1} 名称`, 'danger');
                 return;
             }
-            if (tb.columns.length === 0) {
-                toast?.(`请为「${tb.name}」至少配置 1 个列头`, 'danger');
-                return;
-            }
-            if (tb.columns.length > 6) {
-                toast?.(`「${tb.name}」最多支持 6 列（当前 ${tb.columns.length} 列）`, 'danger');
-                return;
-            }
         }
         setBusy(true);
         try {
@@ -372,7 +364,7 @@ export function TemplateSection({ canEdit = true }) {
             <div className="sup-subhead">
                 <div className="sup-title-with-help">
                     <div className="q-section-title">月报公文模板配置</div>
-                    <HelpTip text="定义月报四章正文标题、标准五列主办附表及可选公文 Word 母版（挂载 .docx 后保留原文件页眉页脚与公文字体行距）。" />
+                    <HelpTip text="定义月报四章正文标题、标准 7 列年度附表与 5 列例会附表名称及可选公文 Word 母版（挂载 .docx 后原位保留页眉页脚与公文字体行距）。" />
                 </div>
                 {canEdit ? (
                     <Button size="sm" variant="primary" icon="plus" onClick={openCreate} data-testid="sup-tpl-create-btn">
@@ -391,23 +383,29 @@ export function TemplateSection({ canEdit = true }) {
                 />
             ) : (
                 <div className="sup-flat-list">
-                    {monthlyTemplates.map((tpl, idx) => {
-                        const hasDocx = Boolean(tpl.has_docx || tpl.docx_filename);
-                        return (
-                            <div
-                                key={tpl.id}
-                                className="sup-todo-row sup-stagger-item"
-                                style={{ '--sup-i': idx, cursor: 'default' }}
-                            >
-                                <div style={{ minWidth: 0, flex: 1 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                        <span className="q-cell-title">{tpl.name}</span>
-                                        {hasDocx ? (
-                                            <Tag icon="fileText">
-                                                {`已挂载 Word 母版：${tpl.docx_filename || '公文母版.docx'}`}
-                                            </Tag>
-                                        ) : null}
-                                    </div>
+                    {(() => {
+                        const activeDefaultId = monthlyTemplates.find((x) => x.enabled !== false)?.id;
+                        return monthlyTemplates.map((tpl, idx) => {
+                            const hasDocx = Boolean(tpl.has_docx || tpl.docx_filename);
+                            const isDefaultActive = tpl.id === activeDefaultId;
+                            return (
+                                <div
+                                    key={tpl.id}
+                                    className="sup-todo-row sup-stagger-item"
+                                    style={{ '--sup-i': idx, cursor: 'default' }}
+                                >
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                            <span className="q-cell-title">{tpl.name}</span>
+                                            {isDefaultActive ? (
+                                                <Tag tone="brand">当前生效默认模板</Tag>
+                                            ) : null}
+                                            {hasDocx ? (
+                                                <Tag icon="fileText">
+                                                    {`已挂载 Word 母版：${tpl.docx_filename || '公文母版.docx'}`}
+                                                </Tag>
+                                            ) : null}
+                                        </div>
                                     <div className="q-cell-meta">
                                         <span className="sup-meta-seg">
                                             <StatusDot
@@ -440,7 +438,8 @@ export function TemplateSection({ canEdit = true }) {
                                 ) : null}
                             </div>
                         );
-                    })}
+                        });
+                    })()}
                 </div>
             )}
 
@@ -449,10 +448,16 @@ export function TemplateSection({ canEdit = true }) {
                     open
                     size="l"
                     title={editing.id ? '编辑月报模板' : '新建月报模板'}
-                    onClose={() => setEditing(null)}
+                    onClose={() => !(busy || parseRuleBusy || parseLlmBusy) && setEditing(null)}
                     footer={
                         <>
-                            <Button variant="ghost" onClick={() => setEditing(null)}>取消</Button>
+                            <Button
+                                variant="ghost"
+                                disabled={busy || parseRuleBusy || parseLlmBusy}
+                                onClick={() => setEditing(null)}
+                            >
+                                取消
+                            </Button>
                             <Button
                                 variant="primary"
                                 busy={busy}
@@ -505,7 +510,7 @@ export function TemplateSection({ canEdit = true }) {
                                             <Tag>{`标题锚点：${editing.markers.cover_title_prefix}`}</Tag>
                                         ) : null}
                                         {editing.markers?.has_task_table ? (
-                                            <Tag>含五列附表占位</Tag>
+                                            <Tag>含主办附表占位</Tag>
                                         ) : null}
                                     </div>
 
@@ -517,10 +522,11 @@ export function TemplateSection({ canEdit = true }) {
                                             icon="spark"
                                             busy={parseLlmBusy}
                                             disabled={!editing.docx_data || parseRuleBusy || busy}
+                                            title={editing.docx_data ? '调用大模型细粒度识别正文章节与公文锚点' : '请先上传或重新选择 Word 母版文件后使用 AI 智能识别'}
                                             onClick={handleLlmParseDocx}
                                             data-testid="sup-tpl-llm-parse-btn"
                                         >
-                                            AI 智能识别章节与锚点
+                                            {editing.docx_data ? 'AI 智能识别章节与锚点' : 'AI 识别（上传新母版后可用）'}
                                         </Button>
                                         {editing.has_docx || editing.docx_filename || editing.docx_data ? (
                                             <Button
@@ -556,41 +562,29 @@ export function TemplateSection({ canEdit = true }) {
                                 testId="sup-tpl-sections-table"
                             />
                         </Field>
-                        {editing.tables.map((tb, idx) => (
-                            <div key={idx} className="sup-branch-card">
-                                <Field label={`附表 ${idx + 1} 名称（本部门主办任务）`} required>
-                                    <Input
-                                        value={tb.name}
-                                        onChange={(e) => {
-                                            const next = [...editing.tables];
-                                            next[idx] = { ...next[idx], name: e.target.value };
-                                            setEditing((p) => ({ ...p, tables: next }));
-                                        }}
-                                    />
-                                </Field>
-                                <Field
-                                    label="列头配置"
-                                    helpTip="标准公文采用五列合并版式（最多 6 列），前 3 列按业务分类与具体事项自动纵向/横向合并。"
-                                    required
-                                >
-                                    <EditableListTable
-                                        items={tb.columns || []}
-                                        onChange={(nextCols) => {
-                                            const next = [...editing.tables];
-                                            next[idx] = { ...next[idx], columns: nextCols };
-                                            setEditing((p) => ({ ...p, tables: next }));
-                                        }}
-                                        prefixHeader="列序"
-                                        valueHeader="列头名称"
-                                        getPrefix={(cIdx) => `第 ${cIdx + 1} 列`}
-                                        placeholder="请输入列头名称"
-                                        addLabel="添加列头"
-                                        maxItems={6}
-                                        testId={`sup-tpl-cols-table-${idx}`}
-                                    />
-                                </Field>
-                            </div>
-                        ))}
+                        {editing.tables.map((tb, idx) => {
+                            const isAnnualTb = tb.table_kind === 'annual' || idx === 0;
+                            const fixedCols = isAnnualTb
+                                ? '序号 · 工作任务 · 分项指标 · 工作要求 · 完成标准 · 牵头部门（中心） · 工作进展（7 列标准结构，自动合并前两列）'
+                                : '序号 · 工作任务 · 完成标准 · 牵头部门（中心） · 工作进展（5 列标准结构）';
+                            return (
+                                <div key={tb.table_kind || idx} className="sup-branch-card">
+                                    <Field label={`附表 ${idx + 1} 名称（本部门主办任务）`} required>
+                                        <Input
+                                            value={tb.name}
+                                            onChange={(e) => {
+                                                const next = [...editing.tables];
+                                                next[idx] = { ...next[idx], name: e.target.value };
+                                                setEditing((p) => ({ ...p, tables: next }));
+                                            }}
+                                        />
+                                    </Field>
+                                    <div className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
+                                        {`固定导出列结构：${fixedCols}`}
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 </Modal>
             ) : null}

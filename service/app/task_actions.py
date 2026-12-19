@@ -1151,6 +1151,9 @@ def build_my_actions(
                         prefill_status=prefill_status,
                         prefill_pct=prefill_pct,
                         prefill_delay_note=latest_open.get("delay_note") or "",
+                        prefill_offline_reported=bool(
+                            latest_open.get("offline_reported") or primary_rep.get("offline_reported")
+                        ),
                         last_note=last_note,
                         last_pct=last_pct,
                         periods_count=len(branch_open_sorted),
@@ -1202,6 +1205,7 @@ def build_my_actions(
                         prefill_status=prefill_status,
                         prefill_pct=last_pct,
                         prefill_delay_note="",
+                        prefill_offline_reported=False,
                         last_note=last_note,
                         last_pct=last_pct,
                         periods_count=0,

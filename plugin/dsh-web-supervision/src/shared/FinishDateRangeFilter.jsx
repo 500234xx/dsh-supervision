@@ -73,7 +73,25 @@ export function FinishDateRangeFilter({
     testId = 'sup-archive-filter',
 }) {
     const hasCustomRange = Boolean(finishFrom || finishTo);
-    const showDateRange = archiveStatus !== 'unarchived' && Boolean(onFinishFromChange && onFinishToChange);
+    const showDateRange = archiveStatus === 'archived' && Boolean(onFinishFromChange && onFinishToChange);
+
+    const handleFromChange = (nextFrom) => {
+        if (nextFrom && finishTo && nextFrom > finishTo) {
+            onFinishFromChange?.(finishTo);
+            onFinishToChange?.(nextFrom);
+        } else {
+            onFinishFromChange?.(nextFrom);
+        }
+    };
+
+    const handleToChange = (nextTo) => {
+        if (nextTo && finishFrom && finishFrom > nextTo) {
+            onFinishFromChange?.(nextTo);
+            onFinishToChange?.(finishFrom);
+        } else {
+            onFinishToChange?.(nextTo);
+        }
+    };
 
     return (
         <div
@@ -87,7 +105,6 @@ export function FinishDateRangeFilter({
         >
             {showArchiveToggle && onArchiveStatusChange ? (
                 <Segmented
-                    size="sm"
                     items={[
                         { value: 'unarchived', label: '未归档', testId: `${testId}-unarchived` },
                         { value: 'archived', label: '已归档', testId: `${testId}-archived` },
@@ -96,7 +113,7 @@ export function FinishDateRangeFilter({
                     value={archiveStatus}
                     onChange={(next) => {
                         onArchiveStatusChange(next);
-                        if (next === 'unarchived') {
+                        if (next !== 'archived') {
                             onFinishFromChange?.('');
                             onFinishToChange?.('');
                         }
@@ -109,19 +126,19 @@ export function FinishDateRangeFilter({
                     <span className="q-subtle" style={{ fontSize: 'var(--q-fs-caption)' }}>
                         完结日期
                     </span>
-                    <div style={{ width: 146 }}>
+                    <div style={{ width: 164 }}>
                         <DatePickerCn
                             value={finishFrom}
-                            onChange={onFinishFromChange}
+                            onChange={handleFromChange}
                             placeholder="完结起日期"
                             testId={`${testId}-from`}
                         />
                     </div>
                     <span className="q-subtle">—</span>
-                    <div style={{ width: 146 }}>
+                    <div style={{ width: 164 }}>
                         <DatePickerCn
                             value={finishTo}
-                            onChange={onFinishToChange}
+                            onChange={handleToChange}
                             placeholder="完结止日期"
                             testId={`${testId}-to`}
                         />

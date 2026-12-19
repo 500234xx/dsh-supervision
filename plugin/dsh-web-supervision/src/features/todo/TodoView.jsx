@@ -125,6 +125,8 @@ export function TodoView() {
     const effectiveOnlyExpired = Boolean(onlyExpiredTodos && expiredTodoTasks > 0);
 
     const groups = useMemo(() => {
+        const returned = [];
+        const assign = [];
         const decide = [];
         const periodFill = [];
         const planOrOther = [];
@@ -136,9 +138,13 @@ export function TodoView() {
                 const hay = `${td.display_code || ''} ${td.code || ''} ${td.title || ''} ${td.dept_name || ''}`.toLowerCase();
                 if (!hay.includes(q)) continue;
             }
-            if (td.kind && td.kind.endsWith('_approve')) {
+            if (td.kind === 'return_notice') {
+                returned.push(td);
+            } else if (td.kind === 'branch_assign' || td.kind === 'branch_returned') {
+                assign.push(td);
+            } else if (td.kind && td.kind.endsWith('_approve')) {
                 decide.push(td);
-            } else if (td.kind === 'directive' || td.kind === 'return_notice') {
+            } else if (td.kind === 'directive') {
                 ack.push(td);
             } else if (td.kind === 'report_fill') {
                 periodFill.push(td);
@@ -146,7 +152,7 @@ export function TodoView() {
                 planOrOther.push(td);
             }
         }
-        return { decide, periodFill, planOrOther, ack };
+        return { returned, assign, decide, periodFill, planOrOther, ack };
     }, [scopedTodos, kw, effectiveOnlyExpired]);
 
     // 个人承办与本人待审/参与事项全量台账（与 /cockpit/dataset?scope=personal 及 todos 严格对齐，避免 dept_head 出现应办 > 全部任务）
@@ -178,8 +184,10 @@ export function TodoView() {
     const myOverdueList = useMemo(() => {
         return myLedgerList.filter(({ task: t, branch: b }) => {
             if (isTaskEffectivelyDone(t)) return false;
-            if (b && b.kind === 'coop') return false;
-            if (b?.overdue === true) return true;
+            if (b) {
+                if (b.kind === 'coop') return false;
+                return Boolean(b.overdue);
+            }
             return isTaskRespOverdue(t);
         });
     }, [myLedgerList]);
@@ -331,7 +339,10 @@ export function TodoView() {
         const hold = formatHoldSummary(t);
         const isCoopBranch = b?.kind === 'coop';
         const isArch = t.stage === 'archived' || b?.line_status === 'archived';
-        const canFillNow = !isCoopBranch && t.stage === 'active' && (!b || b.line_status === 'active');
+        const isMyExec = Boolean(
+            me?.username && (b?.executor === me.username || (!b && t.executor === me.username)),
+        );
+        const canFillNow = isMyExec && !isCoopBranch && t.stage === 'active' && (!b || b.line_status === 'active');
 
         return (
             <div
@@ -410,7 +421,13 @@ export function TodoView() {
     };
 
     const hasFilteredTodos =
-        groups.decide.length + groups.periodFill.length + groups.planOrOther.length + groups.ack.length > 0;
+        groups.returned.length +
+            groups.assign.length +
+            groups.decide.length +
+            groups.periodFill.length +
+            groups.planOrOther.length +
+            groups.ack.length >
+        0;
     const greetingDisplayName =
         me?.real_name || me?.display_name || (me?.username ? uName(me.username) : '');
     const hasLedgerFilters = Boolean(
@@ -519,6 +536,16 @@ export function TodoView() {
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                             <TodoGroup
+                                title="退回知晓提醒"
+                                items={groups.returned}
+                                onItemClick={handleItemClick}
+                                onQuickNoticeAck={ackNotice}
+                                ackingNoticeId={ackingNoticeId}
+                                onBatchHandle={handleBatchTodos}
+                                batchBusy={batchBusy}
+                                batchLabel="一键全部知晓"
+                            />
+                            <TodoGroup
                                 title="本期填报"
                                 items={groups.periodFill}
                                 onItemClick={handleItemClick}
@@ -526,6 +553,11 @@ export function TodoView() {
                             <TodoGroup
                                 title="标准确认"
                                 items={groups.planOrOther}
+                                onItemClick={handleItemClick}
+                            />
+                            <TodoGroup
+                                title="待指派与退回重派"
+                                items={groups.assign}
                                 onItemClick={handleItemClick}
                             />
                             <TodoGroup
@@ -537,13 +569,11 @@ export function TodoView() {
                                 batchLabel="一键全部通过"
                             />
                             <TodoGroup
-                                title="知晓提醒"
+                                title="最新要求提醒"
                                 items={groups.ack}
                                 onItemClick={handleItemClick}
                                 onQuickAck={ackDirective}
                                 ackingId={ackingDirectiveId}
-                                onQuickNoticeAck={ackNotice}
-                                ackingNoticeId={ackingNoticeId}
                                 onBatchHandle={handleBatchTodos}
                                 batchBusy={batchBusy}
                                 batchLabel="一键全部知晓"
@@ -623,8 +653,8 @@ export function TodoView() {
                                             {(wt.orders || []).length > 0 ? (
                                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                                     {wt.orders.map((ord, oIdx) => (
-                                                        <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'done' : 'warn'}>
-                                                            {`${ord.order_type}：${ord.status_label}`}
+                                                        <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'ok' : 'warn'}>
+                                                            {`${ord.order_type}${ord.dept_name ? `·${ord.dept_name}` : ''}：${ord.status_label}`}
                                                         </Tag>
                                                     ))}
                                                 </div>
@@ -661,7 +691,10 @@ export function TodoView() {
                             {effectiveTab === 'ledger' ? (
                                 <Segmented
                                     items={[
-                                        { value: 'all', label: `全部 (${ledgerCounts.all})` },
+                                        {
+                                            value: 'all',
+                                            label: `全部 (${archiveStatus === 'unarchived' ? ledgerCounts.unarchived : archiveStatus === 'archived' ? ledgerCounts.archived : ledgerCounts.all})`,
+                                        },
                                         { value: 'confirm_change', label: `标准确认/变更 (${ledgerCounts.confirmChange})` },
                                         { value: 'active', label: `常态推进 (${ledgerCounts.active})` },
                                         { value: 'archived', label: `销项归档 (${ledgerCounts.archived})` },

@@ -124,14 +124,10 @@ export function ChangesAssessSection({
         }
         setAsBusy(true);
         try {
-            const first = asFiles[0];
             await supApi(`/tasks/${detail.id}/assess`, {
                 method: 'POST',
                 body: {
                     note: `【${asType}】${asNote.trim()}`,
-                    file_name: first.file_name,
-                    file_data: first.file_data,
-                    mime_type: first.mime_type,
                     attachments: asFiles,
                 },
             });
@@ -172,10 +168,10 @@ export function ChangesAssessSection({
                                 />
                             </div>
                             <div className="q-prose">变更理由：{c.reason}</div>
-                            <div className="q-cell-meta">
-                                {c.new_deadline ? <span>新时限：{c.new_deadline}</span> : null}
-                                {c.new_freq ? <span>新频率：{FREQ_LABELS[c.new_freq] || c.new_freq}</span> : null}
-                                {c.new_criteria ? <span>新标准：{c.new_criteria}</span> : null}
+                            <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
+                                {c.new_deadline ? <span className="sup-meta-seg q-mono">新时限：{c.new_deadline}</span> : null}
+                                {c.new_freq ? <span className="sup-meta-seg">新频率：{FREQ_LABELS[c.new_freq] || c.new_freq}</span> : null}
+                                {c.new_criteria ? <span className="sup-meta-seg">新标准：{c.new_criteria}</span> : null}
                             </div>
                             {(c.attachments || []).length > 0 ? (
                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
@@ -251,11 +247,33 @@ export function ChangesAssessSection({
                 open={changeModalOpen}
                 size="m"
                 title="申请任务变更"
-                onClose={onCloseChangeModal}
+                onClose={() => {
+                    if (!chBusy) {
+                        setNewCriteria('');
+                        setNewDeadline('');
+                        setNewFreq('');
+                        setChReason('');
+                        setChFiles([]);
+                        onCloseChangeModal?.();
+                    }
+                }}
                 testId="sup-change-modal"
                 footer={
                     <>
-                        <Button variant="ghost" onClick={onCloseChangeModal}>取消</Button>
+                        <Button
+                            variant="ghost"
+                            disabled={chBusy}
+                            onClick={() => {
+                                setNewCriteria('');
+                                setNewDeadline('');
+                                setNewFreq('');
+                                setChReason('');
+                                setChFiles([]);
+                                onCloseChangeModal?.();
+                            }}
+                        >
+                            取消
+                        </Button>
                         <Button variant="primary" busy={chBusy} onClick={submitChange} data-testid="sup-change-submit">
                             提交变更申请
                         </Button>
@@ -349,11 +367,27 @@ export function ChangesAssessSection({
                 open={Boolean(assessModalOpen)}
                 size="m"
                 title="发起专项考核"
-                onClose={() => !asBusy && onCloseAssessModal?.()}
+                onClose={() => {
+                    if (!asBusy) {
+                        setAsType('正向激励');
+                        setAsNote('');
+                        setAsFiles([]);
+                        onCloseAssessModal?.();
+                    }
+                }}
                 testId="sup-assess-modal"
                 footer={
                     <>
-                        <Button variant="ghost" disabled={asBusy} onClick={() => onCloseAssessModal?.()}>
+                        <Button
+                            variant="ghost"
+                            disabled={asBusy}
+                            onClick={() => {
+                                setAsType('正向激励');
+                                setAsNote('');
+                                setAsFiles([]);
+                                onCloseAssessModal?.();
+                            }}
+                        >
                             取消
                         </Button>
                         <Button

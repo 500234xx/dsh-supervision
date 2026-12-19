@@ -43,12 +43,19 @@ function BranchSpecCard({ kind, spec, deptName, catFields, personList, onUpdate,
                     />
                 </Field>
                 {catFields.dept_head !== false ? (
-                    <Field label="部门负责人">
-                        <PersonPicker
+                    <Field label="部门负责人（可多选 · 或签）">
+                        <SerialLeaderPicker
                             users={personList}
                             preferDeptName={deptName}
-                            value={spec.dept_head}
-                            onChange={(v) => onUpdate(kind, spec.dept_id, { dept_head: v })}
+                            value={spec.dept_heads || (spec.dept_head ? [spec.dept_head] : [])}
+                            onChange={(v) =>
+                                onUpdate(kind, spec.dept_id, {
+                                    dept_heads: v,
+                                    dept_head: v[0] || '',
+                                })
+                            }
+                            placeholder="可多选多位部门负责人…"
+                            testId={`sup-edit-dept-heads-${spec.dept_id}`}
                         />
                     </Field>
                 ) : null}
@@ -98,11 +105,23 @@ function mapLineSpec(ln, fallbackRoles = {}, { preserveExplicitEmpty = false } =
     } else if (!preserveExplicitEmpty && fallbackRoles.leader) {
         lls = [fallbackRoles.leader];
     }
+    const rawHeads = Array.isArray(ln.dept_heads) && ln.dept_heads.length > 0
+        ? ln.dept_heads.filter(Boolean)
+        : ln.dept_head
+          ? [ln.dept_head]
+          : !preserveExplicitEmpty
+            ? (Array.isArray(fallbackRoles.heads) && fallbackRoles.heads.length > 0
+                  ? fallbackRoles.heads.filter(Boolean)
+                  : fallbackRoles.head
+                    ? [fallbackRoles.head]
+                    : [])
+            : [];
     return {
         dept_id: ln.dept_id,
         dept_admin: ln.dept_admin || fallbackRoles.admin || '',
         supervisor_head: ln.supervisor_head || '',
-        dept_head: ln.dept_head || fallbackRoles.head || '',
+        dept_head: rawHeads[0] || '',
+        dept_heads: rawHeads,
         lead_leaders: lls,
         executor: ln.executor || '',
         standard: ln.standard || '',
@@ -298,7 +317,9 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
             eyebrow={`事项编号 ${displayCode(detail)}（终身唯一锁定）`}
             title="维护任务与节点人员"
             dirty={dirty}
-            onClose={onClose}
+            onClose={() => {
+                if (!busy) onClose?.();
+            }}
             testId="sup-inspector-edit-drawer"
             footer={
                 <>
@@ -337,20 +358,24 @@ export function InspectorEditDrawer({ open, detail, cats, depts, dictItems, pers
                     <Field
                         label="整单完成时限"
                         hint="可直接设定整单完成时限，或取主办支线最晚时限"
+                        style={{ gridColumn: '1 / -1' }}
                     >
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <DatePickerCn
-                                value={deadline}
-                                onChange={(v) => {
-                                    setDeadline(v);
-                                    setDirty(true);
-                                }}
-                                testId="sup-edit-deadline"
-                            />
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <div style={{ width: 220, maxWidth: '100%' }}>
+                                <DatePickerCn
+                                    value={deadline}
+                                    onChange={(v) => {
+                                        setDeadline(v);
+                                        setDirty(true);
+                                    }}
+                                    testId="sup-edit-deadline"
+                                />
+                            </div>
                             {maxRespBranchDeadline ? (
                                 <Button
                                     size="sm"
                                     variant="secondary"
+                                    style={{ height: 34 }}
                                     onClick={() => {
                                         setDeadline(maxRespBranchDeadline);
                                         setDirty(true);

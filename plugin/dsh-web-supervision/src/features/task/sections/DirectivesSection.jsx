@@ -113,11 +113,25 @@ export function DirectivesSection({
                 open={createOpen}
                 size="m"
                 title="下达最新工作要求"
-                onClose={onCloseCreate}
+                onClose={() => {
+                    if (!busy) {
+                        setNote('');
+                        onCloseCreate?.();
+                    }
+                }}
                 testId="sup-directive-modal"
                 footer={
                     <>
-                        <Button variant="ghost" onClick={onCloseCreate}>取消</Button>
+                        <Button
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => {
+                                setNote('');
+                                onCloseCreate?.();
+                            }}
+                        >
+                            取消
+                        </Button>
                         <Button variant="primary" busy={busy} onClick={handleSubmit} data-testid="sup-directive-submit">
                             确认下达
                         </Button>

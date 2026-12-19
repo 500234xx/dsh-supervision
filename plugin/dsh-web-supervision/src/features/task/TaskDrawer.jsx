@@ -131,15 +131,38 @@ export function TaskDrawer({ taskId, onClose }) {
         fetchDetail();
     }, [fetchDetail]);
 
+    const refreshDetailQuiet = useCallback(async () => {
+        if (!taskId) return;
+        try {
+            const d = await supApi(`/tasks/${taskId}`);
+            setDetail(d);
+        } catch {
+            // 静默局部刷新失败时保留现有表单草稿状态
+        }
+    }, [taskId]);
+
     const handleActionDone = async () => {
         setDirty(false);
         await Promise.all([fetchDetail(), reload()]);
+    };
+
+    const handleAfterAlreadyReloaded = async () => {
+        setDirty(false);
+        if ((detail?.my_actions || []).length > 1) {
+            await fetchDetail();
+            return;
+        }
+        onClose();
     };
 
     const handleCloseAfterAction = async (deptId = null) => {
         setDirty(false);
         if (dismissBranchTodo && taskId) {
             dismissBranchTodo(taskId, deptId);
+        }
+        if ((detail?.my_actions || []).length > 1) {
+            await Promise.all([fetchDetail(), reload()]);
+            return;
         }
         onClose();
         await reload();
@@ -163,9 +186,10 @@ export function TaskDrawer({ taskId, onClose }) {
     }, [me, detail]);
 
     const myEditableLines = useMemo(() => {
-        if (!me || !detail || detail.stage !== 'active') return [];
+        if (!me || !detail || detail.stage !== 'active' || detail.readonly_supervision) return [];
+        const isLeaderRole = Boolean(me.is_leader || (me.dept_leader_of || []).length > 0);
         const memberSet = new Set([
-            ...(me.member_dept_ids || []),
+            ...(isLeaderRole ? [] : me.member_dept_ids || []),
             ...(me.dept_head_of || []),
             ...(me.dept_admin_of || []),
         ]);
@@ -305,6 +329,8 @@ export function TaskDrawer({ taskId, onClose }) {
                             depts={depts}
                             personList={personList}
                             onDone={handleActionDone}
+                            onRefreshDetailQuiet={refreshDetailQuiet}
+                            onAfterAlreadyReloaded={handleAfterAlreadyReloaded}
                             onCloseAfterAction={handleCloseAfterAction}
                             onOpenEdit={() => setEditOpen(true)}
                             onDirtyChange={setDirty}
@@ -315,7 +341,7 @@ export function TaskDrawer({ taskId, onClose }) {
                             detail={detail}
                             canManageLinks={canManageLinks}
                             onOpenOtherTask={(id) => openTask(id)}
-                            onReloadDetail={handleActionDone}
+                            onReloadDetail={refreshDetailQuiet}
                         />
 
                         <BranchesSection
@@ -330,7 +356,7 @@ export function TaskDrawer({ taskId, onClose }) {
                             detail={detail}
                             createOpen={directiveOpen}
                             onCloseCreate={() => setDirectiveOpen(false)}
-                            onReload={() => handleCloseAfterAction()}
+                            onReload={handleActionDone}
                         />
 
                         <ChangesAssessSection
@@ -341,7 +367,7 @@ export function TaskDrawer({ taskId, onClose }) {
                             assessModalOpen={assessOpen}
                             onCloseAssessModal={() => setAssessOpen(false)}
                             onPreviewAttachment={setPreviewAtt}
-                            onReload={() => handleCloseAfterAction()}
+                            onReload={handleActionDone}
                         />
 
                         <AttachmentsSection detail={detail} onPreview={setPreviewAtt} />
@@ -364,7 +390,7 @@ export function TaskDrawer({ taskId, onClose }) {
                     onClose={() => setEditOpen(false)}
                     onSaved={async () => {
                         setEditOpen(false);
-                        await handleCloseAfterAction();
+                        await handleActionDone();
                     }}
                 />
             ) : null}
@@ -385,8 +411,8 @@ export function TaskDrawer({ taskId, onClose }) {
             {proxyModalOpen && leaderProxyActions.length > 0 ? (
                 <Modal
                     open={proxyModalOpen}
-                    size="m"
-                    title="流程推进"
+                    size="l"
+                    title={`流程推进 · ${[...new Set(leaderProxyActions.map((a) => a.target_approver_name || uName(a.target_approver)).filter(Boolean))].join('、') || '当前节点'}`}
                     onClose={() => setProxyModalOpen(false)}
                     testId="sup-leader-proxy-modal"
                 >

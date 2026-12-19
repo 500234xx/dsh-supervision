@@ -75,6 +75,7 @@ export function Pagination({
     onPageChange,
     onPageSizeChange,
     pageSizeOptions = [15, 30, 50],
+    unit = '条',
     alwaysShow = false,
     testId,
 }) {
@@ -97,10 +98,10 @@ export function Pagination({
         >
             <div className="sup-pagination__meta">
                 <span>
-                    共 <strong className="q-mono">{total}</strong> 条
+                    共 <strong className="q-mono">{total}</strong> {unit}
                 </span>
                 <span className="sup-pagination__sep" aria-hidden="true">·</span>
-                <span className="q-mono">{`第 ${start}–${end} 条`}</span>
+                <span className="q-mono">{`第 ${start}–${end} ${unit}`}</span>
             </div>
 
             <div className="sup-pagination__controls">
@@ -163,8 +164,10 @@ export function Pagination({
                             onClick={() => onPageChange?.(safePage + 1)}
                             data-testid={testId ? `${testId}-next` : undefined}
                         >
-                            <span>下一页</span>
-                            <Icon name="chevronRight" size={14} />
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <span>下一页</span>
+                                <Icon name="chevronRight" size={14} />
+                            </span>
                         </Button>
                     </div>
                 ) : null}

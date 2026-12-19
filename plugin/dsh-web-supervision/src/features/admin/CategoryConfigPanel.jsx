@@ -21,8 +21,14 @@ import { FREQ_OPTIONS } from '../../lib/status.js';
 import { EditableListTable } from '../../shared/EditableListTable.jsx';
 
 const MREPORT_GROUP_OPTIONS = [
-    { value: 'annual', label: '年度重点目标表' },
-    { value: 'meeting', label: '例会与批示临时工作' },
+    { value: 'annual', label: '附表1 · 年度重点工作任务（7列）' },
+    { value: 'meeting', label: '附表2 · 周月会部署任务（5列）' },
+];
+
+const INLINE_FREQ_OPTIONS = [
+    { value: 'weekly', label: '按周' },
+    { value: 'monthly', label: '按月' },
+    { value: 'quarterly', label: '按季' },
 ];
 
 const FIELD_LABELS = [
@@ -76,13 +82,14 @@ export function CategoryConfigPanel() {
     const [cfModal, setCfModal] = useState(null);
     // { cat, editKey: string | null, label, key, type, required, options }
 
-    const patchCat = async (cat, patch) => {
+    const patchCat = async (cat, patch, successMsg = '') => {
         setBusyId(cat.id);
         try {
             await supApi(`/categories/${cat.id}`, {
                 method: 'PATCH',
                 body: patch,
             });
+            if (successMsg) toast?.(successMsg);
             await reload();
             return true;
         } catch (err) {
@@ -96,15 +103,20 @@ export function CategoryConfigPanel() {
     const toggleField = (cat, fieldKey) => {
         const curFields = cat.config?.fields || {};
         const nextVal = curFields[fieldKey] === false;
-        patchCat(cat, {
-            config: {
-                ...cat.config,
-                fields: {
-                    ...curFields,
-                    [fieldKey]: nextVal,
+        const label = FIELD_LABELS.find(([k]) => k === fieldKey)?.[1] || fieldKey;
+        patchCat(
+            cat,
+            {
+                config: {
+                    ...cat.config,
+                    fields: {
+                        ...curFields,
+                        [fieldKey]: nextVal,
+                    },
                 },
             },
-        });
+            `已${nextVal ? '显示' : '隐藏'}「${cat.name}」的「${label}」字段`,
+        );
     };
 
     const openCreateCat = () => {
@@ -279,15 +291,25 @@ export function CategoryConfigPanel() {
         }
     };
 
-    const handleRemoveCustomField = async (cat, key) => {
+    const handleRemoveCustomField = async (cat, cf) => {
+        if (confirm) {
+            const ok = await confirm({
+                title: `确认移除扩展字段「${cf.label}」？`,
+                body: '移除后新建与编辑界面将不再展示该扩展字段，已有任务的历史扩展值仍保留在归档记录中。',
+                confirmText: '确认移除',
+                cancelText: '取消',
+                tone: 'danger',
+            });
+            if (!ok) return;
+        }
         const existingCfs = cat.config?.custom_fields || [];
         const ok = await patchCat(cat, {
             config: {
                 ...cat.config,
-                custom_fields: existingCfs.filter((f) => f.key !== key),
+                custom_fields: existingCfs.filter((f) => f.key !== cf.key),
             },
         });
-        if (ok) toast?.('已移除扩展字段');
+        if (ok) toast?.(`已移除扩展字段「${cf.label}」`);
     };
 
     return (
@@ -328,15 +350,19 @@ export function CategoryConfigPanel() {
                                             disabled={busyId === cat.id}
                                             value={freq}
                                             onChange={(v) =>
-                                                patchCat(cat, {
-                                                    config: {
-                                                        ...cat.config,
-                                                        default_freq: v,
-                                                        cockpit_collapse: v === 'monthly' || v === 'quarterly',
+                                                patchCat(
+                                                    cat,
+                                                    {
+                                                        config: {
+                                                            ...cat.config,
+                                                            default_freq: v,
+                                                            cockpit_collapse: v === 'monthly' || v === 'quarterly',
+                                                        },
                                                     },
-                                                })
+                                                    `已更新「${cat.name}」默认反馈周期`,
+                                                )
                                             }
-                                            options={FREQ_OPTIONS}
+                                            options={INLINE_FREQ_OPTIONS}
                                         />
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--q-fs-body-sm)' }}>
@@ -346,12 +372,16 @@ export function CategoryConfigPanel() {
                                             disabled={busyId === cat.id}
                                             value={mgroup}
                                             onChange={(v) =>
-                                                patchCat(cat, {
-                                                    config: {
-                                                        ...cat.config,
-                                                        mreport_group: v,
+                                                patchCat(
+                                                    cat,
+                                                    {
+                                                        config: {
+                                                            ...cat.config,
+                                                            mreport_group: v,
+                                                        },
                                                     },
-                                                })
+                                                    `已更新「${cat.name}」月报附表归集分组`,
+                                                )
                                             }
                                             options={MREPORT_GROUP_OPTIONS}
                                             testId={`sup-cat-mgroup-${cat.code}`}
@@ -361,13 +391,20 @@ export function CategoryConfigPanel() {
                                         <Switch
                                             checked={cat.enabled !== false}
                                             disabled={busyId === cat.id}
-                                            onChange={(v) => patchCat(cat, { enabled: v })}
+                                            onChange={(v) =>
+                                                patchCat(cat, { enabled: v }, v ? `已启用「${cat.name}」` : `已停用「${cat.name}」`)
+                                            }
                                             label="启用该类别"
                                         />
                                         <span
                                             onClick={() => {
                                                 if (busyId !== cat.id) {
-                                                    patchCat(cat, { enabled: cat.enabled === false });
+                                                    const nextOn = cat.enabled === false;
+                                                    patchCat(
+                                                        cat,
+                                                        { enabled: nextOn },
+                                                        nextOn ? `已启用「${cat.name}」` : `已停用「${cat.name}」`,
+                                                    );
                                                 }
                                             }}
                                         >
@@ -436,7 +473,7 @@ export function CategoryConfigPanel() {
                                                     onRemove={
                                                         busyId === cat.id
                                                             ? undefined
-                                                            : () => handleRemoveCustomField(cat, cf.key)
+                                                            : () => handleRemoveCustomField(cat, cf)
                                                     }
                                                 >
                                                     {`${cf.label}（${CF_TYPE_LABELS[cf.type] || cf.type}${cf.required ? '·必填' : ''}）`}
@@ -472,11 +509,11 @@ export function CategoryConfigPanel() {
                 open={Boolean(catModal)}
                 size="s"
                 title={catModal?.mode === 'edit' ? '编辑任务类别' : '新建自定义任务类别'}
-                onClose={() => setCatModal(null)}
+                onClose={() => !busyId && setCatModal(null)}
                 testId="sup-cat-modal"
                 footer={
                     <>
-                        <Button variant="ghost" onClick={() => setCatModal(null)}>取消</Button>
+                        <Button variant="ghost" disabled={Boolean(busyId)} onClick={() => setCatModal(null)}>取消</Button>
                         <Button
                             variant="primary"
                             busy={busyId === (catModal?.id || 'create')}
@@ -498,15 +535,6 @@ export function CategoryConfigPanel() {
                                 data-testid="sup-cat-modal-name"
                             />
                         </Field>
-                        {catModal.mode === 'create' ? (
-                            <Field label="类别编码（可选，留空自动生成）">
-                                <Input
-                                    value={catModal.code}
-                                    onChange={(e) => setCatModal((p) => ({ ...p, code: e.target.value }))}
-                                    placeholder="如：ZXGJ"
-                                />
-                            </Field>
-                        ) : null}
                         <Field label="默认反馈频率">
                             <Combobox
                                 value={catModal.freq}
@@ -516,7 +544,7 @@ export function CategoryConfigPanel() {
                         </Field>
                         <Field
                             label="月报归集分组"
-                            helpTip="决定该类别任务在月报附表中归入「年度重点目标表」还是文末「例会与批示临时工作」。"
+                            helpTip="决定该类别任务在月报中归入「附表1 · 年度重点工作任务（7列）」还是「附表2 · 周月会部署任务（5列）」。"
                         >
                             <Combobox
                                 value={catModal.mreportGroup}
@@ -537,10 +565,10 @@ export function CategoryConfigPanel() {
                         ? `${cfModal.editKey ? '编辑扩展字段' : '添加扩展字段'} · ${cfModal.cat.name}`
                         : '扩展字段'
                 }
-                onClose={() => setCfModal(null)}
+                onClose={() => !busyId && setCfModal(null)}
                 footer={
                     <>
-                        <Button variant="ghost" onClick={() => setCfModal(null)}>取消</Button>
+                        <Button variant="ghost" disabled={Boolean(busyId)} onClick={() => setCfModal(null)}>取消</Button>
                         <Button
                             variant="primary"
                             busy={cfModal && busyId === cfModal.cat.id}
@@ -562,24 +590,13 @@ export function CategoryConfigPanel() {
                                 data-testid="sup-cf-label"
                             />
                         </Field>
-                        <div className="sup-kv-grid">
-                            <Field label="字段类型">
-                                <Combobox
-                                    value={cfModal.type}
-                                    onChange={(v) => setCfModal((p) => ({ ...p, type: v }))}
-                                    options={CUSTOM_FIELD_OPTIONS}
-                                />
-                            </Field>
-                            {!cfModal.editKey ? (
-                                <Field label="字段标识（可选，留空自动生成）">
-                                    <Input
-                                        value={cfModal.key}
-                                        onChange={(e) => setCfModal((p) => ({ ...p, key: e.target.value }))}
-                                        placeholder="如：cf_risk"
-                                    />
-                                </Field>
-                            ) : null}
-                        </div>
+                        <Field label="字段类型">
+                            <Combobox
+                                value={cfModal.type}
+                                onChange={(v) => setCfModal((p) => ({ ...p, type: v }))}
+                                options={CUSTOM_FIELD_OPTIONS}
+                            />
+                        </Field>
                         <CollapseBox open={cfModal.type === 'select'} testId="sup-cf-options-collapse">
                             <Field label="下拉单选候选项" required>
                                 <EditableListTable

@@ -145,9 +145,7 @@ export function CycleOverviewStrip({
                             >
                                 {dueLoaded ? `${effDone}/${effTotal}` : '…'}
                             </span>
-                            {!isAll && weekRange ? (
-                                <span className="sup-cycle-slot__unit q-mono">{weekRange}</span>
-                            ) : null}
+                            <span className="sup-cycle-slot__unit">个任务</span>
                         </div>
                         <div className="sup-cycle-progress">
                             <div className="sup-cycle-bar" aria-hidden="true">

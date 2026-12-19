@@ -4,6 +4,22 @@
 
 ---
 
+## [2.5.19] - 2026-12-20
+
+### 缺陷修复与全插件体验深度优化 (Fixed & Polished)
+- **弹窗内下拉菜单层级、表格垂直对齐与全局 UI 稳定性根治**：
+  - [sup.css](plugin/dsh-web-supervision/src/sup.css) 全局抬升青衡下拉弹层 `.q-pop` `z-index` 至 `1280`（高于 `.q-scrim--modal: 1249` / `.q-modal: 1251`），根治「合并重复部门」等全部 Modal 内 `Combobox` / `PersonPicker` 下拉菜单被弹窗遮挡的 P0 缺陷；同步修复任务详情抽屉蒙层层级、管理台多行单元格垂直顶对齐、排行榜列宽截断与深浅色图例色块一致；
+  - [OrgAdminView.jsx](plugin/dsh-web-supervision/src/features/admin/OrgAdminView.jsx) 将「部门与角色配置」表格行高与操作列收口对齐，低频危险操作收纳入「`⋯`」`DropdownMenu` 替换易生歧义图标按钮，重构「纪要智能识别别名映射」为每启用部门单行并移除废弃「月报短名」，成员编辑弹窗动态派生默认驾驶舱视图；[SerialLeaderPicker.jsx](plugin/dsh-web-supervision/src/shared/SerialLeaderPicker.jsx) 统一胶囊与下拉列表排序一致。
+- **驾驶舱、待办、日历与「督办助手」体验与边界闭环**：
+  - [QaDrawer.jsx](plugin/dsh-web-supervision/src/features/cockpit/QaDrawer.jsx) 修复 `/help/docs` 异常时无限重试循环 P0 缺陷，从驾驶舱打开时默认直达「台账智能问数」，清除硬编码示例部门名并补齐 Markdown 表格渲染；[help_kb.py](service/app/help_kb.py) 同步至纯文本左右对照月报最新口径；
+  - [CockpitView.jsx](plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx) 与 [ledger_sync.py](service/app/ledger_sync.py) 统一钻取返回面包屑、排行榜下钻直通部门周期待办抽屉、联动全公司/领导视角工作日历按 `dept_id` 与支线时限精确透出；[TrendCalendarPanel.jsx](plugin/dsh-web-supervision/src/features/cockpit/TrendCalendarPanel.jsx) 消除「抽屉套抽屉」改为行内当日任务过滤；
+  - [Panel.jsx](plugin/dsh-web-supervision/src/app/Panel.jsx) 修复专责待办角标落点、开放全景台账顶栏工作日历、补充重试错误条并彻底移除已废弃的孤立模块 `TaskListDrawer.jsx`；[client.jsx](plugin/dsh-web-supervision/src/client.jsx) 支持样式热更新与切后台暂停轮询。
+- **台账、批量处理、导入与任务详情全链路打磨**：
+  - [LedgerView.jsx](plugin/dsh-web-supervision/src/features/ledger/LedgerView.jsx) 修复「销项归档」页签过滤漏显在途销项任务及切换筛选遗留隐藏勾选的问题；[BatchProcessDrawer.jsx](plugin/dsh-web-supervision/src/features/ledger/BatchProcessDrawer.jsx) 候选软删默认不勾选（防误删）、显式展示继承筛选条件标签并固定底部主操作栏；[AttentionPanel.jsx](plugin/dsh-web-supervision/src/features/ledger/AttentionPanel.jsx) 移除重复草稿箱区块并加全清二次确认；
+  - [ScoreForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ScoreForm.jsx) 与 [ApproveForm.jsx](plugin/dsh-web-supervision/src/features/task/actions/ApproveForm.jsx) 彻底清除只读配合部门打分/标准残留，并为「签批专项考核」提供专属「专项考核说明」卡片；
+  - [InspectorEditDrawer.jsx](plugin/dsh-web-supervision/src/features/task/InspectorEditDrawer.jsx) 与 [tasks_flow.py](service/app/tasks_flow.py) 升级支线部门负责人为多选或签（同步落库 `dept_heads` 与领导要求多负责人直推）并支持显式清空标准/时限；[MReportEditor.jsx](plugin/dsh-web-supervision/src/features/mreport/MReportEditor.jsx) 修复 409 冲突载荷解析与多请求竞态保护，[TemplateSection.jsx](plugin/dsh-web-supervision/src/features/mreport/TemplateSection.jsx) 移除与固定 7 列/5 列附表口径冲突的旧列编辑器。
+- **仓库全貌认知基线（AOCI）接入**：初始化随仓便携式 AOCI 认知基线（`aoci.txt` / `aoci.meta.txt` / `aoci.code.txt` / `.aoci/config.json` 与零本机路径 `.agents/plugins/aoci/`）。
+
 ## [2.5.18] - 2026-12-18
 
 ### 新增与优化 (Added & Changed)

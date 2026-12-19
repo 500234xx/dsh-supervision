@@ -1,6 +1,6 @@
 // 统一三层树形抽屉内容组件：【未办 / 已办】→【任务类别（仅周月会部署任务默认展开）】→【各部门中心（含类别/部门一键处理）】
 import React, { useMemo, useState } from 'react';
-import { Button, CheckControl, CollapseBox, CountBadge, EmptyState, Icon, Tag } from '@dsh-web/ui';
+import { Button, CheckControl, CollapseBox, CountBadge, EmptyState, Icon, Tag, useConfirm } from '@dsh-web/ui';
 
 export function isDefaultExpandedCategory(catCode, catName) {
     const code = String(catCode || '').toUpperCase();
@@ -93,6 +93,22 @@ export function UnifiedTaskTree({
     testId = 'sup-unified-tree',
 }) {
     const [toggleOverrides, setToggleOverrides] = useState({});
+    const confirm = useConfirm();
+
+    const triggerQuickBatch = async (specs, scopeName) => {
+        if (!onQuickBatchHandle || !specs?.length) return;
+        const stepCount = specs.filter((s) => s.kind === 'step').length;
+        if (stepCount > 0 && confirm) {
+            const ok = await confirm({
+                title: `确认一键处理「${scopeName}」？`,
+                body: `将批量审批通过 ${stepCount} 项待审节点${specs.length > stepCount ? `并签收 ${specs.length - stepCount} 项提醒` : ''}（审批意见默认「同意」）。`,
+                confirmText: `确认处理（${specs.length}）`,
+                cancelText: '取消',
+            });
+            if (!ok) return;
+        }
+        onQuickBatchHandle(specs, scopeName);
+    };
 
     const builtSections = useMemo(() => {
         return (sections || [])
@@ -194,19 +210,12 @@ export function UnifiedTaskTree({
                                                 size="sm"
                                                 variant="secondary"
                                                 busy={batchBusy}
-                                                onClick={() => onQuickBatchHandle(cat.batchSpecs, cat.catName)}
+                                                onClick={() => triggerQuickBatch(cat.batchSpecs, cat.catName)}
                                                 data-testid={`sup-tree-cat-handle-${cat.catCode || cat.catKey}`}
                                             >
                                                 {`一键处理所有部门（${cat.batchSpecs.length}）`}
                                             </Button>
                                         ) : null}
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => toggleCat(fullKey, expanded)}
-                                        >
-                                            {expanded ? '收起' : '展开'}
-                                        </Button>
                                     </div>
                                 </div>
 
@@ -246,7 +255,7 @@ export function UnifiedTaskTree({
                                                                 variant="secondary"
                                                                 busy={batchBusy}
                                                                 onClick={() =>
-                                                                    onQuickBatchHandle(
+                                                                    triggerQuickBatch(
                                                                         dept.batchSpecs,
                                                                         `${cat.catName} · ${dept.deptName}`,
                                                                     )

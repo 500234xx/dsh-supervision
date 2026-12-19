@@ -116,12 +116,6 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
                         items={summaryGroups.resp}
                         isFirstReport={isFirstReport}
                     />
-                    <SummaryGroupBlock
-                        label="配合部门协同标准"
-                        tagLabel="配合"
-                        items={summaryGroups.coop}
-                        isFirstReport={isFirstReport}
-                    />
                 </div>
             ) : planSummary ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -176,6 +170,13 @@ export function ApproveForm({ action, branchStandard = '', canViewQc = false, on
                             <div className="sup-filled-box__body">{changeSummary.reason}</div>
                         </div>
                     ) : null}
+                </div>
+            ) : action.kind === 'approve_assess' ? (
+                <div className="sup-filled-box sup-filled-box--standard" data-testid="sup-approve-assess-box">
+                    <div className="sup-filled-box__label">专项考核说明</div>
+                    <div className="sup-filled-box__body">
+                        {action.prefill_note || <span className="q-subtle">暂无说明</span>}
+                    </div>
                 </div>
             ) : action.prefill_note ? (
                 <div className="sup-std-vs-prog">

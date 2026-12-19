@@ -2378,7 +2378,12 @@ def sup_calendar(request: Request):
             t_lines = lines_by_task.get(int(r["id"]), [])
             scoped_lines = t_lines
             if cal_mode == "company":
-                vis = True
+                if req_dept_id is not None:
+                    matched_lns = [ln for ln in t_lines if int(ln["dept_id"]) == req_dept_id]
+                    vis = bool(matched_lns)
+                    scoped_lines = matched_lns
+                else:
+                    vis = True
             elif cal_mode == "leader_cockpit":
                 issue_ls = _jload_list(r.get("issue_leaders")) or (
                     [r["issue_leader"]] if r.get("issue_leader") else []
@@ -2399,6 +2404,9 @@ def sup_calendar(request: Request):
                     ]
                     vis = bool(matched_lns)
                     scoped_lines = matched_lns
+                if vis and req_dept_id is not None:
+                    scoped_lines = [ln for ln in scoped_lines if int(ln["dept_id"]) == req_dept_id]
+                    vis = bool(scoped_lines)
             elif cal_mode == "dept":
                 matched_lns = [ln for ln in t_lines if int(ln["dept_id"]) in dept_scope]
                 vis = bool(matched_lns)
@@ -2415,9 +2423,21 @@ def sup_calendar(request: Request):
             disp = format_display_code(r)
             cat_name = cat_names.get(int(r["category_id"]), "")
             t_dl = str(r.get("deadline") or "").strip()[:10]
-            if t_dl and month_start <= t_dl <= month_end:
+            due_groups: dict[str, list[str]] = {}
+            for ln in scoped_lines:
+                if ln.get("line_status") in ("line_completed", "archived"):
+                    continue
+                ln_dl = str(ln.get("deadline") or "").strip()[:10] or t_dl
+                if ln_dl and month_start <= ln_dl <= month_end:
+                    dnm = dept_names.get(int(ln["dept_id"]), "")
+                    bucket = due_groups.setdefault(ln_dl, [])
+                    if dnm and dnm not in bucket:
+                        bucket.append(dnm)
+            if not due_groups and not scoped_lines and t_dl and month_start <= t_dl <= month_end:
+                due_groups[t_dl] = []
+            for dl_key, dl_depts in due_groups.items():
                 ev = {
-                    "date": t_dl,
+                    "date": dl_key,
                     "type": "due",
                     "type_label": "任务到期",
                     "task_id": int(r["id"]),
@@ -2425,16 +2445,12 @@ def sup_calendar(request: Request):
                     "display_code": disp,
                     "title": r["title"],
                     "category_name": cat_name,
-                    "dept_names": [
-                        dept_names.get(int(ln["dept_id"]), "")
-                        for ln in scoped_lines
-                        if dept_names.get(int(ln["dept_id"]), "")
-                    ],
-                    "overdue": bool(t_dl < today_iso),
-                    "detail": f"完成时限：{t_dl}",
+                    "dept_names": dl_depts,
+                    "overdue": bool(dl_key < today_iso),
+                    "detail": f"完成时限：{dl_key}",
                 }
                 events.append(ev)
-                by_date.setdefault(t_dl, []).append(ev)
+                by_date.setdefault(dl_key, []).append(ev)
 
             # 后台静默提取的子标准时间节点（若尚无持久化 milestones 则现场提取兜底展示）
             for ln in scoped_lines:
@@ -2470,8 +2486,10 @@ def sup_calendar(request: Request):
 
         # 读取上月月报的「本月工作计划」作为当月工作计划参考条（严格按当前视图与角色部门视野隔离，严禁泄漏全公司）
         if sa.inspect(conn).has_table("sup_mreports") and sa.inspect(conn).has_table("sup_mreport_issues"):
-            all_company_plan = cal_mode == "company"
-            if cal_mode == "leader_cockpit":
+            all_company_plan = cal_mode == "company" and req_dept_id is None
+            if cal_mode == "company" and req_dept_id is not None:
+                target_depts = [req_dept_id]
+            elif cal_mode == "leader_cockpit":
                 target_depts = sorted(visible_task_depts)
             elif cal_mode == "dept":
                 target_depts = sorted(dept_scope)

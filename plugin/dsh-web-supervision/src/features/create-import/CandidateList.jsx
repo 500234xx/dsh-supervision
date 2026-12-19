@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Combobox, Field, InlineNotice, SuggestInput, Tag, Textarea } from '@dsh-web/ui';
+import { Button, Combobox, Field, InlineNotice, SuggestInput, Tag, Textarea, useToast } from '@dsh-web/ui';
 import { DatePickerCn } from '../../shared/ChineseDateInputs.jsx';
 import { DeptLeaderListPicker } from '../../shared/DeptLeaderListPicker.jsx';
 import { SerialLeaderPicker } from '../../shared/SerialLeaderPicker.jsx';
@@ -14,6 +14,7 @@ function calcAutoRows(text) {
 }
 
 export function CandidateList({
+    batchKey = '',
     candidates = [],
     onChange,
     depts = [],
@@ -23,6 +24,7 @@ export function CandidateList({
     showIssueLeader = true,
     forceExpandIdx = null,
 }) {
+    const toast = useToast();
     const enabledDepts = useMemo(() => (depts || []).filter((d) => d.enabled !== false), [depts]);
     const deptsById = useMemo(() => {
         const m = {};
@@ -54,6 +56,10 @@ export function CandidateList({
     };
 
     useEffect(() => {
+        setExpandedMap({});
+    }, [batchKey]);
+
+    useEffect(() => {
         if (candidates.length === 0) {
             setBatchIssueLeaders([]);
             setBatchLeadLeaders([]);
@@ -69,11 +75,21 @@ export function CandidateList({
             });
             return next;
         });
-    }, [candidates.length]);
+    }, [candidates.length, batchKey]);
 
     useEffect(() => {
-        if (forceExpandIdx != null && forceExpandIdx >= 0) {
-            setExpandedMap((prev) => ({ ...prev, [forceExpandIdx]: true }));
+        const targetIdx =
+            forceExpandIdx && typeof forceExpandIdx === 'object'
+                ? forceExpandIdx.idx
+                : forceExpandIdx;
+        if (targetIdx != null && targetIdx >= 0) {
+            setExpandedMap((prev) => ({ ...prev, [targetIdx]: true }));
+            if (typeof document !== 'undefined') {
+                setTimeout(() => {
+                    const el = document.querySelector(`[data-testid="sup-cand-card-${targetIdx}"]`);
+                    el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                }, 40);
+            }
         }
     }, [forceExpandIdx]);
 
@@ -135,23 +151,25 @@ export function CandidateList({
             const curResp = (cand.resp_dept_ids || []).map(Number);
             const nextResp = curResp.includes(did) ? curResp : [...curResp, did];
             const nextCoop = (cand.coop_dept_ids || []).map(Number).filter((x) => x !== did);
+            const { badResp: curBadResp } = extractUnresolvedDepts(cand);
             updateAt(idx, {
                 resp_dept_ids: nextResp,
                 coop_dept_ids: nextCoop,
                 branch_leaders: bLeaders,
                 dept_names: undefined,
-                unresolved_resp_depts: [],
+                ...(curBadResp.length <= 1 ? { unresolved_resp_depts: [] } : {}),
             });
         } else {
             const curResp = (cand.resp_dept_ids || []).map(Number);
             if (curResp.includes(did)) return;
             const curCoop = (cand.coop_dept_ids || []).map(Number);
             const nextCoop = curCoop.includes(did) ? curCoop : [...curCoop, did];
+            const { badCoop: curBadCoop } = extractUnresolvedDepts(cand);
             updateAt(idx, {
                 coop_dept_ids: nextCoop,
                 branch_leaders: bLeaders,
                 assist_names: undefined,
-                unresolved_coop_depts: [],
+                ...(curBadCoop.length <= 1 ? { unresolved_coop_depts: [] } : {}),
             });
         }
     };
@@ -243,7 +261,7 @@ export function CandidateList({
             return {
                 ...cand,
                 issue_leaders: nextIls,
-                ...(applyIssue ? { _issue_custom: true } : {}),
+                ...(applyIssue ? { _issue_custom: true, leader_pair_warning: '' } : {}),
                 branch_leaders: bLeaders,
                 ...(syncedCfg ? { branch_configs: syncedCfg } : {}),
                 _lead_custom_depts: customDepts,
@@ -251,6 +269,11 @@ export function CandidateList({
             };
         });
         onChange(next);
+        toast?.(
+            applyIssue
+                ? `已将所选任务下达领导应用至全部 ${candidates.length} 项候选事项`
+                : `已将所选牵头领导应用至全部 ${candidates.length} 项候选事项`,
+        );
     };
 
     return (
@@ -276,6 +299,7 @@ export function CandidateList({
                                     <Button
                                         size="sm"
                                         variant="secondary"
+                                        style={{ height: 34, flexShrink: 0 }}
                                         disabled={!batchIssueLeaders.length}
                                         onClick={() => applyBatchLeadersToAll({ applyIssue: true })}
                                         data-testid="sup-cand-batch-issue-apply"
@@ -300,6 +324,7 @@ export function CandidateList({
                                     <Button
                                         size="sm"
                                         variant="secondary"
+                                        style={{ height: 34, flexShrink: 0 }}
                                         disabled={!batchLeadLeaders.length}
                                         onClick={() => applyBatchLeadersToAll({ applyLead: true })}
                                         data-testid="sup-cand-batch-lead-apply"
@@ -476,7 +501,10 @@ export function CandidateList({
                             </Field>
                         </div>
 
-                        <div className="sup-kv-grid">
+                        <div
+                            className="sup-kv-grid"
+                            style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+                        >
                             {showIssueLeader ? (
                                 <Field label="任务下达领导" required>
                                     <SerialLeaderPicker
@@ -510,16 +538,14 @@ export function CandidateList({
                             </Field>
                         </div>
 
-                        {cand.standard !== undefined ? (
-                            <Field label="完成标准（可选，系统将后台隐式提取阶段节点）">
-                                <Textarea
-                                    rows={2}
-                                    value={cand.standard || ''}
-                                    onChange={(e) => updateAt(idx, { standard: e.target.value })}
-                                    placeholder="可选填写量化完成标准…"
-                                />
-                            </Field>
-                        ) : null}
+                        <Field label="完成标准（可选，系统将后台隐式提取阶段节点）">
+                            <Textarea
+                                rows={2}
+                                value={cand.standard || ''}
+                                onChange={(e) => updateAt(idx, { standard: e.target.value })}
+                                placeholder="可选填写量化完成标准…"
+                            />
+                        </Field>
 
                         <Field label="主办部门（选入后自动建议牵头领导，可留空或修改）" required>
                             <DeptLeaderListPicker
@@ -583,7 +609,7 @@ export function CandidateList({
                                                 })
                                             }
                                         >
-                                            {`未知协办：${u}`}
+                                            {`未知配合：${u}`}
                                         </Tag>
                                     ))}
                                 </div>

@@ -49,13 +49,13 @@ export function LedgerTable({
                     <div
                         className="sup-check-cell"
                         onClick={(e) => e.stopPropagation()}
-                        title="全选当前筛选结果"
+                        title="全选本页任务"
                     >
                         <CheckControl
                             checked={allSelected}
                             indeterminate={someSelected && !allSelected}
                             onChange={(val) => onToggleSelectAll?.(val, rowIds)}
-                            label="全选当前列表任务"
+                            label="全选本页任务"
                             testId="sup-ledger-select-all"
                         />
                     </div>

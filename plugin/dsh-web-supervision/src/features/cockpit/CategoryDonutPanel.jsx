@@ -9,7 +9,7 @@ export function CategoryDonutPanel({
     chartTheme = 'light',
     onSelectCategory,
 }) {
-    const tokens = getChartTokens(chartTheme);
+    const tokens = useMemo(() => getChartTokens(chartTheme), [chartTheme]);
 
     const data = useMemo(() => {
         const enabledCats = (categories || []).filter((c) => c.enabled !== false);
@@ -28,23 +28,26 @@ export function CategoryDonutPanel({
             }
         }
         const items = enabledCats
-            .map((c, idx) => ({
+            .map((c) => ({
                 id: Number(c.id),
                 name: c.name,
                 value: counts.get(Number(c.id)) || 0,
-                color: tokens.series[idx % tokens.series.length],
             }))
-            .filter((d) => d.value > 0);
+            .filter((d) => d.value > 0)
+            .map((d, idx) => ({
+                ...d,
+                color: tokens.series[idx % tokens.series.length],
+            }));
         if (otherCount > 0) {
             items.push({
                 id: '__other__',
                 name: '其他类别',
                 value: otherCount,
-                color: tokens.series[items.length % tokens.series.length],
+                color: tokens.coop || tokens.text3,
             });
         }
         return items;
-    }, [tasks, categories, tokens.series]);
+    }, [tasks, categories, tokens]);
 
     const total = useMemo(() => data.reduce((acc, d) => acc + d.value, 0), [data]);
 

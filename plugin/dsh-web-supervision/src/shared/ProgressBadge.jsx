@@ -22,20 +22,26 @@ export function ProgressPctField({
     testId,
     badgeTestId,
 }) {
-    const pctNum = value === '' ? 0 : Math.max(0, Math.min(100, Number(value) || 0));
-    const pctTone = reportStatus === '延期' || reportStatus === '滞后' ? 'warn' : pctNum > 0 ? 'brand' : 'idle';
+    const isUnset = value === '' || value == null;
+    const pctNum = isUnset ? 0 : Math.max(0, Math.min(100, Number(value) || 0));
+    const pctTone = reportStatus === '延期' || reportStatus === '滞后' ? 'warn' : !isUnset && pctNum > 0 ? 'brand' : 'idle';
+    const strVal = isUnset ? '' : String(value);
+    const options =
+        strVal && !PCT_STEP5_OPTIONS.some((o) => o.value === strVal)
+            ? [...PCT_STEP5_OPTIONS, { value: strVal, label: `${pctNum}%` }].sort((a, b) => Number(a.value) - Number(b.value))
+            : PCT_STEP5_OPTIONS;
     return (
         <div className="sup-pct-field">
             <div className="sup-pct-field__head">
                 <span className="sup-pct-field__label">{label}</span>
                 <span className="sup-pct-field__val q-mono" data-tone={pctTone} data-testid={badgeTestId}>
-                    {`${pctNum}%`}
+                    {isUnset ? '未填' : `${pctNum}%`}
                 </span>
             </div>
             <Combobox
-                value={value}
+                value={strVal}
                 onChange={(val) => onChange?.(val || '')}
-                options={PCT_STEP5_OPTIONS}
+                options={options}
                 placeholder="选择进度"
                 testId={testId}
             />

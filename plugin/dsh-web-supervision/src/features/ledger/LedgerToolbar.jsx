@@ -20,6 +20,7 @@ export function LedgerToolbar({
     archiveStatus = 'unarchived',
     onArchiveStatusChange,
     showArchiveSelect = true,
+    hasExtraFilter = false,
     selectedCount = 0,
     canBatch = false,
     onClearSelection,
@@ -29,7 +30,11 @@ export function LedgerToolbar({
     onReset,
 }) {
     const hasFilter = Boolean(
-        kw || (catFilter && catFilter !== 'all') || deptId || (showArchiveSelect && archiveStatus !== 'unarchived'),
+        kw ||
+            (catFilter && catFilter !== 'all') ||
+            deptId ||
+            (showArchiveSelect && archiveStatus !== 'unarchived') ||
+            hasExtraFilter,
     );
 
     return (
@@ -82,13 +87,13 @@ export function LedgerToolbar({
                 <div className="sup-toolbar__actions">
                     {canBatch && onOpenBatchDrawer ? (
                         <Button
-                            variant={selectedCount > 0 ? 'primary' : 'secondary'}
+                            variant="secondary"
                             size="sm"
                             icon="sliders"
                             onClick={() => onOpenBatchDrawer('sync')}
                             data-testid="sup-ledger-batch-btn"
                         >
-                            {selectedCount > 0 ? `批量处理（已选 ${selectedCount}）` : '批量处理'}
+                            批量处理
                         </Button>
                     ) : onDirectExport ? (
                         <Button

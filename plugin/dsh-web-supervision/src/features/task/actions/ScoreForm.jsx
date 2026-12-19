@@ -9,15 +9,17 @@ export function ScoreForm({ action, lines = [], onDone }) {
     const confirm = useConfirm();
     const scoreRequired = Boolean(action.score_required);
 
+    const respLines = useMemo(() => (lines || []).filter((l) => l.kind === 'resp'), [lines]);
+
     const initialScores = useMemo(() => {
         const init = {};
-        for (const ln of lines) {
+        for (const ln of respLines) {
             if (!ln.score_locked) {
                 init[String(ln.dept_id)] = '优秀';
             }
         }
         return init;
-    }, [lines]);
+    }, [respLines]);
 
     const [branchScores, setBranchScores] = useState(initialScores);
     const [comment, setComment] = useState('');
@@ -31,15 +33,15 @@ export function ScoreForm({ action, lines = [], onDone }) {
             return;
         }
         if (decision === 'approve' && scoreRequired && confirm) {
-            const summaryLines = lines
+            const summaryLines = respLines
                 .map((l) => {
                     const sc = l.score_locked ? `${l.score}（前轮已锁）` : branchScores[String(l.dept_id)] || '优秀';
-                    return `· [${l.kind === 'resp' ? '主办' : '配合'}] ${l.dept_name}：${sc}`;
+                    return `· [主办] ${l.dept_name}：${sc}`;
                 })
                 .join('\n');
             const ok = await confirm({
                 title: hasIncomplete ? '确认评定并退回未完成支线整改？' : '确认四档销项评定结果并归档？',
-                body: `${summaryLines}\n\n${hasIncomplete ? '未完成支线将单独退回继续整改，已达标支线评分自动锁定。' : '全部支线均已达标，确认后本督办事项正式归档结项。'}`,
+                body: `${summaryLines}\n\n${hasIncomplete ? '未完成支线将单独退回继续整改，已达标支线评分自动锁定。' : '全部主办支线均已达标，确认后本督办事项正式归档结项。'}`,
                 confirmText: hasIncomplete ? '确认并局部退回' : '确认归档',
                 cancelText: '返回核对',
             });
@@ -55,17 +57,22 @@ export function ScoreForm({ action, lines = [], onDone }) {
                         comment: comment.trim(),
                     };
                 } else {
-                    const allRespScores = lines
-                        .filter((l) => l.kind === 'resp')
-                        .map((l) => (l.score_locked ? l.score : branchScores[String(l.dept_id)]))
+                    const respScoreMap = {};
+                    for (const ln of respLines) {
+                        if (!ln.score_locked) {
+                            respScoreMap[String(ln.dept_id)] = branchScores[String(ln.dept_id)] || '优秀';
+                        }
+                    }
+                    const allRespScores = respLines
+                        .map((l) => (l.score_locked ? l.score : respScoreMap[String(l.dept_id)]))
                         .filter(Boolean);
                     const mainScore = hasIncomplete
                         ? '未完成'
-                        : allRespScores[0] || Object.values(branchScores)[0] || '优秀';
+                        : allRespScores[0] || Object.values(respScoreMap)[0] || '优秀';
                     payload = {
                         action: 'approve',
                         score: mainScore,
-                        branch_scores: branchScores,
+                        branch_scores: respScoreMap,
                         comment: comment.trim(),
                     };
                 }
@@ -99,9 +106,6 @@ export function ScoreForm({ action, lines = [], onDone }) {
         }
     };
 
-    const respLines = useMemo(() => lines.filter((l) => l.kind === 'resp'), [lines]);
-    const coopLines = useMemo(() => lines.filter((l) => l.kind !== 'resp'), [lines]);
-
     const renderScoreRow = (ln) => (
         <div
             key={ln.dept_id}
@@ -118,7 +122,7 @@ export function ScoreForm({ action, lines = [], onDone }) {
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 200px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Tag>{ln.kind === 'resp' ? '主办' : '配合'}</Tag>
+                    <Tag>主办</Tag>
                     <span style={{ fontWeight: 500 }}>{ln.dept_name}</span>
                     {ln.deadline ? <span className="q-subtle">时限 {ln.deadline}</span> : null}
                 </div>
@@ -164,14 +168,7 @@ export function ScoreForm({ action, lines = [], onDone }) {
                     </InlineNotice>
                     {respLines.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            {coopLines.length > 0 ? <div className="q-subtle" style={{ fontWeight: 600 }}>责任部门（主办）</div> : null}
                             {respLines.map(renderScoreRow)}
-                        </div>
-                    ) : null}
-                    {coopLines.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            <div className="q-subtle" style={{ fontWeight: 600 }}>配合部门（协办）</div>
-                            {coopLines.map(renderScoreRow)}
                         </div>
                     ) : null}
                 </div>

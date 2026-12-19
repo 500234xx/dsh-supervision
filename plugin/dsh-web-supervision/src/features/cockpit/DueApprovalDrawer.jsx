@@ -25,13 +25,15 @@ const TODO_KIND_LABELS = {
 export function DueApprovalDrawer({
     open,
     initialTab = 'approvals', // 'approvals' | 'cycle'
+    filterDeptId = null,
+    filterDeptName = '',
+    filterCycleMode = 'all', // 'all' | 'undue' | 'done'
     timeScope = 'week',
     todos = [],
     weeklyTasks = [],
     cats = [],
     onClose,
     onOpenTask,
-    onRefresh,
 }) {
     const scopeLabel = timeScope === 'all' ? '全量' : '本周';
     const toast = useToast();
@@ -45,6 +47,9 @@ export function DueApprovalDrawer({
     const [tab, setTab] = useState(initialTab);
     const [kw, setKw] = useState('');
     const [onlyExpired, setOnlyExpired] = useState(false);
+    const [scopedDeptId, setScopedDeptId] = useState(filterDeptId);
+    const [scopedDeptName, setScopedDeptName] = useState(filterDeptName);
+    const [cycleMode, setCycleMode] = useState(filterCycleMode);
     const [busyId, setBusyId] = useState(null);
     const [batchBusy, setBatchBusy] = useState(false);
     const [selectedBatchKeys, setSelectedBatchKeys] = useState(() => new Set());
@@ -54,9 +59,12 @@ export function DueApprovalDrawer({
             setTab(initialTab);
             setKw('');
             setOnlyExpired(false);
+            setScopedDeptId(filterDeptId);
+            setScopedDeptName(filterDeptName);
+            setCycleMode(filterCycleMode || 'all');
             setSelectedBatchKeys(new Set());
         }
-    }, [open, initialTab]);
+    }, [open, initialTab, filterDeptId, filterDeptName, filterCycleMode]);
 
     const catById = useMemo(() => {
         const m = new Map();
@@ -147,7 +155,6 @@ export function DueApprovalDrawer({
                 return next;
             });
             await reload();
-            if (onRefresh) await onRefresh();
             if ((todos || []).length <= 1) {
                 onClose?.();
             }
@@ -167,7 +174,6 @@ export function DueApprovalDrawer({
             toast?.(scopeLabel ? `已一键处理「${scopeLabel}」${cnt} 项待办` : `已批量处理 ${cnt} 项待办`);
             setSelectedBatchKeys(new Set());
             await reload();
-            if (onRefresh) await onRefresh();
             if (cnt >= (todos || []).length && tab === 'approvals') {
                 onClose?.();
             }
@@ -189,29 +195,57 @@ export function DueApprovalDrawer({
         const undone = [];
         const done = [];
         for (const wt of Array.isArray(weeklyTasks) ? weeklyTasks : []) {
+            const deptIds = (wt.resp_dept_ids || wt.dept_ids || []).map(Number);
+            const rawOrders = Array.isArray(wt.orders) ? wt.orders : [];
+            if (scopedDeptId != null) {
+                const matchOrders = rawOrders.filter(
+                    (o) => Number(o.dept_id || 0) === 0 || Number(o.dept_id) === Number(scopedDeptId),
+                );
+                if (!deptIds.includes(Number(scopedDeptId)) && matchOrders.length === 0) continue;
+            }
+            const effOrders =
+                scopedDeptId != null
+                    ? rawOrders.filter((o) => Number(o.dept_id || 0) === 0 || Number(o.dept_id) === Number(scopedDeptId))
+                    : rawOrders;
+            const effDone =
+                scopedDeptId != null && effOrders.length > 0 ? effOrders.every((o) => o.done) : Boolean(wt.done);
+            if (cycleMode === 'undue' && effDone) continue;
+            if (cycleMode === 'done' && !effDone) continue;
             if (qLower) {
                 const hay = `${wt.display_code || ''} ${wt.code || ''} ${wt.title || ''} ${wt.category_name || ''} ${wt.resp_dept_label || ''}`.toLowerCase();
                 if (!hay.includes(qLower)) continue;
             }
             const cat = catById.get(Number(wt.category_id));
-            const firstDeptId = (wt.resp_dept_ids || wt.dept_ids || [])[0] || 0;
-            const deptName = wt.resp_dept_label || (wt.orders?.[0]?.dept_name) || '主办归口';
+            const deptName =
+                scopedDeptId != null
+                    ? scopedDeptName || effOrders.find((o) => Number(o.dept_id) === Number(scopedDeptId))?.dept_name || wt.resp_dept_label || '主办归口'
+                    : wt.resp_dept_label || rawOrders[0]?.dept_name || '主办归口';
+            const deptKey =
+                scopedDeptId != null
+                    ? String(scopedDeptId)
+                    : deptIds.length > 0
+                      ? deptIds.join('-')
+                      : deptName;
             const mapped = {
                 ...wt,
+                done: effDone,
+                orders: effOrders,
+                done_orders: effOrders.filter((o) => o.done).length,
+                total_orders: effOrders.length || wt.total_orders,
                 categoryKey: String(wt.category_id || cat?.id || wt.category_name || 'other'),
                 categoryCode: wt.category_code || cat?.code || '',
                 categoryName: wt.category_name || cat?.name || '综合督办事项',
-                deptKey: String(firstDeptId || deptName),
+                deptKey,
                 deptName,
             };
-            if (wt.done) done.push(mapped);
+            if (effDone) done.push(mapped);
             else undone.push(mapped);
         }
         return [
-            { key: 'undone', label: '未办事项', items: undone },
+            { key: 'undone', label: `${scopeLabel}未办`, items: undone },
             { key: 'done', label: `${scopeLabel}已办`, items: done },
         ];
-    }, [weeklyTasks, catById, qLower, scopeLabel]);
+    }, [weeklyTasks, catById, qLower, scopeLabel, scopedDeptId, scopedDeptName, cycleMode]);
 
     const renderTodoRow = (td, idx) => {
         const shownCode = displayCode(td);
@@ -232,19 +266,21 @@ export function DueApprovalDrawer({
                 style={{ paddingLeft: 10, paddingRight: 10 }}
                 onClick={() => handleOpenTodoTarget(td)}
             >
-                <div
-                    style={{ display: 'flex', alignItems: 'center', paddingRight: 4, flexShrink: 0 }}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <CheckControl
-                        checked={checked}
-                        disabled={!batchSpec}
-                        title={batchSpec ? undefined : '该事项需选择对象或填写信息，请点击右侧按钮处理'}
-                        label={batchSpec ? `勾选处理 ${td.title || ''}` : `需逐条处理 ${td.title || ''}`}
-                        testId={td.step_id ? `sup-due-check-${td.step_id}` : batchSpec ? `sup-due-check-${batchSpec.key}` : undefined}
-                        onChange={(val) => batchSpec && toggleSelectKey(batchSpec.key, val)}
-                    />
-                </div>
+                {allBatchKeys.length > 0 ? (
+                    <div
+                        style={{ display: 'flex', alignItems: 'center', paddingRight: 4, flexShrink: 0 }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <CheckControl
+                            checked={checked}
+                            disabled={!batchSpec}
+                            title={batchSpec ? undefined : '该事项需选择对象或填写信息，请点击右侧按钮处理'}
+                            label={batchSpec ? `勾选处理 ${td.title || ''}` : `需逐条处理 ${td.title || ''}`}
+                            testId={td.step_id ? `sup-due-check-${td.step_id}` : batchSpec ? `sup-due-check-${batchSpec.key}` : undefined}
+                            onChange={(val) => batchSpec && toggleSelectKey(batchSpec.key, val)}
+                        />
+                    </div>
+                ) : null}
                 <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="q-cell-title">{td.title}</div>
                     <div className="q-cell-meta" style={{ flexWrap: 'wrap' }}>
@@ -305,6 +341,14 @@ export function DueApprovalDrawer({
                                 .join(' · ')}
                         </div>
                     ) : null}
+                    {(td.kind === 'change_approve' || td.kind === 'assess_approve') &&
+                    (td.reason || td.detail || td.comment || td.progress_note) ? (
+                        <div className="q-subtle">
+                            {`${td.kind === 'change_approve' ? '变更说明：' : '考核说明：'}${String(
+                                td.reason || td.detail || td.comment || td.progress_note,
+                            ).slice(0, 88)}`}
+                        </div>
+                    ) : null}
                     {td.kind === 'directive' && td.text ? (
                         <div className="q-subtle">{`${uName(td.author)}：${td.text}`}</div>
                     ) : null}
@@ -338,7 +382,7 @@ export function DueApprovalDrawer({
                             busy={ackingNoticeId === td.notice_id}
                             data-testid={`sup-due-notice-ack-${td.notice_id}`}
                             onClick={async () => {
-                                await ackNotice(td.notice_id, { onAfter: onRefresh });
+                                await ackNotice(td.notice_id);
                                 if ((todos || []).length <= 1) onClose?.();
                             }}
                         >
@@ -351,7 +395,7 @@ export function DueApprovalDrawer({
                             variant="primary"
                             busy={ackingDirectiveId === td.directive_id}
                             onClick={async () => {
-                                await ackDirective(td.directive_id, { onAfter: onRefresh });
+                                await ackDirective(td.directive_id);
                                 if ((todos || []).length <= 1) onClose?.();
                             }}
                         >
@@ -401,7 +445,7 @@ export function DueApprovalDrawer({
                     {(wt.orders || []).length > 0 ? (
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             {wt.orders.map((ord, oIdx) => (
-                                <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'done' : 'warn'}>
+                                <Tag key={`${ord.order_type}-${ord.dept_id}-${oIdx}`} tone={ord.done ? 'ok' : 'warn'}>
                                     {`${ord.order_type}${ord.dept_name ? `·${ord.dept_name}` : ''}：${ord.status_label}`}
                                 </Tag>
                             ))}
@@ -425,14 +469,20 @@ export function DueApprovalDrawer({
 
     const allSelected =
         allBatchKeys.length > 0 && validSelectedSpecs.length === allBatchKeys.length;
-    const weeklyDisplayCount = Array.isArray(weeklyTasks) ? weeklyTasks.length : 0;
+    const weeklyDisplayCount = weeklyTreeSections.reduce((acc, s) => acc + (s.items?.length || 0), 0);
     const todoTaskCount = countUniqueTodoTasks(todos);
 
     return (
         <Drawer
             open={open}
             size="l"
-            title={tab === 'approvals' ? '待我处理' : `${scopeLabel}已办 / 应办`}
+            title={
+                tab === 'approvals'
+                    ? '待我处理'
+                    : scopedDeptName
+                      ? `${scopedDeptName} · ${scopeLabel}${cycleMode === 'undue' ? '未办' : cycleMode === 'done' ? '已办' : '应办'}`
+                      : `${scopeLabel}已办 / 应办`
+            }
             onClose={onClose}
             testId="sup-due-approval-drawer"
             holdBar={
@@ -447,6 +497,23 @@ export function DueApprovalDrawer({
                             onChange={setTab}
                             testId="sup-due-drawer-tabs"
                         />
+                        {tab === 'cycle' && (scopedDeptId != null || cycleMode !== 'all') ? (
+                            <Tag
+                                tone="brand"
+                                onRemove={() => {
+                                    setScopedDeptId(null);
+                                    setScopedDeptName('');
+                                    setCycleMode('all');
+                                }}
+                            >
+                                {[
+                                    scopedDeptName || '',
+                                    cycleMode === 'undue' ? `仅看${scopeLabel}未办` : cycleMode === 'done' ? `仅看${scopeLabel}已办` : '',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </Tag>
+                        ) : null}
                         {tab === 'approvals' && expiredTodoCount > 0 ? (
                             <Button
                                 size="sm"
@@ -510,6 +577,7 @@ export function DueApprovalDrawer({
         >
             {tab === 'approvals' ? (
                 <UnifiedTaskTree
+                    key="approvals"
                     sections={approvalTreeSections}
                     forceExpandAll={Boolean(qLower || effectiveOnlyExpired)}
                     selectedBatchKeys={selectedBatchKeys}
@@ -523,8 +591,9 @@ export function DueApprovalDrawer({
                 />
             ) : (
                 <UnifiedTaskTree
+                    key="cycle"
                     sections={weeklyTreeSections}
-                    forceExpandAll={Boolean(qLower)}
+                    forceExpandAll={Boolean(qLower || scopedDeptId != null)}
                     renderRow={renderWeeklyTaskRow}
                     emptyTitle={`${scopeLabel}暂无应办任务`}
                     emptyDesc="当前筛选口径下没有需要跟进或审签的督办事项。"

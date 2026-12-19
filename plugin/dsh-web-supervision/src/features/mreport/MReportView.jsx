@@ -223,6 +223,7 @@ export function MReportView() {
                     <MonthPickerCn
                         value={monthPeriod}
                         onChange={(next) => {
+                            setItems([]);
                             setLoading(true);
                             setMonthPeriod(next);
                         }}
@@ -243,53 +244,38 @@ export function MReportView() {
                     ) : null}
                 </div>
 
-                {canManagePeriod ? (
+                {canManagePeriod && initiated ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        {!initiated ? (
+                        {!periodClosed ? (
                             <Button
                                 size="sm"
-                                variant="primary"
-                                icon="send"
+                                variant="secondary"
+                                icon="sliders"
                                 disabled={loading}
-                                onClick={() => openLaunchModal('initiate')}
-                                data-testid="sup-mr-initiate-btn"
+                                onClick={() => openLaunchModal('participants')}
+                                data-testid="sup-mr-adjust-depts-btn"
                             >
-                                发起本月月报
+                                调整参与部门 / 母版
                             </Button>
-                        ) : (
-                            <>
-                                {!periodClosed ? (
-                                    <Button
-                                        size="sm"
-                                        variant="secondary"
-                                        icon="sliders"
-                                        disabled={loading}
-                                        onClick={() => openLaunchModal('participants')}
-                                        data-testid="sup-mr-adjust-depts-btn"
-                                    >
-                                        调整参与部门 / 母版
-                                    </Button>
-                                ) : null}
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    busy={closeBusy}
-                                    onClick={handleToggleClosePeriod}
-                                    data-testid="sup-mr-close-period-btn"
-                                >
-                                    {periodClosed ? '重新开启收集' : '关闭本期收集'}
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="primary"
-                                    icon="download"
-                                    onClick={handleExportAllWordsZip}
-                                    data-testid="sup-mr-export-zip-btn"
-                                >
-                                    打包导出 Word
-                                </Button>
-                            </>
-                        )}
+                        ) : null}
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            busy={closeBusy}
+                            onClick={handleToggleClosePeriod}
+                            data-testid="sup-mr-close-period-btn"
+                        >
+                            {periodClosed ? '重新开启收集' : '关闭本期收集'}
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="primary"
+                            icon="download"
+                            onClick={handleExportAllWordsZip}
+                            data-testid="sup-mr-export-zip-btn"
+                        >
+                            打包导出 Word
+                        </Button>
                     </div>
                 ) : null}
             </div>
@@ -353,7 +339,7 @@ export function MReportView() {
 
             <Modal
                 open={initModalOpen}
-                size="m"
+                size="l"
                 title={
                     initModalMode === 'participants'
                         ? `调整 ${periodCaption} 参与部门与母版`
@@ -426,13 +412,30 @@ export function MReportView() {
                         label="本月公司标准 Word 母版（.docx，可选）"
                         hint="不上传则沿用当前默认公文月报模板；各所选部门将自动带入附表 1 年度重点工作与附表 2 例会任务。"
                     >
-                        <FileDropzone
-                            label={initFile ? `已选择母版：${initFile.name}` : '拖拽或点击上传本月 Word 母版（.docx，可选）'}
-                            accept=".docx"
-                            disabled={initBusy}
-                            onFiles={(files) => setInitFile(files?.[0] || null)}
-                            testId="sup-mr-initiate-dropzone"
-                        />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <FileDropzone
+                                label={initFile ? `已选择母版：${initFile.name}` : '拖拽或点击上传本月 Word 母版（.docx，可选）'}
+                                accept=".docx"
+                                disabled={initBusy}
+                                onFiles={(files) => setInitFile(files?.[0] || null)}
+                                testId="sup-mr-initiate-dropzone"
+                            />
+                            {initFile ? (
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                    <Tag icon="fileText">{initFile.name}</Tag>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        icon="trash"
+                                        disabled={initBusy}
+                                        onClick={() => setInitFile(null)}
+                                        data-testid="sup-mr-clear-init-file"
+                                    >
+                                        移除已选母版
+                                    </Button>
+                                </div>
+                            ) : null}
+                        </div>
                     </Field>
                 </div>
             </Modal>
