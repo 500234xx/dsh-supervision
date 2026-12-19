@@ -1,0 +1,267 @@
+#AOCI-CODE-VOLUME: 1
+
+===/Users/D/Desktop/dsh-supervision/===
+.gitattributes[FV2T]: F:强制全仓文本文件跨平台检出统一 LF 换行符，确保 AOCI 原始字节指纹一致 | R:- | A:- | S:禁止启用 autocrlf 改写换行符，否则导致跨平台 AOCI 基线全量失效
+.gitignore[FG2T]: F:声明Git忽略规则，排除缓存、虚拟环境、.env与打包产出的tools/toolbox/*.tgz | R:- | A:- | S:严禁提交.env与.tgz成品包
+.oxlintrc.json[FQ4T]: F:配置前端JSX静态语义检查规则(no-undef/TDZ/react/rules-of-hooks)，屏蔽lib/dist/node_modules | R:code:tools/verify.py | A:- | S:correctness默认off而显式开启13条致命运行时规则，与verify.py js-check联动
+AGENTS.md[SG8S]: F:定义重点工作督办独立业务应用仓的6条场景不变式、已清退能力黑名单、验证运维命令与AOCI认知合同 | R:code:openspec/config.yaml,code:docs/agents/engineering.md,code:docs/agents/review.md,code:GLOSSARY.md | A:- | S:禁止跨仓改底座或直连底座表；4标准业务角色叠加且platform_admin仅兜底系统管理；禁止复活黑名单旧功能；开发后必走三道防线
+CHANGELOG.md[SV4M]: F:按Keep a Changelog与SemVer记录v1.0.11至v2.5.19各版本新增、优化与缺陷修复账本 | R:code:plugin/dsh-web-supervision/package.json,code:tools/repo-check.py | A:- | S:最新版本节标题必须与package.json和唯一.tgz版本号严格一致，由repo-check R5校验
+GLOSSARY.md[SG6T]: F:定义督办领域唯一标准中文业务术语（4角色、双轨编号、四阶段、纯主办、批量处理、纯月报）与禁用旧词表 | R:code:docs/agents/domain.md,code:openspec/config.yaml | A:- | S:界面文案、代码标识、规格与测试严禁使用周月报/拟定方案/纳入督办统计/主要负责人特权等禁用旧词
+README.md[SG5T]: F:提供重点工作督办双模部署、核心能力基线、环境变量清单、门禁命令、未验证清单与文档导航总览 | R:code:AGENTS.md,code:compose.yml,code:docs/scenario-overview.md | A:- | S:严禁含明文口令与本机路径；未在真实内网实测边界须在Honest Unverified Ledger如实声明
+compose.yml[FO6T]: F:定义模式B本地开发叠加编排片段，向底座compose追加supervision服务构建与DSH_SEED_SERVICES注册 | R:code:service/Dockerfile,code:tools/verify.py | A:services.supervision,services.platform | S:使用SCENARIO_DIR固定构建上下文防多-f路径漂移；DSH_SUPERVISION_TEST_HOOKS仅限联调环境
+pyproject.toml[FV3T]: F:声明Python项目元信息与ruff静态检查配置(py311、行宽120与E/F/I/UP/B规则集) | R:code:tools/verify.py | A:- | S:ruff规则与verify.py fast门禁联动，严禁随意屏蔽核心错误规则
+
+===/Users/D/Desktop/dsh-supervision/.agents/plugins/aoci/===
+mcp_config.json[FE3T]: F:声明本仓便携式 AOCI MCP 服务启动配置，经 PLUGIN_ROOT 调用 run-aoci-mcp.sh | R:code:.agents/plugins/aoci/run-aoci-mcp.sh,code:.agents/plugins/aoci/plugin.json | A:mcpServers.aoci | S:严禁写入本机绝对路径，须保持 ${PLUGIN_ROOT} 以满足 R1 随仓便携要求
+plugin.json[FE2T]: F:声明本仓 AOCI 仓库级认知 MCP 插件元数据名称与说明 | R:code:.agents/plugins/aoci/mcp_config.json | A:aoci | S:-
+run-aoci-mcp.sh[RE4T]: F:动态定位本仓根与本机 aoci 二进制并以 --repo 启动 AOCI MCP stdio 服务 | R:code:.agents/plugins/aoci/mcp_config.json | A:AOCI_BIN | S:依次探测 AOCI_BIN、PATH 与 $HOME/.local/bin/aoci，缺失返 127，零本机硬编码路径
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/===
+.openspec-target[FC1T]: F:声明 OpenSpec CLI 同步本仓技能文件时的目标宿主清单（antigravity 与 codex） | R:code:openspec/config.yaml | A:- | S:-
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-apply-change/===
+SKILL.md[SW4M]: F:定义 OpenSpec 变更实现工作流（openspec-apply-change），按 tasks.md 逐步编码落地 | R:code:openspec/config.yaml,code:.agents/skills/openspec/SKILL.md | A:openspec-apply-change | S:写操作前须确认 openspec list --json 存在有效 root，遇 store 错误立即停止
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-archive-change/===
+SKILL.md[SW4M]: F:定义 OpenSpec 变更归档工作流（openspec-archive-change），将验收增量合入主规格并归档 | R:code:openspec/config.yaml,code:.agents/skills/openspec/SKILL.md | A:openspec-archive-change | S:归档前须校验规格完整同步且支持 --store 粘性参数
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-explore/===
+SKILL.md[SW3M]: F:定义 OpenSpec 只读探索模式（openspec-explore），辅助架构思考与需求边界澄清 | R:code:.agents/skills/openspec/SKILL.md | A:openspec-explore | S:探索模式严禁修改项目源码或未经确认直接落盘变更单
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-onboard/===
+SKILL.md[SW2L]: F:定义 OpenSpec 新手引导工作流（openspec-onboard），串联完整规格变更演示周期 | R:code:.agents/skills/openspec/SKILL.md | A:openspec-onboard | S:-
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-propose/===
+SKILL.md[SW4S]: F:定义 OpenSpec 提案生成工作流（openspec-propose），一次性产出 proposal/specs/design/tasks | R:code:openspec/config.yaml,code:.agents/skills/openspec/SKILL.md | A:openspec-propose | S:仅限规划阶段产出规划文档，严禁在同一轮次直接修改项目业务源码
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-sync-specs/===
+SKILL.md[SW3M]: F:定义 OpenSpec 增量规格同步工作流（openspec-sync-specs），在不归档前提下合并变更至主规格 | R:code:openspec/config.yaml,code:.agents/skills/openspec/SKILL.md | A:openspec-sync-specs | S:-
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-update-change/===
+SKILL.md[SW3S]: F:定义 OpenSpec 变更计划修订工作流（openspec-update-change），保持现有规划产物一致 | R:code:openspec/config.yaml,code:.agents/skills/openspec/SKILL.md | A:openspec-update-change | S:仅修订规划文档，绝不修改业务代码
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec-verify-change/===
+SKILL.md[SW3M]: F:定义 OpenSpec 实现核验工作流（openspec-verify-change），归档前核对代码与规格一致性 | R:code:openspec/config.yaml,code:.agents/skills/openspec/SKILL.md | A:openspec-verify-change | S:-
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec/===
+SKILL.md[SW4T]: F:作为 OpenSpec 技能总入口，根据用户诉求路由至探索、提案、实现、同步或归档子技能 | R:code:openspec/config.yaml,code:.agents/skills/openspec/references/answers.md,code:.agents/skills/openspec/references/where-things-stand.md | A:openspec | S:-
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/openspec/references/===
+answers.md[SW2T]: F:提供 OpenSpec 目录布局、常用 CLI 命令与配置问答参考手册 | R:code:.agents/skills/openspec/SKILL.md | A:- | S:-
+where-things-stand.md[SW2T]: F:指导代理通过 openspec list/status 盘点当前变更状态并给出下一步建议 | R:code:.agents/skills/openspec/SKILL.md | A:- | S:-
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/supervision-chain-governance/===
+SKILL.md[SQ7T]: F:定义重点工作督办六大端到端业务与治理链路触点地图、四级复用清单及变更核查手册 | R:code:.agents/skills/supervision-chain-governance/scripts/audit_chains.py,code:docs/architecture.md,code:tools/repo-check.py | A:supervision-chain-governance | S:改动权限管运分离、双模网关、写通道、纯主办流转、纯月报或共享分页前须逐项对照触点并跑通 R7
+
+===/Users/D/Desktop/dsh-supervision/.agents/skills/supervision-chain-governance/scripts/===
+audit_chains.py[TQ8M]: F:执行 R7 六大跨模块不变量自动化静态巡检（管运分离、底座隔离、双模单档位、退役词、共享分页与业务封装） | R:code:service/app/auth_org.py,code:service/app/llm.py,code:service/app/tasks_flow.py,code:plugin/dsh-web-supervision/src/app/useRoles.js,code:plugin/dsh-web-supervision/src/app/api.js,code:tools/repo-check.py | A:main | S:AST 强校 _is_inspector 禁调 _is_admin/_is_sup_admin，拦截 /hub/api-ext 与写 action_log，禁前端退役词
+
+===/Users/D/Desktop/dsh-supervision/.github/ISSUE_TEMPLATE/===
+bug_report.yml[FQ2T]: F:定义 GitHub 督办缺陷反馈表单模板（复现环境、版本号、角色组合、步骤与脱敏证据） | R:code:.github/ISSUE_TEMPLATE/config.yml | A:- | S:-
+config.yml[FQ1T]: F:配置 GitHub Issue 引导链接，明示督办独立业务应用与底座仓边界 | R:code:AGENTS.md | A:- | S:-
+feature_change.yml[FQ2T]: F:定义 GitHub 督办需求与 OpenSpec 提案模板，绑定六大能力域与核心护栏必勾项 | R:code:openspec/config.yaml,code:.github/ISSUE_TEMPLATE/config.yml | A:- | S:-
+
+===/Users/D/Desktop/dsh-supervision/.github/===
+pull_request_template.md[SQ3T]: F:定义 PR 合并前六项强制自检清单、verify.py 原始输出摘要及未验证边界声明模板 | R:code:tools/verify.py,code:docs/agents/review.md | A:- | S:-
+
+===/Users/D/Desktop/dsh-supervision/.github/workflows/===
+ci.yml[OQ6T]: F:定义 GitHub Actions 主干与 PR 快速门禁流水线，缓存 oxlint/OpenSpec 并运行 pack 与严格快检 | R:code:tools/pack_all_in_one.py,code:tools/verify.py,code:service/requirements.txt | A:fast-gate | S:CI 运行 pack_all_in_one.py --skip-build 并跳过需底座兄弟仓的 ui-kit-sync/compose-config
+
+===/Users/D/Desktop/dsh-supervision/docs/adr/===
+0001-qingheng-ui-and-modular-layout.md[SU6T]: F:记录ADR 0001架构决策：接入底座@dsh-web/ui青衡体系、前后端按功能域模块化及结构化my_actions契约 | R:code:docs/architecture.md,code:docs/specs/supervision.md | A:ADR-0001 | S:严禁退回单文件巨石或引入内联颜色样式墙与Emoji，主题严格跟随宿主data-theme
+
+===/Users/D/Desktop/dsh-supervision/docs/agents/===
+domain.md[SG4T]: F:约定编码与开票前消费GLOSSARY.md与docs/adr/的领域建模及术语维护纪律 | R:code:GLOSSARY.md,code:docs/adr/0001-qingheng-ui-and-modular-layout.md | A:- | S:新需求与既有ADR或底座契约冲突时须先对齐拍板，禁止在代码里静默推翻
+engineering.md[SG7T]: F:确立9条工程实现铁律：源头直改、四级复用、严禁硬编码、Fail-Loud、4角色写防线、表单五红线与三道防线 | R:code:AGENTS.md,code:docs/agents/review.md,code:tools/verify.py | A:- | S:大模型/OCR禁止假兜底且须剥离data:image传全文；严禁原生file/checkbox/number/confirm控件
+issue-tracker.md[SG3T]: F:规范本仓GitHub Issues票据操作（仅S域）、OpenSpec双向追溯与外部PR关闭策略 | R:code:docs/agents/spec.md,code:docs/agents/triage-labels.md | A:- | S:关票须先comment再close防丢评论；平台底座通用需求不在此仓开票
+review.md[SQ7T]: F:规定PR与快修统一交付验收标准、开发后三道防线自动收尾流程与六维代码及产品表面洁净度必检清单 | R:code:AGENTS.md,code:docs/agents/engineering.md,code:tools/verify.py | A:- | S:改动>=3源码文件或权限/状态机/写通道须自动派独立只读盲审；改UI/接口须真机动作级点测0错误
+spec.md[SG5T]: F:定义OpenSpec上游活规格与Matt Pocock下游技能双层研发架构及标准6步迭代归档闭环 | R:code:openspec/config.yaml,code:docs/specs/supervision.md | A:- | S:废弃能力须通过REMOVED Requirements彻底清除，严禁留Deprecated占位或个人本机路径
+triage-labels.md[SG2T]: F:列举本仓5个分诊状态标签与6个area/*业务模块标签定义 | R:code:docs/agents/issue-tracker.md | A:- | S:仅限督办S域票据使用，底座A/P/F/G/H/C/O/T域归平级底座仓
+
+===/Users/D/Desktop/dsh-supervision/docs/===
+architecture.md[SG7S]: F:阐述重点工作督办业务、应用模块化、数据表、技术挂载路由与全生命周期闭环时序五维架构视图 | R:code:docs/adr/0001-qingheng-ui-and-modular-layout.md,code:service/app/main.py,code:plugin/dsh-web-supervision/src/app/Panel.jsx | A:- | S:独立库sup_*与sup_alembic_version零跨库直查底座表；双模网关前缀与托管鉴权边界须与源码同步
+manual.md[SB4M]: F:编写《重点工作督办·系统功能与操作说明书》正文，覆盖定位、4角色叠加、3类业务联动、实操及S-01~S-28清单 | R:code:tools/build_manual.py,code:docs/督办分角色快速上手指南.md | A:- | S:与督办操作手册.docx同源，改动后须运行build_manual.py同步防止repo-check R6失败
+scenario-overview.md[SB4S]: F:面向业务与架构读者全景详述重点工作督办挂载边界、两级自适应流转、四阶段实景、工作台与文档索引 | R:code:README.md,code:docs/architecture.md,code:docs/specs/supervision.md | A:- | S:须与已清退黑名单及当前2.5.x架构保持一致，禁止残留废除旧概念
+督办分角色快速上手指南.md[SU4S]: F:提供执行人、部门负责人、领导、督办专责4类岗位一页速查卡及高频排障FAQ 10问 | R:code:service/app/help_kb.py,code:tools/build_quickstart.py | A:- | S:由tools/build_quickstart.py基于help_kb.py同源生成，须同步更新配套.docx
+
+===/Users/D/Desktop/dsh-supervision/docs/specs/===
+supervision.md[SG6T]: F:承载重点工作督办场景规格总览索引、三条总准则、OpenSpec子域导航与完整历史修订台账 | R:code:openspec/config.yaml,code:docs/agents/spec.md | A:- | S:权威行为契约已迁入openspec/specs/*/spec.md，本文件不重复抄写子域正文，仅维护索引与修订台账
+
+===/Users/D/Desktop/dsh-supervision/openspec/===
+config.yaml[FG7T]: F:配置OpenSpec spec-driven研发上下文、仓库红线、proposal/specs/design/tasks编写规则与apply/archive门禁 | R:code:AGENTS.md,code:docs/agents/spec.md | A:schema,context,rules,operations | S:须用zh-CN编写并保留英文SHALL/MUST/WHEN/THEN关键字，由openspec validate --strict强校验
+
+===/Users/D/Desktop/dsh-supervision/openspec/specs/auth-roles-org/===
+spec.md[SI8T]: F:定义身份名录单入口同步、4业务角色无冲突叠加、platform_admin隔离、领导视野与可配驾驶舱、简称派生与写安全防线规格 | R:code:service/app/auth_org.py,code:service/app/org_roster.py,code:plugin/dsh-web-supervision/src/app/useRoles.js | A:- | S:写接口强制source==browser+同源校验；platform_admin禁止隐式获得inspector特权；删除被引用的分类/部门返回409
+
+===/Users/D/Desktop/dsh-supervision/openspec/specs/cockpit-calendar-qa/===
+spec.md[SU7T]: F:定义多驾驶舱导航、专责待办收口、款式2双卡与4指标、已过期任务角标、三层树抽屉、view隔离日历、督办助手与统一分页规格 | R:code:service/app/cockpit.py,code:service/app/ledger_sync.py,code:plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx | A:- | S:工作日历须按view=cockpit|dept|todo|company严格隔离；多支线同任务去重计1条防待办超应办；环图总数等于全部任务
+
+===/Users/D/Desktop/dsh-supervision/openspec/specs/ledger-sync-import/===
+spec.md[SB7T]: F:定义Fail-Loud AI/OCR识文、导入归一化与草稿箱、年度直达推进与自定义截止日发起填报、批量处理全撤回及唯一19列导出规格 | R:code:service/app/ai_assist.py,code:service/app/tasks_flow.py,code:service/app/ledger_sync.py,code:plugin/dsh-web-supervision/src/features/ledger/BatchProcessDrawer.jsx | A:- | S:OCR未配503须Fail-Loud；年度目标导出纵向合并3列且无损回导；修订/发起填报/批量软删均留sup_ledger_revisions快照可撤回
+
+===/Users/D/Desktop/dsh-supervision/openspec/specs/mreport-collab/===
+spec.md[SB7T]: F:定义纯月报角色可见性、显式勾选部门发起（不进todos）、左右1:1纯文本对照工作台、双附表字段、填写进度计量、禁空提交与封期导出规格 | R:code:service/app/mreports.py,code:plugin/dsh-web-supervision/src/features/mreport/MReportEditor.jsx | A:- | S:绝不向/todos推送mreport_fill；左侧粘贴剥离富文本格式且附表进展默认留空不代填；提交存在空章/空行返回400
+
+===/Users/D/Desktop/dsh-supervision/openspec/specs/platform-packaging/===
+spec.md[SV7T]: F:定义模式A全栈一体包与模式B叠加、唯一.tgz不变量、开放网关单模型档位、双前缀探活禁写重放及@dsh-web/ui同步离线纯度规格 | R:code:tools/pack_all_in_one.py,code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/host.js | A:- | S:tools/toolbox/仅允许唯一最新.tgz；前端对写请求与非HTML JSON错禁跨网关重放；禁追加硬编码dsh-default回退
+
+===/Users/D/Desktop/dsh-supervision/openspec/specs/task-lifecycle-flow/===
+spec.md[SB8T]: F:定义双轨编号、四阶段流程、纯主办只读配合、自适应一/两级并行会签、首次合并填报、防躺平熔断、无损草稿、无向关联、无痕代推与考核规格 | R:code:service/app/tasks_flow.py,code:service/app/task_actions.py,code:plugin/dsh-web-supervision/src/features/task/TaskDrawer.jsx | A:- | S:配合部门纯只读禁改关联(403)；已完成<=>100%前后端双向强校验；专责无痕推进领导节点不进待办不留代推标记
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/===
+build.mjs[XV6T]: F:使用esbuild将src/client.jsx与平级底座@dsh-web/ui打包为__ModuleLoader__协议的lib/client.js并支持--check鲜度校验 | R:code:plugin/dsh-web-supervision/src/client.jsx,code:plugin/dsh-web-supervision/src/shared/ui-shim.jsx,code:tools/verify.py | A:- | S:将@dsh-web/ui别名为ui-shim.jsx而底座原包别名为@dsh-web/ui-base；React保持external由宿主注入；首行注入QINGHENG_STYLE_VERSION供ui-kit-sync校验
+cordis.patch.yml[FE3T]: F:声明Cordis宿主插件补丁入口，将./host.js注册为dsh-web-supervision插件 | R:code:plugin/dsh-web-supervision/host.js,code:plugin/dsh-web-supervision/package.json | A:- | S:遵循宿主原生标准包结构，严禁写入私有扩展字段
+host.js[EE8M]: F:Cordis宿主侧只读代理插件，仅代理GET /api/dsh-web-supervision/todos为侧栏待办徽标提供服务 | R:code:plugin/dsh-web-supervision/src/client.jsx,code:tools/verify.py | A:name,inject,ROUTES,readHostHubToken,proxy,apply | S:仅声明inject=['connection']；经Symbol.for('dsh.hostHubToken')单次读取销毁令牌文件并冻结于globalThis；双模上游回退60秒缓存，非2xx/业务403的HTML统一净化为JSON；严禁新增写代理路由
+package-lock.json[FV2L]: F:锁定前端构建期开发依赖(esbuild/echarts/react)的npm依赖树版本 | R:code:plugin/dsh-web-supervision/package.json | A:- | S:-
+package.json[FV7T]: F:声明dsh-web-supervision@2.5.19业务应用清单(appKind=business-app、requiresHostBoot、dsh.backend与client.inject)及构建脚本 | R:code:plugin/dsh-web-supervision/host.js,code:plugin/dsh-web-supervision/build.mjs,code:tools/pack_all_in_one.py | A:- | S:version须与CHANGELOG.md和唯一.tgz一致；client.inject仅允许4个白名单宿主模块(P-CHECK-2)
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/locale/===
+en.json[FL2T]: F:提供督办插件英文清单元数据(meta.title/description) | R:code:plugin/dsh-web-supervision/package.json | A:- | S:-
+zh.json[FL2T]: F:提供督办插件中文清单元数据(meta.title/description) | R:code:plugin/dsh-web-supervision/package.json | A:- | S:-
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/app/===
+DataProvider.jsx[AU7M]: F:提供全应用React数据与抽屉调度上下文，并发拉取身份/任务/待办/统计/部门/名录，消费跨场景纪要立项意图并提供签收/刷新动作 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/lib/helpers.js | A:DataProvider,useSupData | S:reqSeqRef防过期并发响应覆盖；拉取/todos后派发dsh-sup-todos-sync同步侧栏徽标；消费sessionStorage的dsh.scenario.intent后立即清除防重复弹窗；仅inspector请求/attention与/imports
+Panel.jsx[EU7M]: F:渲染青衡主题根、千人千面吸顶顶栏导航、角色权限守卫、主视图切换与全局抽屉(任务/新建/导入/日历/督办助手) | R:code:plugin/dsh-web-supervision/src/app/DataProvider.jsx,code:plugin/dsh-web-supervision/src/app/useRoles.js,code:plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx,code:plugin/dsh-web-supervision/src/features/ledger/LedgerView.jsx | A:Panel | S:专责待办角标仅标于全景驾驶舱页签；工作日历按有效视图映射company/cockpit/dept/todo传参；部分数据刷新失败时保留已渲染页面并展示可重试横幅；仅管理员巡检外展示全公司只读监督标签
+api.js[IN9L]: F:封装督办浏览器侧双前缀网关探活(/services/platform/apps/supervision与/services/supervision)、统一请求/二进制拉取、HTML报错净化与批量待办接口 | R:code:plugin/dsh-web-supervision/src/app/DataProvider.jsx | A:supApi,rootApi,supFetchBytes,resolveSupBase,shouldFallbackGateway,executeBatchTodos | S:写操作或非HTML结构化JSON错(除路由未挂载404)立即停止跨网关重放防双写与403误报；管理员巡检只读态(__dshInspectContext)前端硬拦截非GET/HEAD；失败响应严禁覆盖锁定SUP_BASE；绝不透传原始HTML片段
+useRoles.js[DI8S]: F:将/me身份计算为4大标准业务角色叠加档案、默认主场、可配置模块化驾驶舱页签列表(dashboard_views)及各能力开关 | R:code:plugin/dsh-web-supervision/src/app/Panel.jsx,code:service/app/auth_org.py | A:useRoles | S:platform_admin绝不隐式置isInspector或hasCompanyView；非inspector拥有company_cockpit即置canCompanyReadonlyView；顶栏页签取主场与configuredViews并集且去重
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/===
+client.jsx[EU6S]: F:浏览器侧Cordis插件入口，注入青衡及督办样式表，注册主面板与带20秒轮询/可见性暂停的侧栏待办计数徽标 | R:code:plugin/dsh-web-supervision/src/app/Panel.jsx,code:plugin/dsh-web-supervision/src/sup.css,code:plugin/dsh-web-supervision/host.js | A:inject,apply | S:样式已存在时若SUP_CSS变更会热更新textContent防缓存旧样式；document.hidden时暂停轮询，切回可见立即刷新并监听dsh-sup-todos-sync
+sup.css[CU7L]: F:定义重点工作督办专属布局、青衡2.0卡片、款式2总览、管理台表格对齐、月报对照分栏与弹层z-index全局样式表 | R:code:plugin/dsh-web-supervision/src/client.jsx | A:- | S:全量使用var(--q-*)令牌零硬编码色(ui-lint强制)；.q-pop强制z-index:1280高于.q-modal(1251)防弹窗内下拉被遮挡；任务抽屉遮罩1019低于维护抽屉；管理台td顶对齐
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/admin/===
+AdminHubView.jsx[AU4T]: F:承载系统管理L1下划线导航，二合一呈现「规则与分类配置」与「组织与权限管理」 | R:code:plugin/dsh-web-supervision/src/features/admin/ConfigView.jsx,code:plugin/dsh-web-supervision/src/features/admin/OrgAdminView.jsx | A:AdminHubView | S:pureAdmin默认打开manage(组织与权限管理)，仅在具备双权限时显示顶部L1页签条
+CategoryConfigPanel.jsx[AU5L]: F:管理任务类别的启用状态、可见性、默认字段矩阵、月报归集分组与自定义类别增删改 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/EditableListTable.jsx | A:CategoryConfigPanel | S:结构化表格维护字段选项禁多行文本框；被在用任务引用的类别后端返回409阻止删除并引导停用
+ConfigView.jsx[AU4T]: F:规则与分类配置L2分段视图，切换任务类别、业务分类与月报模板三个配置面板 | R:code:plugin/dsh-web-supervision/src/features/admin/CategoryConfigPanel.jsx,code:plugin/dsh-web-supervision/src/features/admin/DictConfigPanel.jsx | A:ConfigView | S:-
+DictConfigPanel.jsx[AU5L]: F:默认全展开展示一、二、三级业务分类树，支持各层级内联新增、重命名、安全删除与搜索过滤 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/app/DataProvider.jsx | A:DictConfigPanel | S:必须默认展开全部L1->L2->L3节点；保存后调用reload刷新全应用词库缓存
+OrgAdminView.jsx[AU7L]: F:统一管理业务归口部门CRUD/排序/无损合并、纪要智能识别别名映射、授权成员4角色与模块化驾驶舱配置、4列Excel及通讯录导入 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/SerialLeaderPicker.jsx,code:plugin/dsh-web-supervision/src/shared/Pagination.jsx,code:service/app/auth_org.py | A:OrgAdminView | S:专责编辑统一收敛在成员表格内(无重复独立卡)；低频「合并重复部门」收进⋯下拉菜单且弹框下拉浮层依赖.q-pop z-index:1280；别名映射表仅维护纪要简称(移除月报短名)；长成员表必须经Pagination分页
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/cockpit/===
+CategoryDonutPanel.jsx[AU4S]: F:基于ECharts渲染驾驶舱「任务类别构成」环图，将停用/未知类别归集为「其他类别」并支持点击下钻 | R:code:plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx | A:CategoryDonutPanel | S:各扇区计数之和必须严格等于驾驶舱全部任务总数
+CockpitDrillDrawer.jsx[AU5M]: F:承载驾驶舱任意指标/排行/环图/趋势点击滑出的统一三层树形事项快览抽屉并支持跳转详情 | R:code:plugin/dsh-web-supervision/src/features/cockpit/UnifiedTaskTreeDrawer.jsx | A:CockpitDrillDrawer | S:复用UnifiedTaskTreeDrawer按任务类别与部门中心分组，保持抽屉与详情抽屉层级互斥
+CockpitView.jsx[AU7L]: F:渲染全景驾驶舱与领导驾驶舱(mode=company|leader)：款式2本周/全量4格总览、双主榜、类别环图、12周趋势与工作日历 | R:code:plugin/dsh-web-supervision/src/shared/CycleOverviewStrip.jsx,code:plugin/dsh-web-supervision/src/features/cockpit/RankingPanel.jsx,code:service/app/cockpit.py | A:CockpitView | S:按username:mode独立缓存SWR数据；leader模式严格过滤is_my_lead；将当前视图/部门/领导上下文同步至cockpitQaCtx供督办助手问数；非inspector在company模式强制只读监督
+CycleDeptPanel.jsx[AU5M]: F:渲染驾驶舱琥珀橘降噪版「应办/未办督导榜」，按通讯录sort_no排序展示各部门/领导应办与未办数并支持点击下钻 | R:code:plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx | A:CycleDeptPanel | S:严格遵循部门与领导sort_no通讯录顺序展示而非任意计数乱序
+DueApprovalDrawer.jsx[AU6L]: F:承载「待我处理」与「本周/全量已办·应办」双抽屉，按三层树分组展示、置顶高亮已过期任务并支持多选批量处理 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/features/cockpit/UnifiedTaskTreeDrawer.jsx,code:plugin/dsh-web-supervision/src/app/DataProvider.jsx | A:DueApprovalDrawer | S:仅可快捷审结/知晓项可勾选进入executeBatchTodos，需填表或选人项强制单条打开；已过期任务置顶带过期标签；操作后触发reload同步双卡比例
+EChartBox.jsx[CU4T]: F:封装ECharts SVG渲染器容器，支持Pie/Bar/Line图表响应ResizeObserver自适应与点击事件转发 | R:code:plugin/dsh-web-supervision/src/features/cockpit/CategoryDonutPanel.jsx | A:EChartBox | S:强制使用SVGRenderer与setOption(notMerge:true)防残影
+QaDrawer.jsx[AU6L]: F:提供顶栏全角色「督办助手」抽屉，集成角色3步速查卡、本地图文帮助检索、Markdown表格渲染与管理层台账智能问数 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:service/app/help_kb.py,code:service/app/cockpit.py | A:QaDrawer | S:仅在!docsErr时拉取/help/docs防接口失败死循环；从驾驶舱打开时默认切至台账智能问数；仅允许同源图片URL防外链注入；严禁硬编码示例部门名
+RankingPanel.jsx[AU5M]: F:渲染驾驶舱「部门/领导履约排行」双维度水平条形图，按通讯录sort_no排序并支持点击下钻 | R:code:plugin/dsh-web-supervision/src/features/cockpit/CockpitView.jsx | A:RankingPanel | S:严格按部门和领导sort_no通讯录序排列，提供明确图例色块说明已完结/推进中/超期口径
+TrendCalendarPanel.jsx[AU6L]: F:包含驾驶舱「近12周办结趋势」柱状图、按view严格隔离的可选月工作日历及全角色顶栏工作日历抽屉 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:service/app/ledger_sync.py | A:TrendPanel,CalendarPanel,WorkCalendarDrawer | S:日历使用Date.UTC计算星期防时区漂移；WorkCalendarDrawer点击日期原位过滤展开避免抽屉套抽屉；必须透传view=company|cockpit|dept|todo
+UnifiedTaskTreeDrawer.jsx[AU6M]: F:提供跨驾驶舱与工作台复用的三层树组件(任务类别->部门中心->事项行)，支持单类自动展开、多选复选与整组批处理 | R:code:plugin/dsh-web-supervision/src/features/cockpit/DueApprovalDrawer.jsx,code:plugin/dsh-web-supervision/src/features/cockpit/CockpitDrillDrawer.jsx | A:UnifiedTaskTree,buildCategoryDeptGroups | S:周月会部署任务或仅单类别时默认展开，其余折叠；仅组内有多条可批处理项时渲染整类/整部门批处理按钮
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/create-import/===
+CandidateList.jsx[AU6L]: F:渲染纪要/台账AI解析后的候选任务核对列表，支持重点展开/非重点缩略、2x2字段网格编辑、未知部门拦截与一键移除 | R:code:plugin/dsh-web-supervision/src/features/create-import/ImportDrawer.jsx,code:plugin/dsh-web-supervision/src/shared/DeptLeaderListPicker.jsx | A:CandidateList | S:必填任务下达领导前置且默认留空；同时识别并阻断未知主办与未知配合外部单位防脏数据入库；支持批量重置与单项删除
+CreateDrawer.jsx[AU6L]: F:提供督办专责手工新建任务抽屉，支持按类别动态渲染字段矩阵、任务下达领导与主办-牵头联动、配合部门及自定义扩展字段 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/DeptLeaderListPicker.jsx,code:plugin/dsh-web-supervision/src/features/task/CustomFieldsGrid.jsx | A:CreateDrawer | S:提交中(busy)禁止关闭抽屉；切换任务类别时重置extra及未手工修改的反馈频率；未保存取消/切换导入前触发dirty确认防丢
+ImportDrawer.jsx[AU7L]: F:实现纪要/台账即传即析抽屉，支持本地上传、从个人资料库选件、跨场景纪要意图接管、草稿箱续编/作废与批量发布 | R:code:plugin/dsh-web-supervision/src/features/create-import/CandidateList.jsx,code:service/app/ai_assist.py,code:service/app/tasks_flow.py | A:ImportDrawer | S:个人资料库选件零入侵底座表；空态同时展示可续编/作废的暂存草稿箱；暂存核对后自动关窗；支持{idx,tick}精准滚动定位候选异常项
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/dept/===
+DeptHomeView.jsx[AU7L]: F:承载部门负责人唯一主场「部门工作台」，聚合款式2本周/全量4格总览、本部门待办批处理、周月/年度代办、多选直下导出台账与分页列表 | R:code:plugin/dsh-web-supervision/src/shared/CycleOverviewStrip.jsx,code:plugin/dsh-web-supervision/src/features/ledger/LedgerTable.jsx,code:service/app/cockpit.py | A:DeptHomeView | S:严禁恢复已清退的批量移交执行人按钮；导出台账直连统一/export/tasks?scope=dept；支持代本部门推进填报与未指派一键去指派
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/ledger/===
+AttentionPanel.jsx[AU5M]: F:展示督办专责专属「需关注事项与质量诊断」中号抽屉，支持勾选单条或二次确认全量标记我已知晓及分页 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/Pagination.jsx | A:AttentionPanel | S:仅展示错派退转与AI质量诊断(移除重复草稿箱入口)；未勾选点「我已知晓」须经useConfirm确认防误清全量预警
+BatchProcessDrawer.jsx[AU7L]: F:督办专责全景台账唯一批量处理抽屉，内置筛选与勾选，聚合统一19列导出与Diff修订回导、自定义截止日批量发起填报、批量设领导及快照一键撤回 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:service/app/ledger_sync.py,code:plugin/dsh-web-supervision/src/shared/Pagination.jsx | A:BatchProcessDrawer | S:线下修订对比中的候选软删行默认不勾选防误删；archived筛选口径与LedgerView保持一致；发起填报与批量领导页签使用吸底footer防长表遮挡主按钮
+LedgerTable.jsx[AU5M]: F:渲染通用督办任务台账表格，支持可选批量多选列、仅专责可见三级分类、ProgressBadge进度与当前责任卡点展示 | R:code:plugin/dsh-web-supervision/src/lib/status.js,code:plugin/dsh-web-supervision/src/shared/ProgressBadge.jsx | A:LedgerTable | S:界面严禁裸露内部12位code只显示DB-YYYY-NNN；非inspector隐藏一二三级分类；复选框点击须stopPropagation防触发行打开
+LedgerToolbar.jsx[AU4S]: F:渲染全景台账顶部筛选条(关键词/类别/部门/默认未归档)与右侧唯一「批量处理」入口及勾选操作条 | R:code:plugin/dsh-web-supervision/src/features/ledger/LedgerView.jsx | A:LedgerToolbar | S:默认归档筛选为unarchived；勾选后操作按钮独立成行不挤压筛选控件
+LedgerView.jsx[AU7L]: F:督办专责「全景台账」主页，提供四阶段计数卡(含专责独占立项派单草稿箱)、单行需关注提醒条、默认未归档筛选、多选批量软删与分页 | R:code:plugin/dsh-web-supervision/src/features/ledger/LedgerTable.jsx,code:plugin/dsh-web-supervision/src/features/ledger/BatchProcessDrawer.jsx,code:plugin/dsh-web-supervision/src/features/ledger/AttentionPanel.jsx | A:LedgerView | S:严禁在此页放专责个人待办(已收口全景驾驶舱)；销项归档阶段同时包含closing与archived任务；validSelectedIds严格限定在filteredRows内防误删不可见任务
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/mreport/===
+MReportEditor.jsx[AU7L]: F:纯月报左右1:1水平对照纯文本协同编辑器，左侧承接母版正文与双附表(7列年度/5列周月会)纯文本编辑，右侧对齐AI与历史台账参考 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:service/app/mreports.py | A:MReportEditor,canUserEditMReport | S:粘贴强制handlePlainPaste剥离富文本格式；右侧仅提供纯文本复制与详情查看绝不代填；409版本冲突读取err.payload||err.data展示冲突横幅；detailSeq竞态保护且busy时禁关抽屉
+MReportList.jsx[AU5M]: F:展示当期参与月报的部门列表，计量纯主办填报进度(已填X/N项进展·正文A/B章)、状态时间、导出Word与进入编辑 | R:code:plugin/dsh-web-supervision/src/features/mreport/MReportEditor.jsx,code:plugin/dsh-web-supervision/src/shared/Pagination.jsx | A:MReportList | S:仅计量主办事项进度(无配合表)；严禁添加手动发送催办提醒按钮
+MReportView.jsx[AU6L]: F:承载「月报工作台」主视图，管理按月切换、专责勾选参与部门与上传Word母版发起/调整、封期锁定只读、导出合并总表与全部门Word zip | R:code:plugin/dsh-web-supervision/src/features/mreport/MReportList.jsx,code:plugin/dsh-web-supervision/src/features/mreport/MReportEditor.jsx,code:service/app/mreports.py | A:MReportView | S:未发起月份保持空态引导而非自动造假草稿；发起时可选填报部门且绝不向/todos推送mreport_fill
+TemplateSection.jsx[AU5L]: F:管理纯月报公文模板配置：上传.docx母版智能解析防幻觉识别、正文四章结构化表格配置与7列年度/5列周月会只读附表说明 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/EditableListTable.jsx | A:TemplateSection | S:纯月报范围零周报/零配合表选项；附表固定为年度7列(含完成标准)与周月会5列，移除不可生效的伪附表列编辑
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/task/===
+AttachmentPreviewModal.jsx[AU4S]: F:提供任务附件在线预览弹窗，图片内联展示(含失败重试回退)，Office/PDF/OFD文件经DocumentSurface以Univer或版式图打开并支持修订版导出 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/lib/helpers.js | A:AttachmentPreviewModal | S:图片加载失败触发imgErr展示重试与下载回退；Univer编辑脏态点击下载先editorRef.flush()再导出
+CustomFieldsGrid.jsx[CU4T]: F:按任务类别配置动态渲染自定义扩展字段网格(下拉/选人/选部门/中文日期/数字步进/文本)，供手工立项与专责维护复用 | R:code:plugin/dsh-web-supervision/src/shared/ChineseDateInputs.jsx | A:CustomFieldsGrid | S:日期型统一走DatePickerCn，数字型走NumberStepper，零原生控件
+DeleteTaskModal.jsx[AU4T]: F:提供督办专责永久删除任务的二次输入编号确认弹窗，兼容输入DB-YYYY-NNN展示编号或底层12位code | R:code:plugin/dsh-web-supervision/src/app/api.js | A:DeleteTaskModal | S:删除请求进行中(busy)禁止关闭或取消弹窗；确认匹配同时兼容display_code与raw code
+HoldBar.jsx[CU4T]: F:在任务详情顶栏渲染当前任务状态点、当前卡点责任人/动作及督办专责静默代推领导节点「推进」入口 | R:code:plugin/dsh-web-supervision/src/lib/status.js | A:HoldBar | S:已清除配合部门滞后旧提示；「推进」按钮仅对督办专责且存在在途领导节点时显示
+InspectorEditDrawer.jsx[AU6L]: F:督办专责直改任务抽屉，支持编辑基础信息、多选任务下达领导、主办多选部门负责人(SerialLeaderPicker)、时限/频率及扩展字段 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/SerialLeaderPicker.jsx,code:service/app/tasks_flow.py | A:InspectorEditDrawer | S:提交中(busy)禁止关闭抽屉；z-index高于TaskDrawer避免被遮挡；修改主办标准/时限/执行人会触发后端无损保留saved_draft并重发工单
+MyActionCard.jsx[AU6M]: F:任务详情内「轮到您」动作分发卡，按后端my_actions路由渲染指派/标准/填报/撤回/审批/评定/要求签收/退回知晓表单 | R:code:plugin/dsh-web-supervision/src/features/task/TaskDrawer.jsx,code:plugin/dsh-web-supervision/src/features/task/actions/ReportForm.jsx | A:MyActionCard | S:优先渲染结构化my_actions清单，多条待办提供清晰分段切换；月报同步完成提示自动解析为一键补办提示
+SimilarSearchModal.jsx[AU5M]: F:提供无向关联任务检索、添加弹窗与原位任务详情快览，方便填报时关联同类任务参考进展 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:SimilarSearchModal | S:仅建立无向关联(移除等于/包含/被包含)；检索带防抖与竞态保护；提交中(busy)禁止关闭，原位查看详情不丢失表单草稿
+TaskDrawer.jsx[AU7L]: F:督办任务全生命周期详情抽屉，集成四阶段条、HoldBar、专责无痕代推弹窗、MyActionCard、概览/支线/要求/变更考核/附件分区与专责维护删除 | R:code:plugin/dsh-web-supervision/src/features/task/MyActionCard.jsx,code:plugin/dsh-web-supervision/src/features/task/InspectorEditDrawer.jsx,code:service/app/tasks_flow.py | A:TaskDrawer | S:下达要求严格仅限任务下达/牵头领导；发起考核与维护/删除任务严格仅限督办专责；无痕代推弹窗传proxy_as_leader=true且不留代推痕迹
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/task/actions/===
+AckForm.jsx[AU4T]: F:渲染任务详情内「领导最新要求」确认知晓操作表单 | R:code:plugin/dsh-web-supervision/src/app/DataProvider.jsx | A:AckForm | S:必须调用useSupData().ackDirective而非直调supApi，确保全局todos与侧栏待办徽标同步刷新
+ApproveForm.jsx[AU6M]: F:渲染通用审核表单(标准确认/周期填报/任务变更/专项考核审批)，展示待审摘要与专项考核说明框并支持通过/退回与专责无痕代推 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:ApproveForm | S:已清除配合支线审批死分支；approve_assess展示方向/内容/佐证专用框；首次填报审批在「首次工作进展」框内醒目呈现进度条与首次标签
+AssignForm.jsx[AU6M]: F:部门负责人承接指派表单，支持指派主办执行人与多选部门负责人，并提供错派「退回督办专责」与「转发其他部门」双动作 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:AssignForm | S:首次派单仅显示精简「首次」标识(移除内联合并填报开关，管理层代填统一经部门工作台)；严禁存在配合部门指派分支
+PlanForm.jsx[AU6L]: F:执行人确认完成标准表单，对首次下达周月会任务合并首期工作进展一并提交审批，支持保存草稿与智能引用关联任务 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/ChineseDateInputs.jsx | A:PlanForm | S:首次下达时标准与首期进展合并一次提交审批；已完成<=>100%双向强联动；提交成功即消待办并关闭抽屉
+ReportForm.jsx[AU7L]: F:执行人周期进展填报表单，支持5%步进进度、已完成<=>100%联动、已线下汇报领导、无进展防躺平熔断、佐证上传、+关联任务与智能引用关联任务 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/features/task/SimilarSearchModal.jsx,code:service/app/task_actions.py | A:ReportForm | S:已移除「实际完成时间」字段；回填prefill_offline_reported防撤回重填丢开关；引用或智能引用关联任务仅更新本期进展文本绝不改状态或进度；连续2次或临期<50%无进展强制填>=5字原因
+ScoreForm.jsx[AU5M]: F:销项归档四档评定(优秀/良好/合格/未完成)与局部退回审批表单，支持专责无痕代推领导终审评定 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:ScoreForm | S:严格仅对主办支线评定(已移除配合只读评定分支)；支持局部退回并保留已锁定打分；常规任务完成后终审直归档
+WithdrawReportCard.jsx[AU4T]: F:展示在途签批填报摘要并提供经useConfirm二次确认的一键「撤回重填」动作 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:WithdrawReportCard | S:撤回前须经useConfirm确认防误触；撤回后保留原填报内容至saved_draft供重填
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/task/sections/===
+AttachmentsSection.jsx[CU4T]: F:汇总去重任务下填报、变更与考核全部佐证附件，提供在线预览与?download=1直下入口 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:AttachmentsSection | S:历史assessment遗留单文件附件仅提供下载不触发预览
+BranchesSection.jsx[AU6M]: F:渲染任务主办部门推进卡片区，置顶对比「完成标准 vs 最新进展」，支持历史填报展开、首次标签与按权限可见AI质量诊断 | R:code:plugin/dsh-web-supervision/src/shared/ProgressBadge.jsx,code:plugin/dsh-web-supervision/src/lib/status.js | A:BranchesSection | S:严格仅展示主办支线推进记录(配合部门作为基础信息只读展示)；隐藏裸12位code
+ChangesAssessSection.jsx[AU6L]: F:承载任务详情内「变更申请」与督办专责独有「发起考核」(正向激励/负向考核+必填佐证FileDropzone)展示与弹窗提交 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/shared/ChineseDateInputs.jsx | A:ChangesAssessSection | S:发起考核严格仅限督办专责且强制上传佐证附件；变更申请提交后后端自动暂存saved_draft并撤回在途工单
+DirectivesSection.jsx[AU5S]: F:展示领导最新要求(含各责任人已阅/待阅状态)与历史牵头专报记录，提供领导下达新要求弹窗 | R:code:plugin/dsh-web-supervision/src/app/api.js | A:DirectivesSection | S:下达要求弹窗仅对任务下达领导与牵头领导开放，提交中(busy)禁止关闭；已移除新建牵头专报入口仅保留历史展示
+OverviewSection.jsx[AU5M]: F:展示任务基础信息网格(直接展开一/二/三级分类、主配部门、下达/牵头领导、时限)、无向关联任务区与月报同步提示 | R:code:plugin/dsh-web-supervision/src/app/api.js,code:plugin/dsh-web-supervision/src/features/task/SimilarSearchModal.jsx | A:OverviewSection | S:一/二/三级分类直接分列展示(仅专责可见)；关联任务管理按钮仅对主办相关方与专责开放，配合部门纯只读无增删入口
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/features/todo/===
+TodoGroup.jsx[AU5M]: F:渲染待办列表卡片组，置顶高亮已过期任务并显示上周未办标识，支持快捷审结/知晓项勾选批量处理 | R:code:plugin/dsh-web-supervision/src/lib/helpers.js | A:TodoGroup | S:已过期可执行待办置顶并以琥珀橘高亮标识；待指派项明确显示「去指派」而非泛化文案
+TodoView.jsx[AU7L]: F:具体执行人「个人工作台」主场，集成款式2本周/全量4格总览(含已过期任务角标)、待我办理批处理、本部门月报/日历捷径与我的工作台账分页 | R:code:plugin/dsh-web-supervision/src/shared/CycleOverviewStrip.jsx,code:plugin/dsh-web-supervision/src/features/todo/TodoGroup.jsx,code:plugin/dsh-web-supervision/src/shared/Pagination.jsx | A:TodoView | S:顶部默认本周(可切全量)且台账默认未归档；待我处理按唯一任务去重计数防多支线超应办；绝不接收mreport_fill月报待办干扰
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/lib/===
+helpers.js[CG5L]: F:提供督办前端通用工具集：用户姓名/并排领导名格式化、易读编号displayCode、人员选项构建、周次标签、唯一/过期任务待办去重计数与字节下载 | R:code:plugin/dsh-web-supervision/src/lib/status.js | A:displayCode,uName,uSerialNames,buildPersonOptions,countUniqueTodoTasks,countUniqueExpiredTodoTasks | S:countUniqueTodoTasks与countUniqueExpiredTodoTasks必须按唯一任务ID去重防多支线待办超应办；uSerialNames并排纯姓名禁加序号箭头
+status.js[DG6S]: F:定义四阶段/支线/月报状态语义映射、东八区自然日计算及严格消费后端done/overdue/flow_stage的状态判定工具 | R:code:plugin/dsh-web-supervision/src/features/ledger/LedgerTable.jsx | A:FLOW_STAGE_LABELS,resolveFlowStage,isTaskEffectivelyDone,isTaskRespOverdue,resolveTaskStatusMeta,resolveBranchStatusMeta | S:严禁前端凭progress_pct或中文文案私自推断完成/超期，须严格消费后端done/overdue；closing归入archived阶段；配合支线固定只读标签
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/locale/===
+zh.js[FL2T]: F:定义浏览器侧Cordis插件本地化命名空间NS、PANEL_ID与「重点工作督办」中文标题及认证提示词条 | R:code:plugin/dsh-web-supervision/src/client.jsx | A:NS,PANEL_ID,LOCALE_MESSAGES | S:面板标题统一为重点工作督办，严禁混入底座品牌词
+
+===/Users/D/Desktop/dsh-supervision/plugin/dsh-web-supervision/src/shared/===
+ChineseDateInputs.jsx[CU5L]: F:提供纯中文日期与月份弹出选择器(DatePickerCn/MonthPickerCn)，支持YYYY年M月D日输入容错、失焦校验提示与Portal浮层定位 | R:code:plugin/dsh-web-supervision/src/lib/status.js | A:DatePickerCn,MonthPickerCn,parseIsoDateParts,normalizeTypedCnDate,formatOfficialPeriodSubtitle | S:非法日期失焦须红框与清晰错误提示绝不静默清空；浮层挂.q-root Portal避免被抽屉裁切；已清理未用WeekPickerCn等死代码
+CycleOverviewStrip.jsx[CU6M]: F:渲染款式2统一4格总览组件：配对「本周|全量」胶囊桥接卡(待我处理+已过期任务角标+3段进度条已办/应办)与独立无框超期/全部任务卡 | R:code:plugin/dsh-web-supervision/src/lib/helpers.js | A:CycleOverviewStrip | S:全量标签仅显示「全量」禁加「截至当前」；待我处理角标仅在expiredTaskCount>0时高亮呈现；超期与全部任务保持独立无框等宽对齐
+DeptLeaderListPicker.jsx[CU5S]: F:渲染主办部门与分管/牵头领导1对1关联行编辑器，选部门按分管领导自动建议牵头领导并自动排除已选任务下达领导 | R:code:plugin/dsh-web-supervision/src/shared/SerialLeaderPicker.jsx | A:DeptLeaderListPicker | S:若建议分管领导已为任务下达领导则自动排除留空，避免同人重复审批
+EditableListTable.jsx[CU4S]: F:通用结构化可编辑行表格组件，支持新增、删除、上下排序与IME安全输入，取代配置面多行文本框 | R:code:plugin/dsh-web-supervision/src/features/admin/CategoryConfigPanel.jsx | A:EditableListTable | S:落实表单五红线结构化表格录入规范，严禁改用裸多行文本框
+FinishDateRangeFilter.jsx[CU4S]: F:提供归档状态分段筛选、完结日期区间选择器及前后端统一导出查询参数构造器buildUnifiedExportQueryParams | R:code:plugin/dsh-web-supervision/src/shared/ChineseDateInputs.jsx | A:FinishDateRangeFilter,matchesArchiveWindow,buildUnifiedExportQueryParams | S:默认archiveStatus为unarchived；统一负责专责与部门导出筛选参数拼装
+Pagination.jsx[CU5S]: F:全仓长列表共享分页Hook(usePagination)与分页控件(Pagination)，支持每页条数切换、resetKey重置及单页自动隐藏 | R:code:plugin/dsh-web-supervision/src/features/admin/OrgAdminView.jsx | A:Pagination,usePagination | S:数据总量<=pageSize时自动隐藏，全仓所有长表与配置列表统一复用此共享组件
+ProgressBadge.jsx[CU4T]: F:提供醒目进展百分比列表徽章(ProgressBadge)与5%步进表单控件(ProgressPctField/snapPctToStep5) | R:- | A:ProgressBadge,ProgressPctField,PCT_STEP5_OPTIONS,snapPctToStep5 | S:统一消费青衡语义令牌按延期/滞后/完成态自动切换高亮色，禁硬编码颜色
+SerialLeaderPicker.jsx[CU5T]: F:封装多人并排人员选择器(用于任务下达领导、牵头领导与多选部门负责人)，按本部门优先及中文序稳定排列标签并支持单项移除 | R:code:plugin/dsh-web-supervision/src/lib/helpers.js | A:SerialLeaderPicker | S:芯片按与下拉一致的确定性顺序排列且去序号箭头，避免选择前后顺序跳变
+ui-shim.jsx[CE6L]: F:青衡@dsh-web/ui本地薄封装层，由build.mjs别名挂载，补充Field/CheckControl/SuggestInput/FileDropzone等零原生控件扩展并透传底座组件 | R:code:plugin/dsh-web-supervision/build.mjs | A:Field,CheckControl,SuggestInput,FileDropzone | S:通过@dsh-web/ui-base引入底座组件避免循环别名；全部浮层挂载至.q-root Portal；严格遵循ui-lint零原生file/checkbox/datalist规范
+
+===/Users/D/Desktop/dsh-supervision/service/===
+Dockerfile[FO6T]: F:构建督办后端容器镜像，基于dsh-web-platform:local离线预检复用底座依赖并在缺失时按PIP_INDEX_URL安装 | R:code:service/requirements.txt,code:service/start.sh,code:tools/pack_all_in_one.py | A:- | S:须100%支持离线纯内网构建(底座镜像已内置依赖时零联网)；默认入口/app/start.sh暴露8000端口
+alembic.ini[FP3T]: F:配置Alembic迁移脚本目录与日志输出，不硬编码数据库连接串 | R:code:service/alembic/env.py | A:- | S:数据库连接串由env.py从DATABASE_URL动态注入，严禁写死凭据
+requirements.txt[FV3T]: F:锁定督办后端FastAPI、SQLAlchemy、Alembic、httpx、APScheduler、openpyxl、python-docx与pypdf精确版本 | R:code:service/Dockerfile | A:- | S:严禁重新引入已清除的markitdown等冗余依赖
+start.sh[RO5T]: F:容器启动入口脚本，按DATABASE_URL>DSH_APP_DB_URL>DSH_PLATFORM_DB_DSN优先级组装库连接、执行alembic upgrade head并拉起uvicorn | R:code:service/Dockerfile,code:service/alembic/env.py,code:service/app/main.py | A:- | S:启动前必须同步跑alembic upgrade head(sup_alembic_version)，密码使用urllib.parse.quote安全转义
+
+===/Users/D/Desktop/dsh-supervision/service/alembic/===
+env.py[PP5T]: F:Alembic在线/离线迁移执行环境，从DATABASE_URL读取连接并固定独立版本表sup_alembic_version | R:code:service/alembic.ini,code:service/start.sh | A:run_migrations_offline,run_migrations_online | S:必须固定version_table='sup_alembic_version'与底座迁移表完全物理隔离
+
+===/Users/D/Desktop/dsh-supervision/service/app/===
+ai_assist.py[DA7L]: F:实现纪要AI一字不落原文识文抽取、执行人「智能引用关联任务」进展编写及月报四章AI辅助参考生成 | R:code:service/app/llm.py,code:service/app/auth_org.py,code:service/app/tasks_flow.py | A:sup_import_ai_extract,sup_report_ai_draft,sup_branch_report_ai_draft,sup_mreport_ai_draft | S:Fail-Loud零假兜底；纪要切分跳过出席/主持等头元数据不截断正文并继承小标题校验部门点名，100%锚定原文不总结缩编；智能引用关联任务仅产出进展文本
+auth_org.py[DI9L]: F:承载底座单入口授权名录同步、sup_members与部门CRUD/无损合并/通讯录排序、4业务角色叠加、platform_admin隔离、动态简称派生与浏览器写防线 | R:code:service/app/db.py,code:service/app/main.py | A:_require_user,_require_browser,_is_inspector,_require_admin,admin_merge_dept,admin_upsert_member | S:写接口强制source==browser+同源Origin/Referer(非浏览器403)；仅IS_MANAGED_APP信任X-DSH-*；_is_inspector绝不含platform_admin；简称按DB>ENV>通用构词派生零硬编码；删除被引用部门返回409
+categories.py[DB6L]: F:管理任务类别(默认启用周月会与年度目标)动态字段矩阵、月报归集分组及一/二/三级标准分类词库树CRUD与Excel导入 | R:code:service/app/db.py,code:service/app/auth_org.py | A:sup_categories,sup_create_category,sup_update_category,sup_delete_category,sup_dict_node_update,sup_dict_node_delete | S:被在用任务引用的任务类别或分类节点返回HTTP 409阻断删除；分类词库支持L1->L2->L3任意层级内联改名与删除并同步更新任务引用
+cockpit.py[DA8L]: F:聚合全景/领导/部门驾驶舱全量数据集(含本周/全量已办应办、通讯录sort_no排行、12周趋势)、台账智能问数及统一19列任务台账导出 | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/tasks_flow.py | A:compute_cockpit_metrics,build_weekly_tasks,sup_cockpit_dataset,sup_stats,sup_cockpit_qa,sup_export_tasks | S:leader模式严格隔离本人下达∪本人牵头；非inspector访问company模式强制只读；应办按任务唯一去重且年度未来截止日任务进全量不进本周；排行严格按sort_no通讯录序
+db.py[CP8L]: F:提供双模环境变量解析、PostgreSQL/SQLite(WAL)引擎与连接池、共享httpx连接池、东八区时间工具、不可变12位code生成、展示编号与流式上传限流 | R:code:service/app/main.py | A:engine,today_cn,generate_task_code,format_display_code,http_get,read_upload_bounded | S:严格以Asia/Shanghai计算自然日与时间戳防UTC跨日偏差；IS_MANAGED_APP决定托管反代与配置回退；read_upload_bounded与check_b64_size_limit在解码前拦截超限413；httpx支持单测monkeypatch透传
+doc_extract.py[IN7M]: F:实现公文(.doc/.docx/.pdf/.ofd/.txt/.md)去噪纯文本抽取与文件名安全清洗，联动底座/doc/extract、/doc/convert与/vision/ocr | R:code:service/app/db.py | A:extract_text,clean_extracted_text,sanitize_filename,is_doc_name,NoTextExtracted,VisionOCRUnavailableError | S:必须剥离data:image与HTML base64噪音保留完整正文；.ofd与无文本扫描PDF走/doc/convert+/vision/ocr，503直接抛VisionOCRUnavailableError禁假兜底；sanitize_filename剥离路径分隔符与..
+help_kb.py[DA5L]: F:承载完全内聚于本仓的「督办助手」图文帮助知识库、角色3步速查卡、截图资源托管及本地检索+大模型助答接口 | R:code:service/app/llm.py,code:service/app/auth_org.py,code:tools/build_quickstart.py | A:rank_help_sections,sanitize_help_markdown,sup_help_asset,sup_help_docs,sup_help_qa | S:100%封装于本仓零入侵底座；同时作为tools/build_quickstart.py生成速查指南的唯一事实源；口径须同步最新纯文本7列/5列月报规则
+ledger_sync.py[DB8L]: F:实现统一19列台账导出(年度纵向合并3列/混合拆Sheet)、线下修订Diff回导、自定义截止日批量发起填报、快照撤回及view隔离工作日历 | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/xlsx_norm.py,code:service/app/tasks_flow.py | A:build_unified_ledger_workbook,export_unified_ledger_response,sup_ledger_export_revision,sup_ledger_import_revision_preview,normalize_flex_date,extract_substandard_milestones | S:修订/发起填报/批量软删全部写入sup_ledger_revisions支持无损一键撤回；sup_calendar严格按view=cockpit|dept|todo|company隔离，leader_cockpit上月计划仅取visible_task_depts防IDOR越权；多领导单部门并行绑定不报警
+llm.py[IN8L]: F:封装底座唯一模型网关OpenAI协议调用、思考块剥离、无损JSON语法修复及填报质检/关联任务智能比对 | R:code:service/app/db.py | A:LLMServiceError,call_gateway_text,call_gateway_json,llm_check_report,llm_similar_tasks | S:仅请求单一配置模型档位严禁追加硬编码dsh-default回退；遇超时/非200/非JSON直接Fail-Loud抛LLMServiceError禁假兜底；默认180s读超时且自动去除不兼容reasoning_effort重试一次
+main.py[EB8L]: F:督办后端FastAPI应用总装入口：注册全量业务与管理路由、APScheduler定时任务、生命周期连接池释放与统一异常/写安全中间件 | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/tasks_flow.py,code:service/app/mreports.py,code:service/app/cockpit.py,code:service/app/ledger_sync.py | A:app | S:仅托管独立表sup_*严禁跨库查底座表或写action_log；关闭时释放共享httpx与质检线程池；统一捕获_AuthDenied与HTTPException输出结构化JSON
+mreport_collab.py[IN7L]: F:对接底座ADR 0010 Univer协同服务(/api/open/v1/collab/*)，承载月报发起勾选部门、参与调整、封期锁定、静默回写台账与存入资料库 | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/mreports.py | A:sup_mreport_initiate,sup_mreport_update_participants,sup_mreport_close_period,sup_mreport_ensure_collab,sup_mreport_sync_tasks,sync_mreport_tables_to_tasks_in_tx | S:月报发起绝不写入/todos待办；回写台账仅同步非空进展绝不用空单元格覆盖历史进展；封期锁定只读；缺协同服务时平滑降级
+mreport_docx_tpl.py[KB6L]: F:实现月报公文Word(.docx)母版规则嗅探、Fail-Loud大模型防幻觉结构识别、正文章节解析与原位保留版式套打回填 | R:code:service/app/llm.py,code:service/app/xexport.py | A:parse_docx_template_rules,parse_docx_template_llm,sniff_template_markers_from_doc,extract_section_bodies_from_doc,replace_paragraph_text_keep_rpr | S:忠实保留导入母版全部正文与页眉页脚/奇偶页码/竖横分节符；防幻觉校验禁篡改模板原文；套打剥离「备注：」提示段
+mreport_merge.py[DB7L]: F:实现纯月报用户填写进度计量(排除母版套话)、跨部门合并预览/执行、多表合并Excel导出、台账双向回写与期次快照一键回滚 | R:code:service/app/db.py,code:service/app/mreports.py | A:compute_mreport_fill_counts,sync_report_progress_to_ledger,create_issue_snapshot,rollback_issue_snapshot,build_period_merge_preview,build_merged_workbook_bytes | S:compute_mreport_fill_counts严格排除未改母版正文与历史预填，分母仅计主办附表行；空进展绝不覆盖原台账；已合并退回自动置merged_stale=true
+mreports.py[DB8L]: F:承载纯月报核心路由：模板CRUD与解析、月报列表/详情、暂存草稿与禁空正式提交(带乐观锁version)、Word单份/全部门zip导出 | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/mreport_collab.py,code:service/app/mreport_merge.py,code:service/app/xexport.py | A:sup_mreport_templates,sup_mreports_list,sup_mreport_detail,sup_mreport_save,ensure_period_mreports | S:纯月报范围(无周报/无配合表/无主任审签)；未发起月份读取不自动造假草稿；正式提交遇空章节或空附表行返回400；version乐观锁冲突返回409含最新快照
+org_roster.py[DI7L]: F:实现重复部门无损原子合并(含别名登记防再分裂)、重复账号原子迁移、部门/领导通讯录sort_no排序及通讯录Excel导入 | R:code:service/app/db.py,code:service/app/auth_org.py | A:admin_merge_dept,admin_merge_member,admin_org_reorder,admin_import_roster_excel | S:合并部门须在单事务迁移任务/支线(处理碰撞去重)/填报/月报/成员并将原名登记为显式别名；全量按sort_no驱动看板排序零硬编码名单
+reports.py[DB7L]: F:处理执行人周期填报提交/撤回重填、状态与进度双向校验(已完成<=>100%)、后台异步AI质量检测、需关注列表与已阅确认(sup_attention_acks) | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/llm.py,code:service/app/task_actions.py | A:validate_status_pct_pair,sup_report_submit,sup_branch_report_submit,sup_report_withdraw,sup_attention,sup_attention_ack | S:已完成<=>100%前后端双向强拦截(400)；单次补填清空该支线历史逾期open工单且保留late=true；撤回重填保留草稿与offline_reported开关；sup_attention_ack不静默消解待改派待办
+task_actions.py[DB8L]: F:聚合任务与支线权威状态机(evaluate_task_state/compute_flow_stage)、卡点held_info、当前登录人my_actions清单、无进展防躺平熔断及saved_draft无损恢复 | R:code:service/app/db.py,code:service/app/auth_org.py | A:evaluate_branch_state,evaluate_task_state,compute_flow_stage,compute_held_detail,build_my_actions,restore_saved_draft_to_open_report | S:前后端唯一状态权威源；build_my_actions回填prefill_offline_reported且仅针对主办支线；连续第2次或临期<50%无进展触发熔断强制填原因；退回/变更先存saved_draft再重发恢复
+tasks_flow.py[DB9L]: F:督办全生命周期主域引擎：任务立项/草稿导入/直改/软删、纯主办一/两级自适应并行会签审批、多选部门负责人或签、专责无痕代推、无向关联、要求与考核及/todos待办引擎 | R:code:service/app/db.py,code:service/app/auth_org.py,code:service/app/task_actions.py,code:service/app/reports.py | A:sup_me,sup_tasks,sup_task_detail,sup_create_task,sup_branch_assign,sup_notice_ack | S:配合部门纯只读(_can_manage_links非主办403)；创建/编辑/转派同步维护dept_heads JSON且resp->coop归零；proxy_as_leader=true无痕按领导身份推进不进专责待办；/todos严禁推mreport_fill且待办去重/标注过期
+xexport.py[DU6L]: F:基于python-docx生成标准公文版式月报Word(.docx)，套用黑体/楷体/仿宋四级公文字体、固定30磅行距与竖横分节双附表(年度7列/周月会5列) | R:code:service/app/mreport_docx_tpl.py | A:export_mreport_docx,render_mreport_table_by_layout,export_master_mreport_docx,apply_exact_30pt_spacing,classify_body_line_font | S:附表1年度7列(含完成标准)与附表2周月会5列均只含主办任务，支持跨页表头重复与自适应列宽；严禁包含已退役配合部门附表
+xlsx_norm.py[KD5M]: F:规整上传台账Excel，含行数/列数/连续空行熔断防OOM炸弹、合并单元格回填、隐藏列过滤、日期序列与小数百分比转换及状态进度拆分 | R:code:service/app/db.py | A:normalize_xlsx,iter_sheet_rows_bounded,xlsx_max_rows,xlsx_max_cols | S:硬上限20000行x200列+连续200空行熔断防恶意空格式Excel OOM；仅无「任务编号」列的原始分解表启用分组列向下继承，带任务编号标准表严格按merged_cells精确展开
+
+===/Users/D/Desktop/dsh-supervision/tools/===
+_demo_common.py[XO3M]: F:演示与联调初始化脚本共享登录、网关前缀探测与环境变量口令读取工具 | R:code:tools/demo-org-setup.py,code:tools/demo-seed.py | A:resolve_origin,require_env_pass,login,resolve_supervision_api | S:口令强制经require_env_pass从环境变量读取，严禁在脚本中留存明文口令(R4)
+build_demo_html.py[XS3L]: F:将多角色实机截图与督办能力演示内容内联编译为离线单文件HTML全角色演示手册 | R:code:tools/build_manual.py | A:img_to_data_uri,build_html,main | S:100%离线自包含Base64内联图片，零公网资源引用
+build_manual.py[XS4L]: F:基于docs/manual.md与实机截图构建配套Word版《重点工作督办·系统功能与操作说明书》(docs/督办操作手册.docx) | R:code:docs/manual.md,code:tools/repo-check.py | A:new_doc,add_table,add_fig,main | S:版本号须与package.json同步；生成产物与docs/manual.md同源受repo-check R6校验
+build_quickstart.py[XS4M]: F:直接导入service/app/help_kb.py同源生成docs/督办分角色快速上手指南.md及配套Word版.docx | R:code:service/app/help_kb.py,code:docs/督办分角色快速上手指南.md | A:build_markdown,build_docx,main | S:禁止手改生成指南脱离help_kb.py唯一真相源
+demo-declare.py[XO2T]: F:联调辅助脚本，为演示账号批量调用/api/catalog/toggle启用dsh-web-supervision | R:code:tools/_demo_common.py | A:- | S:口令通过DSH_DEMO_PASS/DSH_ADMIN_PASS环境变量传入
+demo-isc-sync.py[XO2T]: F:联调辅助脚本，通过mock-isc管理接口幂等同步演示组织与代表账号并推送底座 | R:code:tools/_demo_common.py | A:main | S:密钥与口令强制走环境变量，仅限非生产联调环境
+demo-org-setup.py[XO2T]: F:联调辅助脚本，向督办内部导入演示成员归口与10个部门三权角色配置 | R:code:tools/_demo_common.py | A:- | S:基于单入口授权名录零组织树依赖，口令走环境变量
+demo-seed.py[XO3L]: F:联调演示种子脚本，经真实HTTP接口造全生命周期任务、审批、进展与月报演示数据 | R:code:tools/_demo_common.py | A:main,build_minutes_docx_bytes | S:仅用于演示与测试环境，严禁在生产环境运行
+demo-toolbox-publish.py[XO3T]: F:联调发布脚本，对tools/toolbox唯一最新.tgz先跑7项preflight体检，再上传底座能力目录并按assigned授权代表账号 | R:code:tools/_demo_common.py | A:latest | S:口令走DSH_ADMIN_PASS环境变量，保留外部测试账号403隔离边界
+js-check.mjs[XQ7M]: F:JS/JSX静态语义与宿主挂载硬门禁：执行Node --check、oxlint AST+影子.tsx TDZ专检、Cordis严格ctx Proxy挂载host.js与vm加载lib/client.js冒烟 | R:code:.oxlintrc.json,code:plugin/dsh-web-supervision/host.js,code:tools/verify.py | A:- | S:通过影子.tsx镜像绕过oxlint 1.51对.js/.jsx跳过no-use-before-define的限制以拦截TDZ白屏；严格校验host.js inject声明且禁止注册非GET写方法
+pack_all_in_one.py[XV7S]: F:构建模式A全栈一体包：先npm run build前端lib/client.js，再按底座V3标准package/结构打包前后端为唯一最新.tgz并清理历史旧包 | R:code:plugin/dsh-web-supervision/package.json,code:plugin/dsh-web-supervision/build.mjs,code:service/Dockerfile | A:build_all_in_one | S:包内自动生成基于FROM dsh-web-platform:local的100%离线Dockerfile；tools/toolbox/内自动清理旧版.tgz保持唯一产物；--skip-build供单仓CI复用已入库client.js
+release_github.py[XV5M]: F:一键规范发版脚本：校验SemVer与CHANGELOG章节、运行verify fast --strict、生成SHA256SUMS、打注解vTag并借gh上传唯一.tgz与ASCII别名.docx附件 | R:code:tools/verify.py,code:tools/pack_all_in_one.py,code:CHANGELOG.md | A:extract_changelog_section,build_release_notes,bump_package_version,main | S:要求处于main分支且工作区干净；中文Word手册复制为ASCII下载名防GitHub Release剥离非ASCII文件名
+repo-check.py[XQ8L]: F:仓内文档防漂移与合规巡检门禁(R1-R8)：零个人路径、相对链接有效、活文档零退役词、零明文口令、唯一.tgz与P-CHECK、.docx同步、R7六大链路及R8 OpenSpec强校验 | R:code:.agents/skills/supervision-chain-governance/scripts/audit_chains.py,code:tools/verify.py,code:openspec/config.yaml | A:check_r1_personal_paths,check_r4_no_plaintext_passwords,check_r5_single_tgz_and_pcheck,check_r7_chain_governance,check_r8_openspec_hygiene,main | S:--strict将R6手册过期警告升级为FAIL；R5同时校验P-CHECK-2禁用inject与P-CHECK-5零前端公网URL；R8直接调openspec validate --strict
+rollout.py[XO7M]: F:模式A一键安全热更与防半新半旧发版器：前置打包与门禁、ACL快照、7项preflight、原地上传与ACL守护、/healthz就绪及全量在线实例reset-plugins刷新 | R:code:tools/pack_all_in_one.py,code:tools/verify.py | A:main | S:严禁硬编码地址与口令，全部由DSH_ORIGIN/DSH_ADMIN_LOGIN/DSH_ADMIN_PASS传入；仅对running==True在线用户实例执行reset-plugins防误冷启全站离线容器；ACL缩水时自动恢复
+ui-lint.mjs[XQ6S]: F:青衡2.0前端视觉与令牌门禁：拦截Emoji、硬编码hex/rgb色值、dashed虚线、禁用技术黑话/规格号及未在底座tokens.css注册的幽灵var(--q-*)令牌 | R:code:tools/verify.py,code:plugin/dsh-web-supervision/src/sup.css | A:- | S:动态读取平级底座tokens.css建立白名单拦截幽灵令牌；自动剥离注释与href锚点防误报
+verify.py[XQ8M]: F:统一仓内8项快速硬门禁编排器(ruff/ui-lint/js-check/shell-syntax/ui-kit-sync/repo-check/compose-config/unit-tests)，--strict下零SKIP零FAIL | R:code:tools/ui-lint.mjs,code:tools/js-check.mjs,code:tools/repo-check.py,code:compose.yml | A:main | S:ui-kit-sync同时比对底座QINGHENG_STYLE_VERSION并执行build.mjs --check校验lib/client.js字节鲜度；每次提交交付前必跑fast --strict并附原始输出
